@@ -416,6 +416,16 @@ class MorePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A window grown wide enough for the sidebar lists every section
+    // there: the page has nothing left to do.
+    if (context.layout.navigation == ShellNavigation.sidebar) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final route = ModalRoute.of(context);
+        if (context.mounted && route != null && route.isCurrent) {
+          Navigator.of(context).pop();
+        }
+      });
+    }
     final tools = shellTools(context);
     return Scaffold(
       backgroundColor: Tokens.bg,

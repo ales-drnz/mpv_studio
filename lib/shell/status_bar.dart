@@ -71,7 +71,16 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
       ..add(s.audioOutParams.listen(rebuild))
       ..add(s.audioOutputState.listen(rebuild))
       ..add(s.currentAo.listen(rebuild))
-      ..add(s.demuxerCacheState.listen(rebuild));
+      ..add(s.demuxerCacheState.listen(rebuild))
+      // The cache ahead moves with the playhead, for a cached stream only.
+      ..add(
+        s.position.listen((_) {
+          final cached =
+              widget.player.state.network.demuxerCacheState.rawInputRate !=
+              null;
+          if (cached && mounted) setState(() {});
+        }),
+      );
   }
 
   void _cancel() {
@@ -129,8 +138,9 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
       container: true,
       explicitChildNodes: true,
       label: 'Status',
-      child: SizedBox(
-        height: StudioStatusBar.height,
+      // At least its height; large text grows it rather than clipping.
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: StudioStatusBar.height),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: Tokens.s16),
           child: Row(
@@ -189,10 +199,13 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
                 valueListenable: widget.unseenErrors,
                 builder: (context, errors, _) => errors == 0
                     ? const SizedBox.shrink()
-                    : _LogLink(
-                        errors: errors,
-                        style: style,
-                        onTap: widget.onShowLog,
+                    : Semantics(
+                        liveRegion: true,
+                        child: _LogLink(
+                          errors: errors,
+                          style: style,
+                          onTap: widget.onShowLog,
+                        ),
                       ),
               ),
             ],

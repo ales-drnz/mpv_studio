@@ -135,7 +135,9 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
       return;
     }
     final focus = FocusManager.instance.primaryFocus;
-    _returnFocus = focus is FocusScopeNode ? null : focus;
+    // A scope too (a section's page has focus after a switch): it gives
+    // the focus back to what it held, or holds it itself.
+    _returnFocus = focus;
     _query.clear();
     _search();
     _portal.show();
@@ -152,8 +154,23 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
     if (back != null && back.context != null && back.canRequestFocus) {
       back.requestFocus();
     } else {
-      _field.unfocus();
+      _field.unfocus(disposition: UnfocusDisposition.previouslyFocusedChild);
     }
+  }
+
+  /// The height of the search field and its padding.
+  static const double _fieldHeight = 64;
+
+  /// Whether [event] is the key of a command bound by the shell (not the
+  /// palette's own).
+  bool _boundElsewhere(KeyEvent event) {
+    final keys = HardwareKeyboard.instance;
+    for (final c in widget.registry.all) {
+      final a = c.shortcut;
+      if (c.id == paletteCommandId || a == null || !c.bindShortcut) continue;
+      if (a.accepts(event, keys)) return true;
+    }
+    return false;
   }
 
   void _run(StudioCommand command) {
@@ -195,124 +212,148 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
       CommandPaletteHost.maxWidth,
       size.width - 2 * Tokens.s16,
     );
-    final rows = math.min(_results.length, 8);
+    // As many rows as the window has room for under the field, the soft
+    // keyboard aside: at most 8, at least 1.
+    final top = math.min(CommandPaletteHost.top, size.height * 0.1);
+    final room =
+        size.height -
+        MediaQuery.viewInsetsOf(context).bottom -
+        top -
+        _fieldHeight -
+        Tokens.s16;
+    final rows = math.min(
+      _results.length,
+      (room / _PaletteRow.height).floor().clamp(1, 8),
+    );
     final empty = _results.isEmpty;
     final panel = TapRegion(
       onTapOutside: (_) => _close(),
-      child: Actions(
-        actions: {
-          DismissIntent: CallbackAction<DismissIntent>(
-            onInvoke: (_) {
-              _close();
-              return null;
-            },
-          ),
+      // A command's own key (a section key, the side panel) runs it and
+      // closes the palette on the way.
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: (node, event) {
+          if (event is KeyDownEvent && _boundElsewhere(event)) _close();
+          return KeyEventResult.ignored;
         },
-        child: Semantics(
-          container: true,
-          explicitChildNodes: true,
-          label: 'Command palette',
-          child: Material(
-            color: Tokens.surface2,
-            shape: Tokens.shape(
-              Tokens.rLg,
-              side: BorderSide(color: Tokens.line2),
+        child: Actions(
+          actions: {
+            DismissIntent: CallbackAction<DismissIntent>(
+              onInvoke: (_) {
+                _close();
+                return null;
+              },
             ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                CallbackShortcuts(
-                  bindings: {
-                    const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
-                        _move(1),
-                    const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
-                        _move(-1),
-                    const SingleActivator(LogicalKeyboardKey.escape): _close,
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.all(Tokens.s8),
-                    child: TextField(
-                      controller: _query,
-                      focusNode: _field,
-                      style: Tokens.body.copyWith(fontSize: 16),
-                      cursorColor: Tokens.accent,
-                      textInputAction: TextInputAction.go,
-                      onSubmitted: (_) {
-                        if (_results.isNotEmpty) _run(_results[_index]);
-                      },
-                      onEditingComplete: () {},
-                      decoration: InputDecoration(
-                        hintText: 'Search or run a command',
-                        hintStyle: Tokens.body.copyWith(
-                          fontSize: 16,
-                          color: Tokens.fgFaint,
-                        ),
-                        prefixIcon: Icon(
-                          Icons.search_rounded,
-                          color: Tokens.fgDim,
-                          size: Tokens.iconMd,
-                        ),
-                        filled: true,
-                        fillColor: Tokens.surface3,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(Tokens.rMd),
-                          borderSide: BorderSide.none,
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: Tokens.s12,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                if (empty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      Tokens.s24,
-                      Tokens.s8,
-                      Tokens.s24,
-                      Tokens.s24,
-                    ),
-                    child: Text(
-                      'No command matches “${_query.text.trim()}”',
-                      style: Tokens.body.copyWith(color: Tokens.fgDim),
-                    ),
-                  )
-                else
-                  SizedBox(
-                    height: rows * _PaletteRow.height + Tokens.s8,
-                    child: ListView.builder(
-                      controller: _scroll,
-                      padding: const EdgeInsets.fromLTRB(
-                        Tokens.s8,
-                        0,
-                        Tokens.s8,
-                        Tokens.s8,
-                      ),
-                      itemExtent: _PaletteRow.height,
-                      itemCount: _results.length,
-                      itemBuilder: (context, i) => _PaletteRow(
-                        command: _results[i],
-                        selected: i == _index,
-                        onTap: () => _run(_results[i]),
-                        onHover: () {
-                          if (_results[i].enabled && i != _index) {
-                            setState(() => _index = i);
-                          }
+          },
+          child: Semantics(
+            container: true,
+            explicitChildNodes: true,
+            label: 'Command palette',
+            child: Material(
+              color: Tokens.surface2,
+              shape: Tokens.shape(
+                Tokens.rLg,
+                side: BorderSide(color: Tokens.line2),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  CallbackShortcuts(
+                    bindings: {
+                      const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+                          _move(1),
+                      const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+                          _move(-1),
+                      const SingleActivator(LogicalKeyboardKey.escape): _close,
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(Tokens.s8),
+                      child: TextField(
+                        controller: _query,
+                        focusNode: _field,
+                        style: Tokens.body.copyWith(fontSize: 16),
+                        cursorColor: Tokens.accent,
+                        textInputAction: TextInputAction.go,
+                        onSubmitted: (_) {
+                          if (_results.isNotEmpty) _run(_results[_index]);
                         },
+                        onEditingComplete: () {},
+                        decoration: InputDecoration(
+                          hintText: 'Search or run a command',
+                          hintStyle: Tokens.body.copyWith(
+                            fontSize: 16,
+                            color: Tokens.fgFaint,
+                          ),
+                          prefixIcon: Icon(
+                            Icons.search_rounded,
+                            color: Tokens.fgDim,
+                            size: Tokens.iconMd,
+                          ),
+                          filled: true,
+                          fillColor: Tokens.surface3,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(Tokens.rMd),
+                            borderSide: BorderSide.none,
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: Tokens.s12,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-              ],
+                  if (empty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        Tokens.s24,
+                        Tokens.s8,
+                        Tokens.s24,
+                        Tokens.s24,
+                      ),
+                      child: Text(
+                        semanticsLabel:
+                            'No command matches ${_query.text.trim()}',
+                        'No command matches “${_query.text.trim()}”',
+                        style: Tokens.body.copyWith(color: Tokens.fgDim),
+                      ),
+                    )
+                  else
+                    SizedBox(
+                      height: rows * _PaletteRow.height + Tokens.s8,
+                      child: ListView.builder(
+                        controller: _scroll,
+                        padding: const EdgeInsets.fromLTRB(
+                          Tokens.s8,
+                          0,
+                          Tokens.s8,
+                          Tokens.s8,
+                        ),
+                        itemExtent: _PaletteRow.height,
+                        itemCount: _results.length,
+                        itemBuilder: (context, i) => _PaletteRow(
+                          command: _results[i],
+                          selected: i == _index,
+                          onTap: () => _run(_results[i]),
+                          onHover: () {
+                            if (_results[i].enabled && i != _index) {
+                              setState(() => _index = i);
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
     return Positioned(
-      top: math.min(CommandPaletteHost.top, size.height * 0.1),
+      top: top,
       left: (size.width - width) / 2,
       width: width,
       child: panel,

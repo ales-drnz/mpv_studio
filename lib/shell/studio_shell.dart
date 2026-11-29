@@ -130,6 +130,7 @@ class _StudioShellState extends State<StudioShell> {
           ),
           keywords: ['inspector', 'dock', 'panel'],
           run: _dock.toggle,
+          isEnabled: () => _dockVisible,
         ),
         for (final t in DockTab.values)
           StudioCommand(
@@ -146,6 +147,7 @@ class _StudioShellState extends State<StudioShell> {
               if (t == DockTab.upNext) 'queue',
             ],
             run: () => _dock.show(t),
+            isEnabled: () => _dockVisible,
           ),
       ]) {
         _removers.add(_registry.register(c));
@@ -206,6 +208,7 @@ class _StudioShellState extends State<StudioShell> {
     if (old.navigationShell.currentIndex != _shell.currentIndex) {
       final left = Section.values[old.navigationShell.currentIndex];
       if (left != Section.nowPlaying) _cameFrom = left;
+      if (Section.phoneTabs.contains(left)) _lastTab = left;
       _focusPage();
     }
   }
@@ -213,6 +216,14 @@ class _StudioShellState extends State<StudioShell> {
   /// The section the phone's full-screen Now Playing goes back to: the
   /// last other one shown, the first tab at first.
   Section _cameFrom = Section.phoneTabs.first;
+
+  /// The last phone tab shown: Back on a More section goes there.
+  Section _lastTab = Section.phoneTabs.first;
+
+  /// Whether the side panel can show in this window.
+  bool get _dockVisible =>
+      context.layout.navigation == ShellNavigation.sidebar &&
+      MediaQuery.sizeOf(context).width >= ShellFrame.dockFrom;
 
   bool get _phone => context.layout.navigation == ShellNavigation.bottomBar;
 
@@ -281,6 +292,10 @@ class _StudioShellState extends State<StudioShell> {
     // On a phone Now Playing is a screen over the tabs: back closes it,
     // and back on a tab leaves the app.
     if (_phone) {
+      if (Section.phoneMore.contains(_section)) {
+        _shell.goBranch(_lastTab.index);
+        return true;
+      }
       if (_section != Section.nowPlaying) return false;
       _closeNowPlaying();
       return true;
@@ -307,7 +322,7 @@ class _StudioShellState extends State<StudioShell> {
       onKeyEvent: _onKey,
       child: PopScope(
         canPop: _phone
-            ? section != Section.nowPlaying
+            ? Section.phoneTabs.contains(section)
             : section == Section.nowPlaying,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) _onBack();

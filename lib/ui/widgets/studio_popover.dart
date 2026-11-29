@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 
 import '../motion.dart';
 import '../tokens.dart';
@@ -189,35 +190,42 @@ class _StudioPopoverState extends State<StudioPopover>
     final panel = TapRegion(
       groupId: this,
       onTapOutside: (_) => widget.controller.close(),
-      child: Actions(
-        actions: {
-          DismissIntent: CallbackAction<DismissIntent>(
-            onInvoke: (_) {
-              widget.controller.close();
-              return null;
-            },
-          ),
+      // Escape is bound here, in the panel: the app's own binding sits
+      // at the root, after whatever the page does with the key.
+      child: Shortcuts(
+        shortcuts: const {
+          SingleActivator(LogicalKeyboardKey.escape): DismissIntent(),
         },
-        child: FocusScope(
-          node: _scope,
-          child: Semantics(
-            container: true,
-            explicitChildNodes: true,
-            label: widget.semanticLabel,
-            child: FadeTransition(
-              opacity: _anim,
-              child: ScaleTransition(
-                scale: Tween<double>(begin: 0.94, end: 1).animate(_anim),
-                child: Material(
-                  color: Tokens.surface2,
-                  shape: Tokens.shape(
-                    Tokens.rMd,
-                    side: BorderSide(color: Tokens.line2),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: SingleChildScrollView(
-                    padding: widget.padding,
-                    child: widget.builder(context),
+        child: Actions(
+          actions: {
+            DismissIntent: CallbackAction<DismissIntent>(
+              onInvoke: (_) {
+                widget.controller.close();
+                return null;
+              },
+            ),
+          },
+          child: FocusScope(
+            node: _scope,
+            child: Semantics(
+              container: true,
+              explicitChildNodes: true,
+              label: widget.semanticLabel,
+              child: FadeTransition(
+                opacity: _anim,
+                child: ScaleTransition(
+                  scale: Tween<double>(begin: 0.94, end: 1).animate(_anim),
+                  child: Material(
+                    color: Tokens.surface2,
+                    shape: Tokens.shape(
+                      Tokens.rMd,
+                      side: BorderSide(color: Tokens.line2),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: SingleChildScrollView(
+                      padding: widget.padding,
+                      child: widget.builder(context),
+                    ),
                   ),
                 ),
               ),

@@ -326,7 +326,9 @@ class _UpNext extends StatelessWidget {
           if (items.isEmpty) {
             return const _Empty('The queue is empty');
           }
-          final at = math.max(0, playlist.index);
+          // The first entry after the current one (all of them before
+          // the queue starts).
+          final next = playlist.index + 1;
           Widget row(int i) {
             final info = QueueRowInfo.of(items[i], loaded[items[i]]);
             final current = i == playlist.index;
@@ -348,27 +350,31 @@ class _UpNext extends StatelessWidget {
             );
           }
 
-          return ListView(
+          // Built as it scrolls: a queue can hold thousands of entries.
+          final current = playlist.index >= 0;
+          final head = current ? 2 : 0;
+          final rest = items.length - next;
+          return ListView.builder(
             padding: const EdgeInsets.fromLTRB(
               Tokens.s8,
               0,
               Tokens.s8,
               Tokens.s16,
             ),
-            children: [
-              if (playlist.index >= 0) ...[
-                const _ListCaption('Now playing'),
-                row(playlist.index),
-              ],
-              if (at + 1 < items.length) ...[
-                const _ListCaption('Up next'),
-                for (var i = at + 1; i < items.length; i++) row(i),
-              ] else
-                const Padding(
-                  padding: EdgeInsets.only(top: Tokens.s16),
-                  child: _Empty('Nothing after this track'),
-                ),
-            ],
+            itemCount: head + 1 + math.max(rest, 0),
+            itemBuilder: (context, i) {
+              if (current && i == 0) return const _ListCaption('Now playing');
+              if (current && i == 1) return row(playlist.index);
+              if (i == head) {
+                return rest > 0
+                    ? const _ListCaption('Up next')
+                    : const Padding(
+                        padding: EdgeInsets.only(top: Tokens.s16),
+                        child: _Empty('Nothing after this track'),
+                      );
+              }
+              return row(next + i - head - 1);
+            },
           );
         },
       );
