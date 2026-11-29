@@ -143,8 +143,13 @@ void main() {
     await pumpConsole(tester, player, consoleLog(player));
     await tester.tap(find.byTooltip('Console help'));
     await tester.pumpAndSettle();
-    expect(find.text('Console help'), findsOneWidget);
+    // A popover beside the button, not a dialog.
+    expect(find.byType(Dialog), findsNothing);
+    expect(find.bySemanticsLabel('Console help'), findsWidgets);
     expect(find.textContaining('expand-properties'), findsOneWidget);
     expect(find.textContaining('Player API'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Player API'), findsNothing);
   });
 }

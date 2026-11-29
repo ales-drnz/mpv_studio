@@ -7,6 +7,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../../studio/player_scope.dart';
 import '../../ui/layout/layout.dart';
 import '../../ui/tokens.dart';
+import '../../ui/widgets/studio_popover.dart';
 import '../../ui/widgets/round_icon_button.dart';
 import '../../util/reactive.dart';
 import 'completion_engine.dart';
@@ -281,35 +282,6 @@ class _ConsoleViewState extends State<ConsoleView>
     _recompute();
   }
 
-  Future<void> _showHelp() => showStudioDialog<void>(
-    context,
-    title: 'Console help',
-    maxWidth: 640,
-    builder: (context) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final p in kConsoleHelp)
-          Padding(
-            padding: const EdgeInsets.only(bottom: Tokens.s12),
-            child: Text(p, style: Tokens.body),
-          ),
-        // The keys are the most used part: the label size, not a
-        // caption.
-        Text(
-          'Keys: Enter runs, Tab completes, Up and Down recall, Escape '
-          'closes the suggestions, Ctrl+L clears the log.',
-          style: Tokens.label,
-        ),
-      ],
-    ),
-    actions: (context) => [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Close'),
-      ),
-    ],
-  );
-
   // ---- commands ----------------------------------------------------
 
   Future<void> _run(String raw) async {
@@ -513,12 +485,7 @@ class _ConsoleViewState extends State<ConsoleView>
                 icon: Icons.delete_outline_rounded,
                 size: Tokens.iconMd,
               ),
-              RoundIconButton(
-                onTap: _showHelp,
-                tooltip: 'Console help',
-                icon: Icons.help_outline_rounded,
-                size: Tokens.iconMd,
-              ),
+              const _HelpButton(),
             ],
             bottom: ConsoleFilterBar(
               search: _search,
@@ -663,4 +630,58 @@ class _ConsoleViewState extends State<ConsoleView>
       ],
     );
   }
+}
+
+/// The Console's help in a popover beside its button: what the console
+/// does and its keys. Not a dialog: the log and the field stay in use.
+class _HelpButton extends StatefulWidget {
+  const _HelpButton();
+
+  @override
+  State<_HelpButton> createState() => _HelpButtonState();
+}
+
+class _HelpButtonState extends State<_HelpButton> {
+  final _popover = StudioPopoverController();
+
+  @override
+  void dispose() {
+    _popover.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => StudioPopover(
+    controller: _popover,
+    maxWidth: 480,
+    semanticLabel: 'Console help',
+    builder: (context) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final p in kConsoleHelp)
+          Padding(
+            padding: const EdgeInsets.only(bottom: Tokens.s12),
+            child: Text(p, style: Tokens.body),
+          ),
+        // The keys are the most used part: the label size, not a
+        // caption.
+        Text(
+          'Keys: Enter runs, Tab completes, Up and Down recall, Escape '
+          'closes the suggestions, Ctrl+L clears the log.',
+          style: Tokens.label,
+        ),
+      ],
+    ),
+    child: ListenableBuilder(
+      listenable: _popover,
+      builder: (context, _) => RoundIconButton(
+        onTap: _popover.toggle,
+        tooltip: 'Console help',
+        icon: Icons.help_outline_rounded,
+        size: Tokens.iconMd,
+        selected: _popover.isOpen,
+      ),
+    ),
+  );
 }

@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
-import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
+import '../../../ui/widgets/inline_edit.dart';
 import '../../../ui/widgets/controls.dart';
 import '../../../ui/widgets/section_body.dart';
 import '../setting_anchor.dart';
@@ -182,31 +182,9 @@ class _EngineOptionsSectionState extends State<EngineOptionsSection> {
 class PlayerSection extends StatelessWidget {
   const PlayerSection({super.key});
 
+  /// Resets every setting. The button asks for a second press itself
+  /// (an [InlineConfirm]): there is no dialog, and nothing undoes it.
   static Future<void> _reset(BuildContext context, SettingsScope scope) async {
-    final confirmed = await showStudioDialog<bool>(
-      context,
-      title: 'Reset all settings?',
-      builder: (context) => Text(
-        'Every engine, effect and network setting goes back to its default '
-        'and the player restarts. The theme and the saved chains are kept.',
-        style: Tokens.body,
-      ),
-      actions: (context) => [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, true),
-          style: FilledButton.styleFrom(
-            backgroundColor: Tokens.red,
-            foregroundColor: Tokens.onAccent,
-          ),
-          child: const Text('Reset'),
-        ),
-      ],
-    );
-    if (confirmed != true || !context.mounted) return;
     await scope.settings.resetToDefaults();
     if (!context.mounted) return;
     final restart = scope.restart;
@@ -272,10 +250,13 @@ class PlayerSection extends StatelessWidget {
           child: SettingTile(
             title: SettingsCatalog.reset.title,
             description: SettingsCatalog.reset.description,
-            trailing: TileButton(
+            // Every engine, effect and network setting back to its
+            // default and a restart; the theme and the saved chains stay.
+            trailing: InlineConfirm(
               label: 'Reset',
-              tooltip: 'Reset all settings',
-              onPressed: () => _reset(context, scope),
+              armedLabel: 'Press again to reset',
+              icon: Icons.restart_alt_rounded,
+              onConfirmed: () => _reset(context, scope),
             ),
           ),
         ),

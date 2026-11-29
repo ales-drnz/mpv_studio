@@ -382,7 +382,12 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.f1);
     await tester.pumpAndSettle();
     expect(find.text('Play or pause'), findsOneWidget);
-    await tester.tap(find.text('Close'));
+    expect(find.byType(Dialog), findsNothing, reason: 'a page, not a dialog');
+    // A second F1 opens nothing more; Escape closes the page.
+    await tester.sendKeyEvent(LogicalKeyboardKey.f1);
+    await tester.pumpAndSettle();
+    expect(find.text('Play or pause'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.text('Play or pause'), findsNothing);
   });

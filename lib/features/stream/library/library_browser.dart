@@ -16,7 +16,7 @@ import '../widgets/stream_states.dart';
 import '../widgets/stream_tab_scope.dart';
 import 'album_views.dart';
 import 'server_playback.dart';
-import 'stream_options_dialog.dart';
+import 'stream_options.dart';
 import 'track_rows.dart';
 import '../../../ui/widgets/studio_snack.dart';
 
@@ -351,19 +351,10 @@ class _LibraryBrowserState extends State<LibraryBrowser> {
                 selected: _view,
                 onSelect: (v) => setState(() => _view = v),
               ),
-              OutlinedButton.icon(
-                onPressed: () => showStreamOptions(
-                  context,
-                  server: _server,
-                  options: _options,
-                  onChanged: (o) => setState(() => _options = o),
-                ),
-                icon: const Icon(Icons.tune_rounded, size: 20),
-                label: Text(describeStreamOptions(_options)),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: Size(0, controlHeightOf(context)),
-                  padding: const EdgeInsets.symmetric(horizontal: Tokens.s16),
-                ),
+              StreamOptionsButton(
+                server: _server,
+                options: _options,
+                onChanged: (o) => setState(() => _options = o),
               ),
             ],
           ),

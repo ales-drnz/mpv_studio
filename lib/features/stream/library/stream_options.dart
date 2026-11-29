@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/controls.dart';
+import '../../../ui/widgets/studio_popover.dart';
 import '../media_server.dart';
 import '../widgets/choice_row.dart';
 
@@ -17,30 +17,66 @@ String describeStreamOptions(StreamOptions options) {
       '${options.protocol.label} ${options.effectiveTransport.label}';
 }
 
-/// Opens the playback options of [server]: direct play or a transcode, and
-/// for a transcode its codec, bitrate, protocol and container. Every change
-/// goes to [onChanged] at once; the new options apply to the next track
-/// played.
-Future<void> showStreamOptions(
-  BuildContext context, {
-  required MediaServer server,
-  required StreamOptions options,
-  required ValueChanged<StreamOptions> onChanged,
-}) {
-  return showStudioDialog<void>(
-    context,
-    title: '${server.name} playback',
-    builder: (context) => _StreamOptionsForm(
-      server: server,
-      initial: options,
-      onChanged: onChanged,
+/// The playback options of [server] behind a button that sums them up
+/// ("Direct play", "Opus 128 kbps, HLS"): direct play or a transcode, and
+/// for a transcode its codec, bitrate, protocol and container, in a
+/// popover under the button, not a dialog. Every change goes to
+/// [onChanged] at once; the new options apply to the next track played.
+class StreamOptionsButton extends StatefulWidget {
+  const StreamOptionsButton({
+    super.key,
+    required this.server,
+    required this.options,
+    required this.onChanged,
+  });
+
+  final MediaServer server;
+  final StreamOptions options;
+  final ValueChanged<StreamOptions> onChanged;
+
+  @override
+  State<StreamOptionsButton> createState() => _StreamOptionsButtonState();
+}
+
+class _StreamOptionsButtonState extends State<StreamOptionsButton> {
+  final _popover = StudioPopoverController();
+
+  @override
+  void dispose() {
+    _popover.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => StudioPopover(
+    controller: _popover,
+    maxWidth: 440,
+    semanticLabel: '${widget.server.name} playback',
+    builder: (context) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          header: true,
+          child: Text('${widget.server.name} playback', style: Tokens.heading),
+        ),
+        const SizedBox(height: Tokens.s12),
+        _StreamOptionsForm(
+          server: widget.server,
+          initial: widget.options,
+          onChanged: widget.onChanged,
+        ),
+      ],
     ),
-    actions: (context) => [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Done'),
+    child: OutlinedButton.icon(
+      onPressed: _popover.toggle,
+      icon: const Icon(Icons.tune_rounded, size: 20),
+      label: Text(describeStreamOptions(widget.options)),
+      style: OutlinedButton.styleFrom(
+        minimumSize: Size(0, controlHeightOf(context)),
+        padding: const EdgeInsets.symmetric(horizontal: Tokens.s16),
       ),
-    ],
+    ),
   );
 }
 
