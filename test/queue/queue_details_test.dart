@@ -27,6 +27,8 @@ class _Harness {
   Map<String, String> metadata = const {};
   String mediaTitle = '';
   Duration duration = Duration.zero;
+  AudioParams? audio;
+  double? bitrate;
 
   late final QueueDetails details;
 
@@ -35,8 +37,13 @@ class _Harness {
       playlist: playlist.stream,
       loaded: loaded.stream,
       changes: [metadataChanged.stream],
-      snapshot: () =>
-          (metadata: metadata, mediaTitle: mediaTitle, duration: duration),
+      snapshot: () => (
+        metadata: metadata,
+        mediaTitle: mediaTitle,
+        duration: duration,
+        audio: audio,
+        bitrate: bitrate,
+      ),
       endFile: endFile.stream,
       errors: errors.stream,
     );
@@ -281,6 +288,56 @@ void main() {
       await h.end(MpvEndFileReason.redirect);
       await h.end(MpvEndFileReason.quit);
       expect(h.details.outcomes.value, isEmpty);
+    });
+  });
+
+  group('the format column', () {
+    test('a loaded lossless entry says its codec, rate and depth', () async {
+      h.audio = const AudioParams(
+        codec: 'flac',
+        sampleRate: 44100,
+        format: Format.s16,
+      );
+      await h.play([_song], 0);
+      await h.load();
+      expect(
+        entryFormat(_song, h.details.details.value[_song]),
+        'FLAC 44.1/16',
+      );
+    });
+
+    test('a lossy one its bitrate', () async {
+      h.audio = const AudioParams(codec: 'mp3', sampleRate: 44100);
+      h.bitrate = 320000;
+      await h.play([_song], 0);
+      await h.load();
+      expect(entryFormat(_song, h.details.details.value[_song]), 'MP3 320');
+    });
+
+    test('before it opens, the file extension; a stream says so', () {
+      expect(entryFormat(const Media('/m/a.flac'), null), 'FLAC');
+      expect(entryFormat(const Media('/m/b.opus'), null), 'Opus');
+      expect(
+        entryFormat(const Media('https://jf/Audio/1/stream.flac?x=1'), null),
+        'FLAC',
+      );
+      expect(
+        entryFormat(const Media('https://radio.test/live'), null),
+        'Stream',
+      );
+    });
+
+    test('a refused request is HTTP and its code', () {
+      expect(
+        failureShort(
+          const EntryOutcome(
+            EntryEnd.failed,
+            message: 'HTTP error 404 Not Found',
+          ),
+        ),
+        'HTTP 404',
+      );
+      expect(failureShort(const EntryOutcome(EntryEnd.failed)), 'Failed');
     });
   });
 }

@@ -9,6 +9,7 @@ import '../features/queue/queue_details.dart';
 import '../features/queue/widgets/queue_tile.dart';
 import '../studio/playback_issues.dart';
 import 'dock_info.dart';
+import 'status_notes.dart';
 import '../ui/glyphs.dart';
 import '../ui/layout/adaptive_menu.dart';
 import '../ui/tokens.dart';
@@ -160,7 +161,11 @@ class InspectorDock extends StatelessWidget {
                       children: [
                         _PillTabs(selected: tab, onSelect: controller.show),
                         const Spacer(),
-                        if (tab == DockTab.info)
+                        // A queue selection's summary has its own copy.
+                        if (tab == DockTab.info &&
+                            (QueueSelectionScope.maybeOf(context)?.value ??
+                                    const [])
+                                .isEmpty)
                           _HeadIcon(
                             glyph: Glyphs.copy,
                             tooltip: 'Copy the report',
@@ -195,6 +200,7 @@ class InspectorDock extends StatelessWidget {
                       key: _infoKey,
                       player: player,
                       loudnessSeed: loudnessSeed,
+                      details: details,
                     ),
                     DockTab.chapters => _Chapters(player: player, guard: guard),
                   },

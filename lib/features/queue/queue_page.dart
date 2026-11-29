@@ -1,25 +1,32 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../shell/sections.dart';
+import '../../shell/status_notes.dart';
 import '../../studio/playback_issues.dart';
 import '../../studio/player_scope.dart';
 import '../../ui/layout/layout.dart';
 import '../../ui/tokens.dart';
+import '../../ui/widgets/studio_popover.dart';
 import '../../ui/widgets/escape_closes.dart';
 import '../../ui/widgets/round_icon_button.dart';
 import '../../ui/widgets/studio_snack.dart';
+import '../../util/home_folder.dart';
 import '../../util/media_import.dart';
 import '../../util/media_labels.dart';
 import '../../util/reactive.dart';
 import 'queue_controller.dart';
 import 'queue_snapshot.dart';
 import 'queue_details.dart';
+import 'queue_groups.dart';
 import 'widgets/playlist_banner.dart';
+import 'widgets/queue_board.dart';
+import 'widgets/queue_table.dart';
 import 'widgets/queue_empty.dart';
 import 'widgets/queue_entry_info.dart';
 import 'widgets/queue_header.dart';
@@ -107,7 +114,285 @@ class _QueueViewState extends State<QueueView> {
   @override
   void dispose() {
     _queue.dispose();
+    _find.dispose();
+    _findFocus.dispose();
+    _addUrl.dispose();
     super.dispose();
+  }
+
+  // ---- the desktop's table (the design board) ----
+
+  final _find = TextEditingController();
+  final _findFocus = FocusNode(debugLabel: 'find in queue');
+  final _addUrl = StudioPopoverController();
+
+  /// A desktop window with the transport bar: the board's table.
+  bool get _boardShape =>
+      TransportPresence.of(context) && context.layout.isPointer;
+
+  /// Says what changed: in the status bar on a desktop, with its Undo;
+  /// a toast elsewhere.
+  void _say(String message, {VoidCallback? onUndo, VoidCallback? onGone}) {
+    final notes = StatusNotesScope.read(context);
+    if (notes != null && _boardShape) {
+      notes.show(message, onUndo: onUndo, onGone: onGone);
+      return;
+    }
+    final shown = ScaffoldMessenger.maybeOf(context)?.showStudioSnack(
+      message,
+      actionLabel: onUndo == null ? null : undoLabel,
+      onAction: onUndo,
+    );
+    shown?.closed.then((r) {
+      if (r != SnackBarClosedReason.action) onGone?.call();
+    });
+  }
+
+  String _tracks(int n) => n == 1 ? '1 track' : '$n tracks';
+
+  Future<void> _bulk(QueueBulk action, List<int> picked) async {
+    switch (action) {
+      case QueueBulk.playNext || QueueBulk.toTop || QueueBulk.toBottom:
+        final undo = await _queue.moveMany(picked, switch (action) {
+          QueueBulk.toTop => QueueMoveTarget.top,
+          QueueBulk.toBottom => QueueMoveTarget.bottom,
+          _ => QueueMoveTarget.afterCurrent,
+        });
+        if (undo == null || !mounted) return;
+        _say(switch (action) {
+          QueueBulk.toTop => 'Moved ${_tracks(picked.length)} to the top',
+          QueueBulk.toBottom => 'Moved ${_tracks(picked.length)} to the bottom',
+          _ => 'Moved ${_tracks(picked.length)} after the playing one',
+        }, onUndo: undo);
+      case QueueBulk.savePlaylist:
+        final items = widget.player.state.playback.playlist.items;
+        final saved = await _queue.saveAsPlaylist([
+          for (final i in picked)
+            if (i < items.length) items[i],
+        ]);
+        if (saved && mounted) {
+          _say('Saved ${_tracks(picked.length)} as a playlist');
+        }
+      case QueueBulk.remove:
+        break;
+    }
+  }
+
+  Future<void> _more(QueueMore action) async {
+    switch (action) {
+      case QueueMore.removeFailed:
+        final outcomes = widget.details.outcomes.value;
+        final (n, undo) = await _queue.removeWhere(
+          (_, m) => outcomes[m]?.end == EntryEnd.failed,
+        );
+        if (n > 0 && mounted) {
+          _say('Removed ${_tracks(n)} that failed', onUndo: undo);
+        }
+      case QueueMore.removeDuplicates:
+        final (n, undo) = await _queue.removeDuplicates();
+        if (!mounted) return;
+        _say(
+          n == 0 ? 'No duplicates' : 'Removed ${_tracks(n)} twice in the queue',
+          onUndo: n == 0 ? null : undo,
+        );
+      case QueueMore.shuffleOnce:
+        final undo = await _queue.shuffleOnce();
+        if (undo != null && mounted) _say('Shuffled the queue', onUndo: undo);
+      case QueueMore.clear:
+        await _clear();
+    }
+  }
+
+  Future<void> _add(QueueAddWay way) async {
+    switch (way) {
+      case QueueAddWay.files:
+        await _queue.addFiles();
+      case QueueAddWay.folder:
+        await _queue.addFolder();
+      case QueueAddWay.url:
+        _addUrl.open();
+      case QueueAddWay.playlist:
+        await _loadPlaylist();
+    }
+  }
+
+  /// The indices last told to the side panel.
+  List<int> _shownPicked = const [];
+
+  void _onPicked(List<int> picked) {
+    _shownPicked = picked;
+    _publishSelection();
+  }
+
+  /// Hands the picked entries to the side panel while this page shows.
+  void _publishSelection() {
+    final selection = QueueSelectionScope.read(context);
+    if (selection == null) return;
+    final items = widget.player.state.playback.playlist.items;
+    final shown = TickerMode.valuesOf(context).enabled;
+    final next = !shown
+        ? const <Media>[]
+        : [
+            for (final i in _shownPicked)
+              if (i < items.length) items[i],
+          ];
+    if (listEquals(next, selection.value)) return;
+    selection.value = next;
+  }
+
+  Widget _board(BuildContext context, Playlist playlist) {
+    final items = playlist.items;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _publishSelection();
+    });
+    final apple =
+        Theme.of(context).platform == TargetPlatform.macOS ||
+        Theme.of(context).platform == TargetPlatform.iOS;
+    return CallbackShortcuts(
+      bindings: {
+        SingleActivator(LogicalKeyboardKey.keyF, control: !apple, meta: apple):
+            _findFocus.requestFocus,
+      },
+      child: UrlEntry(
+        onAdd: _queue.addUrl,
+        child: ListenableBuilder(
+          listenable: Listenable.merge([
+            widget.details.details,
+            widget.details.outcomes,
+            _find,
+          ]),
+          builder: (context, _) {
+            final details = widget.details.details.value;
+            final outcomes = widget.details.outcomes.value;
+            var total = Duration.zero;
+            for (final m in items) {
+              total += QueueRowInfo.of(m, details[m]).duration ?? Duration.zero;
+            }
+            final path = widget.player.state.file.playlistPath;
+            final groups = groupsOf(
+              items,
+              playlistPath: path,
+              home: homeFolder(),
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                QueueBoardToolbar(
+                  count: items.length,
+                  total: total,
+                  failed: failedIn(items, outcomes),
+                  find: _find,
+                  findFocus: _findFocus,
+                  onAddFiles: _queue.addFiles,
+                  addUrl: _addUrl,
+                  onAddMenu: (at) async {
+                    final way = await showAddMenu(
+                      context,
+                      at,
+                      canFolder: canPickFolder,
+                    );
+                    if (way != null) await _add(way);
+                  },
+                  onMore: (at) async {
+                    final picked = await showQueueMoreMenu(
+                      context,
+                      at,
+                      anyFailed: failedIn(items, outcomes) > 0,
+                      empty: items.isEmpty,
+                    );
+                    if (picked != null) await _more(picked);
+                  },
+                ),
+                Expanded(
+                  child: items.isEmpty
+                      ? QueueEmpty(
+                          onAddFiles: _queue.addFiles,
+                          onAddFolder: _queue.addFolder,
+                          onLoadPlaylist: _loadPlaylist,
+                          onBrowseStreams: GoRouter.maybeOf(context) == null
+                              ? null
+                              : () => GoRouter.of(
+                                  context,
+                                ).go(Section.stream.path),
+                        )
+                      : Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: QueueList(
+                            table: true,
+                            filter: _find.text,
+                            groups: groups,
+                            groupHeader: (g) {
+                              var t = Duration.zero;
+                              for (var i = g.start; i < g.end; i++) {
+                                t +=
+                                    QueueRowInfo.of(
+                                      items[i],
+                                      details[items[i]],
+                                    ).duration ??
+                                    Duration.zero;
+                              }
+                              return QueueGroupHeader(
+                                group: g,
+                                total: t,
+                                onPrevious: g.source == QueueSource.playlist
+                                    ? _queue.previousPlaylist
+                                    : null,
+                                onNext: g.source == QueueSource.playlist
+                                    ? _queue.nextPlaylist
+                                    : null,
+                                onMenu: (at) => _groupMenu(g, at),
+                              );
+                            },
+                            playlist: playlist,
+                            details: details,
+                            outcomes: outcomes,
+                            controller: _queue,
+                            selected: _selected?.resolve(items),
+                            onSelect: (i) => _select(items, i),
+                            onAction: (a, i) => _onAction(a, i, split: true),
+                            onRemove: _removeAt,
+                            onPicked: _onPicked,
+                            onBulk: _bulk,
+                          ),
+                        ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _groupMenu(QueueGroup g, Offset at) async {
+    final picked = await showStudioMenu<int>(
+      context,
+      position: at,
+      title: g.title,
+      items: const [
+        StudioMenuItem(
+          value: 0,
+          label: 'Save as playlist',
+          icon: Icons.playlist_add_rounded,
+        ),
+        StudioMenuItem(
+          value: 1,
+          label: 'Remove these',
+          icon: Icons.close_rounded,
+          destructive: true,
+        ),
+      ],
+    );
+    if (picked == 0) {
+      await _bulk(QueueBulk.savePlaylist, [
+        for (var i = g.start; i < g.end; i++) i,
+      ]);
+    } else if (picked == 1) {
+      final (n, undo) = await _queue.removeWhere(
+        (i, _) => i >= g.start && i < g.end,
+      );
+      if (n > 0 && mounted) _say('Removed ${_tracks(n)}', onUndo: undo);
+    }
   }
 
   /// Empties the queue at once, with an undo instead of a question.
@@ -124,13 +409,11 @@ class _QueueViewState extends State<QueueView> {
   }
 
   void _offerUndo(String message, QueueSnapshot before) {
-    showStudioSnack(
-      context,
+    _say(
       message,
-      actionLabel: undoLabel,
-      onAction: () async {
+      onUndo: () async {
         if (!await _queue.putBack(before) && mounted) {
-          showStudioSnack(context, QueueSnapshot.changedMessage);
+          _say(QueueSnapshot.changedMessage);
         }
       },
     );
@@ -247,16 +530,16 @@ class _QueueViewState extends State<QueueView> {
       );
     }
     final toast = ++_undoToast;
-    final shown = ScaffoldMessenger.maybeOf(context)?.showStudioSnack(
-      count == 1 ? 'Removed "$title"' : 'Removed $count tracks',
-      actionLabel: undoLabel,
-      onAction: _queue.undoRemovals,
+    final board = _boardShape;
+    _say(
+      count == 1
+          ? 'Removed "$title"${board ? ' from the queue' : ''}'
+          : 'Removed $count tracks${board ? ' from the queue' : ''}',
+      onUndo: _queue.undoRemovals,
+      onGone: () {
+        if (toast == _undoToast) _queue.forgetRemovals();
+      },
     );
-    shown?.closed.then((reason) {
-      if (toast == _undoToast && reason != SnackBarClosedReason.action) {
-        _queue.forgetRemovals();
-      }
-    });
     return true;
   }
 
@@ -333,6 +616,7 @@ class _QueueViewState extends State<QueueView> {
         if (selected != null) {
           _selected = EntryRef(items[selected], selected);
         }
+        if (_boardShape) return _board(context, playlist);
         // The detail pane follows the selection, else the current entry.
         final shown = selected ?? (playlist.index >= 0 ? playlist.index : null);
         return LayoutBuilder(

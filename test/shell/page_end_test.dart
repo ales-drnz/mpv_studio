@@ -111,8 +111,14 @@ void main() {
     return edgeOf(tester);
   }
 
+  /// The page: its frame, or the desktop Queue, which has its own
+  /// toolbar and no frame (the design board's).
+  Finder pageOf() => find.byType(PageFrame).evaluate().isNotEmpty
+      ? find.byType(PageFrame)
+      : find.byType(QueueView);
+
   double gutterOf(WidgetTester tester) =>
-      tester.element(find.byType(PageFrame)).layout.gutter;
+      tester.element(pageOf()).layout.gutter;
 
   /// Scroll chrome, painted over the whole view: not an item.
   bool chrome(CustomPainter? p) =>
@@ -186,10 +192,7 @@ void main() {
               .evaluate()
               .toSet();
     final scrollables = find
-        .descendant(
-          of: find.byType(PageFrame),
-          matching: find.byType(Scrollable),
-        )
+        .descendant(of: pageOf(), matching: find.byType(Scrollable))
         .evaluate()
         .where((e) => !skip.contains(e))
         .map((e) => (e as StatefulElement).state as ScrollableState)

@@ -64,6 +64,14 @@ class QueueFakePlayer extends FakePlayer {
   }
 
   @override
+  Future<void> insert(int index, Media media) async {
+    calls.add('insert $index ${media.uri}');
+    final current = state.playback.playlist.index;
+    final next = [...items]..insert(index, media);
+    _set(next, current >= index && current >= 0 ? current + 1 : current);
+  }
+
+  @override
   Future<void> remove(int index) async {
     if (index < 0 || index >= items.length) {
       throw RangeError.index(index, items, 'index');

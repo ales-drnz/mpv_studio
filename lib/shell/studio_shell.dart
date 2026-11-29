@@ -15,6 +15,7 @@ import 'ui_memory.dart';
 import 'sections.dart';
 import 'shell_frame.dart';
 import 'snack_clearance.dart';
+import 'status_notes.dart';
 
 /// The navigation behaviour of the app around the routed section bodies
 /// ([navigationShell]): section switching (also Ctrl+1 to Ctrl+8, which
@@ -69,6 +70,12 @@ class _StudioShellState extends State<StudioShell> {
 
   final _registry = CommandRegistry();
   late final DockController _dock;
+
+  /// The status bar's note, with its Undo.
+  final _notes = StatusNotes();
+
+  /// What the Queue page has picked, for the side panel.
+  final _queueSelection = QueueSelection();
 
   /// The next launch opens the panel as this one left it.
   void _keepDock() {
@@ -187,6 +194,8 @@ class _StudioShellState extends State<StudioShell> {
     }
     _registry.dispose();
     _dock.dispose();
+    _notes.dispose();
+    _queueSelection.dispose();
     _page.dispose();
     super.dispose();
   }
@@ -348,36 +357,45 @@ class _StudioShellState extends State<StudioShell> {
                 () => _dock.show(DockTab.info),
               ),
             },
-            child: DockScope(
-              controller: widget.dock == null ? null : _dock,
-              child: CommandScope(
-                registry: _registry,
-                child: CommandShortcuts(
-                  registry: _registry,
-                  child: CommandPaletteHost(
-                    registry: _registry,
-                    child: SnackClearanceHost(
-                      child: Scaffold(
-                        backgroundColor: Tokens.bg,
-                        resizeToAvoidBottomInset: false,
-                        body: ShellFrame(
-                          section: section,
-                          onSelect: _select,
-                          body: Focus(focusNode: _page, child: _shell),
-                          // Now Playing shows the full transport on phones and
-                          // tablets; on a desktop the bar stays, invariant.
-                          miniPlayer:
-                              section == Section.nowPlaying &&
-                                  context.layout.navigation !=
-                                      ShellNavigation.sidebar
-                              ? null
-                              : mini,
-                          statusBar: widget.statusBar,
-                          onCloseNowPlaying: _closeNowPlaying,
-                          sidebarTrailing: widget.sidebarTrailing,
-                          dock: widget.dock == null
-                              ? null
-                              : (context) => widget.dock!(context, _dock),
+            child: StatusNotesScope(
+              notes: widget.statusBar == null ? null : _notes,
+              child: QueueSelectionScope(
+                selection: widget.dock == null ? null : _queueSelection,
+                child: StatusNoteShortcuts(
+                  notes: _notes,
+                  child: DockScope(
+                    controller: widget.dock == null ? null : _dock,
+                    child: CommandScope(
+                      registry: _registry,
+                      child: CommandShortcuts(
+                        registry: _registry,
+                        child: CommandPaletteHost(
+                          registry: _registry,
+                          child: SnackClearanceHost(
+                            child: Scaffold(
+                              backgroundColor: Tokens.bg,
+                              resizeToAvoidBottomInset: false,
+                              body: ShellFrame(
+                                section: section,
+                                onSelect: _select,
+                                body: Focus(focusNode: _page, child: _shell),
+                                // Now Playing shows the full transport on phones and
+                                // tablets; on a desktop the bar stays, invariant.
+                                miniPlayer:
+                                    section == Section.nowPlaying &&
+                                        context.layout.navigation !=
+                                            ShellNavigation.sidebar
+                                    ? null
+                                    : mini,
+                                statusBar: widget.statusBar,
+                                onCloseNowPlaying: _closeNowPlaying,
+                                sidebarTrailing: widget.sidebarTrailing,
+                                dock: widget.dock == null
+                                    ? null
+                                    : (context) => widget.dock!(context, _dock),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),

@@ -7,6 +7,8 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../features/engine/engine_format.dart';
 import '../ui/glyphs.dart';
 import '../ui/tokens.dart';
+import '../shell/command_palette.dart' show KeyCap;
+import 'status_notes.dart';
 import '../ui/widgets/focus_ring.dart';
 
 /// The status bar at the foot of a wide window: the engine's state at a
@@ -296,7 +298,9 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
                         ],
                       ),
                     ),
-                    if (widget.message case final m?)
+                    if (StatusNotesScope.maybeOf(context)?.note case final n?)
+                      seg(_NoteView(note: n, style: style))
+                    else if (widget.message case final m?)
                       seg(m)
                     else if (widget.memoryBytes case final mem?)
                       seg(
@@ -355,6 +359,67 @@ class _LogLink extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The status bar's note: the message, then Undo and its key when the
+/// change can be taken back.
+class _NoteView extends StatelessWidget {
+  const _NoteView({required this.note, required this.style});
+
+  final StatusNote note;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final undo = note.onUndo;
+    final apple =
+        defaultTargetPlatform == TargetPlatform.macOS ||
+        defaultTargetPlatform == TargetPlatform.iOS;
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: [
+          Flexible(
+            child: Text(
+              note.message,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style.copyWith(color: Tokens.fg),
+            ),
+          ),
+          if (undo != null) ...[
+            Semantics(
+              button: true,
+              label: 'Undo',
+              excludeSemantics: true,
+              onTap: () => StatusNotesScope.read(context)?.undo(),
+              child: FocusRing(
+                child: InkWell(
+                  onTap: () => StatusNotesScope.read(context)?.undo(),
+                  customBorder: Tokens.shape(Tokens.rXs),
+                  child: Text(
+                    'Undo',
+                    style: style.copyWith(
+                      color: Tokens.fg,
+                      fontWeight: FontWeight.w600,
+                      decoration: TextDecoration.underline,
+                      decorationColor: Tokens.fg,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            ExcludeSemantics(
+              child: KeyCap(apple ? 'Cmd Z' : 'Ctrl Z', fontSize: 10.5),
+            ),
+          ],
+        ],
       ),
     );
   }

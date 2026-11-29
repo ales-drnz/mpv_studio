@@ -12,6 +12,9 @@ import '../../../ui/widgets/button_group.dart';
 import '../../../ui/widgets/reorder_proxy.dart';
 import '../queue_controller.dart';
 import '../queue_details.dart';
+import '../../../ui/glyphs.dart';
+import '../queue_groups.dart';
+import 'queue_table.dart';
 import 'queue_tile.dart';
 
 /// What the row menu offers.
@@ -25,6 +28,9 @@ enum QueueAction {
   replace,
   remove,
 }
+
+/// What the selection's toolbar does to the picked entries.
+enum QueueBulk { playNext, toTop, toBottom, savePlaylist, remove }
 
 /// The menu items for the entry at [index] of a queue of [count] entries
 /// whose current entry is [current].
@@ -98,7 +104,35 @@ class QueueList extends StatefulWidget {
     required this.onSelect,
     required this.onAction,
     required this.onRemove,
+    this.table = false,
+    this.filter = '',
+    this.groups = const [],
+    this.groupHeader,
+    this.onPicked,
+    this.onBulk,
   });
+
+  /// The design board's dense table (a desktop): rows of 44 in columns,
+  /// a header for each run of [groups], the selection's toolbar with
+  /// Play next, Move, Save as playlist and Remove.
+  final bool table;
+
+  /// Shows only the entries whose title, artist or album holds it,
+  /// ignoring case; reordering waits while it is set.
+  final String filter;
+
+  /// The runs of entries from one source, in the table.
+  final List<QueueGroup> groups;
+
+  /// Builds a group's header in the table.
+  final Widget Function(QueueGroup group)? groupHeader;
+
+  /// The picked entries changed (Ctrl and Shift clicks, Ctrl+A), with the
+  /// single selection when nothing is picked.
+  final ValueChanged<List<int>>? onPicked;
+
+  /// Runs the selection toolbar's [QueueBulk] on the picked entries.
+  final Future<void> Function(QueueBulk action, List<int> picked)? onBulk;
 
   final Playlist playlist;
   final Map<Media, LoadedDetails> details;
@@ -349,8 +383,253 @@ class _QueueListState extends State<QueueList> {
     if (mounted && !removed) setState(() => _dismissed = null);
   }
 
+  /// The picked set last told to [QueueList.onPicked].
+  List<int>? _told;
+
+  void _tellPicked() {
+    final now = _picked.isNotEmpty
+        ? (_picked.toList()..sort())
+        : [?widget.selected];
+    if (_told != null && listEquals(_told, now)) return;
+    _told = now;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onPicked?.call(now);
+    });
+  }
+
+  bool _matches(int i) {
+    final f = widget.filter.trim().toLowerCase();
+    if (f.isEmpty) return true;
+    final info = QueueRowInfo.of(_items[i], widget.details[_items[i]]);
+    return [
+      info.title,
+      ?info.artist,
+      ?info.album,
+    ].any((t) => t.toLowerCase().contains(f));
+  }
+
+  Future<void> _bulk(QueueBulk action) async {
+    final picked = _picked.toList()..sort();
+    if (action == QueueBulk.remove) {
+      await _removePicked();
+      return;
+    }
+    if (action != QueueBulk.savePlaylist) setState(_picked.clear);
+    await widget.onBulk?.call(action, picked);
+  }
+
+  Widget _table(BuildContext context) {
+    final items = _items;
+    final filtering = widget.filter.trim().isNotEmpty;
+    final rows = [
+      for (var i = 0; i < items.length; i++)
+        if (_matches(i)) i,
+    ];
+    final starts = {for (final g in widget.groups) g.start: g};
+    bool washed(int i) => i == widget.selected || _picked.contains(i);
+    final list = Focus(
+      focusNode: _focus,
+      onKeyEvent: _onKey,
+      child: ReorderableListView.builder(
+        scrollController: _scroll,
+        padding: PageEnd.padding(context),
+        buildDefaultDragHandles: false,
+        proxyDecorator: reorderProxy(shape: Tokens.shape(10)),
+        itemCount: rows.length,
+        onReorderItem: (from, to) {
+          if (!filtering) widget.controller.move(rows[from], rows[to]);
+        },
+        itemBuilder: (context, row) {
+          final i = rows[row];
+          final item = items[i];
+          final rowKey = _rowKeys.putIfAbsent(i, GlobalKey.new);
+          final outcome = widget.outcomes[item];
+          final failed = outcome?.end == EntryEnd.failed;
+          final group = filtering ? null : starts[i];
+          final prev = row > 0 ? rows[row - 1] : null;
+          final tile = QueueTableRow(
+            index: i,
+            row: row,
+            media: item,
+            info: QueueRowInfo.of(item, widget.details[item]),
+            format: failed
+                ? failureShort(outcome!)
+                : entryFormat(item, widget.details[item]),
+            player: widget.controller.player,
+            failed: failed,
+            current: i == widget.playlist.index,
+            selected: washed(i),
+            lineAbove:
+                prev != null && group == null && !washed(i) && !washed(prev),
+            onTap: () => _click(i),
+            onPlay: () => widget.onAction(QueueAction.play, i),
+            onMore: (at) => _openMenu(i, at),
+          );
+          return KeyedSubtree(
+            key: ValueKey('${item.uri}#$i'),
+            child: KeyedSubtree(
+              key: rowKey,
+              child: group == null || widget.groupHeader == null
+                  ? tile
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [widget.groupHeader!(group), tile],
+                    ),
+            ),
+          );
+        },
+      ),
+    );
+    final fg = Tokens.onAccent;
+    final n = _picked.length;
+    Widget action(Glyph g, String label, QueueBulk a, {bool danger = false}) {
+      final color = danger ? Tokens.onAccentRed : fg;
+      return _BarButton(
+        glyph: g,
+        label: label,
+        color: color,
+        onTap: () => _bulk(a),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const QueueTableHead(),
+        Expanded(
+          child: Stack(
+            children: [
+              Positioned.fill(child: list),
+              if (n > 0)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  // 20 over the foot of the table, as the board has it.
+                  bottom: 20,
+                  child: Center(
+                    child: FloatingToolbar(
+                      vibrant: true,
+                      semanticLabel: 'Selected tracks',
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(left: 6, right: 14),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 8,
+                            children: [
+                              Semantics(
+                                button: true,
+                                label: 'Clear the selection',
+                                excludeSemantics: true,
+                                onTap: () => setState(_picked.clear),
+                                child: Tooltip(
+                                  message: 'Clear the selection (Esc)',
+                                  child: InkWell(
+                                    onTap: () => setState(_picked.clear),
+                                    customBorder: const CircleBorder(),
+                                    child: Container(
+                                      width: 32,
+                                      height: 32,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: Tokens.onAccentWash,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: GlyphIcon(
+                                        Glyphs.close,
+                                        size: 18,
+                                        color: fg,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                n == 1 ? '1 selected' : '$n selected',
+                                style: Tokens.label.copyWith(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: fg,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          width: 1,
+                          height: 24,
+                          margin: const EdgeInsets.symmetric(horizontal: 4),
+                          color: fg.withValues(alpha: 0.2),
+                        ),
+                        action(
+                          Glyphs.playnext,
+                          'Play next',
+                          QueueBulk.playNext,
+                        ),
+                        Builder(
+                          builder: (context) => _BarButton(
+                            glyph: Glyphs.move,
+                            label: 'Move',
+                            trailing: Glyphs.chevronDown,
+                            color: fg,
+                            onTap: () async {
+                              final box =
+                                  context.findRenderObject() as RenderBox?;
+                              final at = box?.localToGlobal(
+                                box.size.topLeft(Offset.zero),
+                              );
+                              final picked = await showStudioMenu<QueueBulk>(
+                                context,
+                                position: at,
+                                items: const [
+                                  StudioMenuItem(
+                                    value: QueueBulk.toTop,
+                                    label: 'To the top',
+                                    icon: Icons.vertical_align_top_rounded,
+                                  ),
+                                  StudioMenuItem(
+                                    value: QueueBulk.playNext,
+                                    label: 'After the playing track',
+                                    icon: Icons.queue_play_next_rounded,
+                                  ),
+                                  StudioMenuItem(
+                                    value: QueueBulk.toBottom,
+                                    label: 'To the bottom',
+                                    icon: Icons.vertical_align_bottom_rounded,
+                                  ),
+                                ],
+                              );
+                              if (picked != null) await _bulk(picked);
+                            },
+                          ),
+                        ),
+                        action(
+                          Glyphs.playlistSave,
+                          'Save as playlist',
+                          QueueBulk.savePlaylist,
+                        ),
+                        action(
+                          Glyphs.trash,
+                          'Remove',
+                          QueueBulk.remove,
+                          danger: true,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    _tellPicked();
+    if (widget.table) return _table(context);
     final layout = context.layout;
     final touch = layout.isTouch;
     final items = _items;
@@ -486,6 +765,56 @@ class _SwipeBackground extends StatelessWidget {
               Text('Remove', style: Tokens.label.copyWith(color: Tokens.red)),
             ],
           ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// A button of the selection's toolbar: its icon, its label, maybe a
+/// chevron, in [color] on the accent.
+class _BarButton extends StatelessWidget {
+  const _BarButton({
+    required this.glyph,
+    required this.label,
+    required this.color,
+    required this.onTap,
+    this.trailing,
+  });
+
+  final Glyph glyph;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+  final Glyph? trailing;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: label,
+    excludeSemantics: true,
+    onTap: onTap,
+    child: InkWell(
+      onTap: onTap,
+      customBorder: Tokens.pill,
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            GlyphIcon(glyph, size: 18, color: color),
+            Text(
+              label,
+              style: Tokens.label.copyWith(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
+            ),
+            if (trailing case final t?) GlyphIcon(t, size: 16, color: color),
+          ],
         ),
       ),
     ),

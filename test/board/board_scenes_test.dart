@@ -7,7 +7,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
+import 'package:mpv_studio/features/queue/queue_details.dart';
+import 'package:mpv_studio/features/queue/queue_page.dart';
+import 'package:mpv_studio/shell/status_notes.dart';
+import 'package:mpv_studio/studio/playback_issues.dart';
+import 'package:mpv_studio/util/home_folder.dart';
 import 'package:mpv_studio/features/stream/favorites_controller.dart';
 import 'package:mpv_studio/shell/desktop_shell.dart';
 import 'package:mpv_studio/shell/inspector_dock.dart';
@@ -168,10 +175,12 @@ void main() {
     bool dock = true,
     String dockTab = 'upNext',
     Size size = const Size(1440, 900),
+    PlaybackFake? given,
+    QueueDetails? details,
   }) async {
     setStudioView(tester, size);
     usePalette(palette);
-    final player = boardPlayer();
+    final player = given ?? boardPlayer();
     final rack = RackController(
       FakeEngine(const [
         BassEffect(gain: 4.5, frequency: 120),
@@ -191,6 +200,7 @@ void main() {
           dock: (context, controller) => InspectorDock(
             controller: controller,
             player: player,
+            details: details?.details,
             onOpenQueue: () {},
           ),
           statusBar: (context) => StudioStatusBar(
@@ -201,7 +211,9 @@ void main() {
             memoryBytes: () => 96 << 20,
           ),
           sidebarTrailing: (context, s) => switch (s) {
-            Section.queue => SidebarCount(queue.length),
+            Section.queue => SidebarCount(
+              player.state.playback.playlist.items.length,
+            ),
             Section.effects => const SidebarDot(),
             Section.console => const SidebarBadge(2),
             _ => null,
@@ -215,6 +227,8 @@ void main() {
               onOpenFiles: () {},
               onOpenStream: () {},
             )
+          : s == Section.queue && details != null
+          ? QueueView(player: player, guard: unguarded, details: details)
           : DemoPage(section: s),
     );
     addTearDown(router.dispose);
@@ -245,6 +259,193 @@ void main() {
   testWidgets('now playing dark', (tester) async {
     await pumpBoard(tester, section: Section.nowPlaying, palette: Palette.dark);
     await shot('now-playing-desktop-dark');
+  });
+
+  testWidgets('queue dark: the table, a selection, the panel on it', (
+    tester,
+  ) async {
+    final home = homeFolder() ?? '/home/user';
+    // The board's rows: road-trip.m3u's, then Jellyfin's recently added.
+    const local = [
+      ('Kveld', 'Aurora Lind', 'Nordlys', 'flac', 252, 'FLAC 44.1/16'),
+      ('Departures', 'Juniper Avenue', 'Night Ferry', 'mp3', 562, 'MP3 320'),
+      (
+        'Low Tide Hours',
+        'Juniper Avenue',
+        'Night Ferry',
+        'mp3',
+        365,
+        'MP3 320',
+      ),
+      (
+        'Paper Lanterns',
+        'Halvorsen Trio',
+        'Portrait in Jazz',
+        'flac',
+        337,
+        'FLAC 96',
+      ),
+      (
+        'Glass Harbour',
+        'Mara Okafor',
+        'Glass Harbour',
+        'opus',
+        228,
+        'Opus 160',
+      ),
+      ('Slow Orbit', 'Tessellate', 'Field Lines', 'flac', 351, 'FLAC 44.1/16'),
+      ('Copper Sky', 'Tessellate', 'Field Lines', 'flac', 267, 'FLAC 44.1/16'),
+      (
+        'Wintering',
+        'Halvorsen Trio',
+        'Portrait in Jazz',
+        'flac',
+        434,
+        'FLAC 96',
+      ),
+      (
+        'Small Hours (live)',
+        'Halvorsen Trio',
+        'Portrait in Jazz',
+        'flac',
+        482,
+        'FLAC 96',
+      ),
+      ('Paper Moon Waltz', 'Ines Calder', 'Quiet Rooms', 'm4a', 211, 'AAC 256'),
+      ('Rue des Cascades', 'Ines Calder', 'Quiet Rooms', 'flac', 178, ''),
+      ('North Window', 'Aurora Lind', 'Nordlys', 'flac', 306, 'FLAC 44.1/16'),
+    ];
+    const remote = [
+      ('Harbour Lights', 'Mara Okafor', 'Glass Harbour', 280),
+      ('Fieldwork', 'Tessellate', 'Field Lines', 372),
+      ('Kite Season', 'Ines Calder', 'Quiet Rooms', 244),
+      ('Low Sun', 'Aurora Lind', 'Nordlys', 301),
+    ];
+    final items = [
+      for (final (t, a, al, ext, secs, _) in local)
+        Media(
+          '$home/Music/$a/$al/$t.$ext',
+          extras: {
+            'title': t,
+            'artist': a,
+            'album': al,
+            'durationMs': secs * 1000,
+          },
+        ),
+      for (var i = 0; i < 300; i++)
+        Media(
+          'https://jellyfin.home.lan:8096/Audio/7c1e$i/stream.opus?static=true',
+          extras: {
+            'title': remote[i % 4].$1,
+            'artist': remote[i % 4].$2,
+            'album': remote[i % 4].$3,
+            'durationMs': remote[i % 4].$4 * 1000,
+            'server': 'jellyfin',
+            'serverId': '7c1e$i',
+            'context': 'Recently added',
+          },
+        ),
+    ];
+    final player = boardPlayer()
+      ..emit(
+        (s) => s.copyWith(
+          playlist: Playlist(items, index: 3),
+          playlistPath: '$home/Music/Playlists/road-trip.m3u',
+        ),
+      );
+    // What the engine read of each entry as it played, and the 404.
+    final playlist = StreamController<Playlist>.broadcast(sync: true);
+    final loaded = StreamController<void>.broadcast(sync: true);
+    final ended = StreamController<MpvFileEndedEvent>.broadcast(sync: true);
+    final errors = StreamController<PlayerError>.broadcast(sync: true);
+    var audio = const AudioParams();
+    double? bitrate;
+    final details = QueueDetails(
+      playlist: playlist.stream,
+      loaded: loaded.stream,
+      changes: const [],
+      snapshot: () => (
+        metadata: const {},
+        mediaTitle: '',
+        duration: Duration.zero,
+        audio: audio,
+        bitrate: bitrate,
+      ),
+      endFile: ended.stream,
+      errors: errors.stream,
+    );
+    addTearDown(details.dispose);
+    for (final (i, row) in local.indexed) {
+      playlist.add(Playlist(items, index: i));
+      final f = row.$6;
+      if (f.isEmpty) {
+        ended.add(
+          const MpvFileEndedEvent(reason: MpvEndFileReason.error, error: -13),
+        );
+        errors.add(
+          const EndFileError(
+            reason: MpvEndFileReason.error,
+            code: -13,
+            message: 'HTTP error 404 Not Found',
+          ),
+        );
+        continue;
+      }
+      final parts = f.split(' ');
+      final rate = parts[1].split('/');
+      audio = AudioParams(
+        codec: switch (parts[0]) {
+          'MP3' => 'mp3',
+          'Opus' => 'opus',
+          'AAC' => 'aac',
+          _ => 'flac',
+        },
+        sampleRate: parts[0] == 'FLAC'
+            ? (double.parse(rate[0]) * 1000).round()
+            : 44100,
+        format: rate.length > 1 ? Format.s16 : Format.s32,
+      );
+      bitrate = parts[0] == 'FLAC' ? null : double.parse(rate[0]) * 1000;
+      loaded.add(null);
+      if (i != 3) {
+        ended.add(
+          const MpvFileEndedEvent(reason: MpvEndFileReason.stop, error: 0),
+        );
+      }
+    }
+    playlist.add(Playlist(items, index: 3));
+    await pumpBoard(
+      tester,
+      section: Section.queue,
+      palette: Palette.dark,
+      dockTab: 'info',
+      given: player,
+      details: details,
+    );
+    // Rows 6, 7 and 9 picked; the pointer over row 8.
+    Finder row(String title) => find.descendant(
+      of: find.byType(ReorderableListView),
+      matching: find.text(title),
+    );
+    await tester.tap(row('Slow Orbit'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.tap(row('Copper Sky'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(row('Small Hours (live)'));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump(const Duration(milliseconds: 400));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: tester.getCenter(row('Wintering')));
+    await mouse.moveTo(tester.getCenter(row('Wintering')));
+    StatusNotesScope.read(
+      tester.element(find.byType(QueueView)),
+    )!.show('Removed 2 tracks from the queue', onUndo: () {});
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await shot('queue-desktop-dark');
   });
 
   testWidgets('now playing light, panel on Info', (tester) async {

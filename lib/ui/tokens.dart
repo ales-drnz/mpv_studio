@@ -58,6 +58,14 @@ class Tokens {
   static Color get accentWash => Palette.active.accentWash;
   static Color get accentContainer => Palette.active.accentContainer;
   static Color get onAccentContainer => Palette.active.onAccentContainer;
+
+  /// A destructive action on the accent (the selection toolbar's Remove):
+  /// a deep red on dark's white accent, a light one on light's graphite.
+  static Color get onAccentRed =>
+      Palette.active.isDark ? const Color(0xFFB3261E) : const Color(0xFFFFB4AB);
+
+  /// A soft disc on the accent (the selection toolbar's close button).
+  static Color get onAccentWash => const Color(0x2E7F7F7F);
   static Color get tonal => Palette.active.tonal;
   static Color get onTonal => Palette.active.onTonal;
 

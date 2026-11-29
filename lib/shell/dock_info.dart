@@ -1,12 +1,21 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../features/now_playing/track_identity.dart';
+import '../features/queue/queue_details.dart' hide tagOf;
+import '../ui/glyphs.dart';
 import '../ui/tokens.dart';
+import '../ui/widgets/focus_ring.dart';
+import '../ui/widgets/tonal_cover.dart';
+import '../util/duration_format.dart';
+import '../util/home_folder.dart';
+import '../util/show_in_folder.dart';
+import 'status_notes.dart';
 import '../util/delivery.dart';
 import '../util/media_labels.dart';
 
@@ -15,7 +24,16 @@ import '../util/media_labels.dart';
 /// comes over the network), the values in mono on the right, a coloured
 /// note on a card where colour says something (lossless, resampled).
 class DockInfo extends StatefulWidget {
-  const DockInfo({super.key, required this.player, this.loudnessSeed});
+  const DockInfo({
+    super.key,
+    required this.player,
+    this.loudnessSeed,
+    this.details,
+  });
+
+  /// What the engine read of the queue's entries, for a selection's
+  /// summary.
+  final ValueListenable<Map<Media, LoadedDetails>>? details;
 
   final PlayerApi player;
   final LoudnessScan? Function()? loudnessSeed;
@@ -264,10 +282,25 @@ class DockInfoState extends State<DockInfo> {
   Future<void> copy() => Clipboard.setData(ClipboardData(text: asText()));
 
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-    children: [for (final c in cards()) _Card(c)],
-  );
+  Widget build(BuildContext context) {
+    final picked = QueueSelectionScope.maybeOf(context)?.value ?? const [];
+    if (picked.isNotEmpty) {
+      return ValueListenableBuilder(
+        valueListenable: widget.details ?? _noDetails,
+        builder: (context, details, _) => SelectionInfo(
+          picked: picked,
+          items: widget.player.state.playback.playlist.items,
+          details: details,
+        ),
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      children: [for (final c in cards()) _Card(c)],
+    );
+  }
+
+  static final _noDetails = ValueNotifier<Map<Media, LoadedDetails>>(const {});
 }
 
 extension on String {
@@ -382,6 +415,299 @@ class _Card extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// The side panel's Info for entries picked on the Queue page: their
+/// covers stacked, how many and which rows, a summary (length, artists,
+/// albums, sources, formats) and their locations to copy or show.
+class SelectionInfo extends StatelessWidget {
+  const SelectionInfo({
+    super.key,
+    required this.picked,
+    required this.items,
+    required this.details,
+  });
+
+  final List<Media> picked;
+  final List<Media> items;
+  final Map<Media, LoadedDetails> details;
+
+  static String _plusMore(List<String> names) => names.isEmpty
+      ? Tokens.noValue
+      : names.length == 1
+      ? names.first
+      : '${names.first} +${names.length - 1}';
+
+  @override
+  Widget build(BuildContext context) {
+    final infos = [for (final m in picked) QueueRowInfo.of(m, details[m])];
+    var total = Duration.zero;
+    var unknown = false;
+    for (final i in infos) {
+      if (i.duration == null) unknown = true;
+      total += i.duration ?? Duration.zero;
+    }
+    final artists = <String>{for (final i in infos) ?i.artist}.toList();
+    final albums = <String>{for (final i in infos) ?i.album};
+    final sources = <String, int>{};
+    for (final i in infos) {
+      final name = switch (i.origin) {
+        MediaOrigin.file || MediaOrigin.smb => 'Local',
+        final o => o.label,
+      };
+      sources[name] = (sources[name] ?? 0) + 1;
+    }
+    final formats = <String, int>{};
+    for (final m in picked) {
+      final f = entryFormat(m, details[m]).split(' ').first;
+      formats[f] = (formats[f] ?? 0) + 1;
+    }
+    final allLossless = picked.every(
+      (m) => isLossless(entryFormat(m, details[m]).split(' ').first),
+    );
+    final rows = [
+      for (final m in picked)
+        if (items.indexOf(m) case final i when i >= 0) i + 1,
+    ]..sort();
+    final n = picked.length;
+    final locations = [for (final m in picked) shareableLocation(m)];
+    final local = picked.every(
+      (m) => originOf(m) == MediaOrigin.file && !m.uri.contains('://'),
+    );
+    final reveal = local ? showInFolder : null;
+    final cover = Stack(
+      children: [
+        for (final (k, i) in infos.take(3).toList().reversed.indexed)
+          Positioned(
+            left: (math.min(n, 3) - 1 - k) * 12.0,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(Tokens.rSm),
+              child: SizedBox.square(
+                dimension: 52,
+                child: TonalCover(seed: i.album ?? i.title),
+              ),
+            ),
+          ),
+      ],
+    );
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+          child: Row(
+            spacing: 12,
+            children: [
+              SizedBox(
+                width: 52 + 12.0 * (math.min(n, 3) - 1),
+                height: 52,
+                child: cover,
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      n == 1 ? '1 track selected' : '$n tracks selected',
+                      style: Tokens.heading.copyWith(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      '${rows.length == 1 ? 'row' : 'rows'} '
+                      '${rows.take(8).join(', ')}'
+                      '${rows.length > 8 ? '…' : ''}'
+                      ' · follows the selection',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Tokens.body.copyWith(
+                        fontSize: 12.5,
+                        color: Tokens.fgDim,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        _Card((
+          title: 'Selection',
+          note: null,
+          rows: [
+            ('Total time', '${formatDuration(total)}${unknown ? ' +' : ''}'),
+            ('Artists', _plusMore(artists)),
+            ('Albums', '${albums.length}'),
+            (
+              'Sources',
+              [
+                for (final e in sources.entries) '${e.key} ${e.value}',
+              ].join(' · '),
+            ),
+            (
+              'Formats',
+              [
+                for (final e in formats.entries) '${e.key} ×${e.value}',
+                if (allLossless) 'lossless',
+              ].join(' · '),
+            ),
+          ],
+          box: null,
+        )),
+        Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
+          decoration: ShapeDecoration(
+            color: Tokens.surface,
+            shape: Tokens.shape(Tokens.rMd),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    'Locations',
+                    style: Tokens.label.copyWith(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: Tokens.fgFaint,
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 4,
+                  children: [
+                    for (final l in locations.take(6))
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: ShapeDecoration(
+                          color: Tokens.inset,
+                          shape: Tokens.shape(10),
+                        ),
+                        child: Text(
+                          _tilde(l),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Tokens.numeric.copyWith(
+                            fontSize: 11,
+                            height: 1.4,
+                            color: Tokens.fgDim,
+                          ),
+                        ),
+                      ),
+                    if (locations.length > 6)
+                      Text(
+                        'and ${locations.length - 6} more',
+                        style: Tokens.numeric.copyWith(
+                          fontSize: 11,
+                          color: Tokens.fgFaint,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    _SmallButton(
+                      glyph: Glyphs.copy,
+                      label: 'Copy locations',
+                      tonal: true,
+                      onTap: () => Clipboard.setData(
+                        ClipboardData(text: locations.join('\n')),
+                      ),
+                    ),
+                    if (reveal != null)
+                      _SmallButton(
+                        glyph: Glyphs.folder,
+                        label: 'Show in folder',
+                        onTap: () => reveal(picked.first.uri),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  static String _tilde(String path) {
+    final home = homeFolder();
+    if (home == null || home.isEmpty) return path;
+    return path.startsWith('$home/') ? '~${path.substring(home.length)}' : path;
+  }
+}
+
+/// A small button of the panel: 32 high, its icon and label; tonal, or
+/// plain text.
+class _SmallButton extends StatelessWidget {
+  const _SmallButton({
+    required this.glyph,
+    required this.label,
+    required this.onTap,
+    this.tonal = false,
+  });
+
+  final Glyph glyph;
+  final String label;
+  final VoidCallback onTap;
+  final bool tonal;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = tonal ? Tokens.onTonal : Tokens.fg;
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: FocusRing(
+        shape: Tokens.pill,
+        child: Material(
+          color: tonal ? Tokens.tonal : Colors.transparent,
+          shape: Tokens.pill,
+          child: InkWell(
+            onTap: onTap,
+            customBorder: Tokens.pill,
+            child: Container(
+              height: 32,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
+                children: [
+                  GlyphIcon(glyph, size: 16, color: fg),
+                  Text(
+                    label,
+                    style: Tokens.label.copyWith(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: fg,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

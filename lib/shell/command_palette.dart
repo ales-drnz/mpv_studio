@@ -443,9 +443,10 @@ class _PaletteRow extends StatelessWidget {
 /// A key or a chord as the keyboard shows it: mono text in a small
 /// rounded cap. In the palette, the sidebar's search field and tooltips.
 class KeyCap extends StatelessWidget {
-  const KeyCap(this.label, {super.key});
+  const KeyCap(this.label, {super.key, this.fontSize = 11});
 
   final String label;
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -453,7 +454,7 @@ class KeyCap extends StatelessWidget {
     decoration: ShapeDecoration(color: Tokens.surface4, shape: Tokens.shape(6)),
     child: Text(
       label,
-      style: Tokens.numeric.copyWith(fontSize: 11, color: Tokens.fgDim),
+      style: Tokens.numeric.copyWith(fontSize: fontSize, color: Tokens.fgDim),
     ),
   );
 }

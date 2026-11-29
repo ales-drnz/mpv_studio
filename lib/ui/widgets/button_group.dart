@@ -353,7 +353,7 @@ class FloatingToolbar extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: Tokens.s8),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
-                  spacing: Tokens.s4,
+                  spacing: 2,
                   children: children,
                 ),
               ),

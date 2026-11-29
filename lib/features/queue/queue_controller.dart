@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -18,6 +21,50 @@ typedef FolderScanner = Future<List<String>> Function(String folder);
 
 /// Picks one playlist file, null when cancelled.
 typedef PlaylistPicker = Future<String?> Function();
+
+/// Asks where to save [contents] (suggesting [name]) and writes it there;
+/// true when it was written, false when the user gave no place.
+typedef PlaylistSaver = Future<bool> Function(String name, String contents);
+
+/// Saves a playlist through the system's save dialog.
+Future<bool> savePlaylistFile(String name, String contents) async {
+  final at = await getSaveLocation(
+    suggestedName: name,
+    acceptedTypeGroups: const [
+      XTypeGroup(label: 'Playlists', extensions: ['m3u8', 'm3u']),
+    ],
+  );
+  if (at == null) return false;
+  await XFile.fromData(
+    Uint8List.fromList(utf8.encode(contents)),
+    mimeType: 'audio/x-mpegurl',
+    name: name,
+  ).saveTo(at.path);
+  return true;
+}
+
+/// Where [QueueController.moveMany] puts the entries.
+enum QueueMoveTarget { top, bottom, afterCurrent }
+
+/// [items] as an extended M3U playlist: each entry with its length,
+/// artist and title when known.
+String m3uOf(List<Media> items) {
+  final out = StringBuffer('#EXTM3U\n');
+  for (final m in items) {
+    final title = m.extras?['title'];
+    final artist = m.extras?['artist'];
+    final ms = m.extras?['durationMs'];
+    if (title is String && title.isNotEmpty) {
+      final secs = ms is int ? (ms / 1000).round() : -1;
+      final name = artist is String && artist.isNotEmpty
+          ? '$artist - $title'
+          : title;
+      out.writeln('#EXTINF:$secs,$name');
+    }
+    out.writeln(m.uri);
+  }
+  return out.toString();
+}
 
 /// Opens the system picker for one playlist file.
 Future<String?> pickPlaylistFile() async {
@@ -46,8 +93,12 @@ class QueueController {
     this.pickFolder = pickFolderPath,
     this.scanFolder = scanAudioFolder,
     this.pickPlaylist = pickPlaylistFile,
+    this.savePlaylist = savePlaylistFile,
     this.notify,
   });
+
+  /// Writes a playlist file the user names; true when it was written.
+  final PlaylistSaver savePlaylist;
 
   final PlayerApi player;
   final CallGuard guard;
@@ -289,6 +340,130 @@ class QueueController {
     final paths = await pickFiles();
     if (paths.isEmpty) return;
     await guard(() => player.replace(index, mediaFor(paths.first)));
+  }
+
+  /// Reorders the queue to [order] (the entries' indices now, in their
+  /// new places) one move at a time, the playing track going on.
+  Future<void> _reorder(List<int> order) async {
+    final sim = [for (var i = 0; i < order.length; i++) i];
+    for (var t = 0; t < order.length; t++) {
+      if (sim[t] == order[t]) continue;
+      final j = sim.indexOf(order[t]);
+      await move(j, t);
+      sim.insert(t, sim.removeAt(j));
+    }
+  }
+
+  /// The order that takes [order] back.
+  static List<int> _inverse(List<int> order) {
+    final back = List.filled(order.length, 0);
+    for (var t = 0; t < order.length; t++) {
+      back[order[t]] = t;
+    }
+    return back;
+  }
+
+  /// Moves the entries at [picked] together to [target], in their order;
+  /// returns the undo, or null when nothing moved.
+  Future<Future<void> Function()?> moveMany(
+    Iterable<int> picked,
+    QueueMoveTarget target,
+  ) async {
+    final n = _items.length;
+    final cur = player.state.playback.playlist.index;
+    final sel = picked.where((i) => i >= 0 && i < n).toSet().toList()..sort();
+    if (target == QueueMoveTarget.afterCurrent) sel.remove(cur);
+    if (sel.isEmpty) return null;
+    final rest = [
+      for (var i = 0; i < n; i++)
+        if (!sel.contains(i)) i,
+    ];
+    final List<int> order;
+    switch (target) {
+      case QueueMoveTarget.top:
+        order = [...sel, ...rest];
+      case QueueMoveTarget.bottom:
+        order = [...rest, ...sel];
+      case QueueMoveTarget.afterCurrent:
+        if (cur < 0) return null;
+        final at = rest.indexOf(cur) + 1;
+        order = [...rest.sublist(0, at), ...sel, ...rest.sublist(at)];
+    }
+    return _reorderForUndo(order);
+  }
+
+  Future<Future<void> Function()?> _reorderForUndo(List<int> order) async {
+    if ([
+      for (var i = 0; i < order.length; i++) order[i] == i,
+    ].every((e) => e)) {
+      return null;
+    }
+    await _reorder(order);
+    final back = _inverse(order);
+    final length = order.length;
+    return () async {
+      if (_items.length != length) return;
+      await _reorder(back);
+    };
+  }
+
+  /// Puts the entries after the playing one in a random order, once;
+  /// returns the undo.
+  Future<Future<void> Function()?> shuffleOnce([math.Random? random]) {
+    final n = _items.length;
+    final cur = player.state.playback.playlist.index;
+    final head = [for (var i = 0; i <= cur; i++) i];
+    final tail = [for (var i = cur + 1; i < n; i++) i]..shuffle(random);
+    return _reorderForUndo([...head, ...tail]);
+  }
+
+  /// Removes the entries [which] picks, last first; returns how many went
+  /// and the undo that puts them back where they were.
+  Future<(int, Future<void> Function())> removeWhere(
+    bool Function(int index, Media media) which,
+  ) async {
+    QueueSnapshot.noteEdit();
+    final items = _items;
+    final gone = <(int, Media)>[
+      for (var i = 0; i < items.length; i++)
+        if (which(i, items[i])) (i, items[i]),
+    ];
+    for (final (i, _) in gone.reversed) {
+      await guard(() => player.remove(i));
+    }
+    return (
+      gone.length,
+      () async {
+        for (final (i, m) in gone) {
+          await guard(() => player.insert(i, m));
+        }
+      },
+    );
+  }
+
+  /// Removes the entries that appear earlier in the queue too.
+  Future<(int, Future<void> Function())> removeDuplicates() {
+    final seen = <String>{};
+    return removeWhere((_, m) => !seen.add(m.uri));
+  }
+
+  /// Adds a stream or a file by its address.
+  Future<void> addUrl(String url) async {
+    final u = url.trim();
+    if (u.isEmpty) return;
+    QueueSnapshot.noteEdit();
+    await guard(() => player.add(Media(u)));
+  }
+
+  /// Saves [items] as a playlist file; true when it was written.
+  Future<bool> saveAsPlaylist(List<Media> items) async {
+    if (items.isEmpty) return false;
+    try {
+      return await savePlaylist('queue.m3u8', m3uOf(items));
+    } catch (e) {
+      notify?.call('The playlist could not be saved');
+      return false;
+    }
   }
 
   /// Goes to the next source playlist: true when there was one, false when
