@@ -2,265 +2,323 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
-import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
-import '../../../ui/widgets/controls.dart';
+import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/round_icon_button.dart';
+import '../../../ui/widgets/studio_popover.dart';
 import '../../../ui/widgets/studio_snack.dart';
 import '../rack_controller.dart';
 import '../saved_chains.dart';
+import 'rack_parts.dart';
 
-/// What the Chains menu holds besides the saved chains themselves.
-enum _ChainAction { save, copy, paste, delete }
-
-/// The Chains menu of the rack header: save the chain under a name, load
-/// a saved one (with an undo), copy the chain as text, paste one, delete
-/// a saved one.
-Future<void> openChainMenu(
-  BuildContext context,
-  RackController rack,
-  ChainLibrary library, {
-  Offset? position,
-}) async {
-  final saved = library.chains;
-  final picked = await showStudioMenu<Object>(
-    context,
-    title: 'Chains',
-    position: position,
-    items: [
-      for (final name in saved.keys)
-        StudioMenuItem(value: name, label: name, icon: Icons.bookmark_rounded),
-      StudioMenuItem(
-        value: _ChainAction.save,
-        label: 'Save as…',
-        icon: Icons.bookmark_add_outlined,
-        enabled: rack.chain.effects.isNotEmpty,
-      ),
-      StudioMenuItem(
-        value: _ChainAction.copy,
-        label: 'Copy as text',
-        icon: Icons.copy_rounded,
-        enabled: rack.chain.effects.isNotEmpty,
-      ),
-      const StudioMenuItem(
-        value: _ChainAction.paste,
-        label: 'Paste a chain…',
-        icon: Icons.content_paste_rounded,
-      ),
-      if (saved.isNotEmpty)
-        const StudioMenuItem(
-          value: _ChainAction.delete,
-          label: 'Delete a saved chain…',
-          icon: Icons.bookmark_remove_outlined,
-          destructive: true,
-        ),
-    ],
-  );
-  if (picked == null || !context.mounted) return;
-  switch (picked) {
-    case final String name:
-      final chain = saved[name];
-      if (chain != null) _load(context, rack, chain, 'Loaded "$name"');
-    case _ChainAction.save:
-      await _save(context, rack, library);
-    case _ChainAction.copy:
-      await Clipboard.setData(
-        ClipboardData(text: chainToText(rack.chain.effects)),
-      );
-      if (context.mounted) showStudioSnack(context, 'Chain copied as text');
-    case _ChainAction.paste:
-      await _paste(context, rack);
-    case _ChainAction.delete:
-      await _delete(context, library);
-  }
-}
-
-/// Plays [chain] and offers to go back to the one before.
-void _load(
-  BuildContext context,
-  RackController rack,
-  List<AudioEffect> chain,
-  String message,
-) {
-  final before = rack.chain.effects;
-  rack.replaceAll(chain);
-  showStudioSnack(
-    context,
-    message,
-    actionLabel: 'Undo',
-    onAction: () => rack.replaceAll(before),
-  );
-}
-
-Future<void> _save(
-  BuildContext context,
-  RackController rack,
-  ChainLibrary library,
-) async {
-  final name = await _ask(
-    context,
-    title: 'Save the chain',
-    label: 'Name',
-    action: 'Save',
-    check: (text) => text.trim().isEmpty ? 'Give the chain a name.' : null,
-  );
-  if (name == null || !context.mounted) return;
-  final key = name.trim();
-  final replaced = library.chains[key];
-  library.save(key, rack.chain.effects);
-  if (replaced == null) {
-    showStudioSnack(context, 'Saved "$key"');
-  } else {
-    showStudioSnack(
-      context,
-      'Replaced "$key"',
-      actionLabel: 'Undo',
-      onAction: () => library.save(key, replaced),
-    );
-  }
-}
-
-Future<void> _paste(BuildContext context, RackController rack) async {
-  final text = await _ask(
-    context,
-    title: 'Paste a chain',
-    label: 'Chain as text',
-    action: 'Load',
-    lines: 4,
-    check: (text) => chainFromText(text) == null
-        ? 'That text is not an effects chain.'
-        : null,
-  );
-  if (text == null || !context.mounted) return;
-  _load(context, rack, chainFromText(text)!, 'Chain pasted');
-}
-
-/// Picks a saved chain to delete; the dialog closes so the toast's undo
-/// is in reach.
-Future<void> _delete(BuildContext context, ChainLibrary library) async {
-  final name = await showStudioDialog<String>(
-    context,
-    title: 'Delete a saved chain',
-    builder: (context) => Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final name in library.chains.keys)
-          Row(
-            children: [
-              Expanded(child: Text(name, style: Tokens.body)),
-              RoundIconButton(
-                icon: Icons.delete_outline_rounded,
-                size: 20,
-                tooltip: 'Delete "$name"',
-                onTap: () => Navigator.pop(context, name),
-              ),
-            ],
-          ),
-      ],
-    ),
-    actions: (context) => [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-    ],
-  );
-  final chain = name == null ? null : library.chains[name];
-  if (name == null || chain == null || !context.mounted) return;
-  library.delete(name);
-  showStudioSnack(
-    context,
-    'Deleted "$name"',
-    actionLabel: 'Undo',
-    onAction: () => library.save(name, chain),
-  );
-}
-
-/// Asks for a line of text in a dialog; [check] says what is wrong with
-/// it, null when it will do. Null when cancelled.
-Future<String?> _ask(
-  BuildContext context, {
-  required String title,
-  required String label,
-  required String action,
-  required String? Function(String text) check,
-  int lines = 1,
-}) => showStudioDialog<String>(
-  context,
-  title: title,
-  builder: (context) =>
-      _Ask(label: label, action: action, check: check, lines: lines),
-);
-
-/// The field of [_ask], which owns its controller: the dialog keeps
-/// building it while it animates out.
-class _Ask extends StatefulWidget {
-  const _Ask({
-    required this.label,
-    required this.action,
-    required this.check,
-    required this.lines,
+/// The Chains button of the rack header and its panel: the saved chains
+/// (a tap loads one, with an undo; the bin deletes one, with an undo),
+/// "Save as" typed in place, and the chain copied to or pasted from the
+/// clipboard. It is a popover, not a menu with dialogs behind it.
+class ChainsButton extends StatefulWidget {
+  const ChainsButton({
+    super.key,
+    required this.rack,
+    required this.library,
+    this.compact = false,
   });
 
-  final String label;
-  final String action;
-  final String? Function(String text) check;
-  final int lines;
+  final RackController rack;
+  final ChainLibrary library;
+  final bool compact;
 
   @override
-  State<_Ask> createState() => _AskState();
+  State<ChainsButton> createState() => _ChainsButtonState();
 }
 
-class _AskState extends State<_Ask> {
-  final _field = TextEditingController();
-  String? _problem;
+class _ChainsButtonState extends State<ChainsButton> {
+  final _popover = StudioPopoverController();
 
   @override
   void dispose() {
-    _field.dispose();
+    _popover.dispose();
     super.dispose();
   }
 
-  void _submit() {
-    final wrong = widget.check(_field.text);
-    if (wrong == null) {
-      Navigator.pop(context, _field.text);
-    } else {
-      setState(() => _problem = wrong);
+  @override
+  Widget build(BuildContext context) => StudioPopover(
+    controller: _popover,
+    maxWidth: 360,
+    semanticLabel: 'Chains',
+    builder: (_) => ChainPanel(
+      rack: widget.rack,
+      library: widget.library,
+      // The toasts go to the page, which outlives the panel.
+      messenger: context,
+      onDone: _popover.close,
+    ),
+    child: RackHeaderButton(
+      key: const ValueKey('rack-chains'),
+      icon: Icons.bookmarks_outlined,
+      label: 'Chains',
+      tooltip: 'Save, load and share chains',
+      compact: widget.compact,
+      onTap: _popover.toggle,
+    ),
+  );
+}
+
+/// The content of the Chains popover.
+class ChainPanel extends StatefulWidget {
+  const ChainPanel({
+    super.key,
+    required this.rack,
+    required this.library,
+    required this.messenger,
+    required this.onDone,
+  });
+
+  final RackController rack;
+  final ChainLibrary library;
+
+  /// Where the toasts show.
+  final BuildContext messenger;
+
+  /// Closes the panel, once a chain is loaded or copied.
+  final VoidCallback onDone;
+
+  @override
+  State<ChainPanel> createState() => _ChainPanelState();
+}
+
+class _ChainPanelState extends State<ChainPanel> {
+  final _name = TextEditingController();
+  String? _nameError;
+  String? _pasteError;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  RackController get _rack => widget.rack;
+  ChainLibrary get _library => widget.library;
+
+  void _toast(String message, {VoidCallback? undo}) {
+    final at = widget.messenger;
+    if (!at.mounted) return;
+    showStudioSnack(
+      at,
+      message,
+      actionLabel: undo == null ? null : 'Undo',
+      onAction: undo,
+    );
+  }
+
+  /// Plays [chain] and offers to go back to the one before.
+  void _load(List<AudioEffect> chain, String message) {
+    final before = _rack.chain.effects;
+    _rack.replaceAll(chain);
+    widget.onDone();
+    _toast(message, undo: () => _rack.replaceAll(before));
+  }
+
+  void _save() {
+    final key = _name.text.trim();
+    if (key.isEmpty) {
+      setState(() => _nameError = 'Give the chain a name.');
+      return;
     }
+    final replaced = _library.chains[key];
+    _library.save(key, _rack.chain.effects);
+    setState(() {
+      _nameError = null;
+      _name.clear();
+    });
+    if (replaced == null) {
+      _toast('Saved "$key"');
+    } else {
+      _toast('Replaced "$key"', undo: () => _library.save(key, replaced));
+    }
+  }
+
+  void _delete(String name) {
+    final chain = _library.chains[name];
+    if (chain == null) return;
+    _library.delete(name);
+    setState(() {});
+    _toast('Deleted "$name"', undo: () => _library.save(name, chain));
+  }
+
+  Future<void> _copy() async {
+    await Clipboard.setData(
+      ClipboardData(text: chainToText(_rack.chain.effects)),
+    );
+    widget.onDone();
+    _toast('Chain copied as text');
+  }
+
+  Future<void> _paste() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final chain = chainFromText(data?.text ?? '');
+    if (!mounted) return;
+    if (chain == null) {
+      setState(() => _pasteError = 'The clipboard holds no effects chain.');
+      return;
+    }
+    setState(() => _pasteError = null);
+    _load(chain, 'Chain pasted');
   }
 
   @override
   Widget build(BuildContext context) {
-    final problem = _problem;
+    final saved = _library.chains;
+    final hasChain = _rack.chain.effects.isNotEmpty;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppTextField(
-          controller: _field,
-          label: widget.label,
-          showLabel: true,
-          autofocus: context.layout.isPointer,
-          monospace: widget.lines > 1,
-          maxLines: widget.lines,
-          minLines: widget.lines,
-          onSubmitted: widget.lines == 1 ? (_) => _submit() : null,
-          // In the field, as every form says what is wrong.
-          errorText: problem,
+        Semantics(
+          header: true,
+          child: Text('Saved chains', style: Tokens.labelLg),
         ),
-        const SizedBox(height: Tokens.s12),
+        const SizedBox(height: Tokens.s8),
+        if (saved.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: Tokens.s8),
+            child: Text(
+              'None yet. Name this chain below to keep it.',
+              style: Tokens.body.copyWith(color: Tokens.fgDim),
+            ),
+          )
+        else
+          for (final name in saved.keys)
+            _SavedRow(
+              name: name,
+              onLoad: () => _load(saved[name]!, 'Loaded "$name"'),
+              onDelete: () => _delete(name),
+            ),
+        const SizedBox(height: Tokens.s16),
         Row(
-          mainAxisAlignment: MainAxisAlignment.end,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
+            Expanded(
+              child: TextField(
+                controller: _name,
+                enabled: hasChain,
+                style: Tokens.body,
+                cursorColor: Tokens.accent,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _save(),
+                onEditingComplete: () {},
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: 'Name this chain',
+                  errorText: _nameError,
+                ),
+              ),
             ),
             const SizedBox(width: Tokens.s8),
-            FilledButton(onPressed: _submit, child: Text(widget.action)),
+            FilledButton(
+              onPressed: hasChain ? _save : null,
+              child: const Text('Save'),
+            ),
           ],
+        ),
+        const SizedBox(height: Tokens.s12),
+        Wrap(
+          spacing: Tokens.s8,
+          runSpacing: Tokens.s8,
+          children: [
+            TextButton.icon(
+              onPressed: hasChain ? _copy : null,
+              icon: const Icon(Icons.copy_rounded),
+              label: const Text('Copy as text'),
+            ),
+            TextButton.icon(
+              onPressed: _paste,
+              icon: const Icon(Icons.content_paste_rounded),
+              label: const Text('Paste a chain'),
+            ),
+          ],
+        ),
+        if (_pasteError != null)
+          Semantics(
+            liveRegion: true,
+            child: Padding(
+              padding: const EdgeInsets.only(top: Tokens.s4),
+              child: Text(
+                _pasteError!,
+                style: Tokens.label.copyWith(color: Tokens.red),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _SavedRow extends StatelessWidget {
+  const _SavedRow({
+    required this.name,
+    required this.onLoad,
+    required this.onDelete,
+  });
+
+  final String name;
+  final VoidCallback onLoad;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = Tokens.shape(Tokens.rSm);
+    return Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            button: true,
+            label: 'Load "$name"',
+            excludeSemantics: true,
+            onTap: onLoad,
+            child: FocusRing(
+              shape: shape,
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  onTap: onLoad,
+                  customBorder: shape,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: Tokens.s40),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: Tokens.s8,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.bookmark_rounded,
+                            size: Tokens.iconMd,
+                            color: Tokens.fgDim,
+                          ),
+                          const SizedBox(width: Tokens.s12),
+                          Expanded(
+                            child: Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Tokens.body,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        RoundIconButton(
+          icon: Icons.delete_outline_rounded,
+          size: Tokens.iconMd,
+          tooltip: 'Delete "$name"',
+          onTap: onDelete,
         ),
       ],
     );

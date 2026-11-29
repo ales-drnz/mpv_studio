@@ -10,22 +10,14 @@ import '../../../ui/widgets/section_header.dart';
 import '../rack_catalog.dart';
 import '../stage_presets.dart';
 
-/// Opens the catalog to add a stage from (a dialog on medium and wider
-/// windows, a bottom sheet on compact ones) and returns the stage picked.
-Future<AudioEffect?> showAddStage(BuildContext context) =>
-    showStudioDialog<AudioEffect>(
-      context,
-      title: 'Add stage',
-      // A report: the catalog in a grid as wide as the window allows.
-      maxWidth: Breakpoints.report,
-      builder: (context) => const AddStageCatalog(),
-    );
-
 /// The catalog: a search over every filter, grouped like the library's
-/// README, plus a raw lavfi stage. Pops the new stage, switched off when
-/// it needs an option filled in first.
+/// README, plus a raw lavfi stage. It hands the new stage to [onPick],
+/// switched off when it needs an option filled in first. The rack shows
+/// it in place, beside the chain or over it, never in a dialog.
 class AddStageCatalog extends StatefulWidget {
-  const AddStageCatalog({super.key});
+  const AddStageCatalog({super.key, required this.onPick});
+
+  final ValueChanged<AudioEffect> onPick;
 
   @override
   State<AddStageCatalog> createState() => _AddStageCatalogState();
@@ -88,7 +80,7 @@ class _AddStageCatalogState extends State<AddStageCatalog> {
   /// mandatory option.
   void _pick(FilterDescriptor d) {
     final e = d.create();
-    Navigator.of(context).pop(stageReady(e) ? e : d.setEnabled(e, false));
+    widget.onPick(stageReady(e) ? e : d.setEnabled(e, false));
   }
 
   @override
@@ -114,9 +106,7 @@ class _AddStageCatalogState extends State<AddStageCatalog> {
           // Blank and off: no filter name is safe to assume on every
           // build of libmpv, so the stage opens for the user to write one
           // and mpv never sees an empty entry.
-          onTap: () => Navigator.of(
-            context,
-          ).pop(const RawAudioEffect('', enabled: false)),
+          onTap: () => widget.onPick(const RawAudioEffect('', enabled: false)),
         ),
       for (final (title, list) in groups) ...[
         Padding(

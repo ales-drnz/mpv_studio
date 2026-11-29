@@ -1,11 +1,15 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../studio/player_scope.dart';
 import '../../ui/layout/layout.dart';
+import '../../ui/undo.dart';
 import '../../ui/tokens.dart';
 import '../../ui/widgets/reorder_proxy.dart';
 import '../../ui/widgets/section_header.dart';
@@ -17,7 +21,7 @@ import 'rack_environment.dart';
 import 'rack_mode.dart';
 import 'saved_chains.dart';
 import 'stage_presets.dart';
-import 'widgets/add_stage_dialog.dart';
+import 'widgets/add_stage_catalog.dart';
 import 'widgets/chain_menu.dart';
 import 'widgets/loudness_panel.dart';
 import 'widgets/quick_editors.dart';
@@ -108,9 +112,73 @@ class _SignalChainViewState extends State<SignalChainView> {
 
   RackController get rack => widget.rack;
 
+  /// The rack's history: every change to the chain, its parameters
+  /// included, undoable with Ctrl+Z or the header's arrows. A run of
+  /// parameter changes (a slider dragged) is one entry.
+  final _history = UndoStack(limit: 200);
+  late List<AudioEffect> _last;
+  Timer? _seal;
+  bool _replaying = false;
+
+  /// How long the chain rests before a run of edits is one entry.
+  static const Duration _editRun = Duration(milliseconds: 600);
+
+  void _onRack() {
+    final now = rack.chain.effects;
+    if (listEquals(now, _last)) return;
+    final before = _last;
+    _last = now;
+    if (_replaying) return;
+    final sameStages =
+        before.length == now.length &&
+        [for (var i = 0; i < now.length; i++) before[i].filter == now[i].filter]
+            .every((same) => same);
+    _history.push(
+      UndoEntry(
+        label: sameStages ? 'Edit a stage' : 'Change the chain',
+        undo: () => _restore(before),
+        redo: () => _restore(now),
+        coalesceKey: sameStages ? 'params' : null,
+      ),
+    );
+    _seal?.cancel();
+    _seal = Timer(_editRun, _history.seal);
+  }
+
+  void _restore(List<AudioEffect> effects) {
+    _replaying = true;
+    try {
+      rack.replaceAll(effects);
+    } finally {
+      _replaying = false;
+    }
+    _last = rack.chain.effects;
+  }
+
+  @override
+  void didUpdateWidget(SignalChainView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.rack != rack) {
+      oldWidget.rack.removeListener(_onRack);
+      rack.addListener(_onRack);
+      _last = rack.chain.effects;
+      _history.clear();
+    }
+  }
+
+  @override
+  void dispose() {
+    _seal?.cancel();
+    rack.removeListener(_onRack);
+    _history.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    _last = rack.chain.effects;
+    rack.addListener(_onRack);
     // Back on the page with a stage left open: show its controls, as when
     // it was opened.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -148,11 +216,42 @@ class _SignalChainViewState extends State<SignalChainView> {
     _open(first?.id ?? rack.add(descriptorOf(filter)!.create()));
   }
 
-  Future<void> _add({int? index}) async {
-    final e = await showAddStage(context);
-    if (e == null || !mounted) return;
-    _open(rack.add(e, index: index));
+  /// Where the catalog adds a stage while it shows: an index, or -1 for
+  /// the end of the chain; null while it does not show.
+  int? _adding;
+
+  /// Shows the catalog in place: beside the chain on wide windows, over
+  /// it elsewhere. The stage picked goes in at [index] (the end without).
+  void _add({int? index}) {
+    rack.closeAll();
+    setState(() => _adding = index ?? -1);
   }
+
+  void _stopAdding() => setState(() => _adding = null);
+
+  void _picked(AudioEffect e) {
+    final at = _adding;
+    setState(() => _adding = null);
+    _open(rack.add(e, index: at == null || at < 0 ? null : at));
+  }
+
+  /// The catalog as the page shows it.
+  Widget _catalog(EdgeInsets padding) => CallbackShortcuts(
+    bindings: {const SingleActivator(LogicalKeyboardKey.escape): _stopAdding},
+    child: SingleChildScrollView(
+      padding: padding,
+      child: Align(
+        alignment: AlignmentDirectional.topStart,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: _editorMaxWidth),
+          child: AddStageCatalog(
+            key: const ValueKey('add-stage'),
+            onPick: _picked,
+          ),
+        ),
+      ),
+    ),
+  );
 
   void _action(int id, StageAction action) {
     final i = rack.chain.indexOf(id);
@@ -351,9 +450,15 @@ class _SignalChainViewState extends State<SignalChainView> {
             _tiles.removeWhere((id, _) => rack.chain.stage(id) == null);
             final focus = mode == RackMode.inline ? null : rack.focused;
             final covering = mode == RackMode.detail && focus != null;
+            // The catalog stands beside the chain in a split, over it
+            // otherwise.
+            final adding = _adding != null;
+            final addingOver = adding && mode != RackMode.split;
 
             final Widget content;
             switch (mode) {
+              case _ when addingOver:
+                content = _catalog(PageEnd.padding(context, top: Tokens.s8));
               case RackMode.inline:
                 content = _chain(inline: true, quick: true);
               case RackMode.detail:
@@ -408,7 +513,16 @@ class _SignalChainViewState extends State<SignalChainView> {
                           ),
                           // An editor past ~880 px stretched its sliders
                           // and flattened its curve (6:1 at 2560).
-                          detail: focus == null
+                          detail: adding
+                              ? _catalog(
+                                  EdgeInsets.fromLTRB(
+                                    layout.gap,
+                                    Tokens.s8,
+                                    0,
+                                    PageEnd.of(context),
+                                  ),
+                                )
+                              : focus == null
                               ? null
                               : Align(
                                   alignment: AlignmentDirectional.topStart,
@@ -441,85 +555,133 @@ class _SignalChainViewState extends State<SignalChainView> {
             }
 
             final stage = focus == null ? null : rack.chain.stage(focus);
-            return PageFrame(
-              title: covering && stage != null
-                  ? stageTitle(stage.effect)
-                  : 'Effects',
-              onBack: covering ? rack.closeAll : null,
-              actions: covering
-                  ? [
-                      StagePowerButton(rack: rack, id: focus),
-                      StageMenuButton(
-                        rack: rack,
-                        id: focus,
-                        onAction: (a) => _action(focus, a),
-                      ),
-                    ]
-                  : [
-                      if (widget.chains case final library?)
-                        Builder(
-                          builder: (context) => RackHeaderButton(
-                            key: const ValueKey('rack-chains'),
-                            icon: Icons.bookmarks_outlined,
-                            label: 'Chains',
-                            tooltip: 'Save, load and share chains',
-                            compact: layout.isCompact,
-                            onTap: () => openChainMenu(
-                              context,
-                              rack,
-                              library,
-                              position: centreOf(context),
+            // Back closes the catalog first.
+            return UndoShortcuts(
+              stack: _history,
+              // The page holds the focus when no control does, so Ctrl+Z
+              // reaches the rack's history; it is no control, so Space
+              // still plays and pauses.
+              child: Focus(
+                autofocus: true,
+                debugLabel: 'rack page',
+                child: PopScope(
+                  canPop: !addingOver,
+                  onPopInvokedWithResult: (didPop, _) {
+                    if (!didPop) _stopAdding();
+                  },
+                  child: PageFrame(
+                    title: addingOver
+                        ? 'Add stage'
+                        : covering && stage != null
+                        ? stageTitle(stage.effect)
+                        : 'Effects',
+                    onBack: addingOver
+                        ? _stopAdding
+                        : covering
+                        ? rack.closeAll
+                        : null,
+                    actions: addingOver
+                        ? const []
+                        : covering
+                        ? [
+                            StagePowerButton(rack: rack, id: focus),
+                            StageMenuButton(
+                              rack: rack,
+                              id: focus,
+                              onAction: (a) => _action(focus, a),
                             ),
+                          ]
+                        : [
+                            if (widget.chains case final library?)
+                              ChainsButton(
+                                rack: rack,
+                                library: library,
+                                compact: layout.isCompact,
+                              ),
+                            ListenableBuilder(
+                              listenable: _history,
+                              builder: (context, _) => Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  RackHeaderButton(
+                                    key: const ValueKey('rack-undo'),
+                                    icon: Icons.undo_rounded,
+                                    label: 'Undo',
+                                    tooltip: _history.latest == null
+                                        ? 'Undo'
+                                        : 'Undo: ${_history.latest!.label}',
+                                    compact: true,
+                                    onTap: _history.canUndo
+                                        ? _history.undo
+                                        : null,
+                                  ),
+                                  const SizedBox(width: Tokens.s4),
+                                  RackHeaderButton(
+                                    key: const ValueKey('rack-redo'),
+                                    icon: Icons.redo_rounded,
+                                    label: 'Redo',
+                                    tooltip: _history.nextRedo == null
+                                        ? 'Redo'
+                                        : 'Redo: ${_history.nextRedo!.label}',
+                                    compact: true,
+                                    onTap: _history.canRedo
+                                        ? _history.redo
+                                        : null,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            RackHeaderButton(
+                              key: const ValueKey('rack-bypass'),
+                              icon: Icons.compare_arrows_rounded,
+                              label: rack.bypass ? 'Bypassed' : 'Bypass',
+                              tooltip: rack.bypass
+                                  ? 'Play the chain again'
+                                  : 'Hear the audio without the chain',
+                              active: rack.bypass,
+                              compact: layout.isCompact,
+                              // Off when nothing is on to bypass.
+                              onTap: rack.canBypass
+                                  ? () => rack.setBypass(!rack.bypass)
+                                  : null,
+                            ),
+                            RackHeaderButton(
+                              key: const ValueKey('rack-add'),
+                              icon: Icons.add_rounded,
+                              label: 'Add stage',
+                              tooltip: 'Add a stage to the chain',
+                              compact: layout.isCompact,
+                              onTap: _add,
+                            ),
+                          ],
+                    // A low window gives the editor every line it can.
+                    subtitle: covering && layout.isShort
+                        ? null
+                        : covering
+                        ? stagePlace(rack, focus)
+                        : chainSummary(rack, layout),
+                    scrollable: false,
+                    maxWidth: three
+                        ? Breakpoints.full
+                        : mode == RackMode.split
+                        ? Breakpoints.wide
+                        : Breakpoints.readable,
+                    // The chain and the editor scroll to the panel edge and end
+                    // the gutter above it.
+                    padding: layout.pagePadding.copyWith(top: 0),
+                    body: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (rack.error != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: Tokens.s8),
+                            child: RackErrorBanner(rack: rack),
                           ),
-                        ),
-                      RackHeaderButton(
-                        key: const ValueKey('rack-bypass'),
-                        icon: Icons.compare_arrows_rounded,
-                        label: rack.bypass ? 'Bypassed' : 'Bypass',
-                        tooltip: rack.bypass
-                            ? 'Play the chain again'
-                            : 'Hear the audio without the chain',
-                        active: rack.bypass,
-                        compact: layout.isCompact,
-                        // Off when nothing is on to bypass.
-                        onTap: rack.canBypass
-                            ? () => rack.setBypass(!rack.bypass)
-                            : null,
-                      ),
-                      RackHeaderButton(
-                        key: const ValueKey('rack-add'),
-                        icon: Icons.add_rounded,
-                        label: 'Add stage',
-                        tooltip: 'Add a stage to the chain',
-                        compact: layout.isCompact,
-                        onTap: _add,
-                      ),
-                    ],
-              // A low window gives the editor every line it can.
-              subtitle: covering && layout.isShort
-                  ? null
-                  : covering
-                  ? stagePlace(rack, focus)
-                  : chainSummary(rack, layout),
-              scrollable: false,
-              maxWidth: three
-                  ? Breakpoints.full
-                  : mode == RackMode.split
-                  ? Breakpoints.wide
-                  : Breakpoints.readable,
-              // The chain and the editor scroll to the panel edge and end
-              // the gutter above it.
-              padding: layout.pagePadding.copyWith(top: 0),
-              body: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (rack.error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: Tokens.s8),
-                      child: RackErrorBanner(rack: rack),
+                        Expanded(child: content),
+                      ],
                     ),
-                  Expanded(child: content),
-                ],
+                  ),
+                ),
               ),
             );
           },

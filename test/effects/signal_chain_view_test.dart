@@ -102,14 +102,18 @@ void main() {
       expect(engine.current, [comp, kMeterStage, bass]);
     });
 
-    testWidgets('add a raw lavfi stage from the dialog and edit it', (
+    testWidgets('add a raw lavfi stage from the catalog and edit it', (
       tester,
     ) async {
       final engine = FakeEngine([bass]);
       final rack = await pumpRack(tester, engine);
       await tester.tap(find.byKey(const ValueKey('rack-add')));
       await tester.pumpAndSettle();
-      expect(find.byType(Dialog), findsOneWidget);
+      // In place, not a dialog.
+      expect(find.byType(Dialog), findsNothing);
+      expect(find.byKey(const ValueKey('add-stage')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const ValueKey('add-raw')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('add-raw')));
       await tester.pumpAndSettle();
       expect(engine.current, [bass, const RawAudioEffect('', enabled: false)]);
@@ -178,6 +182,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Add a stage before'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const ValueKey('add-raw')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('add-raw')));
       await tester.pumpAndSettle();
       expect(engine.current, [
@@ -201,6 +207,8 @@ void main() {
         );
       final rack = await pumpRack(tester, engine);
       await tester.tap(find.byKey(const ValueKey('rack-add')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const ValueKey('add-raw')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('add-raw')));
       await tester.pumpAndSettle();
@@ -364,14 +372,16 @@ void main() {
       expect(engine.current, [bass.copyWith(enabled: false), comp]);
     });
 
-    testWidgets('add stage is a searchable sheet and opens the new stage', (
+    testWidgets('add stage is a searchable page and opens the new stage', (
       tester,
     ) async {
       final engine = FakeEngine([bass]);
       await pumpRack(tester, engine, size: phone, input: InputMode.touch);
       await tester.tap(find.byKey(const ValueKey('rack-add')));
       await tester.pumpAndSettle();
-      expect(find.byType(BottomSheet), findsOneWidget);
+      // Over the chain, not a sheet.
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.text('Add stage'), findsWidgets);
       await tester.enterText(
         find.byKey(const ValueKey('add-stage-search')),
         'chorus',

@@ -89,8 +89,6 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('rack-chains')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save as…'));
-    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'Warm');
     await tester.tap(buttonWithText<FilledButton>('Save'));
     await tester.pumpAndSettle();
