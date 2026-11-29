@@ -207,6 +207,23 @@ FakePlayer demoPlayer() => FakePlayer(
       duration: Duration(minutes: 5, seconds: 37),
       position: Duration(minutes: 2, seconds: 3),
     ),
+    file: FileState(
+      audioParams: AudioParams(
+        codec: 'flac',
+        sampleRate: 96000,
+        format: Format.s32,
+        hrChannels: 'stereo',
+      ),
+    ),
+    output: OutputState(
+      audioOutParams: AudioParams(
+        format: Format.float32,
+        sampleRate: 48000,
+        hrChannels: 'stereo',
+      ),
+      audioOutputState: AudioOutputState.active,
+      currentAo: 'pipewire',
+    ),
   ),
 );
 

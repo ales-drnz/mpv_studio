@@ -10,6 +10,7 @@ import 'playback_notice_host.dart';
 import 'playback_shortcuts.dart';
 import 'sections.dart';
 import 'shell_commands.dart';
+import 'status_bar.dart';
 import 'studio_shell.dart';
 import 'ui_memory.dart';
 
@@ -64,6 +65,11 @@ class AppShell extends StatelessWidget {
           },
           child: StudioShell(
             navigationShell: navigationShell,
+            statusBar: (context) => StudioStatusBar(
+              player: player,
+              unseenErrors: issues.unseenLogErrors,
+              onShowLog: () => navigationShell.goBranch(Section.console.index),
+            ),
             commands: (context) => playbackCommands(
               player: player,
               guard: guard,

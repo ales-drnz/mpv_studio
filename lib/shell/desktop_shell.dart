@@ -25,12 +25,16 @@ class DesktopShell extends StatefulWidget {
   final Widget body;
   final Widget? miniPlayer;
 
+  /// Along the whole foot of the window, under the sidebar too.
+  final Widget? statusBar;
+
   const DesktopShell({
     super.key,
     required this.section,
     required this.onSelect,
     required this.body,
     this.miniPlayer,
+    this.statusBar,
   });
 
   /// The sidebar width when open and when collapsed.
@@ -61,12 +65,13 @@ class _DesktopShellState extends State<DesktopShell> {
   @override
   Widget build(BuildContext context) {
     final mini = widget.miniPlayer;
+    final status = widget.statusBar;
     // The sidebar covers the left inset, so the stage must not see it;
     // the panel clips the stage, so a full-bleed painter never bleeds over
     // the sidebar.
     final stage = withoutLeftInset(
       SafeArea(
-        bottom: mini == null,
+        bottom: mini == null && status == null,
         child: StagePanel(child: widget.body),
       ),
     );
@@ -77,45 +82,66 @@ class _DesktopShellState extends State<DesktopShell> {
       color: Tokens.surface2,
       child: liftAboveKeyboard(
         context,
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Toasts float over the stage, beside the sidebar.
-            SnackObstacle(
-              edge: SnackEdge.left,
-              child: _Sidebar(
-                section: widget.section,
-                onSelect: widget.onSelect,
-                collapsed: _collapsed,
-                narrow: _narrow,
-                onWidthSettled: () {
-                  if (!_collapsed && _narrow) setState(() => _narrow = false);
-                },
-                onToggle: _toggle,
+        _withStatus(
+          status,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Toasts float over the stage, beside the sidebar.
+              SnackObstacle(
+                edge: SnackEdge.left,
+                child: _Sidebar(
+                  section: widget.section,
+                  onSelect: widget.onSelect,
+                  collapsed: _collapsed,
+                  narrow: _narrow,
+                  onWidthSettled: () {
+                    if (!_collapsed && _narrow) setState(() => _narrow = false);
+                  },
+                  onToggle: _toggle,
+                ),
               ),
-            ),
-            Expanded(
-              child: mini == null
-                  ? stage
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(child: stage),
-                        // Toasts float above the mini-player.
-                        SnackObstacle(
-                          edge: SnackEdge.bottom,
-                          child: withoutLeftInset(
-                            SafeArea(top: false, child: mini),
+              Expanded(
+                child: mini == null
+                    ? stage
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: stage),
+                          // Toasts float above the mini-player.
+                          SnackObstacle(
+                            edge: SnackEdge.bottom,
+                            child: withoutLeftInset(
+                              SafeArea(
+                                top: false,
+                                bottom: status == null,
+                                child: mini,
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-            ),
-          ],
+                        ],
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
+
+  /// [content] above the status bar, when there is one.
+  Widget _withStatus(Widget? status, Widget content) => status == null
+      ? content
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: content),
+            SnackObstacle(
+              edge: SnackEdge.bottom,
+              child: SafeArea(top: false, child: status),
+            ),
+          ],
+        );
 }
 
 class _Sidebar extends StatelessWidget {

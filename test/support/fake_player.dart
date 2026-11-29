@@ -95,6 +95,18 @@ class FakePlayer implements PlayerApi {
   }
 
   @override
+  Future<void> setRate(double rate) async {
+    calls.add('setRate $rate');
+    emit((s) => s.copyWith(rate: rate));
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    calls.add('setVolume $volume');
+    emit((s) => s.copyWith(volume: volume));
+  }
+
+  @override
   Future<void> setMute(bool mute) async {
     calls.add('setMute $mute');
     emit((s) => s.copyWith(mute: mute));
@@ -135,6 +147,10 @@ class FakePlayerStream implements PlayerStream {
   @override
   Stream<bool> get mute => _s((s) => s.settings.mute);
   @override
+  Stream<double> get volume => _s((s) => s.settings.volume);
+  @override
+  Stream<double> get volumeMax => _s((s) => s.settings.volumeMax);
+  @override
   Stream<bool> get shuffle => _s((s) => s.playback.shuffle);
   @override
   Stream<Loop> get loop => _s((s) => s.playback.loop);
@@ -157,6 +173,13 @@ class FakePlayerStream implements PlayerStream {
   Stream<SpectrumSettings> get spectrum => _s((s) => s.settings.spectrum);
   @override
   Stream<String> get currentAo => _s((s) => s.output.currentAo);
+  @override
+  Stream<AudioParams> get audioParams => _s((s) => s.file.audioParams);
+  @override
+  Stream<AudioParams> get audioOutParams => _s((s) => s.output.audioOutParams);
+  @override
+  Stream<AudioOutputState> get audioOutputState =>
+      _s((s) => s.output.audioOutputState);
   @override
   Stream<String> get audioDriver => _s((s) => s.settings.audioDriver);
   @override

@@ -11,6 +11,8 @@ import '../features/now_playing/widgets/transport_controls.dart'
     show PlaybackBusy;
 import '../studio/playback_issues.dart';
 import '../ui/layout/layout.dart';
+import '../features/now_playing/widgets/speed_pitch.dart';
+import '../features/now_playing/widgets/volume_control.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets/studio_spinner.dart';
 import '../ui/widgets/focus_ring.dart';
@@ -251,64 +253,136 @@ class MiniPlayer extends StatelessWidget {
         child: LayoutBuilder(
           // At least 64 tall; large text grows it instead of clipping
           // the title and the artist.
-          builder: (context, c) => ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: _barHeight),
-            child: Row(
-              children: [
-                Expanded(flex: 4, child: infoArea),
-                const SizedBox(width: Tokens.s16),
-                RoundIconButton(
-                  icon: Icons.skip_previous_rounded,
-                  tooltip: 'Previous',
-                  tone: RoundTone.tonal,
-                  diameter: 40,
-                  onTap: () => _skip(context, forward: false),
-                ),
-                const SizedBox(width: Tokens.s8),
-                _PlayPause(player: player, guard: guard),
-                const SizedBox(width: Tokens.s8),
-                RoundIconButton(
-                  icon: Icons.skip_next_rounded,
-                  tooltip: 'Next',
-                  tone: RoundTone.tonal,
-                  diameter: 40,
-                  onTap: () => _skip(context, forward: true),
-                ),
-                const SizedBox(width: Tokens.s16),
-                Expanded(
-                  flex: 4,
+          builder: (context, c) => c.maxWidth >= _transportBar
+              ? _wide(context, infoArea)
+              : ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: _barHeight),
                   child: Row(
                     children: [
-                      // A seek line across a 2560 window is too long to
-                      // read a position from.
+                      Expanded(flex: 4, child: infoArea),
+                      const SizedBox(width: Tokens.s16),
+                      RoundIconButton(
+                        icon: Icons.skip_previous_rounded,
+                        tooltip: 'Previous',
+                        tone: RoundTone.tonal,
+                        diameter: 40,
+                        onTap: () => _skip(context, forward: false),
+                      ),
+                      const SizedBox(width: Tokens.s8),
+                      _PlayPause(player: player, guard: guard),
+                      const SizedBox(width: Tokens.s8),
+                      RoundIconButton(
+                        icon: Icons.skip_next_rounded,
+                        tooltip: 'Next',
+                        tone: RoundTone.tonal,
+                        diameter: 40,
+                        onTap: () => _skip(context, forward: true),
+                      ),
+                      const SizedBox(width: Tokens.s16),
                       Expanded(
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              maxWidth: _maxProgress,
+                        flex: 4,
+                        child: Row(
+                          children: [
+                            // A seek line across a 2560 window is too long to
+                            // read a position from.
+                            Expanded(
+                              child: Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: _maxProgress,
+                                  ),
+                                  child: _TimedProgress(
+                                    player: player,
+                                    guard: guard,
+                                  ),
+                                ),
+                              ),
                             ),
-                            child: _TimedProgress(player: player, guard: guard),
-                          ),
+                            if (rack != null) ...[
+                              const SizedBox(width: Tokens.s16),
+                              FxBypassToggle(
+                                rack: rack!,
+                                compact: c.maxWidth < _roomyBar,
+                              ),
+                            ],
+                          ],
                         ),
                       ),
-                      if (rack != null) ...[
-                        const SizedBox(width: Tokens.s16),
-                        FxBypassToggle(
-                          rack: rack!,
-                          compact: c.maxWidth < _roomyBar,
-                        ),
-                      ],
                     ],
                   ),
                 ),
-              ],
-            ),
-          ),
         ),
       ),
     );
   }
+
+  /// The transport bar of a wide window: the track on the left, the
+  /// transport centred over the seek line, then the speed, the volume and
+  /// the FX switch on the right.
+  Widget _wide(BuildContext context, Widget infoArea) {
+    final play = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        RoundIconButton(
+          icon: Icons.skip_previous_rounded,
+          tooltip: 'Previous',
+          diameter: 40,
+          onTap: () => _skip(context, forward: false),
+        ),
+        const SizedBox(width: Tokens.s8),
+        _PlayPause(player: player, guard: guard),
+        const SizedBox(width: Tokens.s8),
+        RoundIconButton(
+          icon: Icons.skip_next_rounded,
+          tooltip: 'Next',
+          diameter: 40,
+          onTap: () => _skip(context, forward: true),
+        ),
+      ],
+    );
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: _barHeight),
+      child: Row(
+        children: [
+          SizedBox(width: _infoWidth, child: infoArea),
+          const SizedBox(width: Tokens.s24),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                play,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: _maxProgress),
+                  child: _TimedProgress(player: player, guard: guard),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: Tokens.s24),
+          SpeedChip(player: player, guard: guard),
+          const SizedBox(width: Tokens.s8),
+          SizedBox(
+            width: _volumeWidth,
+            child: VolumeControl(player: player, guard: guard),
+          ),
+          if (rack != null) ...[
+            const SizedBox(width: Tokens.s8),
+            FxBypassToggle(rack: rack!, compact: false),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// The bar width from which it is the full transport bar.
+  static const double _transportBar = 960;
+
+  /// The track's share of the transport bar.
+  static const double _infoWidth = 280;
+
+  /// The volume's width: the mute button, a short slider, the readout.
+  static const double _volumeWidth = 200;
 
   /// The bar width from which the FX switch shows its label.
   static const double _roomyBar = 640;

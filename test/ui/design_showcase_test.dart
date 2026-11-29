@@ -14,6 +14,7 @@ import 'package:mpv_studio/shell/mini_player.dart';
 import 'package:mpv_studio/shell/playback_shortcuts.dart';
 import 'package:mpv_studio/shell/router.dart';
 import 'package:mpv_studio/shell/sections.dart';
+import 'package:mpv_studio/shell/status_bar.dart';
 import 'package:mpv_studio/shell/studio_shell.dart';
 import 'package:mpv_studio/studio/playback_issues.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
@@ -85,6 +86,11 @@ void main() {
             rack: rack,
             variant: variant,
             onOpen: () {},
+          ),
+          statusBar: (context) => StudioStatusBar(
+            player: mini,
+            unseenErrors: ValueNotifier(2),
+            onShowLog: () {},
           ),
         ),
       ),

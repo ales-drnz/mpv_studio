@@ -28,6 +28,7 @@ class StudioShell extends StatefulWidget {
     required this.navigationShell,
     this.miniPlayer,
     this.commands,
+    this.statusBar,
   });
 
   final StatefulNavigationShell navigationShell;
@@ -37,6 +38,9 @@ class StudioShell extends StatefulWidget {
 
   /// More commands for the registry, built once the shell is in the tree.
   final List<StudioCommand> Function(BuildContext context)? commands;
+
+  /// Builds the status bar of the sidebar layout.
+  final WidgetBuilder? statusBar;
 
   @override
   State<StudioShell> createState() => _StudioShellState();
@@ -247,6 +251,7 @@ class _StudioShellState extends State<StudioShell> {
                       body: Focus(focusNode: _page, child: _shell),
                       // Playback already shows the full transport.
                       miniPlayer: section == Section.nowPlaying ? null : mini,
+                      statusBar: widget.statusBar,
                     ),
                   ),
                 ),

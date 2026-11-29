@@ -22,9 +22,11 @@ void main() {
     final player = await open(tester);
     expect(find.text('Pitch'), findsOneWidget);
     expect(find.text('0 st'), findsOneWidget);
-    // The pitch slider from the keyboard: one semitone up.
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    // The pitch slider from the keyboard: one semitone up. Before it,
+    // the six speed presets and the speed slider.
+    for (var i = 0; i < 8; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    }
     await tester.pump();
     final before = player.calls.length;
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);

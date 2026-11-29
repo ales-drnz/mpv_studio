@@ -24,12 +24,16 @@ class ShellFrame extends StatelessWidget {
     required this.onSelect,
     required this.body,
     this.miniPlayer,
+    this.statusBar,
   });
 
   final Section section;
   final ValueChanged<Section> onSelect;
   final Widget body;
   final MiniPlayerBuilder? miniPlayer;
+
+  /// The status bar, shown along the foot of the sidebar layout only.
+  final WidgetBuilder? statusBar;
 
   @override
   Widget build(BuildContext context) {
@@ -59,6 +63,7 @@ class ShellFrame extends StatelessWidget {
           onSelect: onSelect,
           body: body,
           miniPlayer: build(MiniPlayerVariant.bar),
+          statusBar: statusBar?.call(context),
         );
     }
   }
