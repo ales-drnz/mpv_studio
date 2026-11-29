@@ -1,3 +1,28 @@
+## [0.5.0] - 29-11-2026
+
+A new frame and no dialogs: the controls stay in one place, the engine's state is always in view, and what used to open a dialog or a bottom sheet now opens where it is asked for.
+
+### Added
+- Command palette (Ctrl+K, Cmd+K on Apple): every section, the playback actions, the side panel and the theme, searchable, with their keys shown.
+- Status bar along the foot of wide windows: the output state, the signal path from the decoded format to the audio driver, the network cache ahead and new log errors, which open the Console.
+- Side panel on windows from 1200 wide (Ctrl+I): Up next, the track report and the chapters, resizable and remembered.
+- Lab, a section of its own under Tools (Ctrl+8): the Lab, Chapters, Resolver and Live PCM stream tools.
+- The rack has a history: every change to the chain undoes and redoes with Ctrl+Z and Ctrl+Shift+Z or the header's arrows, a run of edits to one stage as one step.
+- Several queue entries at once: Ctrl or Shift click, or Ctrl+A, then remove them under one undo from a floating toolbar.
+- Speed presets (0.5x to 2x) one tap away, beside the speed and pitch sliders.
+
+### Changed
+- The sidebar opens with a search field into the palette, groups the sections under Listen, Process and Tools, and keeps Settings at its foot.
+- One name per section: Playback is Now Playing, FX is Effects, Stream is Library.
+- On wide windows the transport bar stays on every section, Now Playing included, with the speed, the volume and the side panel switch; Now Playing keeps only its modes.
+- On phones the tabs are Library, Queue, Effects and More; Now Playing opens full screen from the mini-player, and More is a page.
+- Speed and pitch, the spectrum's settings, the Console's help and a server's playback options open in a popover beside their control.
+- Track info opens in the side panel, or on a page of its own on narrower windows; a queue entry's details and the keyboard shortcuts are pages too, closed with Back or Escape.
+- Chains: a popover that saves under a name typed in place, loads and deletes with an undo, and pastes straight from the clipboard.
+- Add stage shows its catalog in the page, beside the chain or over it.
+- Reset all settings asks for a second press on its own button.
+- Menus and dropdowns open where they are asked for on touch too, never as a bottom sheet.
+
 ## [0.4.12] - 29-11-2026
 
 ### Changed
