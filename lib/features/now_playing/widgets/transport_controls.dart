@@ -24,10 +24,18 @@ import 'speed_pitch.dart';
 /// buffers or seeks. Next and previous say so when the queue has no entry
 /// that way; a long press forces past the end (which stops).
 class TransportControls extends StatelessWidget {
-  const TransportControls({super.key, this.dense = false});
+  const TransportControls({
+    super.key,
+    this.dense = false,
+    this.modesOnly = false,
+  });
 
   /// Smaller circles, for short windows.
   final bool dense;
+
+  /// Only the row of modes: where the shell's transport bar already has
+  /// play, the skips, the seek line and the speed (a desktop window).
+  final bool modesOnly;
 
   static const _skip = Duration(seconds: 10);
 
@@ -54,64 +62,70 @@ class TransportControls extends StatelessWidget {
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  RoundIconButton(
-                    icon: Icons.skip_previous_rounded,
-                    tone: RoundTone.tonal,
-                    diameter: skip,
-                    size: 28,
-                    tooltip: 'Previous (long press to force)',
-                    label: 'Previous',
-                    onTap: () => skipTrack(
-                      player,
-                      guard,
-                      forward: false,
-                      notify: notify,
+            if (!modesOnly) ...[
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    RoundIconButton(
+                      icon: Icons.skip_previous_rounded,
+                      tone: RoundTone.tonal,
+                      diameter: skip,
+                      size: 28,
+                      tooltip: 'Previous (long press to force)',
+                      label: 'Previous',
+                      onTap: () => skipTrack(
+                        player,
+                        guard,
+                        forward: false,
+                        notify: notify,
+                      ),
+                      onLongPress: () =>
+                          skipTrack(player, guard, forward: false, force: true),
                     ),
-                    onLongPress: () =>
-                        skipTrack(player, guard, forward: false, force: true),
-                  ),
-                  SizedBox(width: gap),
-                  RoundIconButton(
-                    icon: Icons.replay_10_rounded,
-                    diameter: seek,
-                    size: 26,
-                    tooltip: 'Back 10 s',
-                    onTap: () =>
-                        guard(() => player.seek(-_skip, relative: true)),
-                  ),
-                  SizedBox(width: gap),
-                  PlayPauseButton(player: player, guard: guard, size: play),
-                  SizedBox(width: gap),
-                  RoundIconButton(
-                    icon: Icons.forward_10_rounded,
-                    diameter: seek,
-                    size: 26,
-                    tooltip: 'Forward 10 s',
-                    onTap: () =>
-                        guard(() => player.seek(_skip, relative: true)),
-                  ),
-                  SizedBox(width: gap),
-                  RoundIconButton(
-                    icon: Icons.skip_next_rounded,
-                    tone: RoundTone.tonal,
-                    diameter: skip,
-                    size: 28,
-                    tooltip: 'Next (long press to force)',
-                    label: 'Next',
-                    onTap: () =>
-                        skipTrack(player, guard, forward: true, notify: notify),
-                    onLongPress: () =>
-                        skipTrack(player, guard, forward: true, force: true),
-                  ),
-                ],
+                    SizedBox(width: gap),
+                    RoundIconButton(
+                      icon: Icons.replay_10_rounded,
+                      diameter: seek,
+                      size: 26,
+                      tooltip: 'Back 10 s',
+                      onTap: () =>
+                          guard(() => player.seek(-_skip, relative: true)),
+                    ),
+                    SizedBox(width: gap),
+                    PlayPauseButton(player: player, guard: guard, size: play),
+                    SizedBox(width: gap),
+                    RoundIconButton(
+                      icon: Icons.forward_10_rounded,
+                      diameter: seek,
+                      size: 26,
+                      tooltip: 'Forward 10 s',
+                      onTap: () =>
+                          guard(() => player.seek(_skip, relative: true)),
+                    ),
+                    SizedBox(width: gap),
+                    RoundIconButton(
+                      icon: Icons.skip_next_rounded,
+                      tone: RoundTone.tonal,
+                      diameter: skip,
+                      size: 28,
+                      tooltip: 'Next (long press to force)',
+                      label: 'Next',
+                      onTap: () => skipTrack(
+                        player,
+                        guard,
+                        forward: true,
+                        notify: notify,
+                      ),
+                      onLongPress: () =>
+                          skipTrack(player, guard, forward: true, force: true),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            SizedBox(height: dense ? Tokens.s4 : Tokens.s12),
+              SizedBox(height: dense ? Tokens.s4 : Tokens.s12),
+            ],
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Row(
@@ -168,14 +182,16 @@ class TransportControls extends StatelessWidget {
                     tooltip: 'Undo last seek',
                     onTap: () => guard(player.revertSeek),
                   ),
-                  SizedBox(width: modeGap),
-                  _SpeedButton(player: player, guard: guard),
+                  if (!modesOnly) ...[
+                    SizedBox(width: modeGap),
+                    SpeedChip(player: player, guard: guard),
+                  ],
                   SizedBox(width: modeGap),
                   RoundIconButton(
                     icon: Icons.info_outline_rounded,
                     size: 20,
                     tooltip: 'Track and playback info',
-                    onTap: () => showInfoSheet(context),
+                    onTap: () => openTrackInfo(context),
                   ),
                 ],
               ),
@@ -322,112 +338,6 @@ class PlaybackBusy extends StatelessWidget {
           _ => seeking ? PlaybackWait.seeking : null,
         }),
       ),
-    );
-  }
-}
-
-/// The playback speed as a pill reading "1x" that opens the speeds,
-/// filled with the secondary selection when the speed is not 1x.
-class _SpeedButton extends StatelessWidget {
-  const _SpeedButton({required this.player, required this.guard});
-
-  final PlayerApi player;
-  final CallGuard guard;
-
-  static const _speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
-
-  /// The menu's last item: the dialog with the free speed and the pitch.
-  static const double _speedAndPitch = -1;
-
-  Future<void> _pick(BuildContext context, double current) async {
-    final box = context.findRenderObject() as RenderBox?;
-    final at = box?.localToGlobal(box.size.bottomLeft(Offset.zero));
-    final picked = await showStudioMenu<double>(
-      context,
-      position: at,
-      title: 'Playback speed',
-      items: [
-        for (final s in _speeds)
-          StudioMenuItem(
-            value: s,
-            label: s == current ? '${formatRate(s)} (current)' : formatRate(s),
-            icon: s == current ? Icons.check_rounded : Icons.speed_rounded,
-          ),
-        const StudioMenuItem(
-          value: _speedAndPitch,
-          label: 'Speed and pitch',
-          icon: Icons.tune_rounded,
-        ),
-      ],
-    );
-    if (picked == null || !context.mounted) return;
-    if (picked == _speedAndPitch) {
-      await showSpeedAndPitch(context, player, guard);
-    } else {
-      await guard(() => player.setRate(picked));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final minTap = context.layout.minTap;
-    return Live<double>(
-      stream: player.stream.rate,
-      initial: player.state.settings.rate,
-      builder: (context, rate) {
-        final normal = (rate - 1).abs() < 0.001;
-        return Semantics(
-          button: true,
-          label: 'Playback speed',
-          value: formatRate(rate),
-          excludeSemantics: true,
-          onTap: () => _pick(context, rate),
-          child: Tooltip(
-            message: 'Playback speed',
-            child: AnimatedContainer(
-              duration: Tokens.motion(context, Tokens.motionShort),
-              constraints: BoxConstraints(minWidth: minTap, minHeight: minTap),
-              decoration: ShapeDecoration(
-                color: normal ? Colors.transparent : Tokens.accentContainer,
-                shape: Tokens.pill,
-              ),
-              child: FocusRing(
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: InkWell(
-                    onTap: () => _pick(context, rate),
-                    customBorder: Tokens.pill,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minWidth: minTap,
-                        minHeight: minTap,
-                      ),
-                      child: Center(
-                        widthFactor: 1,
-                        heightFactor: 1,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: Tokens.s8,
-                          ),
-                          child: Text(
-                            formatRate(rate),
-                            style: Tokens.numeric.copyWith(
-                              color: normal
-                                  ? Tokens.fg
-                                  : Tokens.onAccentContainer,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 }

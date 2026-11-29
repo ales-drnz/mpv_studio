@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/now_playing/widgets/info_sheet.dart';
 import '../ui/commands.dart';
 import '../ui/layout/layout.dart';
 import '../ui/theme_host.dart';
@@ -333,29 +334,43 @@ class _StudioShellState extends State<StudioShell> {
           // on (the shells themselves are custom, not Scaffolds). The shells
           // handle the soft keyboard themselves, so it must not resize. The
           // clearance host floats the SnackBars above the shell chrome.
-          child: DockScope(
-            controller: widget.dock == null ? null : _dock,
-            child: CommandScope(
-              registry: _registry,
-              child: CommandShortcuts(
+          child: Actions(
+            actions: {
+              ShowTrackInfoIntent: _ShowTrackInfo(
+                () => widget.dock != null && _dockVisible,
+                () => _dock.show(DockTab.info),
+              ),
+            },
+            child: DockScope(
+              controller: widget.dock == null ? null : _dock,
+              child: CommandScope(
                 registry: _registry,
-                child: CommandPaletteHost(
+                child: CommandShortcuts(
                   registry: _registry,
-                  child: SnackClearanceHost(
-                    child: Scaffold(
-                      backgroundColor: Tokens.bg,
-                      resizeToAvoidBottomInset: false,
-                      body: ShellFrame(
-                        section: section,
-                        onSelect: _select,
-                        body: Focus(focusNode: _page, child: _shell),
-                        // Playback already shows the full transport.
-                        miniPlayer: section == Section.nowPlaying ? null : mini,
-                        statusBar: widget.statusBar,
-                        onCloseNowPlaying: _closeNowPlaying,
-                        dock: widget.dock == null
-                            ? null
-                            : (context) => widget.dock!(context, _dock),
+                  child: CommandPaletteHost(
+                    registry: _registry,
+                    child: SnackClearanceHost(
+                      child: Scaffold(
+                        backgroundColor: Tokens.bg,
+                        resizeToAvoidBottomInset: false,
+                        body: ShellFrame(
+                          section: section,
+                          onSelect: _select,
+                          body: Focus(focusNode: _page, child: _shell),
+                          // Now Playing shows the full transport on phones and
+                          // tablets; on a desktop the bar stays, invariant.
+                          miniPlayer:
+                              section == Section.nowPlaying &&
+                                  context.layout.navigation !=
+                                      ShellNavigation.sidebar
+                              ? null
+                              : mini,
+                          statusBar: widget.statusBar,
+                          onCloseNowPlaying: _closeNowPlaying,
+                          dock: widget.dock == null
+                              ? null
+                              : (context) => widget.dock!(context, _dock),
+                        ),
                       ),
                     ),
                   ),
@@ -366,5 +381,22 @@ class _StudioShellState extends State<StudioShell> {
         ),
       ),
     );
+  }
+}
+
+/// Shows the track report in the side panel, when it can show.
+class _ShowTrackInfo extends Action<ShowTrackInfoIntent> {
+  _ShowTrackInfo(this._can, this._show);
+
+  final bool Function() _can;
+  final VoidCallback _show;
+
+  @override
+  bool isEnabled(ShowTrackInfoIntent intent) => _can();
+
+  @override
+  Object? invoke(ShowTrackInfoIntent intent) {
+    _show();
+    return true;
   }
 }

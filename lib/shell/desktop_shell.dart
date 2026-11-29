@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../ui/commands.dart';
+import '../ui/layout/transport_presence.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets/focus_ring.dart';
 import '../ui/widgets/resize_handle.dart';
@@ -86,7 +87,9 @@ class _DesktopShellState extends State<DesktopShell> {
     Widget stage = withoutLeftInset(
       SafeArea(
         bottom: mini == null && status == null,
-        child: StagePanel(child: widget.body),
+        child: StagePanel(
+          child: TransportPresence(barShown: mini != null, child: widget.body),
+        ),
       ),
     );
     if (dock != null) {

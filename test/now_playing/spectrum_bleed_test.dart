@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/now_playing/widgets/spectrum_curve.dart';
 import 'package:mpv_studio/features/now_playing/widgets/volume_control.dart';
@@ -79,8 +80,14 @@ void main() {
         expect(spectrum.right, moreOrLessEquals(box.right, epsilon: 0.5));
         expect(spectrum.bottom, moreOrLessEquals(box.bottom, epsilon: 0.5));
         expect(spectrum.height, greaterThan(40));
-        // The rest keeps to the gutters: the volume control sits inside.
-        final volume = tester.getRect(find.byType(VolumeControl));
+        // The rest keeps to the gutters: the volume control sits inside
+        // (the page's own; a desktop has it in the transport bar).
+        final own = find.descendant(
+          of: find.byType(NowPlayingPage),
+          matching: find.byType(VolumeControl),
+        );
+        if (own.evaluate().isEmpty) return;
+        final volume = tester.getRect(own);
         expect(volume.left, greaterThan(box.left + 8));
         expect(volume.right, lessThan(box.right - 8));
       },

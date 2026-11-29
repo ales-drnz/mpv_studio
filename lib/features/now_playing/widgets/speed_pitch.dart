@@ -16,24 +16,8 @@ import '../transport_actions.dart';
 /// Speed and pitch side by side, as the engine moves them: the usual
 /// speeds as one tap, the speed on a log track with 1x in the middle, the
 /// pitch in semitones (a pitch of 2 is an octave, 12 up), and Keep pitch,
-/// which holds the pitch when the speed changes. The dialog of Now
-/// Playing and the transport bar's popover show the same panel.
-Future<void> showSpeedAndPitch(
-  BuildContext context,
-  PlayerApi player,
-  CallGuard guard,
-) => showStudioDialog<void>(
-  context,
-  title: 'Speed and pitch',
-  builder: (context) => SpeedPitchPanel(player: player, guard: guard),
-  actions: (context) => [
-    TextButton(
-      onPressed: () => Navigator.pop(context),
-      child: const Text('Done'),
-    ),
-  ],
-);
-
+/// which holds the pitch when the speed changes. [SpeedChip] shows it in
+/// a popover, wherever the speed is set.
 /// The speed presets, the speed and pitch sliders and Keep pitch.
 class SpeedPitchPanel extends StatelessWidget {
   const SpeedPitchPanel({super.key, required this.player, required this.guard});

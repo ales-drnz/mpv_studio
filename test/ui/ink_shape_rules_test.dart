@@ -359,10 +359,7 @@ void main() {
         palette: palette,
       );
       expectInkFollowsShapes(tester);
-      await tester.tap(find.byTooltip('Playback speed'));
-      await tester.pumpAndSettle();
-      expectInkFollowsShapes(tester);
-      await tester.tap(find.text('Speed and pitch'));
+      await tester.tap(find.byTooltip('Speed and pitch').first);
       await tester.pumpAndSettle();
       expectInkFollowsShapes(tester);
     });

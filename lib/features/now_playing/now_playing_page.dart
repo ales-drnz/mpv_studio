@@ -128,6 +128,11 @@ class _PlaybackBody extends StatefulWidget {
 }
 
 class _PlaybackBodyState extends State<_PlaybackBody> {
+  /// Whether the shell's transport bar is under the page (a desktop
+  /// window): the page then keeps only the modes, so the controls are in
+  /// one place, the same on every section.
+  bool get _transportBar => TransportPresence.of(context);
+
   /// The waveform's height where the user can resize it; null until they
   /// do, so each shape starts at its own default.
   /// The waveform height the user dragged to, kept between launches.
@@ -182,7 +187,7 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
             builder: (context, c) {
               final shape = _shapeFor(c.biggest);
               return PageFrame(
-                title: _hasHeader(shape, c.maxWidth) ? 'Playback' : null,
+                title: _hasHeader(shape, c.maxWidth) ? 'Now Playing' : null,
                 scrollable: false,
                 maxWidth: _maxWidthOf(shape),
                 body: EmptyPlayback(
@@ -204,7 +209,7 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
             // says where they are. The info button lives in the transport
             // on every shape, so the header has no actions.
             return PageFrame(
-              title: _hasHeader(shape, page) ? 'Playback' : null,
+              title: _hasHeader(shape, page) ? 'Now Playing' : null,
               scrollable: false,
               maxWidth: _maxWidthOf(shape),
               body: switch (shape) {
@@ -500,22 +505,24 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
                 children: [
                   _cover(cover),
                   const SizedBox(width: Tokens.s24),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        TrackInfo(),
-                        SizedBox(height: Tokens.s12),
-                        TransportControls(),
+                        const TrackInfo(),
+                        const SizedBox(height: Tokens.s12),
+                        TransportControls(modesOnly: _transportBar),
                       ],
                     ),
                   ),
                   const SizedBox(width: Tokens.s24),
-                  SizedBox(
-                    width: tap,
-                    child: const VolumeControl(axis: Axis.vertical),
-                  ),
-                  const SizedBox(width: Tokens.s12),
+                  if (!_transportBar) ...[
+                    SizedBox(
+                      width: tap,
+                      child: const VolumeControl(axis: Axis.vertical),
+                    ),
+                    const SizedBox(width: Tokens.s12),
+                  ],
                   const VuMeter(axis: Axis.vertical),
                 ],
               ),
@@ -543,7 +550,9 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
         );
         // What the deck needs under the cover grows with the text.
         final rest =
-            _deckRest + MediaQuery.textScalerOf(context).scale(100) - 100;
+            (_transportBar ? _deckRest - _barShare : _deckRest) +
+            MediaQuery.textScalerOf(context).scale(100) -
+            100;
         // The spectrum starts at a quarter of the height.
         final band = (h * 0.25).clamp(120.0, 280.0);
         return _resizable(
@@ -576,10 +585,12 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
                         const SizedBox(height: Tokens.s16),
                         const TrackInfo(),
                         const SizedBox(height: Tokens.s16),
-                        const TransportControls(),
+                        TransportControls(modesOnly: _transportBar),
                         const SizedBox(height: Tokens.s12),
-                        const VolumeControl(),
-                        const SizedBox(height: Tokens.s8),
+                        if (!_transportBar) ...[
+                          const VolumeControl(),
+                          const SizedBox(height: Tokens.s8),
+                        ],
                         const VuMeter(),
                       ],
                     ),
@@ -610,6 +621,10 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
   /// transport, the volume and the meter, with the gaps between them, at
   /// the default text size; about 100 px of it is text.
   static const double _deckRest = 312;
+
+  /// What the deck leaves to the transport bar under the page: the play
+  /// row and the volume, which the cover takes over.
+  static const double _barShare = 140;
 }
 
 /// Lays its child [side] wider than its own slot on both sides, reaching

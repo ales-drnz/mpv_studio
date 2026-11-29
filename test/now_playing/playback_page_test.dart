@@ -509,7 +509,7 @@ void main() {
       'Stop',
       'Repeat off',
       'Undo last seek',
-      'Playback speed',
+      'Speed and pitch',
       'Track and playback info',
     ]) {
       final size = tester.getSize(
