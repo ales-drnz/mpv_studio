@@ -537,10 +537,10 @@ packages:
     dependency: "direct main"
     description:
       name: mpv_audio_kit
-      sha256: f001eba0db5cf674a9ffcaac096e4d1fa1d36b88578e1474c0810a5eb0010b54
+      sha256: "80fe3fcd2ec5e67f4c4b9133f3ae17fa76ddc11ec7972706e0d6f761cda4263e"
       url: "https://pub.dev"
     source: hosted
-    version: "0.8.0"
+    version: "0.8.1"
   objective_c:
     dependency: transitive
     description:

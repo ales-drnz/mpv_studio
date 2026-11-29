@@ -1,3 +1,8 @@
+## [0.4.12] - 29-11-2026
+
+### Changed
+- Updated `mpv_audio_kit` to version `0.8.1`. On Android the player keeps the audio focus through a call and resumes after it, and mpv no longer lists the folder of each local file it opens.
+
 ## [0.4.11] - 24-11-2026
 
 ### Changed
