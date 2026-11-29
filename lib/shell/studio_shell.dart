@@ -259,6 +259,7 @@ class _StudioShellState extends State<StudioShell> {
     LogicalKeyboardKey.digit5,
     LogicalKeyboardKey.digit6,
     LogicalKeyboardKey.digit7,
+    LogicalKeyboardKey.digit8,
   ];
 
   Section get _section => Section.values[_shell.currentIndex];

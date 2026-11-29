@@ -150,6 +150,6 @@ void main() {
 
   test('the help on the web says the section keys are the app ones', () {
     expect(sectionKeysLabel(web: true), contains('app'));
-    expect(sectionKeysLabel(web: false), 'Ctrl+1 to 7');
+    expect(sectionKeysLabel(web: false), 'Ctrl+1 to 8');
   });
 }

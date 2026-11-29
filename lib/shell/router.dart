@@ -80,5 +80,11 @@ Widget _pageFor(Section section, GoRouterState state) {
       return const SettingsPage();
     case Section.console:
       return const ConsolePage();
+    case Section.lab:
+      return StreamPage(
+        lab: true,
+        initialTab: StreamTab.byName(state.uri.queryParameters['tab']),
+        tabRequest: state,
+      );
   }
 }

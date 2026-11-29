@@ -12,7 +12,13 @@ enum Section {
     tab: true,
   ),
   queue('Queue', 'Queue', Icons.queue_music_rounded, '/queue', tab: true),
-  stream('Stream', 'Stream', Icons.podcasts_rounded, '/stream', tab: true),
+  stream(
+    'Library',
+    'Library',
+    Icons.library_music_outlined,
+    '/stream',
+    tab: true,
+  ),
   effects(
     'Effects',
     'Effects',
@@ -22,7 +28,8 @@ enum Section {
   ),
   engine('Engine', 'Engine', Icons.monitor_heart_outlined, '/engine'),
   settings('Settings', 'Settings', Icons.tune_rounded, '/settings'),
-  console('Console', 'Console', Icons.terminal_rounded, '/console');
+  console('Console', 'Console', Icons.terminal_rounded, '/console'),
+  lab('Lab', 'Lab', Icons.science_outlined, '/lab');
 
   const Section(
     this.title,
@@ -61,7 +68,7 @@ enum Section {
   NavGroup get navGroup => switch (this) {
     nowPlaying || queue || stream => NavGroup.listen,
     effects => NavGroup.process,
-    engine || console => NavGroup.tools,
+    engine || console || lab => NavGroup.tools,
     settings => NavGroup.system,
   };
 
@@ -76,7 +83,7 @@ enum Section {
   static const List<Section> phoneTabs = [stream, queue, effects];
 
   /// The sections of a phone's More page.
-  static const List<Section> phoneMore = [engine, settings, console];
+  static const List<Section> phoneMore = [engine, settings, console, lab];
 
   /// The sections with a tab in the rail of a low window, in order.
   static List<Section> get tabs => [

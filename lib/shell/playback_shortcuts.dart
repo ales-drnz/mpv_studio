@@ -98,7 +98,7 @@ const List<(String, String)> playbackShortcutList = [
 /// How the help names the section keys: a browser keeps Ctrl+1 to 8 for
 /// its own tabs, so there they work in the installed app only.
 String sectionKeysLabel({bool web = kIsWeb}) =>
-    web ? 'Ctrl+1 to 7 (in the app, not a browser)' : 'Ctrl+1 to 7';
+    web ? 'Ctrl+1 to 8 (in the app, not a browser)' : 'Ctrl+1 to 8';
 
 /// The keys of the shell and the pages, by where they work, as the help
 /// lists them after [playbackShortcutList].
@@ -108,7 +108,7 @@ final List<(String, List<(String, String)>)> pageShortcutList = [
     [
       (
         sectionKeysLabel(),
-        'Go to Playback, Queue, Stream, Effects, Engine, Settings or Console',
+        'Go to Now Playing, Queue, Library, Effects, Engine, Settings, Console or Lab',
       ),
       ('Escape', 'Close a detail, a menu or a dialog'),
       ('Menu, Shift+F10', 'The menu of the focused row'),

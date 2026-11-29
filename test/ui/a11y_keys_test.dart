@@ -121,7 +121,7 @@ void main() {
       padding: phoneInsets(size.size),
       textScale: 2,
     );
-    final stream = tester.getRect(find.text('Stream').last);
+    final stream = tester.getRect(find.text('Library').last);
     final queue = tester.getRect(find.text('Queue').last);
     // A label at most 1.3 times its size fits its own tab.
     expect(tester.getSize(find.text('Queue').last).height, lessThan(24));

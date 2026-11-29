@@ -59,6 +59,7 @@ void main() {
       Section.engine,
       Section.settings,
       Section.console,
+      Section.lab,
     ]);
   });
 
@@ -66,11 +67,11 @@ void main() {
     const phone = Size(390, 844);
     const onQueue = _Host(desktop: false, initial: Section.queue);
 
-    testWidgets('the tab bar has Stream, Queue, Effects and More', (
+    testWidgets('the tab bar has Library, Queue, Effects and More', (
       tester,
     ) async {
       await _pump(tester, onQueue, phone);
-      for (final label in ['Stream', 'Queue', 'Effects', 'More']) {
+      for (final label in ['Library', 'Queue', 'Effects', 'More']) {
         expect(find.text(label), findsOneWidget, reason: label);
       }
       expect(find.text('Now Playing'), findsNothing);
@@ -121,7 +122,7 @@ void main() {
 
     testWidgets('a tab switches section', (tester) async {
       await _pump(tester, onQueue, phone);
-      await tester.tap(find.text('Stream'));
+      await tester.tap(find.text('Library'));
       await tester.pumpAndSettle();
       expect(find.text('page stream'), findsOneWidget);
     });
