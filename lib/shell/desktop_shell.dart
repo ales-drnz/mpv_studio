@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../ui/commands.dart';
+import '../ui/glyphs.dart';
 import '../ui/layout/transport_presence.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets/focus_ring.dart';
 import '../ui/widgets/resize_handle.dart';
+import '../studio/app_info.dart';
 import 'command_palette.dart';
 import 'nav_parts.dart';
 import 'shell_tools.dart';
@@ -46,11 +48,15 @@ class DesktopShell extends StatefulWidget {
     this.dock,
     this.dockWidth = 0,
     this.onDockResize,
+    this.trailing,
   });
+
+  /// What each sidebar item shows on its right (counts, dots, badges).
+  final SectionTrailing? trailing;
 
   /// The sidebar width when open and when collapsed.
   static const double openWidth = 232;
-  static const double collapsedWidth = 88;
+  static const double collapsedWidth = 64;
 
   @override
   State<DesktopShell> createState() => _DesktopShellState();
@@ -88,6 +94,7 @@ class _DesktopShellState extends State<DesktopShell> {
       SafeArea(
         bottom: mini == null && status == null,
         child: StagePanel(
+          bottom: mini == null ? Tokens.s8 : 0,
           child: TransportPresence(barShown: mini != null, child: widget.body),
         ),
       ),
@@ -103,11 +110,11 @@ class _DesktopShellState extends State<DesktopShell> {
               SizedBox(
                 width: width + Tokens.s8,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
+                  padding: EdgeInsets.fromLTRB(
                     0,
                     Tokens.s8,
                     Tokens.s8,
-                    Tokens.s8,
+                    mini == null ? Tokens.s8 : 0,
                   ),
                   child: dock,
                 ),
@@ -124,6 +131,7 @@ class _DesktopShellState extends State<DesktopShell> {
               axis: Axis.vertical,
               hitThickness: _seam,
               label: 'Side panel width',
+              quiet: true,
               onDelta: (d) => widget.onDockResize?.call(-d),
             ),
           ),
@@ -131,54 +139,53 @@ class _DesktopShellState extends State<DesktopShell> {
       );
     }
     // The chrome is the tonal container; the stage panel and the cards
-    // in it sit one and two steps away from it. The mini-player sits
-    // under the stage, beside the sidebar, as it does beside the rail.
+    // in it sit one and two steps away from it. The transport bar runs
+    // along the whole window under the sidebar and the stage, as the
+    // board draws it.
+    final top = Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Toasts float over the stage, beside the sidebar.
+        SnackObstacle(
+          edge: SnackEdge.left,
+          child: _Sidebar(
+            section: widget.section,
+            onSelect: widget.onSelect,
+            collapsed: _collapsed,
+            narrow: _narrow,
+            onWidthSettled: () {
+              if (!_collapsed && _narrow) setState(() => _narrow = false);
+            },
+            onToggle: _toggle,
+            trailing: widget.trailing,
+          ),
+        ),
+        Expanded(child: stage),
+      ],
+    );
     return ColoredBox(
       color: Tokens.surface2,
       child: liftAboveKeyboard(
         context,
         _withStatus(
           status,
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Toasts float over the stage, beside the sidebar.
-              SnackObstacle(
-                edge: SnackEdge.left,
-                child: _Sidebar(
-                  section: widget.section,
-                  onSelect: widget.onSelect,
-                  collapsed: _collapsed,
-                  narrow: _narrow,
-                  onWidthSettled: () {
-                    if (!_collapsed && _narrow) setState(() => _narrow = false);
-                  },
-                  onToggle: _toggle,
-                ),
-              ),
-              Expanded(
-                child: mini == null
-                    ? stage
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(child: stage),
-                          // Toasts float above the mini-player.
-                          SnackObstacle(
-                            edge: SnackEdge.bottom,
-                            child: withoutLeftInset(
-                              SafeArea(
-                                top: false,
-                                bottom: status == null,
-                                child: mini,
-                              ),
-                            ),
-                          ),
-                        ],
+          mini == null
+              ? top
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: top),
+                    // Toasts float above the transport bar.
+                    SnackObstacle(
+                      edge: SnackEdge.bottom,
+                      child: SafeArea(
+                        top: false,
+                        bottom: status == null,
+                        child: mini,
                       ),
-              ),
-            ],
-          ),
+                    ),
+                  ],
+                ),
         ),
       ),
     );
@@ -209,6 +216,7 @@ class _Sidebar extends StatelessWidget {
   final bool narrow;
   final VoidCallback onWidthSettled;
   final VoidCallback onToggle;
+  final SectionTrailing? trailing;
 
   const _Sidebar({
     required this.section,
@@ -217,35 +225,31 @@ class _Sidebar extends StatelessWidget {
     required this.narrow,
     required this.onWidthSettled,
     required this.onToggle,
+    this.trailing,
   });
+
+  /// The sections in the sidebar's order: what plays, where it comes
+  /// from and what comes next, then processing, then the tools.
+  static const _listen = [Section.nowPlaying, Section.stream, Section.queue];
 
   @override
   Widget build(BuildContext context) {
-    final layout = narrow ? NavItemLayout.iconOnly : NavItemLayout.inline;
     Widget item(Section s) => Padding(
-      padding: const EdgeInsets.only(bottom: Tokens.s4),
-      child: SectionDestination(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: SidebarItem(
         section: s,
         active: s == section,
+        narrow: narrow,
         onTap: () => onSelect(s),
-        layout: layout,
-        short: false,
+        trailing: narrow ? null : trailing?.call(context, s),
       ),
     );
-    final toggle = ShellToolButton(
-      icon: collapsed
-          ? Icons.keyboard_double_arrow_right_rounded
-          : Icons.keyboard_double_arrow_left_rounded,
-      label: collapsed ? 'Expand the sidebar' : 'Collapse the sidebar',
-      onTap: onToggle,
-      expanded: false,
-    );
-    final header = narrow
-        ? const Center(child: StudioMark(size: 32))
+    final brand = narrow
+        ? const Center(child: SidebarLogo())
         : Row(
             children: [
-              const StudioMark(size: 32),
-              const SizedBox(width: Tokens.s12),
+              const SidebarLogo(),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   'MPV Studio',
@@ -257,13 +261,32 @@ class _Sidebar extends StatelessWidget {
                     context,
                   ).clamp(maxScaleFactor: 1.3),
                   style: Tokens.heading.copyWith(
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.2,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.1,
                   ),
+                ),
+              ),
+              Text(
+                appVersionShort,
+                style: Tokens.numeric.copyWith(
+                  fontSize: 11,
+                  color: Tokens.fgFaint,
                 ),
               ),
             ],
           );
+    final toggle = ShellToolButton(
+      glyph: collapsed ? Glyphs.collapseRight : Glyphs.collapse,
+      icon: collapsed
+          ? Icons.keyboard_double_arrow_right_rounded
+          : Icons.keyboard_double_arrow_left_rounded,
+      label: collapsed ? 'Expand the sidebar' : 'Collapse the sidebar',
+      onTap: onToggle,
+      expanded: false,
+      size: 32,
+      tonal: false,
+    );
     return AnimatedContainer(
       duration: Tokens.motion(context, Tokens.motionLong),
       curve: Curves.easeOutCubic,
@@ -276,20 +299,25 @@ class _Sidebar extends StatelessWidget {
       child: SafeArea(
         right: false,
         child: Padding(
-          // Symmetric: 16 on every side of the sidebar column.
-          padding: const EdgeInsets.all(Tokens.s16),
+          padding: const EdgeInsets.all(Tokens.s12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: EdgeInsets.only(
-                  left: narrow ? 0 : Tokens.s4,
-                  bottom: Tokens.s8,
+              SizedBox(
+                height: 44,
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    left: narrow ? 0 : Tokens.s8,
+                    right: narrow ? 0 : 10,
+                  ),
+                  child: brand,
                 ),
-                child: header,
               ),
+              // The board's sidebar is a column 2 apart: the brand's 6
+              // and the search field's 8 below them each gain those 2.
+              const SizedBox(height: 8),
               Padding(
-                padding: const EdgeInsets.only(bottom: Tokens.s8),
+                padding: const EdgeInsets.only(bottom: 10),
                 child: PaletteSearchField(iconOnly: narrow),
               ),
               // Settings sits at the foot while there is room, and scrolls
@@ -301,17 +329,15 @@ class _Sidebar extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          for (final (i, group) in const [
-                            NavGroup.listen,
+                          for (final s in _listen) item(s),
+                          for (final group in const [
                             NavGroup.process,
                             NavGroup.tools,
-                          ].indexed) ...[
-                            if (!narrow)
-                              NavGroupLabel(group.label)
-                            else if (i > 0)
+                          ]) ...[
+                            if (narrow)
                               const NavGroupGap()
                             else
-                              const SizedBox(height: Tokens.s8),
+                              SidebarGroupLabel(group.label),
                             for (final s in Section.inGroup(group)) item(s),
                           ],
                         ],
@@ -324,15 +350,24 @@ class _Sidebar extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           const SizedBox(height: Tokens.s16),
-                          for (final s in Section.inGroup(NavGroup.system))
-                            item(s),
+                          if (narrow) ...[
+                            item(Section.settings),
+                            const SizedBox(height: Tokens.s4),
+                            Center(child: toggle),
+                          ] else
+                            Row(
+                              children: [
+                                Expanded(child: item(Section.settings)),
+                                const SizedBox(width: Tokens.s4),
+                                toggle,
+                              ],
+                            ),
                         ],
                       ),
                     ),
                   ],
                 ),
               ),
-              _ToolRow(collapsed: narrow, toggle: toggle),
             ],
           ),
         ),
@@ -341,35 +376,192 @@ class _Sidebar extends StatelessWidget {
   }
 }
 
-/// The sidebar toggle, the theme switch and the shortcut list as round
-/// tonal buttons at the foot of the sidebar: a row when open, a column
-/// when collapsed.
-class _ToolRow extends StatelessWidget {
-  const _ToolRow({required this.collapsed, required this.toggle});
+/// The mark at the head of the sidebar: a 28 square in its 10 corner, in
+/// the accent, with the play triangle.
+class SidebarLogo extends StatelessWidget {
+  const SidebarLogo({super.key});
 
-  final bool collapsed;
-  final Widget toggle;
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Container(
+      width: 28,
+      height: 28,
+      alignment: Alignment.center,
+      decoration: ShapeDecoration(
+        color: Tokens.accent,
+        shape: Tokens.shape(10),
+      ),
+      child: GlyphIcon(Glyphs.play, size: 16, color: Tokens.onAccent),
+    ),
+  );
+}
+
+/// What a sidebar item shows on its right (a count, a dot, a badge), or
+/// null for nothing.
+typedef SectionTrailing =
+    Widget? Function(BuildContext context, Section section);
+
+/// A group heading of the sidebar: 11.5 semibold in the faint tone.
+class SidebarGroupLabel extends StatelessWidget {
+  const SidebarGroupLabel(this.label, {super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+    child: Semantics(
+      header: true,
+      child: Text(
+        label,
+        style: Tokens.label.copyWith(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          color: Tokens.fgFaint,
+        ),
+      ),
+    ),
+  );
+}
+
+/// One section of the sidebar: a 40 high pill with its icon and name, in
+/// the accent when it is the open one, and [trailing] on its right.
+/// Collapsed, a 40 circle with the icon and the name as its tooltip.
+class SidebarItem extends StatelessWidget {
+  const SidebarItem({
+    super.key,
+    required this.section,
+    required this.active,
+    required this.onTap,
+    this.narrow = false,
+    this.trailing,
+  });
+
+  final Section section;
+  final bool active;
+  final bool narrow;
+  final VoidCallback onTap;
+  final Widget? trailing;
+
+  static const double height = 40;
 
   @override
   Widget build(BuildContext context) {
-    final tools = [toggle];
-    return collapsed
-        ? Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final t in tools)
-                Padding(
-                  padding: const EdgeInsets.only(top: Tokens.s8),
-                  child: t,
-                ),
-            ],
+    final fg = active ? Tokens.onAccent : Tokens.fgDim;
+    final icon = GlyphIcon(section.glyph, size: 20, color: fg);
+    final shape = narrow ? const CircleBorder() : Tokens.pill;
+    Widget body = narrow
+        ? SizedBox.square(
+            dimension: height,
+            child: Center(child: icon),
           )
-        : Row(
-            children: [
-              for (final t in tools) ...[t, const SizedBox(width: Tokens.s8)],
-            ],
+        : SizedBox(
+            height: height,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  icon,
+                  const SizedBox(width: Tokens.s12),
+                  Expanded(
+                    child: Text(
+                      section.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Tokens.body.copyWith(
+                        color: fg,
+                        fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  if (trailing != null)
+                    DefaultTextStyle.merge(
+                      style: TextStyle(
+                        color: active
+                            ? Tokens.onAccent.withValues(alpha: 0.7)
+                            : null,
+                      ),
+                      child: trailing!,
+                    ),
+                ],
+              ),
+            ),
           );
+    body = Material(
+      color: active ? Tokens.accent : Colors.transparent,
+      shape: shape,
+      child: InkWell(onTap: onTap, customBorder: shape, child: body),
+    );
+    if (narrow) {
+      body = Center(
+        child: Tooltip(message: section.title, child: body),
+      );
+    }
+    return Semantics(
+      button: true,
+      selected: active,
+      label: section.title,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: FocusRing(shape: shape, child: body),
+    );
   }
+}
+
+/// The count of a sidebar item (the queue's length): mono, faint.
+class SidebarCount extends StatelessWidget {
+  const SidebarCount(this.count, {super.key});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    '$count',
+    style: Tokens.numeric.copyWith(fontSize: 11.5, color: Tokens.fgFaint),
+  );
+}
+
+/// The dot of a sidebar item that is changed from its default (Effects
+/// with stages on): amber, 6 wide.
+class SidebarDot extends StatelessWidget {
+  const SidebarDot({super.key, this.tooltip});
+
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip ?? '',
+    child: Container(
+      width: 6,
+      height: 6,
+      decoration: BoxDecoration(color: Tokens.amber, shape: BoxShape.circle),
+    ),
+  );
+}
+
+/// The badge of a sidebar item that has news (new errors in the Console):
+/// an amber pill with the number.
+class SidebarBadge extends StatelessWidget {
+  const SidebarBadge(this.count, {super.key});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minWidth: 20),
+    height: 18,
+    padding: const EdgeInsets.symmetric(horizontal: 6),
+    decoration: ShapeDecoration(color: Tokens.amber, shape: Tokens.pill),
+    alignment: Alignment.center,
+    child: Text(
+      '$count',
+      style: Tokens.numeric.copyWith(
+        fontSize: 11,
+        fontWeight: FontWeight.w600,
+        color: Palette.logoGraphite,
+      ),
+    ),
+  );
 }
 
 /// The sidebar's way into the command palette: a search field that opens
@@ -412,24 +604,23 @@ class PaletteSearchField extends StatelessWidget {
             child: SizedBox(
               height: Tokens.controlH,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Tokens.s12),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.search_rounded,
-                      size: Tokens.iconMd,
-                      color: Tokens.fgFaint,
-                    ),
-                    const SizedBox(width: Tokens.s8),
+                    GlyphIcon(Glyphs.search, size: 18, color: Tokens.fgFaint),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Search…',
+                        'Search or run…',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Tokens.body.copyWith(color: Tokens.fgFaint),
+                        style: Tokens.body.copyWith(
+                          fontSize: 13.5,
+                          color: Tokens.fgFaint,
+                        ),
                       ),
                     ),
-                    KeyCap(keys),
+                    KeyCap(keys.replaceAll('+', ' ')),
                   ],
                 ),
               ),

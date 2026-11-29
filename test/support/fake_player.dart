@@ -157,6 +157,12 @@ class FakePlayerStream implements PlayerStream {
   @override
   Stream<bool> get mute => _s((s) => s.settings.mute);
   @override
+  Stream<Duration?> get abLoopA => _s((s) => s.playback.abLoopA);
+  @override
+  Stream<Duration?> get abLoopB => _s((s) => s.playback.abLoopB);
+  @override
+  Stream<PcmFrame> get pcm => const Stream.empty();
+  @override
   Stream<double> get volume => _s((s) => s.settings.volume);
   @override
   Stream<double> get volumeMax => _s((s) => s.settings.volumeMax);
@@ -183,6 +189,10 @@ class FakePlayerStream implements PlayerStream {
   Stream<SpectrumSettings> get spectrum => _s((s) => s.settings.spectrum);
   @override
   Stream<String> get currentAo => _s((s) => s.output.currentAo);
+  @override
+  Stream<Device> get audioDevice => _s((s) => s.output.audioDevice);
+  @override
+  Stream<double?> get audioBitrate => _s((s) => s.file.audioBitrate);
   @override
   Stream<AudioParams> get audioParams => _s((s) => s.file.audioParams);
   @override

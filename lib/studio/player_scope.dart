@@ -74,6 +74,12 @@ class PlayerScope extends InheritedWidget {
   static FavoritesController favoritesOf(BuildContext context) =>
       _scope(context).favorites;
 
+  /// [favoritesOf], or null outside a [PlayerScope].
+  static FavoritesController? maybeFavoritesOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<PlayerScope>()
+      ?.studio
+      .favorites;
+
   /// Restarts the player with the current settings, keeping the queue; the
   /// whole tree is rebuilt on the new player. Null without the app around.
   static Future<void> Function()? restartOf(BuildContext context) =>

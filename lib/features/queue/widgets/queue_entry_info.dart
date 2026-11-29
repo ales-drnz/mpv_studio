@@ -81,6 +81,7 @@ class QueueEntryInfo extends StatelessWidget {
               player: player,
               size: 72,
               radius: Tokens.rLg,
+              seed: info.album ?? info.title,
             ),
             const SizedBox(width: Tokens.s16),
             Expanded(

@@ -41,7 +41,6 @@ import 'waveform_viewport.dart';
 /// to [viewEnd]: every multiple of [step] inside both the view and the
 /// timeline ([start] to [end]). A tick just before the view is left out,
 /// not drawn with its label pushed in from the edge over the next one.
-@visibleForTesting
 List<double> rulerTicks({
   required double viewStart,
   required double viewEnd,

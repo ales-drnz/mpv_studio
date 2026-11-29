@@ -1,0 +1,804 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+
+import '../../../audio/level_follower.dart';
+import '../../../audio/pcm_analysis.dart';
+import '../../../ui/glyphs.dart';
+import '../../../ui/tokens.dart';
+import '../../../ui/widgets/focus_ring.dart';
+import '../../../ui/widgets/studio_popover.dart';
+import '../../../util/reactive.dart';
+import '../playback_scope.dart';
+import 'spectrum_curve.dart';
+
+/// The meters of the design board: the output spectrum on its dB and Hz
+/// grid, the stereo PPM with its scale, and the small two-bar PPM of the
+/// transport bar.
+
+/// The PPM's scale: where a level sits down the bar, as a share from the
+/// top, on the board's bent scale (0, -3, -6, -10, -20, -30, -40, -60).
+double ppmShareFromTop(double db) {
+  const pts = [
+    (0.0, 0.0),
+    (-3.0, 0.08),
+    (-6.0, 0.16),
+    (-10.0, 0.27),
+    (-20.0, 0.47),
+    (-30.0, 0.63),
+    (-40.0, 0.77),
+    (-60.0, 1.0),
+  ];
+  if (db >= 0) return 0;
+  for (var i = 0; i < pts.length - 1; i++) {
+    final (d0, p0) = pts[i];
+    final (d1, p1) = pts[i + 1];
+    if (d1 <= db && db <= d0) return p0 + (p1 - p0) * (d0 - db) / (d0 - d1);
+  }
+  return 1;
+}
+
+String _minus(double v, {int digits = 1}) =>
+    '${v < 0 ? '−' : ''}${v.abs().toStringAsFixed(digits)}';
+
+/// The level followers of a stereo meter, fed by `player.stream.pcm`;
+/// ticking only while there is something to show.
+mixin _StereoLevels<T extends StatefulWidget>
+    on State<T>, SingleTickerProviderStateMixin<T> {
+  static const double minDb = -60;
+
+  final left = LevelFollower(minDb: minDb);
+  final right = LevelFollower(minDb: minDb);
+
+  /// A sample reached full scale on that side since the last reset.
+  bool clipL = false, clipR = false;
+
+  StreamSubscription<PcmFrame>? _sub;
+  Ticker? _ticker;
+  Duration _last = Duration.zero;
+  PlayerApi? _player;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final player = PlaybackScope.of(context).player;
+    if (player != _player) {
+      _sub?.cancel();
+      _player = player;
+      _sub = player.stream.pcm.listen(_onFrame);
+    }
+  }
+
+  void _onFrame(PcmFrame f) {
+    final peaks = channelPeaks(f);
+    left.push(peaks.left);
+    right.push(peaks.right);
+    if (peaks.left >= 0.999) clipL = true;
+    if (peaks.right >= 0.999) clipR = true;
+    final ticker = _ticker ??= createTicker(_onTick);
+    if (!ticker.isActive) {
+      _last = Duration.zero;
+      ticker.start();
+    }
+  }
+
+  void _onTick(Duration elapsed) {
+    final dt = (elapsed - _last).inMicroseconds / 1e6;
+    _last = elapsed;
+    if (dt <= 0) return;
+    left.tick(dt, elapsed);
+    right.tick(dt, elapsed);
+    if (left.db <= minDb &&
+        right.db <= minDb &&
+        left.holdDb <= minDb &&
+        right.holdDb <= minDb) {
+      _ticker!.stop();
+    }
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    _ticker?.dispose();
+    super.dispose();
+  }
+}
+
+/// The transport bar's meter: two 4 wide bars, 2 apart, in the dim tone,
+/// rising from the foot of its box.
+class MiniPpm extends StatefulWidget {
+  const MiniPpm({super.key});
+
+  @override
+  State<MiniPpm> createState() => _MiniPpmState();
+}
+
+class _MiniPpmState extends State<MiniPpm>
+    with SingleTickerProviderStateMixin, _StereoLevels {
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Output level',
+    value: 'left ${_level(left.db)}, right ${_level(right.db)}',
+    excludeSemantics: true,
+    child: CustomPaint(
+      size: Size.infinite,
+      painter: _MiniPainter(left.db, right.db, Tokens.fgDim),
+    ),
+  );
+}
+
+String _level(double db) =>
+    db <= _StereoLevels.minDb ? 'silent' : '${(db / 6).round() * 6} dB';
+
+class _MiniPainter extends CustomPainter {
+  _MiniPainter(this.l, this.r, this.color);
+
+  final double l, r;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()..color = color;
+    final x0 = (size.width - 10) / 2;
+    for (final (i, db) in [l, r].indexed) {
+      if (db <= _StereoLevels.minDb) continue;
+      final h = (1 - ppmShareFromTop(db)) * size.height;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x0 + i * 6, size.height - h, 4, h),
+          const Radius.circular(1),
+        ),
+        p,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MiniPainter old) =>
+      old.l != l || old.r != r || old.color != color;
+}
+
+/// The heading of a meter: 28 high, 12 semibold in the dim tone, then
+/// whatever follows it.
+class MeterHead extends StatelessWidget {
+  const MeterHead(this.title, {super.key, this.trailing = const []});
+
+  final String title;
+  final List<Widget> trailing;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 28,
+    child: Row(
+      spacing: 8,
+      children: [
+        Text(
+          title,
+          style: Tokens.label.copyWith(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: Tokens.fgDim,
+          ),
+        ),
+        ...trailing,
+      ],
+    ),
+  );
+}
+
+/// A value read off a meter: mono 11.5 in a small boxed chip.
+class MeterReadout extends StatelessWidget {
+  const MeterReadout(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+    decoration: ShapeDecoration(
+      color: Tokens.surface2,
+      shape: Tokens.shape(6, side: BorderSide(color: Tokens.line2)),
+    ),
+    child: Text(
+      text,
+      style: Tokens.numeric.copyWith(fontSize: 11.5, color: Tokens.fg),
+    ),
+  );
+}
+
+/// The stereo PPM of the meter card: the dB scale, then per channel the
+/// clip light (red once a sample reached full scale, cleared by a click),
+/// the 14 wide bar (amber above −6 dB, the held peak as a line), the held
+/// peak in dB and the channel's letter.
+class BoardPpm extends StatefulWidget {
+  const BoardPpm({super.key});
+
+  static const List<int> marks = [0, -6, -10, -20, -30, -40, -60];
+
+  @override
+  State<BoardPpm> createState() => _BoardPpmState();
+}
+
+class _BoardPpmState extends State<BoardPpm>
+    with SingleTickerProviderStateMixin, _StereoLevels {
+  void _reset() => setState(() => clipL = clipR = false);
+
+  @override
+  Widget build(BuildContext context) {
+    final small = Tokens.numeric.copyWith(fontSize: 10, color: Tokens.fgDim);
+    Widget channel(String name, LevelFollower f, bool clip) {
+      final hold = f.holdDb;
+      return SizedBox(
+        width: 30,
+        child: Column(
+          spacing: 4,
+          children: [
+            Container(
+              width: 14,
+              height: 6,
+              decoration: ShapeDecoration(
+                color: clip ? Tokens.red : Tokens.surface4,
+                shape: Tokens.shape(2),
+              ),
+            ),
+            Expanded(
+              child: SizedBox(
+                width: 14,
+                child: CustomPaint(
+                  painter: _PpmBarPainter(
+                    db: f.db,
+                    hold: hold,
+                    palette: Tokens.palette,
+                  ),
+                ),
+              ),
+            ),
+            Text(
+              hold <= _StereoLevels.minDb ? '−∞' : _minus(hold),
+              style: small,
+            ),
+            Text(name, style: small.copyWith(color: Tokens.fgFaint)),
+          ],
+        ),
+      );
+    }
+
+    return Semantics(
+      label: 'Output level',
+      value:
+          'left ${_level(left.db)}, right ${_level(right.db)}, '
+          'peak ${_level(math.max(left.holdDb, right.holdDb))}'
+          '${clipL || clipR ? ', clipped' : ''}',
+      hint: clipL || clipR ? 'Clear the clip lights' : null,
+      onTap: clipL || clipR ? _reset : null,
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: _reset,
+        child: Row(
+          spacing: 2,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // The scale runs beside the bars: under the clip light, over
+            // the readouts.
+            Padding(
+              padding: const EdgeInsets.only(top: 10, bottom: 36),
+              child: SizedBox(
+                width: 26,
+                child: CustomPaint(painter: _PpmScalePainter(Tokens.fgFaint)),
+              ),
+            ),
+            channel('L', left, clipL),
+            channel('R', right, clipR),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PpmBarPainter extends CustomPainter {
+  _PpmBarPainter({required this.db, required this.hold, required this.palette});
+
+  final double db, hold;
+  final Palette palette;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final h = size.height;
+    final rr = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(3),
+    );
+    canvas.drawRRect(rr, Paint()..color = palette.surface3);
+    canvas.save();
+    canvas.clipRRect(rr);
+    double y(double d) => ppmShareFromTop(d) * h;
+    if (db > _StereoLevels.minDb) {
+      final top = y(db);
+      final hot = y(-6);
+      canvas.drawRect(
+        Rect.fromLTRB(0, math.max(top, hot), size.width, h),
+        Paint()..color = palette.fg,
+      );
+      if (top < hot) {
+        canvas.drawRect(
+          Rect.fromLTRB(0, top, size.width, hot),
+          Paint()..color = palette.amber,
+        );
+      }
+    }
+    if (hold > _StereoLevels.minDb) {
+      final hy = y(hold);
+      canvas.drawRect(
+        Rect.fromLTWH(0, hy - 2, size.width, 2),
+        Paint()..color = palette.fg,
+      );
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_PpmBarPainter old) =>
+      old.db != db || old.hold != hold || old.palette != palette;
+}
+
+class _PpmScalePainter extends CustomPainter {
+  _PpmScalePainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final d in BoardPpm.marks) {
+      final tp = TextPainter(
+        text: TextSpan(
+          text: d == 0 ? '0' : '−${-d}',
+          style: Tokens.numeric.copyWith(fontSize: 10, color: color),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(
+        canvas,
+        Offset(
+          size.width - tp.width,
+          ppmShareFromTop(d.toDouble()) * size.height - tp.height / 2,
+        ),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PpmScalePainter old) => old.color != color;
+}
+
+/// The loudness of the meter card: momentary, short-term and integrated
+/// in LUFS, in three boxes. The live readings come from the meter of the
+/// effect chain when it has one; the integrated falls back to the scan of
+/// the whole track.
+class BoardLoudness extends StatelessWidget {
+  const BoardLoudness({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = PlaybackScope.of(context);
+    final player = scope.player;
+    return StreamBuilder<Loudness>(
+      stream: player.stream.loudnessMeter,
+      builder: (context, live) => Live<LoudnessScan?>(
+        stream: player.stream.loudnessScan,
+        initial: scope.loudnessSeed?.call(),
+        builder: (context, scan) {
+          final l = live.data;
+          return Column(
+            spacing: 6,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _LufsBox('Momentary', l?.momentary),
+              _LufsBox('Short-term', l?.shortTerm),
+              _LufsBox('Integrated', l?.integrated ?? scan?.integrated),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _LufsBox extends StatelessWidget {
+  const _LufsBox(this.label, this.value);
+
+  final String label;
+  final double? value;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = value;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: ShapeDecoration(
+        color: Tokens.surface2,
+        shape: Tokens.shape(Tokens.rSm),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: Tokens.label.copyWith(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: Tokens.fgFaint,
+            ),
+          ),
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: v == null || !v.isFinite ? Tokens.noValue : _minus(v),
+                ),
+                TextSpan(
+                  text: ' LUFS',
+                  style: Tokens.numeric.copyWith(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: Tokens.fgDim,
+                  ),
+                ),
+              ],
+            ),
+            style: Tokens.numeric.copyWith(
+              fontSize: 17,
+              fontWeight: FontWeight.w500,
+              letterSpacing: -0.3,
+              color: Tokens.fg,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The output spectrum of the meter card: its heading (the reading at
+/// the pointer, or the loudest band, the FFT size and the fall, the
+/// settings), then the curve over a grid of dB (0 to −72, labelled to
+/// −60) and Hz (50 to 20k on a log axis), as a wash under a 1.5 line.
+class BoardSpectrum extends StatefulWidget {
+  const BoardSpectrum({super.key});
+
+  @override
+  State<BoardSpectrum> createState() => _BoardSpectrumState();
+}
+
+class _BoardSpectrumState extends State<BoardSpectrum> {
+  /// The pointer over the plot, in its own coordinates.
+  Offset? _hover;
+
+  static String _hz(double f) =>
+      f >= 1000 ? '${(f / 1000).toStringAsFixed(2)} kHz' : '${f.round()} Hz';
+
+  static String _fall(double release) => release <= 0.15
+      ? 'slow'
+      : release <= 0.4
+      ? 'medium'
+      : 'fast';
+
+  @override
+  Widget build(BuildContext context) {
+    final player = PlaybackScope.of(context).player;
+    return Live<SpectrumSettings>(
+      stream: player.stream.spectrum,
+      initial: player.state.settings.spectrum,
+      builder: (context, spec) => StreamBuilder<FftFrame>(
+        stream: player.stream.fft,
+        builder: (context, snap) => LayoutBuilder(
+          builder: (context, c) {
+            final bands = snap.data?.bands;
+            final geo = _SpectrumGeometry(
+              Size(c.maxWidth, math.max(0, c.maxHeight - 28)),
+            );
+            final pts = geo.points(bands, spec);
+            // The reading: at the pointer, else the loudest band.
+            (double, double)? reading;
+            final hover = _hover;
+            if (hover != null && pts.isNotEmpty) {
+              final f = geo.freqAt(hover.dx);
+              reading = (f, geo.dbAtFreq(pts, f));
+            } else if (pts.isNotEmpty) {
+              final top = pts.reduce((a, b) => a.$2 >= b.$2 ? a : b);
+              reading = top;
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                MeterHead(
+                  'Output spectrum',
+                  trailing: [
+                    if (reading != null)
+                      MeterReadout(
+                        '${_hz(reading.$1)} · ${_minus(reading.$2)} dB',
+                      ),
+                    const Spacer(),
+                    Text(
+                      'FFT ${spec.fftSize} · ${_fall(spec.releaseSmoothing)}',
+                      style: Tokens.numeric.copyWith(
+                        fontSize: 11,
+                        color: Tokens.fgFaint,
+                      ),
+                    ),
+                    _SettingsButton(player: player),
+                  ],
+                ),
+                Expanded(
+                  child: Semantics(
+                    image: true,
+                    label: 'Output spectrum, 20 Hz to 20 kHz',
+                    excludeSemantics: true,
+                    child: MouseRegion(
+                      onHover: (e) => setState(() => _hover = e.localPosition),
+                      onExit: (_) => setState(() => _hover = null),
+                      child: CustomPaint(
+                        size: Size.infinite,
+                        painter: _BoardSpectrumPainter(
+                          geo: geo,
+                          points: pts,
+                          cross: hover == null ? null : reading,
+                          palette: Tokens.palette,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _SpectrumGeometry {
+  _SpectrumGeometry(this.size);
+
+  final Size size;
+  static const padL = 34.0, padB = 18.0, padT = 6.0;
+  static const floorDb = -72.0;
+
+  double get plotW => size.width - padL;
+  double get plotH => size.height - padB - padT;
+
+  static final _l20 = math.log(20) / math.ln10;
+  static final _l20k = math.log(20000) / math.ln10;
+
+  double fx(double f) =>
+      padL + plotW * ((math.log(f) / math.ln10) - _l20) / (_l20k - _l20);
+  double freqAt(double x) => math
+      .pow(10, _l20 + ((x - padL) / plotW).clamp(0.0, 1.0) * (_l20k - _l20))
+      .toDouble();
+  double fy(double db) => padT + plotH * (-db) / -floorDb;
+
+  /// Each band as (centre frequency, level in dB).
+  List<(double, double)> points(Float32List? bands, SpectrumSettings spec) {
+    if (bands == null || bands.length < 2) return const [];
+    final n = bands.length;
+    final lo = spec.bandLowHz, hi = spec.bandHighHz;
+    return [
+      for (var i = 0; i < n; i++)
+        (
+          lo * math.pow(hi / lo, (i + 0.5) / n).toDouble(),
+          (spec.minDb + bands[i].clamp(0.0, 1.0) * (spec.maxDb - spec.minDb))
+              .clamp(floorDb, 0.0),
+        ),
+    ];
+  }
+
+  double dbAtFreq(List<(double, double)> pts, double f) {
+    if (f <= pts.first.$1) return pts.first.$2;
+    for (var i = 1; i < pts.length; i++) {
+      if (f <= pts[i].$1) {
+        final (f0, d0) = pts[i - 1];
+        final (f1, d1) = pts[i];
+        final t = math.log(f / f0) / math.log(f1 / f0);
+        return d0 + (d1 - d0) * t;
+      }
+    }
+    return pts.last.$2;
+  }
+}
+
+class _BoardSpectrumPainter extends CustomPainter {
+  _BoardSpectrumPainter({
+    required this.geo,
+    required this.points,
+    required this.palette,
+    this.cross,
+  });
+
+  final _SpectrumGeometry geo;
+  final List<(double, double)> points;
+  final (double, double)? cross;
+  final Palette palette;
+
+  static const _dbs = [0, -12, -24, -36, -48, -60, -72];
+  static const _hz = [
+    (50.0, '50'),
+    (100.0, '100'),
+    (200.0, '200'),
+    (500.0, '500'),
+    (1000.0, '1k'),
+    (2000.0, '2k'),
+    (5000.0, '5k'),
+    (10000.0, '10k'),
+    (20000.0, '20k'),
+  ];
+
+  void _label(
+    Canvas canvas,
+    String text,
+    double x,
+    double baseline, {
+    required bool end,
+    bool centre = false,
+  }) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: Tokens.numeric.copyWith(fontSize: 10, color: palette.fgFaint),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final dx = end
+        ? x - tp.width
+        : centre
+        ? x - tp.width / 2
+        : x;
+    final ascent = tp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+    tp.paint(canvas, Offset(dx, baseline - ascent));
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    if (w <= _SpectrumGeometry.padL || h <= 30) return;
+    final grid = Paint()
+      ..color = palette.line
+      ..strokeWidth = 1;
+    final bottom = geo.plotH + _SpectrumGeometry.padT;
+    for (final db in _dbs) {
+      final y = geo.fy(db.toDouble());
+      canvas.drawLine(Offset(_SpectrumGeometry.padL, y), Offset(w, y), grid);
+      if (db > -72) {
+        _label(
+          canvas,
+          db == 0 ? '0' : '−${-db}',
+          _SpectrumGeometry.padL - 6,
+          y + 3.5,
+          end: true,
+        );
+      }
+    }
+    for (final (f, label) in _hz) {
+      final x = geo.fx(f);
+      canvas.drawLine(Offset(x, 0), Offset(x, bottom), grid);
+      _label(canvas, label, x, h - 4, end: f == 20000, centre: f != 20000);
+    }
+    if (points.isEmpty) return;
+    final line = Path();
+    for (final (i, (f, db)) in points.indexed) {
+      final p = Offset(geo.fx(f), geo.fy(db));
+      if (i == 0) {
+        line.moveTo(p.dx, p.dy);
+      } else {
+        line.lineTo(p.dx, p.dy);
+      }
+    }
+    final area = Path.from(line)
+      ..lineTo(geo.fx(points.last.$1), bottom)
+      ..lineTo(geo.fx(points.first.$1), bottom)
+      ..close();
+    canvas.drawPath(area, Paint()..color = palette.accentWash);
+    canvas.drawPath(
+      line,
+      Paint()
+        ..color = palette.accent
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..strokeJoin = StrokeJoin.round,
+    );
+    final c = cross;
+    if (c != null) {
+      final x = geo.fx(c.$1), y = geo.fy(c.$2);
+      final dash = Paint()
+        ..color = palette.fgDim
+        ..strokeWidth = 1;
+      for (var yy = _SpectrumGeometry.padT; yy < bottom; yy += 6) {
+        canvas.drawLine(
+          Offset(x, yy),
+          Offset(x, math.min(yy + 3, bottom)),
+          dash,
+        );
+      }
+      for (var xx = _SpectrumGeometry.padL; xx < w; xx += 6) {
+        canvas.drawLine(Offset(xx, y), Offset(math.min(xx + 3, w), y), dash);
+      }
+      canvas.drawCircle(Offset(x, y), 4, Paint()..color = palette.accent);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BoardSpectrumPainter old) =>
+      !identical(old.points, points) ||
+      old.cross != cross ||
+      old.palette != palette ||
+      old.geo.size != geo.size;
+}
+
+/// The spectrum's settings button: a 28 circle with the tune icon, its
+/// rise, fall, floor and ceiling in a popover.
+class _SettingsButton extends StatefulWidget {
+  const _SettingsButton({required this.player});
+
+  final PlayerApi player;
+
+  @override
+  State<_SettingsButton> createState() => _SettingsButtonState();
+}
+
+class _SettingsButtonState extends State<_SettingsButton> {
+  final _popover = StudioPopoverController();
+
+  @override
+  void dispose() {
+    _popover.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => StudioPopover(
+    controller: _popover,
+    preferAbove: true,
+    maxWidth: 400,
+    semanticLabel: 'Spectrum settings',
+    builder: (context) => SpectrumSettingsPanel(player: widget.player),
+    child: ListenableBuilder(
+      listenable: _popover,
+      builder: (context, _) => Semantics(
+        button: true,
+        label: 'Spectrum settings',
+        expanded: _popover.isOpen,
+        excludeSemantics: true,
+        onTap: _popover.toggle,
+        child: Tooltip(
+          message: 'Spectrum settings',
+          child: FocusRing(
+            shape: const CircleBorder(),
+            child: Material(
+              color: _popover.isOpen ? Tokens.accentWash : Colors.transparent,
+              shape: const CircleBorder(),
+              child: InkWell(
+                onTap: _popover.toggle,
+                customBorder: const CircleBorder(),
+                child: SizedBox.square(
+                  dimension: 28,
+                  child: Center(
+                    child: GlyphIcon(
+                      Glyphs.tune,
+                      size: 16,
+                      color: Tokens.fgDim,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}

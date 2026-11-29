@@ -1,13 +1,23 @@
 import 'package:flutter/material.dart';
 
 import '../tokens.dart';
+import 'tonal_cover.dart';
 
 /// A track's cover in a list row: a [size] square with the inner tile
 /// corner, the same in the queue, the libraries and the lab. [image] is
 /// the cover (fitted to cover the square); without one, a note on the
 /// field tone.
 class TrackThumb extends StatelessWidget {
-  const TrackThumb({super.key, this.image, this.size = 40, this.badge});
+  const TrackThumb({
+    super.key,
+    this.image,
+    this.size = 40,
+    this.badge,
+    this.seed,
+  });
+
+  /// What picks the drawn cover when there is no [image] (the album).
+  final String? seed;
 
   final Widget? image;
   final double size;
@@ -21,7 +31,11 @@ class TrackThumb extends StatelessWidget {
       borderRadius: BorderRadius.circular(Tokens.rSm),
       child: SizedBox.square(
         dimension: size,
-        child: image ?? TrackThumbPlaceholder(size: size),
+        child:
+            image ??
+            (seed == null
+                ? TrackThumbPlaceholder(size: size)
+                : TonalCover(seed: seed!)),
       ),
     );
     if (badge == null) return cover;

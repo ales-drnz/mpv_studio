@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../ui/layout/layout.dart';
 import '../ui/theme_host.dart';
+import '../ui/glyphs.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets/focus_ring.dart';
 import 'playback_shortcuts.dart';
@@ -16,7 +17,19 @@ class ShellToolButton extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.expanded = true,
+    this.size,
+    this.glyph,
+    this.tonal = true,
   });
+
+  /// The board's line icon, drawn instead of [icon] when given.
+  final Glyph? glyph;
+
+  /// Icon only: on a tonal circle, or bare (the sidebar's toggle).
+  final bool tonal;
+
+  /// The circle's diameter when not [expanded]; the tap target without.
+  final double? size;
 
   final IconData icon;
   final String label;
@@ -26,7 +39,14 @@ class ShellToolButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tap = context.layout.minTap;
-    final glyph = Icon(icon, size: 20, color: Tokens.fgDim);
+    final circle = size ?? tap;
+    final glyph = this.glyph == null
+        ? Icon(icon, size: 20, color: Tokens.fgDim)
+        : GlyphIcon(
+            this.glyph!,
+            size: expanded || (size ?? 40) >= 40 ? 20 : 18,
+            color: Tokens.fgDim,
+          );
     // Icon only: a tonal circle. Expanded: a full-width pill row.
     return Semantics(
       button: true,
@@ -38,7 +58,7 @@ class ShellToolButton extends StatelessWidget {
         child: FocusRing(
           shape: expanded ? Tokens.pill : const CircleBorder(),
           child: Material(
-            color: expanded ? Colors.transparent : Tokens.tonal,
+            color: expanded || !tonal ? Colors.transparent : Tokens.tonal,
             shape: expanded ? Tokens.pill : const CircleBorder(),
             child: InkWell(
               onTap: onTap,
@@ -67,7 +87,7 @@ class ShellToolButton extends StatelessWidget {
                       ),
                     )
                   : SizedBox.square(
-                      dimension: tap,
+                      dimension: circle,
                       child: Center(child: glyph),
                     ),
             ),

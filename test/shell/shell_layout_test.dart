@@ -104,7 +104,7 @@ void main() {
             await tester.tap(find.byTooltip('Collapse the sidebar'));
             await tester.pumpAndSettle();
           }
-          return tester.getSize(find.byType(SectionDestination).first).width;
+          return tester.getSize(find.byType(SidebarItem).first).width;
         }
 
         final bare = await itemWidth(EdgeInsets.zero);
@@ -396,7 +396,7 @@ void main() {
     tester,
   ) async {
     await pumpShell(tester, size: const Size(1440, 900));
-    await tester.tap(find.text('Search…'));
+    await tester.tap(find.text('Search or run…'));
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Command palette'), findsOneWidget);
     expect(find.text('Go to Engine'), findsOneWidget);

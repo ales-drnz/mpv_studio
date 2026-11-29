@@ -50,21 +50,35 @@ flutter:
   assets:
     - assets/models/
     - assets/fonts/LICENSE-RobotoMono.txt
+    - assets/fonts/LICENSE-Roboto.txt
     # The texts of dart_smb2's libsmb2-rN release (r13 for dart_smb2 0.4.1):
     # libsmb2's COPYING and LGPL-2.1, and OpenSSL's license for the
     # libcrypto inside it from libsmb2-r11 on.
     - assets/licenses/COPYING-libsmb2.txt
     - assets/licenses/LICENSE-LGPL-2.1.txt
     - assets/licenses/LICENSE-OpenSSL.txt
-  # Roboto Mono (Apache License 2.0): the log, readouts and figures line up
-  # on every platform, where 'monospace' falls back to a proportional face.
+  # Roboto and Roboto Mono (Apache License 2.0), bundled so the text is the
+  # same on every platform, with the weights the design board maps: its
+  # 600 is the Medium face (Roboto-Medium600 and RobotoMono-Medium600 are
+  # the Medium files marked 600), and mono stops at Medium (marked 700).
   fonts:
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto-Regular.ttf
+        - asset: assets/fonts/Roboto-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Roboto-Medium600.ttf
+          weight: 600
+        - asset: assets/fonts/Roboto-Bold.ttf
+          weight: 700
     - family: Roboto Mono
       fonts:
         - asset: assets/fonts/RobotoMono-Regular.ttf
         - asset: assets/fonts/RobotoMono-Medium.ttf
           weight: 500
-        - asset: assets/fonts/RobotoMono-Bold.ttf
+        - asset: assets/fonts/RobotoMono-Medium600.ttf
+          weight: 600
+        - asset: assets/fonts/RobotoMono-Medium700.ttf
           weight: 700
 
 # App icons. Run `python3 tool/app_icons.py` first: it derives the sources

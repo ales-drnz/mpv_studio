@@ -11,7 +11,7 @@ import '../support/layout_harness.dart';
 void main() {
   setUpAll(loadStudioFonts);
 
-  Future<FakePlayer> pumpBar(WidgetTester tester, {double width = 1200}) async {
+  Future<FakePlayer> pumpBar(WidgetTester tester, {double width = 1300}) async {
     final player = demoPlayer();
     await pumpStudio(
       tester,
@@ -49,19 +49,19 @@ void main() {
 
   testWidgets('the speed chip opens speed and pitch above it', (tester) async {
     final player = await pumpBar(tester);
-    await tester.tap(find.text('1x'));
+    await tester.tap(find.text('1.00\u00d7'));
     await tester.pumpAndSettle();
     final panel = find.text('Keep pitch');
     expect(panel, findsOneWidget);
     expect(
       tester.getBottomLeft(panel).dy,
-      lessThan(tester.getTopLeft(find.text('1x').first).dy),
+      lessThan(tester.getTopLeft(find.text('1.00\u00d7').first).dy),
       reason: 'the bar sits at the foot, so the panel opens above',
     );
     await tester.tap(find.text('1.5x'));
     await tester.pumpAndSettle();
     expect(player.calls, contains('setRate 1.5'));
-    expect(find.text('1.5x'), findsWidgets, reason: 'the chip follows');
+    expect(find.text('1.50\u00d7'), findsWidgets, reason: 'the chip follows');
     // Not a dialog: the rest of the bar still works with it open.
     await tester.tap(find.byTooltip('Next'));
     await tester.pump();
@@ -90,11 +90,11 @@ void main() {
 
     testWidgets('it reads the signal path, source to driver', (tester) async {
       await pumpStatus(tester, demoPlayer().state);
-      expect(find.text('flac 96 kHz stereo'), findsOneWidget);
-      expect(find.textContaining('48 kHz stereo'), findsOneWidget);
-      expect(find.text('pipewire'), findsOneWidget);
+      expect(find.text('FLAC 96k'), findsOneWidget);
+      // The driver with the rate the device runs at.
+      expect(find.text('PipeWire 48k'), findsOneWidget);
       expect(
-        find.bySemanticsLabel(RegExp('^Signal path: flac 96 kHz')),
+        find.bySemanticsLabel(RegExp('^Signal path: FLAC 96k')),
         findsOneWidget,
       );
     });
@@ -115,7 +115,7 @@ void main() {
         errors: 2,
         onShowLog: () => opened++,
       );
-      await tester.tap(find.textContaining('2 new errors'));
+      await tester.tap(find.text('Console'));
       expect(opened, 1);
     });
   });

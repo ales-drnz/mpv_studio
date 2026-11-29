@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../ui/glyphs.dart';
+
 /// Top-level navigable sections. The desktop sidebar lists them all; the
 /// mobile tab bar shows the [tab] ones and keeps the rest in its More
 /// menu. Only the shell chrome differs.
@@ -7,7 +9,7 @@ enum Section {
   nowPlaying(
     'Now Playing',
     'Now Playing',
-    Icons.play_circle_outline_rounded,
+    Icons.album_outlined,
     '/',
     tab: true,
   ),
@@ -19,15 +21,9 @@ enum Section {
     '/stream',
     tab: true,
   ),
-  effects(
-    'Effects',
-    'Effects',
-    Icons.graphic_eq_rounded,
-    '/effects',
-    tab: true,
-  ),
-  engine('Engine', 'Engine', Icons.monitor_heart_outlined, '/engine'),
-  settings('Settings', 'Settings', Icons.tune_rounded, '/settings'),
+  effects('Effects', 'Effects', Icons.tune_rounded, '/effects', tab: true),
+  engine('Engine', 'Engine', Icons.memory_rounded, '/engine'),
+  settings('Settings', 'Settings', Icons.settings_outlined, '/settings'),
   console('Console', 'Console', Icons.terminal_rounded, '/console'),
   lab('Lab', 'Lab', Icons.science_outlined, '/lab');
 
@@ -49,9 +45,20 @@ enum Section {
 
   /// The filled form of [icon], shown while the section is selected.
   IconData get activeIcon => switch (this) {
-    nowPlaying => Icons.play_circle_rounded,
-    engine => Icons.monitor_heart_rounded,
+    nowPlaying => Icons.album_rounded,
     _ => icon,
+  };
+
+  /// The board's line icon of the section (the sidebar's).
+  Glyph get glyph => switch (this) {
+    nowPlaying => Glyphs.disc,
+    queue => Glyphs.queue,
+    stream => Glyphs.library,
+    effects => Glyphs.effects,
+    engine => Glyphs.engine,
+    settings => Glyphs.settings,
+    console => Glyphs.console,
+    lab => Glyphs.lab,
   };
 
   /// Route location for this section's branch in the app [GoRouter]. The

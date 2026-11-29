@@ -18,6 +18,12 @@ class PlaybackFake extends FakePlayer {
   /// The spectrum frame the fft stream hands over, or none.
   FftFrame? spectrum;
 
+  /// What the pcm stream hands over, or nothing.
+  Stream<PcmFrame> Function()? pcmSource;
+
+  /// The live loudness reading, or none.
+  Loudness? loudness;
+
   @override
   late final PlayerStream stream = PlaybackFakeStream(this);
 
@@ -137,8 +143,6 @@ class PlaybackFakeStream extends FakePlayerStream {
   @override
   Stream<String> get fileFormat => _s((s) => s.file.fileFormat);
   @override
-  Stream<double?> get audioBitrate => _s((s) => s.file.audioBitrate);
-  @override
   Stream<double> get volumeGain => _s((s) => s.settings.volumeGain);
   @override
   Stream<String> get streamPath => _s((s) => s.file.streamPath);
@@ -159,7 +163,13 @@ class PlaybackFakeStream extends FakePlayerStream {
   @override
   Stream<void> get seekCompleted => const Stream.empty();
   @override
-  Stream<PcmFrame> get pcm => const Stream.empty();
+  Stream<PcmFrame> get pcm => _fake.pcmSource?.call() ?? const Stream.empty();
+  @override
+  Stream<Loudness> get loudnessMeter {
+    final l = _fake.loudness;
+    return l == null ? const Stream.empty() : Stream.value(l);
+  }
+
   @override
   Stream<FftFrame> get fft {
     final frame = _fake.spectrum;

@@ -405,7 +405,10 @@ class AbLoopChip extends StatelessWidget {
 /// chapter. The wide Now Playing shows it over the waveform in place of
 /// [ChapterBar]'s carousel. Nothing for a track without chapters.
 class ChapterLane extends StatelessWidget {
-  const ChapterLane({super.key});
+  const ChapterLane({super.key, this.gapBelow = Tokens.s8});
+
+  /// The space under the lane.
+  final double gapBelow;
 
   @override
   Widget build(BuildContext context) {
@@ -433,10 +436,11 @@ class ChapterLane extends StatelessWidget {
               }
 
               return Padding(
-                padding: const EdgeInsets.only(bottom: Tokens.s8),
+                padding: EdgeInsets.only(bottom: gapBelow),
                 child: SizedBox(
-                  height: Tokens.s40,
+                  height: 28,
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       for (var i = 0; i < chapters.length; i++) ...[
                         if (i > 0) const SizedBox(width: 2),
@@ -479,7 +483,7 @@ class _ChapterBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shape = Tokens.shape(Tokens.rXs);
-    final fg = current ? Tokens.onAccent : Tokens.fg;
+    final fg = current ? Tokens.onAccent : Tokens.fgDim;
     return Semantics(
       button: true,
       selected: current,
@@ -497,30 +501,40 @@ class _ChapterBlock extends StatelessWidget {
             child: InkWell(
               onTap: onTap,
               customBorder: shape,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Tokens.s8),
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Tokens.labelLg.copyWith(color: fg),
-                      ),
-                    ),
-                    const SizedBox(width: Tokens.s8),
-                    Flexible(
-                      child: Text(
-                        start,
-                        maxLines: 1,
-                        overflow: TextOverflow.clip,
-                        style: Tokens.numeric.copyWith(
-                          color: current ? Tokens.onAccent : Tokens.fgFaint,
+              child: SizedBox(
+                height: 26,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Tokens.s8),
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.clip,
+                          softWrap: false,
+                          style: Tokens.label.copyWith(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: fg,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          start,
+                          maxLines: 1,
+                          overflow: TextOverflow.clip,
+                          softWrap: false,
+                          style: Tokens.numeric.copyWith(
+                            fontSize: 10.5,
+                            color: fg.withValues(alpha: 0.75),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

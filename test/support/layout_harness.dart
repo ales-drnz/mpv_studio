@@ -94,26 +94,21 @@ Future<void> loadStudioFonts() async {
     return ByteData.sublistView(bytes);
   }
 
-  const roboto = [
-    'Roboto-Regular.ttf',
-    'Roboto-Medium.ttf',
-    'Roboto-Bold.ttf',
-    'Roboto-Light.ttf',
-  ];
-  final sans = FontLoader('Roboto');
-  for (final file in roboto) {
-    sans.addFont(read(file));
-  }
-  await sans.load();
-  // The app's bundled mono face, from the repository.
-  final mono = FontLoader('Roboto Mono');
+  // The app's bundled faces, from the repository, with the weights the
+  // pubspec gives them (the Medium files marked 600 and 700 stand in).
   Future<ByteData> bundled(String file) async {
     final bytes = await File('assets/fonts/$file').readAsBytes();
     return ByteData.sublistView(bytes);
   }
 
-  for (final weight in ['Regular', 'Medium', 'Bold']) {
-    mono.addFont(bundled('RobotoMono-$weight.ttf'));
+  final sans = FontLoader('Roboto');
+  for (final f in ['Regular', 'Medium', 'Medium600', 'Bold']) {
+    sans.addFont(bundled('Roboto-$f.ttf'));
+  }
+  await sans.load();
+  final mono = FontLoader('Roboto Mono');
+  for (final f in ['Regular', 'Medium', 'Medium600', 'Medium700']) {
+    mono.addFont(bundled('RobotoMono-$f.ttf'));
   }
   await mono.load();
   final icons = FontLoader('MaterialIcons')

@@ -28,7 +28,11 @@ class ShellFrame extends StatelessWidget {
     this.statusBar,
     this.dock,
     this.onCloseNowPlaying,
+    this.sidebarTrailing,
   });
+
+  /// What each sidebar item shows on its right.
+  final SectionTrailing? sidebarTrailing;
 
   final Section section;
   final ValueChanged<Section> onSelect;
@@ -87,6 +91,7 @@ class ShellFrame extends StatelessWidget {
           dock: dockShown ? dock!(context) : null,
           dockWidth: controller?.width ?? 0,
           onDockResize: controller?.resize,
+          trailing: sidebarTrailing,
         );
     }
   }

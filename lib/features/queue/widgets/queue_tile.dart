@@ -3,6 +3,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
+import '../../../ui/widgets/tonal_cover.dart';
 import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/round_icon_button.dart';
 import '../../../util/duration_format.dart';
@@ -186,6 +187,7 @@ class _QueueTileState extends State<QueueTile> {
             artUrl: info.artUrl,
             current: current,
             player: widget.player,
+            seed: info.album ?? info.title,
           ),
           const SizedBox(width: Tokens.s12),
           Expanded(child: text),
@@ -401,7 +403,12 @@ class QueueThumb extends StatelessWidget {
     required this.player,
     this.size = 40,
     this.radius = Tokens.rSm,
+    this.seed,
   });
+
+  /// What picks the drawn cover when there is no art (the album, else
+  /// the title).
+  final String? seed;
 
   final String? artUrl;
   final bool current;
@@ -424,14 +431,14 @@ class QueueThumb extends StatelessWidget {
         fit: BoxFit.cover,
         cacheWidth: cache,
         gaplessPlayback: true,
-        errorBuilder: (_, _, _) => _ThumbPlaceholder(size),
+        errorBuilder: (_, _, _) => _ThumbPlaceholder(size, seed),
       );
     } else if (current) {
       image = Live<CoverArt?>(
         stream: player.stream.coverArt,
         initial: player.state.file.coverArt,
         builder: (context, art) => art == null
-            ? _ThumbPlaceholder(size)
+            ? _ThumbPlaceholder(size, seed)
             : Image.memory(
                 art.bytes,
                 width: size,
@@ -439,11 +446,11 @@ class QueueThumb extends StatelessWidget {
                 fit: BoxFit.cover,
                 cacheWidth: cache,
                 gaplessPlayback: true,
-                errorBuilder: (_, _, _) => _ThumbPlaceholder(size),
+                errorBuilder: (_, _, _) => _ThumbPlaceholder(size, seed),
               ),
       );
     } else {
-      image = _ThumbPlaceholder(size);
+      image = _ThumbPlaceholder(size, seed);
     }
     return ClipPath(
       clipper: ShapeBorderClipper(shape: Tokens.shape(radius)),
@@ -453,19 +460,22 @@ class QueueThumb extends StatelessWidget {
 }
 
 class _ThumbPlaceholder extends StatelessWidget {
-  const _ThumbPlaceholder(this.size);
+  const _ThumbPlaceholder(this.size, this.seed);
 
   final double size;
+  final String? seed;
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: Tokens.surface3,
-    child: Center(
-      child: Icon(
-        Icons.music_note_rounded,
-        size: (size * 0.45).clamp(16.0, 32.0),
-        color: Tokens.fgFaint,
-      ),
-    ),
-  );
+  Widget build(BuildContext context) => seed != null
+      ? TonalCover(seed: seed!)
+      : ColoredBox(
+          color: Tokens.surface3,
+          child: Center(
+            child: Icon(
+              Icons.music_note_rounded,
+              size: (size * 0.45).clamp(16.0, 32.0),
+              color: Tokens.fgFaint,
+            ),
+          ),
+        );
 }

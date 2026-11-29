@@ -75,6 +75,19 @@ class Tokens {
   /// nothing decoding): an em dash, the same in every table and readout.
   static const String noValue = '\u2014';
 
+  /// The tones of a cover drawn where a track has none: a ground, a
+  /// shape and a shadow, each set a muted hue; the same in both themes.
+  static const List<(Color, Color, Color)> coverTones = [
+    (Color(0xFF4A5058), Color(0xFF6B737D), Color(0xFF2E3339)),
+    (Color(0xFF5A5148), Color(0xFF857868), Color(0xFF3A342E)),
+    (Color(0xFF3F4A52), Color(0xFF5F7280), Color(0xFF262E34)),
+    (Color(0xFF55565C), Color(0xFF8A8C94), Color(0xFF35363B)),
+    (Color(0xFF4B4F45), Color(0xFF737A66), Color(0xFF2F322B)),
+    (Color(0xFF584A50), Color(0xFF836C76), Color(0xFF382E33)),
+    (Color(0xFF40454F), Color(0xFF9BA2AE), Color(0xFF2A2E35)),
+    (Color(0xFF5C5A52), Color(0xFFA39F90), Color(0xFF3A3933)),
+  ];
+
   // ---- Shape ------------------------------------------------------
   // Circular arcs only. Small marks 8, inner tiles 12, rows and inset
   // panels 16, cards 24, sheets, dialogs and the hero cover 32; anything

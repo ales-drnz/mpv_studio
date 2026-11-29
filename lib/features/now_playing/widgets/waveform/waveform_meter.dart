@@ -13,6 +13,7 @@ import '../../../../util/duration_format.dart';
 import '../../../../util/reactive.dart';
 import '../../playback_scope.dart';
 import '../double_tap_seek.dart';
+import 'waveform_board_painter.dart';
 import 'waveform_controls.dart';
 import 'waveform_menu.dart';
 import 'waveform_painter.dart';
@@ -29,8 +30,88 @@ import 'waveform_viewport.dart';
 /// ruled out, and a double tap on either half skips 10 s. Right-click or
 /// long press opens the menu (seek, loop points, chapters). The wheel and
 /// trackpad pan the view; the pill zooms it. Fills its parent.
+/// Drives a [WaveformMeter] from outside it (the waveform card's
+/// toolbar): zoom in, out and to the whole track, and the zoom factor to
+/// show. The meter binds itself while it is in the tree.
+class WaveformController extends ChangeNotifier {
+  void Function(double factor)? _zoom;
+  VoidCallback? _fit;
+  double _factor = 1;
+  bool _follow = true;
+  Duration? _hover;
+
+  /// Whether a zoomed view pages along with the playhead.
+  bool get follow => _follow;
+  set follow(bool v) {
+    if (v == _follow) return;
+    _follow = v;
+    notifyListeners();
+  }
+
+  /// The time under the pointer, while it is over the waveform.
+  Duration? get hover => _hover;
+  void _reportHover(Duration? t) {
+    if (t == _hover) return;
+    _hover = t;
+    notifyListeners();
+  }
+
+  bool _canZoomIn = false;
+  bool _canZoomOut = false;
+
+  /// How far in the view is: the track's length over what shows.
+  double get factor => _factor;
+  bool get canZoomIn => _canZoomIn;
+  bool get canZoomOut => _canZoomOut;
+
+  void zoomIn() => _zoom?.call(WaveformViewport.zoomStep);
+  void zoomOut() => _zoom?.call(1 / WaveformViewport.zoomStep);
+
+  /// Shows the whole track.
+  void fit() => _fit?.call();
+
+  void _report(WaveformViewport view) {
+    final whole = view.timelineSecs;
+    final shown = view.visibleSecs;
+    final f = whole.isFinite && shown.isFinite && shown > 0
+        ? whole / shown
+        : 1.0;
+    if (f == _factor &&
+        view.canZoomIn == _canZoomIn &&
+        view.canZoomOut == _canZoomOut) {
+      return;
+    }
+    _factor = f;
+    _canZoomIn = view.canZoomIn;
+    _canZoomOut = view.canZoomOut;
+    notifyListeners();
+  }
+}
+
 class WaveformMeter extends StatefulWidget {
-  const WaveformMeter({super.key});
+  const WaveformMeter({
+    super.key,
+    this.controller,
+    this.ownZoom = true,
+    this.board = false,
+    this.lane,
+  });
+
+  /// Drawn as the design board has it: the ruler on its own line, [lane]
+  /// under it, thin bars, labelled loop handles; the scrollbar only once
+  /// zoomed in.
+  final bool board;
+
+  /// What sits between the ruler and the bars in the [board] look (the
+  /// chapter lane).
+  final Widget? lane;
+
+  /// Drives the zoom from outside; with it the meter reports its zoom.
+  final WaveformController? controller;
+
+  /// Whether the meter shows its own zoom pill beside its scrollbar
+  /// (false where a toolbar above it has the zoom).
+  final bool ownZoom;
 
   /// Height of the time ruler at the top.
   static const double rulerHeight = 24;
@@ -176,6 +257,7 @@ class _WaveformMeterState extends State<WaveformMeter>
 
   @override
   void dispose() {
+    _unbind(widget.controller);
     _pan.stop();
     _ticker?.dispose();
     super.dispose();
@@ -225,6 +307,33 @@ class _WaveformMeterState extends State<WaveformMeter>
   void _zoom(double factor) =>
       setState(() => _view = _view.zoomBy(factor, around: _livePos()));
 
+  void _fit() {
+    var view = _view;
+    for (var i = 0; i < 64 && view.canZoomOut; i++) {
+      view = view.zoomBy(1 / WaveformViewport.zoomStep);
+    }
+    setState(() => _view = view);
+  }
+
+  void _bind(WaveformController? c) {
+    c?._zoom = _zoom;
+    c?._fit = _fit;
+  }
+
+  void _unbind(WaveformController? c) {
+    if (c?._zoom == _zoom) c?._zoom = null;
+    if (c?._fit == _fit) c?._fit = null;
+  }
+
+  @override
+  void didUpdateWidget(WaveformMeter oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      _unbind(oldWidget.controller);
+      _bind(widget.controller);
+    }
+  }
+
   void _openMenu(Offset global, double x) {
     showWaveformMenu(
       context,
@@ -247,8 +356,16 @@ class _WaveformMeterState extends State<WaveformMeter>
           onPointerPanZoomEnd: (_) => _pan.end(),
           child: MouseRegion(
             cursor: canSeek ? SystemMouseCursors.precise : MouseCursor.defer,
-            onHover: (e) => setState(() => _hoverX = e.localPosition.dx),
-            onExit: (_) => setState(() => _hoverX = null),
+            onHover: (e) {
+              setState(() => _hoverX = e.localPosition.dx);
+              widget.controller?._reportHover(
+                _view.timeAtX(e.localPosition.dx, _width),
+              );
+            },
+            onExit: (_) {
+              setState(() => _hoverX = null);
+              widget.controller?._reportHover(null);
+            },
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               // The trackpad is left out: a two-finger swipe must pan the
@@ -289,21 +406,30 @@ class _WaveformMeterState extends State<WaveformMeter>
                   : null,
               child: CustomPaint(
                 size: Size.infinite,
-                painter: WaveformPainter(
-                  view: _view,
-                  position: _dragging ? _dragPos : _livePos(),
-                  rulerHeight: WaveformMeter.rulerHeight,
-                  palette: Tokens.palette,
-                  hoverX: canSeek && !_dragging ? _hoverX : null,
-                  abA: _abA,
-                  abB: _abB,
-                  chapters: _chapters,
-                  currentChapter: _currentChapter,
-                  cached: _player.state.network.demuxerViaNetwork
-                      ? _cached
-                      : const [],
-                  scaler: chartTextScaler(context),
-                ),
+                painter: widget.board
+                    ? BoardWavePainter(
+                        view: _view,
+                        position: _dragging ? _dragPos : _livePos(),
+                        palette: Tokens.palette,
+                        hoverX: canSeek && !_dragging ? _hoverX : null,
+                        abA: _abA,
+                        abB: _abB,
+                      )
+                    : WaveformPainter(
+                        view: _view,
+                        position: _dragging ? _dragPos : _livePos(),
+                        rulerHeight: WaveformMeter.rulerHeight,
+                        palette: Tokens.palette,
+                        hoverX: canSeek && !_dragging ? _hoverX : null,
+                        abA: _abA,
+                        abB: _abB,
+                        chapters: _chapters,
+                        currentChapter: _currentChapter,
+                        cached: _player.state.network.demuxerViaNetwork
+                            ? _cached
+                            : const [],
+                        scaler: chartTextScaler(context),
+                      ),
               ),
             ),
           ),
@@ -329,6 +455,61 @@ class _WaveformMeterState extends State<WaveformMeter>
     if (end > Duration.zero) _guard(() => _player.seek(end));
   }
 
+  /// The board's look: the ruler, the lane, then the bars with room for
+  /// the playhead's triangle above them; the scrollbar once zoomed in.
+  Widget _boardBody(BuildContext context, bool touch, Widget scrollBar) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: BoardRulerPainter.height,
+            child: CustomPaint(
+              painter: BoardRulerPainter(
+                view: _view,
+                palette: Tokens.palette,
+                cached: _player.state.network.demuxerViaNetwork
+                    ? _cached
+                    : const [],
+              ),
+            ),
+          ),
+          if (widget.lane case final lane?)
+            Padding(padding: const EdgeInsets.only(top: 6), child: lane),
+          Expanded(
+            child: Stack(
+              children: [
+                Positioned.fill(child: _envelope(context, touch)),
+                Positioned(
+                  top: Tokens.s8,
+                  left: Tokens.s8,
+                  child: WaveformScanIndicator(
+                    visible: _view.wave?.decoding == true,
+                    fraction: _view.wave?.decodeFraction,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Scrolled back on a live stream: the way back to the newest
+          // audio, beside the scrollbar.
+          if (_view.canScroll || (_view.live && !_view.followsLive))
+            Row(
+              children: [
+                Expanded(child: _view.canScroll ? scrollBar : const SizedBox()),
+                if (_view.live && !_view.followsLive) ...[
+                  const SizedBox(width: Tokens.s8),
+                  StudioChip(
+                    label: 'Live',
+                    icon: Icons.fast_forward_rounded,
+                    tooltip: 'Follow the live end',
+                    onTap: _goLive,
+                  ),
+                ],
+              ],
+            ),
+        ],
+      );
+
   @override
   Widget build(BuildContext context) {
     final touch = context.layout.isTouch;
@@ -345,6 +526,27 @@ class _WaveformMeterState extends State<WaveformMeter>
     }
 
     const step = WaveformMeter.semanticStep;
+    _bind(widget.controller);
+    // Following: a zoomed view pages on once the playhead leaves it.
+    // A live stream follows its newest end on its own.
+    if ((widget.controller?.follow ?? false) &&
+        !_view.live &&
+        _view.canScroll &&
+        !_dragging &&
+        _width > 0) {
+      final x = _view.xOf(_livePos(), _width);
+      if (x < 0 || x > _width) {
+        final at = _livePos().inMicroseconds / 1e6 - _view.originSecs;
+        _view = _view.scrollTo(at - _view.visibleSecs * 0.1);
+      }
+    }
+    final controller = widget.controller;
+    if (controller != null) {
+      final view = _view;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) controller._report(view);
+      });
+    }
     final zoom = WaveformZoomControls(
       canZoomIn: _view.canZoomIn,
       canZoomOut: _view.canZoomOut,
@@ -376,63 +578,67 @@ class _WaveformMeterState extends State<WaveformMeter>
       onDecrease: canSeek
           ? () => _guard(() => _player.seek(-step, relative: true))
           : null,
-      child: Column(
-        children: [
-          Expanded(
-            child: Stack(
+      child: widget.board
+          ? _boardBody(context, touch, scrollBar)
+          : Column(
               children: [
-                Positioned.fill(child: _envelope(context, touch)),
-                Positioned(
-                  top: WaveformMeter.rulerHeight + Tokens.s8,
-                  left: Tokens.s8,
-                  child: WaveformScanIndicator(
-                    visible: _view.wave?.decoding == true,
-                    fraction: _view.wave?.decodeFraction,
+                Expanded(
+                  child: Stack(
+                    children: [
+                      Positioned.fill(child: _envelope(context, touch)),
+                      Positioned(
+                        top: WaveformMeter.rulerHeight + Tokens.s8,
+                        left: Tokens.s8,
+                        child: WaveformScanIndicator(
+                          visible: _view.wave?.decoding == true,
+                          fraction: _view.wave?.decodeFraction,
+                        ),
+                      ),
+                    ],
                   ),
+                ),
+                // A meter too narrow for both keeps the scrollbar; Ctrl with
+                // the wheel and the trackpad's pinch still zoom. Scrolled back on
+                // a live stream it keeps the way to the live end, as an icon.
+                LayoutBuilder(
+                  builder: (context, c) => c.maxWidth < _zoomRowWidth
+                      ? Row(
+                          children: [
+                            Expanded(child: scrollBar),
+                            if (_view.live && !_view.followsLive) ...[
+                              const SizedBox(width: Tokens.s4),
+                              RoundIconButton(
+                                icon: Icons.fast_forward_rounded,
+                                size: Tokens.iconMd,
+                                tooltip: 'Follow the live end',
+                                onTap: _goLive,
+                              ),
+                            ],
+                          ],
+                        )
+                      : Row(
+                          children: [
+                            Expanded(child: scrollBar),
+                            // Scrolled back on a live stream: back to the
+                            // newest audio, following it again.
+                            if (_view.live && !_view.followsLive) ...[
+                              const SizedBox(width: Tokens.s8),
+                              StudioChip(
+                                label: 'Live',
+                                icon: Icons.fast_forward_rounded,
+                                tooltip: 'Follow the live end',
+                                onTap: _goLive,
+                              ),
+                            ],
+                            if (widget.ownZoom) ...[
+                              const SizedBox(width: Tokens.s8),
+                              zoom,
+                            ],
+                          ],
+                        ),
                 ),
               ],
             ),
-          ),
-          // A meter too narrow for both keeps the scrollbar; Ctrl with
-          // the wheel and the trackpad's pinch still zoom. Scrolled back on
-          // a live stream it keeps the way to the live end, as an icon.
-          LayoutBuilder(
-            builder: (context, c) => c.maxWidth < _zoomRowWidth
-                ? Row(
-                    children: [
-                      Expanded(child: scrollBar),
-                      if (_view.live && !_view.followsLive) ...[
-                        const SizedBox(width: Tokens.s4),
-                        RoundIconButton(
-                          icon: Icons.fast_forward_rounded,
-                          size: Tokens.iconMd,
-                          tooltip: 'Follow the live end',
-                          onTap: _goLive,
-                        ),
-                      ],
-                    ],
-                  )
-                : Row(
-                    children: [
-                      Expanded(child: scrollBar),
-                      // Scrolled back on a live stream: back to the
-                      // newest audio, following it again.
-                      if (_view.live && !_view.followsLive) ...[
-                        const SizedBox(width: Tokens.s8),
-                        StudioChip(
-                          label: 'Live',
-                          icon: Icons.fast_forward_rounded,
-                          tooltip: 'Follow the live end',
-                          onTap: _goLive,
-                        ),
-                      ],
-                      const SizedBox(width: Tokens.s8),
-                      zoom,
-                    ],
-                  ),
-          ),
-        ],
-      ),
     );
   }
 }

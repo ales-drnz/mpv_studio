@@ -16,8 +16,11 @@ import '../../ui/tokens.dart';
 import '../../ui/widgets/resize_handle.dart';
 import '../../util/media_import.dart';
 import '../../util/reactive.dart';
+import '../../studio/player_scope.dart';
+import '../stream/favorites_controller.dart';
 import 'playback_scope.dart';
 import 'transport_actions.dart';
+import 'widgets/board_parts.dart';
 import 'widgets/cover_art.dart';
 import 'widgets/double_tap_seek.dart';
 import 'widgets/playback_states.dart';
@@ -59,7 +62,11 @@ class NowPlayingPage extends StatelessWidget {
     this.onOpenFiles,
     this.onOpenStream,
     this.pickFiles,
+    this.favorites,
   });
+
+  /// The favourites of server tracks, instead of the app's.
+  final FavoritesController? favorites;
 
   /// The player to show, instead of the app's.
   final PlayerApi? player;
@@ -85,6 +92,7 @@ class NowPlayingPage extends StatelessWidget {
       onOpenFiles: onOpenFiles,
       onOpenStream: onOpenStream,
       pickFiles: pickFiles,
+      favorites: favorites ?? PlayerScope.maybeFavoritesOf(context),
     );
     final given = player;
     if (given != null) {
@@ -117,8 +125,14 @@ _Shape _shapeFor(Size size) {
 }
 
 class _PlaybackBody extends StatefulWidget {
-  const _PlaybackBody({this.onOpenFiles, this.onOpenStream, this.pickFiles});
+  const _PlaybackBody({
+    this.onOpenFiles,
+    this.onOpenStream,
+    this.pickFiles,
+    this.favorites,
+  });
 
+  final FavoritesController? favorites;
   final VoidCallback? onOpenFiles;
   final VoidCallback? onOpenStream;
   final PathPicker? pickFiles;
@@ -201,6 +215,9 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
             },
           );
         }
+        // A desktop window: the design board's layout, under the shell's
+        // transport bar.
+        if (_transportBar) return _boardLayout(context);
         return LayoutBuilder(
           builder: (context, c) {
             final shape = _shapeFor(c.biggest);
@@ -222,6 +239,72 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
           },
         );
       },
+    );
+  }
+
+  /// What the board shows, as the user left it.
+  late bool _showWave = UiMemory.recall<bool>(context, 'boardWave') ?? true;
+  late bool _showMeters = UiMemory.recall<bool>(context, 'boardMeters') ?? true;
+  late bool _showChapters =
+      UiMemory.recall<bool>(context, 'boardChapters') ?? true;
+  final _wave = WaveformController();
+
+  @override
+  void dispose() {
+    _wave.dispose();
+    super.dispose();
+  }
+
+  void _flip(String key, bool value, void Function(bool) set) {
+    setState(() => set(value));
+    UiMemory.keep(context, key, value);
+  }
+
+  /// The design board's Now Playing: the hero, then the waveform card and
+  /// the meter card sharing the height left, each one the user can hide.
+  Widget _boardLayout(BuildContext context) {
+    final cards = <Widget>[
+      if (_showWave)
+        Expanded(
+          flex: 310,
+          child: WaveformCard(
+            controller: _wave,
+            showChapters: _showChapters,
+            onChapters: () => _flip(
+              'boardChapters',
+              !_showChapters,
+              (v) => _showChapters = v,
+            ),
+            meter: WaveformMeter(
+              key: _waveformKey,
+              controller: _wave,
+              ownZoom: false,
+              board: true,
+              lane: _showChapters ? const ChapterLane(gapBelow: 0) : null,
+            ),
+          ),
+        ),
+      if (_showMeters) const Expanded(flex: 238, child: MeterCard()),
+    ];
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const PlaybackBanners(),
+          BoardHero(
+            favorites: widget.favorites,
+            showWaveform: _showWave,
+            showMeters: _showMeters,
+            onWaveform: () =>
+                _flip('boardWave', !_showWave, (v) => _showWave = v),
+            onMeters: () =>
+                _flip('boardMeters', !_showMeters, (v) => _showMeters = v),
+          ),
+          for (final card in cards) ...[const SizedBox(height: 12), card],
+          if (cards.isEmpty) const Spacer(),
+        ],
+      ),
     );
   }
 

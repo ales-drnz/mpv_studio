@@ -9,6 +9,7 @@ import '../ui/layout/layout.dart';
 import '../ui/theme_host.dart';
 import '../ui/tokens.dart';
 import 'command_palette.dart';
+import 'desktop_shell.dart';
 import 'inspector_dock.dart';
 import 'ui_memory.dart';
 import 'sections.dart';
@@ -34,7 +35,12 @@ class StudioShell extends StatefulWidget {
     this.commands,
     this.statusBar,
     this.dock,
+    this.sidebarTrailing,
   });
+
+  /// What each sidebar item shows on its right (the queue's length, a
+  /// dot on Effects, the Console's new errors).
+  final SectionTrailing? sidebarTrailing;
 
   final StatefulNavigationShell navigationShell;
 
@@ -368,6 +374,7 @@ class _StudioShellState extends State<StudioShell> {
                               : mini,
                           statusBar: widget.statusBar,
                           onCloseNowPlaying: _closeNowPlaying,
+                          sidebarTrailing: widget.sidebarTrailing,
                           dock: widget.dock == null
                               ? null
                               : (context) => widget.dock!(context, _dock),

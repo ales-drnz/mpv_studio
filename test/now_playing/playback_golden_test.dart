@@ -75,6 +75,8 @@ void main() {
         );
       }, skip: skipGoldens);
 
+      // A desktop reads the report in the side panel's Info tab (drawn in
+      // test/board); the page is the phone's.
       testWidgets('${theme(palette)} info sheet at $name', (tester) async {
         final player = playingTrack()
           ..emit(
@@ -111,7 +113,7 @@ void main() {
           'playback_info_${theme(palette)}_$name',
           info: true,
         );
-      }, skip: skipGoldens);
+      }, skip: skipGoldens || name != '412x915');
     }
   }
 

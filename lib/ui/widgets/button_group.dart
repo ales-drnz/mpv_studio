@@ -13,6 +13,16 @@ const double _innerRadius = Tokens.rXs;
 /// The space between two connected segments.
 const double _segmentGap = 2;
 
+/// The outline of one segment of a connected group laid out by hand:
+/// [outer] on the group's outside ends ([first] on the left, [last] on
+/// the right), [inner] where it meets its neighbours.
+ShapeBorder connectedSegmentShape({
+  required bool first,
+  required bool last,
+  double outer = 16,
+  double inner = 6,
+}) => _segmentShape(first ? outer : inner, last ? outer : inner);
+
 /// One segment of a [ConnectedButtonGroup].
 class ButtonGroupItem {
   const ButtonGroupItem({

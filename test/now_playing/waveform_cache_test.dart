@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_board_painter.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_painter.dart';
 
 import '../support/layout_harness.dart';
@@ -10,11 +11,18 @@ import 'playback_harness.dart';
 /// The waveform marks what the engine holds in its cache, on a network
 /// source; a local file is all there and gets no mark.
 void main() {
-  WaveformPainter painter(WidgetTester tester) => tester
-      .widgetList<CustomPaint>(find.byType(CustomPaint))
-      .map((c) => c.painter)
-      .whereType<WaveformPainter>()
-      .single;
+  /// The cache the waveform draws: along the classic meter's ruler, or
+  /// the design board's ruler on a desktop.
+  List<CacheRange> cachedOf(WidgetTester tester) {
+    final painters = tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((c) => c.painter)
+        .toList();
+    return [
+      ...painters.whereType<WaveformPainter>().map((p) => p.cached),
+      ...painters.whereType<BoardRulerPainter>().map((p) => p.cached),
+    ].single;
+  }
 
   const ranges = [
     CacheRange(Duration(minutes: 1, seconds: 50), Duration(minutes: 3)),
@@ -30,7 +38,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(painter(tester).cached, ranges);
+    expect(cachedOf(tester), ranges);
   });
 
   testWidgets('a local file shows none', (tester) async {
@@ -42,6 +50,6 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(painter(tester).cached, isEmpty);
+    expect(cachedOf(tester), isEmpty);
   });
 }

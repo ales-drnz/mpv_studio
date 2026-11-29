@@ -1,0 +1,316 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/effects/rack_controller.dart';
+import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
+import 'package:mpv_studio/features/stream/favorites_controller.dart';
+import 'package:mpv_studio/shell/desktop_shell.dart';
+import 'package:mpv_studio/shell/inspector_dock.dart';
+import 'package:mpv_studio/shell/mini_player.dart';
+import 'package:mpv_studio/shell/playback_shortcuts.dart';
+import 'package:mpv_studio/shell/router.dart';
+import 'package:mpv_studio/shell/sections.dart';
+import 'package:mpv_studio/shell/status_bar.dart';
+import 'package:mpv_studio/shell/studio_shell.dart';
+import 'package:mpv_studio/shell/ui_memory.dart';
+import 'package:mpv_studio/ui/layout/layout.dart';
+import 'package:mpv_studio/ui/palette.dart';
+import 'package:mpv_studio/ui/theme.dart';
+
+import '../now_playing/playback_fake.dart';
+import 'board_data.dart';
+import '../support/demo_page.dart';
+import '../support/fake_engine.dart';
+import '../support/layout_harness.dart';
+
+/// The design board's screens rendered by the app with the board's own
+/// data, for comparing them side by side: written to the folder named by
+/// STUDIO_BOARD, as `STUDIO_BOARD=/dir flutter test --update-goldens
+/// test/board/board_scenes_test.dart`.
+void main() {
+  final out = Platform.environment['STUDIO_BOARD'];
+  if (out == null) {
+    test('renders only with STUDIO_BOARD set', () {}, skip: true);
+    return;
+  }
+  setUpAll(loadStudioFonts);
+
+  const queue = [
+    ('Glass Harbour', 'Mara Okafor', 'Glass Harbour', 228),
+    ('Rue des Cascades', 'Ines Calder', 'Quiet Rooms', 178),
+    ('North Window', 'Aurora Lind', 'Nordlys', 306),
+    ('Paper Lanterns', 'Halvorsen Trio', 'Portrait in Jazz', 337),
+    ('Kveld', 'Aurora Lind', 'Nordlys', 252),
+    ('Departures', 'Juniper Avenue', 'Night Ferry', 562),
+    ('Low Tide Hours', 'Juniper Avenue', 'Night Ferry', 365),
+    ('Glass Harbour II', 'Mara Okafor', 'Glass Harbour', 228),
+    ('Slow Orbit', 'Tessellate', 'Field Lines', 351),
+    ('Copper Sky', 'Tessellate', 'Field Lines', 267),
+    ('Wintering', 'Halvorsen Trio', 'Portrait in Jazz', 434),
+    ('Small Hours (live)', 'Halvorsen Trio', 'Portrait in Jazz', 482),
+    ('Paper Moon Waltz', 'Ines Calder', 'Quiet Rooms', 211),
+  ];
+
+  const spectrumSettings = SpectrumSettings(
+    fftSize: 4096,
+    bandCount: 160,
+    minDb: -72,
+    maxDb: 0,
+  );
+
+  PlaybackFake boardPlayer() {
+    final fake = PlaybackFake(
+      PlayerState(
+        playback: PlaybackState(
+          playlist: Playlist([
+            for (final (i, (t, a, al, s)) in queue.indexed)
+              // Jellyfin tracks, played as they are, as on the board.
+              Media(
+                'https://jellyfin.home.lan:8096/Audio/9f2c${i}e41/stream.flac?static=true',
+                extras: {
+                  'server': 'jellyfin',
+                  'serverId': '9f2c${i}e41',
+                  'title': t,
+                  'artist': a,
+                  'album': al,
+                  'durationMs': s * 1000,
+                },
+              ),
+          ], index: 3),
+          duration: const Duration(minutes: 5, seconds: 37),
+          position: const Duration(minutes: 2, seconds: 3, milliseconds: 418),
+          seekable: true,
+          playWhenReady: true,
+          playing: true,
+          currentChapter: 1,
+          loop: Loop.playlist,
+          abLoopA: const Duration(minutes: 1, seconds: 2, milliseconds: 310),
+          abLoopB: const Duration(minutes: 2, seconds: 10),
+        ),
+        settings: const PlayerSettings(
+          volume: 79.4,
+          volumeMax: 130,
+          spectrum: spectrumSettings,
+        ),
+        file: const FileState(
+          metadata: {
+            'date': '2019',
+            'track': '3',
+            'REPLAYGAIN_TRACK_GAIN': '-6.10 dB',
+          },
+          playlistPath: '/music/road-trip.m3u',
+          streamPath:
+              'https://jellyfin.home.lan:8096/Audio/9f2c…e41/stream.flac?static=true',
+          fileFormat: 'flac',
+          audioBitrate: 3412000,
+          audioParams: AudioParams(
+            codec: 'flac',
+            format: Format.s32,
+            sampleRate: 96000,
+            hrChannels: 'stereo',
+          ),
+          chapters: [
+            Chapter(time: Duration.zero, title: 'Intro'),
+            Chapter(time: Duration(minutes: 1, seconds: 24), title: 'Theme'),
+            Chapter(
+              time: Duration(minutes: 3, seconds: 2),
+              title: 'Solo · piano',
+            ),
+            Chapter(time: Duration(minutes: 4, seconds: 40), title: 'Coda'),
+          ],
+        ),
+        output: const OutputState(
+          audioOutParams: AudioParams(
+            format: Format.float32,
+            sampleRate: 48000,
+            hrChannels: 'stereo',
+          ),
+          audioOutputState: AudioOutputState.active,
+          currentAo: 'pipewire',
+          audioDevice: Device(name: 'pipewire', description: 'Built-in'),
+        ),
+      ),
+    );
+    fake.waveform = boardWaveform(const Duration(minutes: 5, seconds: 37));
+    fake.spectrum = boardSpectrum();
+    fake.loudnessScan = const LoudnessScan(
+      state: LoudnessScanState.ready,
+      integrated: -14.2,
+      range: 7.8,
+      truePeak: 0.9016,
+    );
+    fake.loudness = const Loudness(
+      momentary: -12.8,
+      shortTerm: -13.9,
+      integrated: -14.2,
+    );
+    // The meter's peaks, then its level: as the board reads, held at
+    // −1.8 and −2.3 dB with the bars lower.
+    fake.pcmSource = () {
+      var n = 0;
+      return Stream.periodic(const Duration(milliseconds: 40), (_) {
+        final early = n++ < 3;
+        return stereoFrame(early ? -1.8 : -4.5, early ? -2.3 : -8);
+      });
+    };
+    return fake;
+  }
+
+  Future<void> pumpBoard(
+    WidgetTester tester, {
+    required Section section,
+    required Palette palette,
+    bool dock = true,
+    String dockTab = 'upNext',
+    Size size = const Size(1440, 900),
+  }) async {
+    setStudioView(tester, size);
+    usePalette(palette);
+    final player = boardPlayer();
+    final rack = RackController(
+      FakeEngine(const [
+        BassEffect(gain: 4.5, frequency: 120),
+        AcompressorEffect(ratio: 4),
+        TrebleEffect(gain: -1.5, frequency: 8000),
+      ]),
+    );
+    addTearDown(rack.dispose);
+    final router = createAppRouter(
+      initialSection: section,
+      shell: (navigationShell) => PlaybackShortcuts(
+        player: player,
+        child: StudioShell(
+          navigationShell: navigationShell,
+          miniPlayer: (context, variant) =>
+              MiniPlayer(player: player, rack: rack, variant: variant),
+          dock: (context, controller) => InspectorDock(
+            controller: controller,
+            player: player,
+            onOpenQueue: () {},
+          ),
+          statusBar: (context) => StudioStatusBar(
+            player: player,
+            unseenErrors: ValueNotifier(2),
+            activeFilters: () => 3,
+            onShowLog: () {},
+            memoryBytes: () => 96 << 20,
+          ),
+          sidebarTrailing: (context, s) => switch (s) {
+            Section.queue => SidebarCount(queue.length),
+            Section.effects => const SidebarDot(),
+            Section.console => const SidebarBadge(2),
+            _ => null,
+          },
+        ),
+      ),
+      page: (s) => s == Section.nowPlaying
+          ? NowPlayingPage(
+              player: player,
+              favorites: FavoritesController(const {}),
+              onOpenFiles: () {},
+              onOpenStream: () {},
+            )
+          : DemoPage(section: s),
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      MapUiMemory(
+        values: {'dockOpen': dock, 'dockTab': dockTab},
+        child: MaterialApp.router(
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.of(palette, input: InputMode.pointer),
+          themeAnimationDuration: Duration.zero,
+          routerConfig: router,
+          builder: (context, child) =>
+              LayoutScope(inputMode: InputMode.pointer, child: child!),
+        ),
+      ),
+    );
+    // Playing: the meters move for ever, so fixed frames, no settling.
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+  }
+
+  Future<void> shot(String name) => expectLater(
+    find.byType(WidgetsApp).first,
+    matchesGoldenFile(Uri.file('$out/$name.png')),
+  );
+
+  testWidgets('now playing dark', (tester) async {
+    await pumpBoard(tester, section: Section.nowPlaying, palette: Palette.dark);
+    await shot('now-playing-desktop-dark');
+  });
+
+  testWidgets('now playing light, panel on Info', (tester) async {
+    await pumpBoard(
+      tester,
+      section: Section.nowPlaying,
+      palette: Palette.light,
+      dockTab: 'info',
+    );
+    await shot('now-playing-desktop-light');
+  });
+}
+
+/// The board's envelope as a waveform of [duration], one bin a bar.
+WaveformData boardWaveform(Duration duration) {
+  final n = boardEnvelope.length;
+  return WaveformData(
+    duration: duration,
+    min: Float32List.fromList([for (final e in boardEnvelope) -e]),
+    max: Float32List.fromList(boardEnvelope),
+    filled: Uint8List.fromList(List.filled(n, 1)),
+  );
+}
+
+/// The board's spectrum as bands of the default count, on the scene's
+/// 0 to −72 dB range.
+FftFrame boardSpectrum() {
+  const spec = SpectrumSettings(minDb: -72, maxDb: 0, bandCount: 160);
+  final n = spec.bandCount;
+  final bands = Float32List(n);
+  final last = boardSpectrumDb.length - 1;
+  for (var i = 0; i < n; i++) {
+    // The band's centre, as a share of the log axis from 20 Hz to 20 kHz.
+    final t = (i + 0.5) / n * last;
+    final k = t.floor().clamp(0, last - 1);
+    final db =
+        boardSpectrumDb[k] +
+        (boardSpectrumDb[k + 1] - boardSpectrumDb[k]) * (t - k);
+    bands[i] = ((db - spec.minDb) / (spec.maxDb - spec.minDb))
+        .clamp(0.0, 1.0)
+        .toDouble();
+  }
+  return FftFrame(
+    bins: Float32List(0),
+    bands: bands,
+    timestamp: Duration.zero,
+    sampleRate: 96000,
+    bandLowHz: 20,
+    bandHighHz: 20000,
+  );
+}
+
+/// A stereo frame peaking at [leftDb] and [rightDb] dBFS.
+PcmFrame stereoFrame(double leftDb, double rightDb) {
+  final l = math.pow(10, leftDb / 20).toDouble();
+  final r = math.pow(10, rightDb / 20).toDouble();
+  final samples = Float32List(512);
+  for (var i = 0; i < 256; i++) {
+    final s = math.sin(i / 256 * 2 * math.pi * 4);
+    samples[2 * i] = l * s;
+    samples[2 * i + 1] = r * s;
+  }
+  return PcmFrame(
+    samples: samples,
+    timestamp: Duration.zero,
+    sampleRate: 96000,
+    channels: 2,
+  );
+}

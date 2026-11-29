@@ -449,7 +449,7 @@ class KeyCap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
     decoration: ShapeDecoration(color: Tokens.surface4, shape: Tokens.shape(6)),
     child: Text(
       label,

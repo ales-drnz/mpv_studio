@@ -5,13 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../features/now_playing/transport_actions.dart';
-import '../features/now_playing/widgets/info_sheet.dart';
 import '../features/queue/queue_details.dart';
+import '../features/queue/widgets/queue_tile.dart';
 import '../studio/playback_issues.dart';
+import 'dock_info.dart';
+import '../ui/glyphs.dart';
+import '../ui/layout/adaptive_menu.dart';
 import '../ui/tokens.dart';
-import '../ui/widgets/button_group.dart';
 import '../ui/widgets/focus_ring.dart';
-import '../ui/widgets/round_icon_button.dart';
 import '../util/duration_format.dart';
 import '../util/reactive.dart';
 
@@ -102,7 +103,11 @@ class InspectorDock extends StatelessWidget {
     this.guard = unguarded,
     this.loudnessSeed,
     this.details,
+    this.onOpenQueue,
   });
+
+  /// Opens the Queue page (the Up next tab's foot).
+  final VoidCallback? onOpenQueue;
 
   /// What the engine read of each queued entry (its tags), for the rows'
   /// titles; without it they show what the queue was given.
@@ -112,6 +117,22 @@ class InspectorDock extends StatelessWidget {
   final PlayerApi player;
   final CallGuard guard;
   final LoudnessScan? Function()? loudnessSeed;
+
+  static final _infoKey = GlobalKey<DockInfoState>();
+
+  /// The Up next tab's menu.
+  Future<void> _more(BuildContext context) async {
+    final box = context.findRenderObject() as RenderBox?;
+    final at = box?.localToGlobal(box.size.bottomLeft(Offset.zero));
+    final picked = await showStudioMenu<int>(
+      context,
+      position: at,
+      items: const [
+        StudioMenuItem(value: 0, label: 'Open Queue', icon: Icons.queue_music),
+      ],
+    );
+    if (picked == 0) onOpenQueue?.call();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -130,37 +151,36 @@ class InspectorDock extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    Tokens.s12,
-                    Tokens.s12,
-                    Tokens.s8,
-                    Tokens.s8,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: ConnectedButtonGroup(
-                            items: [
-                              for (final t in DockTab.values)
-                                ButtonGroupItem(
-                                  label: t.label,
-                                  selected: t == tab,
-                                  onPressed: () => controller.show(t),
-                                ),
-                            ],
+                // The head: the tabs in a pill, then close.
+                SizedBox(
+                  height: 56,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 12, right: 8),
+                    child: Row(
+                      children: [
+                        _PillTabs(selected: tab, onSelect: controller.show),
+                        const Spacer(),
+                        if (tab == DockTab.info)
+                          _HeadIcon(
+                            glyph: Glyphs.copy,
+                            tooltip: 'Copy the report',
+                            onTap: () => _infoKey.currentState?.copy(),
+                          )
+                        else if (tab == DockTab.upNext && onOpenQueue != null)
+                          Builder(
+                            builder: (context) => _HeadIcon(
+                              glyph: Glyphs.more,
+                              tooltip: 'More',
+                              onTap: () => _more(context),
+                            ),
                           ),
+                        _HeadIcon(
+                          glyph: Glyphs.close,
+                          tooltip: 'Close the side panel',
+                          onTap: controller.close,
                         ),
-                      ),
-                      RoundIconButton(
-                        icon: Icons.close_rounded,
-                        tooltip: 'Close the side panel',
-                        size: Tokens.iconMd,
-                        onTap: controller.close,
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
                 Expanded(
@@ -169,18 +189,12 @@ class InspectorDock extends StatelessWidget {
                       player: player,
                       guard: guard,
                       details: details,
+                      onOpenQueue: onOpenQueue,
                     ),
-                    DockTab.info => SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(
-                        Tokens.s16,
-                        Tokens.s8,
-                        Tokens.s16,
-                        Tokens.s24,
-                      ),
-                      child: TrackInfoReport(
-                        player: player,
-                        loudnessSeed: loudnessSeed?.call(),
-                      ),
+                    DockTab.info => DockInfo(
+                      key: _infoKey,
+                      player: player,
+                      loudnessSeed: loudnessSeed,
                     ),
                     DockTab.chapters => _Chapters(player: player, guard: guard),
                   },
@@ -194,31 +208,58 @@ class InspectorDock extends StatelessWidget {
   }
 }
 
-/// A caption over a part of a list ("Now playing", "Up next").
+/// A caption over a part of a list ("Now playing", "Up next"), with an
+/// optional note on its right in mono ("from road-trip.m3u").
 class _ListCaption extends StatelessWidget {
-  const _ListCaption(this.text);
+  const _ListCaption(this.text, {this.note});
 
   final String text;
+  final String? note;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(
-      Tokens.s12,
-      Tokens.s16,
-      Tokens.s12,
-      Tokens.s8,
+    padding: const EdgeInsets.fromLTRB(8, 12, 8, 6),
+    child: Row(
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            text,
+            style: Tokens.label.copyWith(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: Tokens.fgFaint,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        if (note != null)
+          Expanded(
+            child: Text(
+              note!,
+              textAlign: TextAlign.end,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Tokens.numeric.copyWith(
+                fontSize: 11,
+                color: Tokens.fgFaint,
+              ),
+            ),
+          ),
+      ],
     ),
-    child: Semantics(header: true, child: Text(text, style: Tokens.labelLg)),
   );
 }
 
-/// A row of the panel's lists: a leading mark, two lines, a time.
+/// A row of the panel's lists, 48 high: a number or the playing glyph,
+/// a cover, two lines, a time; the row playing on the card tone.
 class _DockRow extends StatelessWidget {
   const _DockRow({
     required this.title,
     required this.onTap,
     this.subtitle,
     this.lead,
+    this.cover,
     this.trailing,
     this.current = false,
   });
@@ -226,6 +267,7 @@ class _DockRow extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Widget? lead;
+  final Widget? cover;
   final String? trailing;
   final bool current;
   final VoidCallback? onTap;
@@ -243,53 +285,67 @@ class _DockRow extends StatelessWidget {
         shape: shape,
         inside: true,
         child: Material(
-          color: current ? Tokens.accentWash : Colors.transparent,
+          color: current ? Tokens.surface : Colors.transparent,
           shape: shape,
           child: InkWell(
             onTap: onTap,
             customBorder: shape,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: Tokens.s48),
+            child: SizedBox(
+              height: 48,
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: Tokens.s12,
-                  vertical: Tokens.s4,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: Row(
                   children: [
                     SizedBox(
-                      width: Tokens.s24,
-                      child: Center(child: lead),
+                      width: 20,
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: lead,
+                      ),
                     ),
-                    const SizedBox(width: Tokens.s12),
+                    const SizedBox(width: 10),
+                    ?cover,
+                    if (cover != null) const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(
                             title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: Tokens.body.copyWith(
+                              fontSize: 13.5,
                               fontWeight: current
                                   ? FontWeight.w600
                                   : FontWeight.w500,
                             ),
                           ),
-                          if (subtitle != null)
+                          if (subtitle != null) ...[
+                            const SizedBox(height: 1),
                             Text(
                               subtitle!,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: Tokens.label,
+                              style: Tokens.body.copyWith(
+                                fontSize: 12,
+                                color: Tokens.fgDim,
+                              ),
                             ),
+                          ],
                         ],
                       ),
                     ),
                     if (trailing != null) ...[
-                      const SizedBox(width: Tokens.s12),
-                      Text(trailing!, style: Tokens.numeric),
+                      const SizedBox(width: 10),
+                      Text(
+                        trailing!,
+                        style: Tokens.numeric.copyWith(
+                          fontSize: 12,
+                          color: Tokens.fgDim,
+                        ),
+                      ),
                     ],
                   ],
                 ),
@@ -303,7 +359,14 @@ class _DockRow extends StatelessWidget {
 }
 
 class _UpNext extends StatelessWidget {
-  const _UpNext({required this.player, required this.guard, this.details});
+  const _UpNext({
+    required this.player,
+    required this.guard,
+    this.details,
+    this.onOpenQueue,
+  });
+
+  final VoidCallback? onOpenQueue;
 
   final PlayerApi player;
   final CallGuard guard;
@@ -316,6 +379,13 @@ class _UpNext extends StatelessWidget {
   );
 
   static final _noDetails = ValueNotifier<Map<Media, LoadedDetails>>(const {});
+
+  /// Where the queue came from, as the caption's note: the playlist file.
+  String? _from() {
+    final path = player.state.file.playlistPath;
+    if (path.isEmpty) return null;
+    return 'from ${path.split(RegExp(r'[\\/]')).last}';
+  }
 
   Widget _list(BuildContext context, Map<Media, LoadedDetails> loaded) =>
       Live<Playlist>(
@@ -332,20 +402,31 @@ class _UpNext extends StatelessWidget {
           Widget row(int i) {
             final info = QueueRowInfo.of(items[i], loaded[items[i]]);
             final current = i == playlist.index;
+            final sub = [?info.artist, ?info.album].join(' \u00b7 ');
             return _DockRow(
               title: info.title,
-              subtitle: info.artist ?? info.origin.label,
+              subtitle: sub.isEmpty ? info.origin.label : sub,
               trailing: info.duration == null
                   ? null
                   : formatDuration(info.duration!),
               current: current,
+              cover: QueueThumb(
+                artUrl: info.artUrl,
+                current: current,
+                player: player,
+                size: 36,
+                radius: Tokens.rXs,
+                seed: info.album ?? info.title,
+              ),
               lead: current
-                  ? Icon(
-                      Icons.graphic_eq_rounded,
-                      size: Tokens.iconMd,
-                      color: Tokens.accent,
-                    )
-                  : Text('${i + 1}', style: Tokens.numeric),
+                  ? GlyphIcon(Glyphs.eq, size: 14, color: Tokens.fg)
+                  : Text(
+                      '${i + 1}',
+                      style: Tokens.numeric.copyWith(
+                        fontSize: 11.5,
+                        color: Tokens.fgFaint,
+                      ),
+                    ),
               onTap: current ? null : () => guard(() => player.jump(i)),
             );
           }
@@ -354,20 +435,70 @@ class _UpNext extends StatelessWidget {
           final current = playlist.index >= 0;
           final head = current ? 2 : 0;
           final rest = items.length - next;
-          return ListView.builder(
-            padding: const EdgeInsets.fromLTRB(
-              Tokens.s8,
-              0,
-              Tokens.s8,
-              Tokens.s16,
+          // The foot: how many come after this one, how long they last,
+          // and the way to the Queue page.
+          var known = Duration.zero;
+          for (var i = next; i < items.length; i++) {
+            known +=
+                QueueRowInfo.of(items[i], loaded[items[i]]).duration ??
+                Duration.zero;
+          }
+          final foot = Container(
+            height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            foregroundDecoration: _TopHairline(Tokens.line),
+            child: Row(
+              children: [
+                Text(
+                  [
+                    '${math.max(rest, 0)} after this',
+                    if (known > Duration.zero) formatDuration(known),
+                  ].join(' \u00b7 '),
+                  style: Tokens.numeric.copyWith(
+                    fontSize: 11.5,
+                    color: Tokens.fgDim,
+                  ),
+                ),
+                const Spacer(),
+                if (onOpenQueue != null)
+                  Semantics(
+                    button: true,
+                    label: 'Open Queue',
+                    excludeSemantics: true,
+                    onTap: onOpenQueue,
+                    child: FocusRing(
+                      child: InkWell(
+                        onTap: onOpenQueue,
+                        customBorder: Tokens.shape(Tokens.rXs),
+                        child: SizedBox(
+                          height: 40,
+                          child: Center(
+                            widthFactor: 1,
+                            child: Text(
+                              'Open Queue',
+                              style: Tokens.label.copyWith(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: Tokens.fg,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
+          );
+          final list = ListView.builder(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
             itemCount: head + 1 + math.max(rest, 0),
             itemBuilder: (context, i) {
               if (current && i == 0) return const _ListCaption('Now playing');
               if (current && i == 1) return row(playlist.index);
               if (i == head) {
                 return rest > 0
-                    ? const _ListCaption('Up next')
+                    ? _ListCaption('Up next', note: _from())
                     : const Padding(
                         padding: EdgeInsets.only(top: Tokens.s16),
                         child: _Empty('Nothing after this track'),
@@ -375,6 +506,13 @@ class _UpNext extends StatelessWidget {
               }
               return row(next + i - head - 1);
             },
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: list),
+              foot,
+            ],
           );
         },
       );
@@ -436,4 +574,131 @@ class _Empty extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// The side panel's tabs: a pill track on the card tone, the selected tab
+/// a pill in the accent.
+class _PillTabs extends StatelessWidget {
+  const _PillTabs({required this.selected, required this.onSelect});
+
+  final DockTab selected;
+  final ValueChanged<DockTab> onSelect;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(3),
+    decoration: ShapeDecoration(color: Tokens.surface, shape: Tokens.pill),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (i, t) in DockTab.values.indexed) ...[
+          if (i > 0) const SizedBox(width: 2),
+          Semantics(
+            button: true,
+            selected: t == selected,
+            inMutuallyExclusiveGroup: true,
+            label: t.label,
+            excludeSemantics: true,
+            onTap: () => onSelect(t),
+            child: FocusRing(
+              child: Material(
+                color: t == selected ? Tokens.accent : Colors.transparent,
+                shape: Tokens.pill,
+                child: InkWell(
+                  onTap: () => onSelect(t),
+                  customBorder: Tokens.pill,
+                  child: SizedBox(
+                    height: 30,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Center(
+                        widthFactor: 1,
+                        child: Text(
+                          t.label,
+                          style: Tokens.label.copyWith(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: t == selected
+                                ? Tokens.onAccent
+                                : Tokens.fgDim,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+/// A 32 icon button of the panel's head, in the dim tone.
+class _HeadIcon extends StatelessWidget {
+  const _HeadIcon({
+    required this.glyph,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final Glyph glyph;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: tooltip,
+    excludeSemantics: true,
+    onTap: onTap,
+    child: Tooltip(
+      message: tooltip,
+      child: FocusRing(
+        shape: const CircleBorder(),
+        child: Material(
+          type: MaterialType.transparency,
+          shape: const CircleBorder(),
+          child: InkWell(
+            onTap: onTap,
+            customBorder: const CircleBorder(),
+            child: SizedBox.square(
+              dimension: 32,
+              child: Center(
+                child: GlyphIcon(glyph, size: 18, color: Tokens.fgDim),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// A hairline along the top edge of a box.
+class _TopHairline extends Decoration {
+  const _TopHairline(this.color);
+
+  final Color color;
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) => _TopPainter(color);
+}
+
+class _TopPainter extends BoxPainter {
+  _TopPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    final size = configuration.size;
+    if (size == null) return;
+    canvas.drawRect(
+      Rect.fromLTWH(offset.dx, offset.dy, size.width, 1),
+      Paint()..color = color,
+    );
+  }
 }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../features/engine/engine_format.dart';
+import '../ui/glyphs.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets/focus_ring.dart';
 
@@ -23,14 +24,27 @@ class StudioStatusBar extends StatefulWidget {
     required this.player,
     required this.unseenErrors,
     this.onShowLog,
+    this.activeFilters,
+    this.message,
+    this.memoryBytes,
   });
+
+  /// The memory the app holds, in bytes, read every 2 s and shown at the
+  /// right end when there is no message; null for none (the web).
+  final int Function()? memoryBytes;
+
+  /// How many effect stages are on, for the signal path ("3 filters").
+  final int Function()? activeFilters;
+
+  /// A message at the right end (an undo offer), when there is one.
+  final Widget? message;
 
   final PlayerApi player;
   final ValueListenable<int> unseenErrors;
   final VoidCallback? onShowLog;
 
   /// The bar's height.
-  static const double height = 28;
+  static const double height = 23;
 
   @override
   State<StudioStatusBar> createState() => _StudioStatusBarState();
@@ -39,10 +53,17 @@ class StudioStatusBar extends StatefulWidget {
 class _StudioStatusBarState extends State<StudioStatusBar> {
   final _subs = <StreamSubscription<Object?>>[];
 
+  Timer? _memoryTimer;
+
   @override
   void initState() {
     super.initState();
     _listen();
+    if (widget.memoryBytes != null) {
+      _memoryTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+        if (mounted) setState(() {});
+      });
+    }
   }
 
   @override
@@ -56,6 +77,7 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
 
   @override
   void dispose() {
+    _memoryTimer?.cancel();
     _cancel();
     super.dispose();
   }
@@ -72,6 +94,7 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
       ..add(s.audioOutputState.listen(rebuild))
       ..add(s.currentAo.listen(rebuild))
       ..add(s.demuxerCacheState.listen(rebuild))
+      ..add(s.audioEffects.listen(rebuild))
       // The cache ahead moves with the playhead, for a cached stream only.
       ..add(
         s.position.listen((_) {
@@ -90,18 +113,6 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
     _subs.clear();
   }
 
-  /// "flac 44.1 kHz", from a params snapshot; null when nothing decodes.
-  static String? _stage(AudioParams p, {bool codec = false}) {
-    if (p.sampleRate == null || p.sampleRate! <= 0) return null;
-    final f = EngineFormat.params(p);
-    final what = codec ? f.codec : f.format;
-    return [
-      if (what != 'unknown') what,
-      f.rate,
-      f.channels,
-    ].where((s) => s != 'unknown').join(' ');
-  }
-
   /// The cache ahead of the playhead, in seconds, when the stream is
   /// cached from the network; null otherwise.
   String? _cacheAhead(PlayerState state) {
@@ -118,6 +129,28 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
     return cache.underrun ? 'cache empty' : null;
   }
 
+  static String _rateK(int? hz) {
+    if (hz == null || hz <= 0) return '';
+    final k = hz / 1000;
+    return k == k.roundToDouble() ? '${k.round()}k' : '${k}k';
+  }
+
+  /// The driver as people name it: PipeWire, PulseAudio, WASAPI...
+  static String _driver(String ao) => switch (ao.toLowerCase()) {
+    'pipewire' => 'PipeWire',
+    'pulse' => 'PulseAudio',
+    'alsa' => 'ALSA',
+    'jack' => 'JACK',
+    'wasapi' => 'WASAPI',
+    'coreaudio' => 'Core Audio',
+    'audiotrack' => 'AudioTrack',
+    'aaudio' => 'AAudio',
+    'opensles' => 'OpenSL ES',
+    'avfoundation' => 'AVFoundation',
+    'webaudio' => 'Web Audio',
+    final other => other,
+  };
+
   @override
   Widget build(BuildContext context) {
     final state = widget.player.state;
@@ -128,105 +161,159 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
       AudioOutputState.failed => Tokens.red,
       AudioOutputState.closed => Tokens.trackOff,
     };
-    final source = _stage(state.file.audioParams, codec: true);
-    final out = _stage(state.output.audioOutParams);
+    final src = state.file.audioParams;
+    final out = state.output.audioOutParams;
+    final codec = (src.codecName ?? src.codec)?.toUpperCase();
+    final filters = widget.activeFilters?.call() ?? 0;
     final driver = state.output.currentAo;
-    final path = [?source, ?out, if (driver.isNotEmpty) driver];
+    final path = <String>[
+      if (codec != null || (src.sampleRate ?? 0) > 0)
+        [?codec, _rateK(src.sampleRate)].where((e) => e.isNotEmpty).join(' '),
+      // The decoded samples, as the filters get them, then the device
+      // with the rate it runs at.
+      if (src.format case final f? when f != Format.auto)
+        [
+          f.mpvValue,
+          _rateK(src.sampleRate),
+        ].where((e) => e.isNotEmpty).join(' '),
+      if (filters > 0) filters == 1 ? '1 filter' : '$filters filters',
+      if (driver.isNotEmpty)
+        [
+          _driver(driver),
+          _rateK(out.sampleRate),
+        ].where((e) => e.isNotEmpty).join(' '),
+    ];
     final cache = _cacheAhead(state);
-    final style = Tokens.numeric.copyWith(fontSize: 11.5);
+    final style = Tokens.numeric.copyWith(fontSize: 11.5, color: Tokens.fgDim);
+    // Segments split by hairlines, as the board draws them.
+    Widget seg(Widget child, {bool first = false}) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!first)
+          Container(
+            width: 1,
+            height: StudioStatusBar.height,
+            color: Tokens.line,
+          ),
+        Flexible(
+          child: Padding(
+            padding: EdgeInsets.only(left: first ? 4 : 10, right: 10),
+            child: child,
+          ),
+        ),
+      ],
+    );
+    Widget dotOf(Color c, String tip) => Tooltip(
+      message: tip,
+      child: Container(
+        width: 7,
+        height: 7,
+        decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+      ),
+    );
     return Semantics(
       container: true,
       explicitChildNodes: true,
       label: 'Status',
-      // At least its height; large text grows it rather than clipping.
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: StudioStatusBar.height),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Tokens.s16),
-          child: Row(
-            children: [
-              Tooltip(
-                message:
-                    'Output ${EngineFormat.outputState(output).toLowerCase()}',
-                child: Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
-                ),
-              ),
-              const SizedBox(width: Tokens.s8),
-              Expanded(
-                child: Semantics(
-                  label: path.isEmpty
-                      ? 'Nothing playing'
-                      : 'Signal path: ${path.join(', then ')}',
-                  excludeSemantics: true,
-                  child: path.isEmpty
-                      ? Text('Nothing playing', style: style)
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (final (i, stage) in path.indexed) ...[
-                              if (i > 0)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: Tokens.s8,
-                                  ),
-                                  child: Icon(
-                                    Icons.arrow_forward_rounded,
-                                    size: 12,
-                                    color: Tokens.fgFaint,
-                                  ),
-                                ),
-                              Flexible(
-                                child: Text(
-                                  stage,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: style,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(height: 1, color: Tokens.line),
+          ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: StudioStatusBar.height,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Tokens.s12),
+              child: DefaultTextStyle(
+                style: style,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                child: Row(
+                  children: [
+                    // The engine's segments from the left; what is left
+                    // of the width goes before the right end.
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: seg(
+                              Semantics(
+                                label: path.isEmpty
+                                    ? 'Nothing playing'
+                                    : 'Signal path: ${path.join(', then ')}',
+                                excludeSemantics: true,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    dotOf(
+                                      dot,
+                                      'Output ${EngineFormat.outputState(output).toLowerCase()}',
+                                    ),
+                                    const SizedBox(width: 6),
+                                    if (path.isEmpty)
+                                      const Text('Nothing playing')
+                                    else
+                                      for (final (i, stage)
+                                          in path.indexed) ...[
+                                        if (i > 0)
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                            ),
+                                            child: GlyphIcon(
+                                              Glyphs.arrowRight,
+                                              size: 12,
+                                              strokeWidth: 1.6,
+                                              color: Tokens.fgFaint,
+                                            ),
+                                          ),
+                                        Flexible(child: Text(stage)),
+                                      ],
+                                  ],
                                 ),
                               ),
-                            ],
-                          ],
-                        ),
-                ),
-              ),
-              if (cache != null) ...[
-                const _Divider(),
-                Text(cache, style: style),
-              ],
-              ValueListenableBuilder<int>(
-                valueListenable: widget.unseenErrors,
-                builder: (context, errors, _) => errors == 0
-                    ? const SizedBox.shrink()
-                    : Semantics(
-                        liveRegion: true,
-                        child: _LogLink(
-                          errors: errors,
-                          style: style,
-                          onTap: widget.onShowLog,
+                              first: true,
+                            ),
+                          ),
+                          if (cache != null) seg(Text(cache)),
+                          ValueListenableBuilder<int>(
+                            valueListenable: widget.unseenErrors,
+                            builder: (context, errors, _) => errors == 0
+                                ? const SizedBox.shrink()
+                                : seg(
+                                    Semantics(
+                                      liveRegion: true,
+                                      child: _LogLink(
+                                        errors: errors,
+                                        style: style,
+                                        onTap: widget.onShowLog,
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (widget.message case final m?)
+                      seg(m)
+                    else if (widget.memoryBytes case final mem?)
+                      seg(
+                        Tooltip(
+                          message: 'Memory in use',
+                          child: Text('${(mem() / (1 << 20)).round()} MB'),
                         ),
                       ),
+                  ],
+                ),
               ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
-}
-
-class _Divider extends StatelessWidget {
-  const _Divider();
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: Tokens.s12),
-    child: SizedBox(
-      height: Tokens.s12,
-      child: VerticalDivider(width: 1, thickness: 1, color: Tokens.line2),
-    ),
-  );
 }
 
 class _LogLink extends StatelessWidget {
@@ -250,27 +337,21 @@ class _LogLink extends StatelessWidget {
           type: MaterialType.transparency,
           child: InkWell(
             onTap: onTap,
-            customBorder: Tokens.pill,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: Tokens.s8,
-                vertical: 2,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.error_outline_rounded,
-                    size: Tokens.iconSm,
-                    color: Tokens.red,
-                  ),
-                  const SizedBox(width: Tokens.s4),
-                  Text(
-                    '$label  ·  Console',
-                    style: style.copyWith(color: Tokens.fg),
-                  ),
-                ],
-              ),
+            customBorder: Tokens.shape(Tokens.rXs),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 6,
+              children: [
+                GlyphIcon(Glyphs.warn, size: 13, color: Tokens.amber),
+                Text('$errors', style: style.copyWith(color: Tokens.amber)),
+                GlyphIcon(
+                  Glyphs.arrowRight,
+                  size: 12,
+                  strokeWidth: 1.6,
+                  color: Tokens.amber,
+                ),
+                Text('Console', style: style.copyWith(color: Tokens.amber)),
+              ],
             ),
           ),
         ),

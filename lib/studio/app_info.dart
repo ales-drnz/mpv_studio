@@ -3,3 +3,6 @@
 /// keeps them equal).
 const appName = 'MPV Studio';
 const appVersion = '0.5.0';
+
+/// The version as the sidebar shows it: major and minor ("0.5").
+final appVersionShort = appVersion.split('.').take(2).join('.');

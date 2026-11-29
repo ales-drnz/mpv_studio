@@ -62,7 +62,7 @@ void main() {
       tester.element(find.text('page queue')),
     ).push(MaterialPageRoute<void>(builder: (_) => const Text('detail')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('1x'));
+    await tester.tap(find.text('1.00×'));
     await tester.pumpAndSettle();
     expect(find.text('Keep pitch'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -81,7 +81,7 @@ void main() {
     setStudioView(tester, const Size(1440, 900));
     await tester.pumpAndSettle();
     expect(find.byType(MorePage), findsNothing);
-    expect(find.text('Search…'), findsOneWidget);
+    expect(find.text('Search or run…'), findsOneWidget);
   });
 
   testWidgets('Back on a More section goes to the tab it came from', (

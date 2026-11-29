@@ -320,13 +320,16 @@ class _MarkPainter extends CustomPainter {
 /// rounded at [Tokens.rLg], so the chrome and the stage read as two tonal
 /// layers without a hairline.
 class StagePanel extends StatelessWidget {
-  const StagePanel({super.key, required this.child});
+  const StagePanel({super.key, required this.child, this.bottom = Tokens.s8});
 
   final Widget child;
 
+  /// The gap under it: none when the transport bar sits right below.
+  final double bottom;
+
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(0, Tokens.s8, Tokens.s8, Tokens.s8),
+    padding: EdgeInsets.fromLTRB(0, Tokens.s8, Tokens.s8, bottom),
     child: ClipRRect(
       borderRadius: BorderRadius.circular(Tokens.rLg),
       child: ColoredBox(

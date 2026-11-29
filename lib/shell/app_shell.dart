@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../features/now_playing/transport_actions.dart';
 import '../features/queue/queue_controller.dart';
 import '../studio/player_scope.dart';
+import '../util/memory_in_use.dart';
+import '../util/reactive.dart';
+import 'desktop_shell.dart';
 import 'file_drop_host.dart';
 import 'mini_player.dart';
 import 'playback_notice_host.dart';
@@ -66,17 +70,45 @@ class AppShell extends StatelessWidget {
           },
           child: StudioShell(
             navigationShell: navigationShell,
+            sidebarTrailing: (context, section) => switch (section) {
+              Section.queue => Live<Playlist>(
+                stream: player.stream.playlist,
+                initial: player.state.playback.playlist,
+                builder: (context, pl) => pl.items.isEmpty
+                    ? const SizedBox.shrink()
+                    : SidebarCount(pl.items.length),
+              ),
+              Section.effects => ListenableBuilder(
+                listenable: rack,
+                builder: (context, _) =>
+                    !rack.bypass &&
+                        rack.chain.stages.any((s) => s.effect.enabled)
+                    ? const SidebarDot(tooltip: 'Effects on')
+                    : const SizedBox.shrink(),
+              ),
+              Section.console => ValueListenableBuilder<int>(
+                valueListenable: issues.unseenLogErrors,
+                builder: (context, n, _) =>
+                    n == 0 ? const SizedBox.shrink() : SidebarBadge(n),
+              ),
+              _ => null,
+            },
             dock: (context, dock) => InspectorDock(
               controller: dock,
               player: player,
               guard: guard,
               loudnessSeed: () => PlayerScope.normalizerOf(context).lastScan,
               details: PlayerScope.queueDetailsOf(context).details,
+              onOpenQueue: () => navigationShell.goBranch(Section.queue.index),
             ),
             statusBar: (context) => StudioStatusBar(
               player: player,
+              activeFilters: () => rack.bypass
+                  ? 0
+                  : rack.chain.stages.where((s) => s.effect.enabled).length,
               unseenErrors: issues.unseenLogErrors,
               onShowLog: () => navigationShell.goBranch(Section.console.index),
+              memoryBytes: memoryInUse,
             ),
             commands: (context) => playbackCommands(
               player: player,

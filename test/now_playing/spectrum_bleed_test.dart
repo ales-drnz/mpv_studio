@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpv_studio/features/now_playing/widgets/board_meters.dart';
+import 'package:mpv_studio/features/now_playing/widgets/board_parts.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/now_playing/widgets/spectrum_curve.dart';
@@ -60,6 +62,18 @@ void main() {
           : 'the spectrum meets the edges at ${s.name}',
       (tester) async {
         await pumpPlayback(tester, playingTrack(), size: s);
+        // A desktop has the design board's meter card: the spectrum sits
+        // in it, not full bleed.
+        if (find.byType(MeterCard).evaluate().isNotEmpty) {
+          expect(
+            find.descendant(
+              of: find.byType(MeterCard),
+              matching: find.byType(BoardSpectrum),
+            ),
+            findsOneWidget,
+          );
+          return;
+        }
         if (landscapePhone) {
           expect(find.byType(SpectrumCurve), findsNothing);
           return;

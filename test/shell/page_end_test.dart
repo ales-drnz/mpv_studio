@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpv_studio/features/now_playing/widgets/board_parts.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/console/console_page.dart';
 import 'package:mpv_studio/features/console/widgets/console_log_view.dart';
@@ -241,6 +242,13 @@ void main() {
         NowPlayingPage(player: player, onOpenFiles: () {}, onOpenStream: () {}),
         player: player,
       );
+      // A desktop shows the design board: its meter card ends 16 above
+      // the stage panel's edge, as its padding does.
+      if (find.byType(MeterCard).evaluate().isNotEmpty) {
+        final card = tester.getRect(find.byType(MeterCard));
+        expect(card.bottom, moreOrLessEquals(edgeOf(tester) - 16, epsilon: 1));
+        return;
+      }
       // The spectrum is the full-bleed exception: it reaches the edge;
       // everything else ends at least the gutter above it.
       // On a phone the column scrolls: to its end, where the spectrum is.
