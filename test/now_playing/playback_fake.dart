@@ -191,6 +191,11 @@ PlaybackFake playingTrack() {
       ),
       settings: PlayerSettings(volume: 80, volumeMax: 130),
       file: FileState(
+        audioParams: AudioParams(
+          codec: 'flac',
+          sampleRate: 96000,
+          hrChannels: 'stereo',
+        ),
         chapters: [
           Chapter(time: Duration.zero, title: 'Intro'),
           Chapter(time: Duration(minutes: 1, seconds: 40), title: 'Theme'),

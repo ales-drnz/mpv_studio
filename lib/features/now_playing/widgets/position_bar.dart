@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
@@ -391,6 +393,137 @@ class AbLoopChip extends StatelessWidget {
                 ),
               );
             },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The chapters as a lane of named blocks, each as wide as its share of
+/// the track, the current one in the accent: one click seeks to a
+/// chapter. The wide Now Playing shows it over the waveform in place of
+/// [ChapterBar]'s carousel. Nothing for a track without chapters.
+class ChapterLane extends StatelessWidget {
+  const ChapterLane({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = PlaybackScope.of(context);
+    final player = scope.player;
+    return Live<List<Chapter>>(
+      stream: player.stream.chapters,
+      initial: player.state.file.chapters,
+      builder: (context, chapters) {
+        if (chapters.isEmpty) return const SizedBox.shrink();
+        return Live<Duration>(
+          stream: player.stream.duration,
+          initial: player.state.playback.duration,
+          builder: (context, duration) => Live<int?>(
+            stream: player.stream.currentChapter,
+            initial: player.state.playback.currentChapter,
+            builder: (context, current) {
+              final total = duration.inMilliseconds;
+              int share(int i) {
+                if (total <= 0) return 1;
+                final end = i + 1 < chapters.length
+                    ? chapters[i + 1].time.inMilliseconds
+                    : total;
+                return math.max(1, end - chapters[i].time.inMilliseconds);
+              }
+
+              return Padding(
+                padding: const EdgeInsets.only(bottom: Tokens.s8),
+                child: SizedBox(
+                  height: Tokens.s40,
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < chapters.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 2),
+                        Expanded(
+                          flex: share(i),
+                          child: _ChapterBlock(
+                            title: chapterTitle(player.state, i),
+                            start: formatDuration(chapters[i].time),
+                            current: i == current,
+                            onTap: () =>
+                                scope.guard(() => player.setChapter(i)),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ChapterBlock extends StatelessWidget {
+  const _ChapterBlock({
+    required this.title,
+    required this.start,
+    required this.current,
+    required this.onTap,
+  });
+
+  final String title;
+  final String start;
+  final bool current;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = Tokens.shape(Tokens.rXs);
+    final fg = current ? Tokens.onAccent : Tokens.fg;
+    return Semantics(
+      button: true,
+      selected: current,
+      label: 'Chapter $title, at $start',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Tooltip(
+        message: '$title · $start',
+        child: FocusRing(
+          shape: shape,
+          child: Material(
+            color: current ? Tokens.accent : Tokens.surface3,
+            shape: shape,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              customBorder: shape,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Tokens.s8),
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Tokens.labelLg.copyWith(color: fg),
+                      ),
+                    ),
+                    const SizedBox(width: Tokens.s8),
+                    Flexible(
+                      child: Text(
+                        start,
+                        maxLines: 1,
+                        overflow: TextOverflow.clip,
+                        style: Tokens.numeric.copyWith(
+                          color: current ? Tokens.onAccent : Tokens.fgFaint,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       ),

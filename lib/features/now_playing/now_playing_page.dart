@@ -13,7 +13,6 @@ import '../queue/queue_controller.dart';
 import '../../studio/playback_issues.dart';
 import '../../ui/layout/layout.dart';
 import '../../ui/tokens.dart';
-import '../../ui/widgets/scroll_fade.dart';
 import '../../ui/widgets/resize_handle.dart';
 import '../../util/media_import.dart';
 import '../../util/reactive.dart';
@@ -24,6 +23,7 @@ import 'widgets/double_tap_seek.dart';
 import 'widgets/playback_states.dart';
 import 'widgets/position_bar.dart';
 import 'widgets/spectrum_curve.dart';
+import 'widgets/track_hero.dart';
 import 'widgets/track_info.dart';
 import 'widgets/transport_controls.dart';
 import 'widgets/volume_control.dart';
@@ -336,7 +336,10 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
   /// the height for the player (the tab bar already says where they are),
   /// as does the side shape of a low window.
   static bool _hasHeader(_Shape shape, double width) =>
-      shape != _Shape.side && !WidthClass.of(width).below(WidthClass.medium);
+      shape != _Shape.side &&
+      // The wide hero names the track in display type: no page title.
+      shape != _Shape.split &&
+      !WidthClass.of(width).below(WidthClass.medium);
 
   /// The page's widest content at [shape].
   static double _maxWidthOf(_Shape shape) => switch (shape) {
@@ -534,97 +537,76 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
     );
   }
 
-  /// Large and ultrawide windows: the deck in a column on the left, the
-  /// waveform on the right, and the spectrum across the foot of both,
-  /// under the seam that resizes them.
+  /// Large and ultrawide windows: a hero across the top (the cover, the
+  /// title in display type with the queue position and the technical
+  /// chips, the modes and the meter on the right), the waveform in a card
+  /// with its seek line and chapters under it, and the spectrum across the
+  /// foot, under the seam that resizes them.
   Widget _splitLayout(BuildContext context, double page) {
     return LayoutBuilder(
       builder: (context, c) {
         final h = c.maxHeight;
         final side = math.max(0.0, (page - c.maxWidth) / 2);
-        // Wider on ultrawide windows, where 440 left the deck small
-        // beside a very long wave.
-        final deck = (c.maxWidth * 0.28).clamp(
-          340.0,
-          440 + ((c.maxWidth - 1800) * 0.2).clamp(0.0, 80.0),
-        );
-        // What the deck needs under the cover grows with the text.
-        final rest =
-            (_transportBar ? _deckRest - _barShare : _deckRest) +
-            MediaQuery.textScalerOf(context).scale(100) -
-            100;
-        // The spectrum starts at a quarter of the height.
-        final band = (h * 0.25).clamp(120.0, 280.0);
-        return _resizable(
-          initial: h - band - Tokens.s12,
-          min: math.min(360, h / 2),
-          max: h - 120,
-          pane: (height) => Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                width: deck,
-                // When the deck still runs past the height its foot
-                // fades, the cue that it scrolls.
-                child: ScrollFade(
-                  axis: Axis.vertical,
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // The cover takes what the deck leaves (the title,
-                        // the transport, the volume and the meter).
-                        Center(
-                          child: _cover(
-                            (height - rest).clamp(
-                              96.0,
-                              math.max(96.0, math.min(deck, h * 0.42)),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: Tokens.s16),
-                        const TrackInfo(),
-                        const SizedBox(height: Tokens.s16),
-                        TransportControls(modesOnly: _transportBar),
-                        const SizedBox(height: Tokens.s12),
-                        if (!_transportBar) ...[
-                          const VolumeControl(),
-                          const SizedBox(height: Tokens.s8),
-                        ],
-                        const VuMeter(),
-                      ],
-                    ),
-                  ),
-                ),
+        final cover = (h * 0.24).clamp(128.0, 200.0).toDouble();
+        final right = (c.maxWidth * 0.24).clamp(260.0, 360.0).toDouble();
+        final hero = Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            _cover(cover),
+            const SizedBox(width: Tokens.s32),
+            const Expanded(child: TrackHero()),
+            const SizedBox(width: Tokens.s24),
+            SizedBox(
+              width: right,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TransportControls(modesOnly: _transportBar),
+                  const SizedBox(height: Tokens.s12),
+                  if (!_transportBar) ...[
+                    const VolumeControl(),
+                    const SizedBox(height: Tokens.s8),
+                  ],
+                  const VuMeter(),
+                ],
               ),
-              const SizedBox(width: Tokens.s32),
-              Expanded(
-                child: Column(
+            ),
+          ],
+        );
+        // What the hero and its gaps take; the rest is the waveform and
+        // the spectrum, split by the seam.
+        final top = cover + Tokens.s8 + Tokens.s24;
+        final rest = math.max(240.0, h - top);
+        final band = (rest * 0.3).clamp(120.0, 280.0);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const PlaybackBanners(),
+            const SizedBox(height: Tokens.s8),
+            hero,
+            const SizedBox(height: Tokens.s24),
+            Expanded(
+              child: _resizable(
+                initial: rest - band - Tokens.s12,
+                min: math.min(220, rest / 2),
+                max: rest - 120,
+                pane: (height) => Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const PlaybackBanners(),
+                    const ChapterLane(),
                     Expanded(child: _waveform()),
                     const PositionBar(),
-                    const ChapterBar(),
                   ],
                 ),
+                below: _spectrum(side),
               ),
-            ],
-          ),
-          below: _spectrum(side),
+            ),
+          ],
         );
       },
     );
   }
-
-  /// The deck of the split layout under its cover: the title, the
-  /// transport, the volume and the meter, with the gaps between them, at
-  /// the default text size; about 100 px of it is text.
-  static const double _deckRest = 312;
-
-  /// What the deck leaves to the transport bar under the page: the play
-  /// row and the volume, which the cover takes over.
-  static const double _barShare = 140;
 }
 
 /// Lays its child [side] wider than its own slot on both sides, reaching

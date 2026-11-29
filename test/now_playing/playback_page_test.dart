@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpv_studio/features/now_playing/widgets/position_bar.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_controls.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
@@ -157,9 +158,12 @@ void main() {
   });
 
   group('chapters', () {
+    // The carousel of medium windows; the wide hero has the chapter lane.
+    const carousel = Size(1024, 700);
+
     testWidgets('the title comes from the chapter tags first', (tester) async {
       final player = playingTrack();
-      await _pumpPage(tester, player);
+      await _pumpPage(tester, player, size: carousel);
       final title = find.byKey(const ValueKey('chapter-title'));
       expect(tester.widget<Text>(title).data, 'Theme');
       expect(find.text('Chapter 2 of 3'), findsOneWidget);
@@ -173,7 +177,7 @@ void main() {
 
     testWidgets('previous and next chapter step the chapter', (tester) async {
       final player = playingTrack();
-      await _pumpPage(tester, player);
+      await _pumpPage(tester, player, size: carousel);
       await tester.tap(find.byTooltip('Next chapter'));
       await tester.pump();
       expect(player.calls, ['setChapter 2']);
@@ -187,7 +191,7 @@ void main() {
     ) async {
       final player = playingTrack()
         ..emit((s) => s.copyWith(currentChapter: null));
-      await _pumpPage(tester, player);
+      await _pumpPage(tester, player, size: carousel);
       final title = find.byKey(const ValueKey('chapter-title'));
       expect(tester.widget<Text>(title).data, 'Before the first chapter');
       expect(find.text('3 chapters'), findsOneWidget);
@@ -200,7 +204,7 @@ void main() {
     ) async {
       final player = playingTrack()
         ..emit((s) => s.copyWith(chapters: const [], currentChapter: null));
-      await _pumpPage(tester, player);
+      await _pumpPage(tester, player, size: carousel);
       expect(find.byTooltip('Next chapter'), findsNothing);
     });
   });
@@ -603,5 +607,20 @@ void main() {
       expect(zoom.left, greaterThanOrEqualTo(bar.right));
       expect(bar.height, 16);
     });
+  });
+
+  testWidgets('the wide hero names the chapters in a lane, one click each', (
+    tester,
+  ) async {
+    final player = playingTrack();
+    await _pumpPage(tester, player, size: const Size(1920, 1080));
+    expect(find.byType(ChapterLane), findsOneWidget);
+    await tester.tap(find.text('Coda'));
+    await tester.pump();
+    expect(player.calls, contains('setChapter 2'));
+    // The hero: the title in display type and the technical chips.
+    expect(find.text('FLAC'), findsOneWidget);
+    expect(find.text('96 kHz'), findsOneWidget);
+    expect(find.text('Queue 1 of 2'), findsOneWidget);
   });
 }
