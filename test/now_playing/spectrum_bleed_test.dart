@@ -23,10 +23,23 @@ void main() {
   Rect containerOf(WidgetTester tester) {
     final mobile = find.byType(MobileShell);
     if (mobile.evaluate().isNotEmpty) {
-      final chrome = tester.getRect(
-        find.descendant(of: mobile, matching: find.byType(SnackObstacle)),
+      final width = tester.view.physicalSize.width;
+      final chrome = find.descendant(
+        of: mobile,
+        matching: find.byType(SnackObstacle),
       );
-      return Rect.fromLTRB(0, 0, tester.view.physicalSize.width, chrome.top);
+      // The full-screen Now Playing ends at the home indicator.
+      if (chrome.evaluate().isEmpty) {
+        final ratio = tester.view.devicePixelRatio;
+        return Rect.fromLTRB(
+          0,
+          0,
+          width,
+          (tester.view.physicalSize.height - tester.view.viewPadding.bottom) /
+              ratio,
+        );
+      }
+      return Rect.fromLTRB(0, 0, width, tester.getRect(chrome).top);
     }
     return tester.getRect(
       find

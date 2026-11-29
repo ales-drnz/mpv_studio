@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../ui/layout/layout.dart';
 import '../ui/tokens.dart';
+import '../ui/widgets/round_icon_button.dart';
 import '../ui/widgets/scroll_fade.dart';
 import 'nav_parts.dart';
 import 'sections.dart';
@@ -16,8 +17,11 @@ import 'snack_clearance.dart';
 /// stays visible. The root [Scaffold] sets
 /// `resizeToAvoidBottomInset: false`, so this widget owns the keyboard inset.
 ///
-/// The bar has a tab per [Section.tabs] and a More tab that opens a sheet
-/// with the [Section.more] sections. [miniPlayer], when given, floats right
+/// The bar has a tab per [Section.phoneTabs] and a More tab that opens a
+/// page with the [Section.phoneMore] sections. Now Playing has no tab: it
+/// opens full screen from the mini-player, with neither the bar nor the
+/// mini-player, and its arrow ([onClose]) or Back goes back to the
+/// section it came from. [miniPlayer], when given, floats right
 /// above the bar and moves with it: the body runs on under it, so the page
 /// shows around and behind its card, and the shell hands its height to the
 /// pages as [FloatingChrome], so they end their content above it.
@@ -27,12 +31,16 @@ class MobileShell extends StatefulWidget {
   final Widget body;
   final Widget? miniPlayer;
 
+  /// Closes the full-screen Now Playing.
+  final VoidCallback? onClose;
+
   const MobileShell({
     super.key,
     required this.section,
     required this.onSelect,
     required this.body,
     this.miniPlayer,
+    this.onClose,
   });
 
   @override
@@ -49,7 +57,9 @@ class _MobileShellState extends State<MobileShell> {
 
   void _measure() {
     if (!mounted) return;
-    final bar = _tabBarKey.currentContext?.size?.height ?? _tabBarHeight;
+    final bar = _fullScreen
+        ? 0.0
+        : _tabBarKey.currentContext?.size?.height ?? _tabBarHeight;
     final mini = widget.miniPlayer == null
         ? 0.0
         : _miniKey.currentContext?.size?.height ?? _miniHeight;
@@ -60,6 +70,8 @@ class _MobileShellState extends State<MobileShell> {
       });
     }
   }
+
+  bool get _fullScreen => widget.section == Section.nowPlaying;
 
   @override
   Widget build(BuildContext context) {
@@ -74,9 +86,13 @@ class _MobileShellState extends State<MobileShell> {
     // either. The mini-player is not reserved: the body runs on under it,
     // and the pages end their content above whatever part of it the
     // keyboard leaves showing.
-    final bottomReserve = math.max(keyboard, _tabBarHeight);
+    // Full screen, the page keeps clear of the home indicator itself.
+    final bar = _fullScreen
+        ? MediaQuery.viewPaddingOf(context).bottom
+        : _tabBarHeight;
+    final bottomReserve = math.max(keyboard, bar);
     final mini = widget.miniPlayer == null ? 0.0 : _miniHeight;
-    final floating = math.max(0.0, _tabBarHeight + mini - bottomReserve);
+    final floating = math.max(0.0, bar + mini - bottomReserve);
 
     // The top and sides are inset normally, but NOT the bottom: the tab bar itself
     // fills the bottom inset (home indicator) with its own surface so it reads
@@ -110,43 +126,54 @@ class _MobileShellState extends State<MobileShell> {
               ),
             ),
           ),
-          // Tab bar pinned to the screen bottom: the keyboard overlays it
-          // instead of pushing it up.
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            // Toasts float above the bar and the mini-player.
-            child: SnackObstacle(
-              edge: SnackEdge.bottom,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Only its card paints: the page shows around it,
-                  // fading into the page background towards the tab bar
-                  // so rows passing behind the margins stay quiet.
-                  if (widget.miniPlayer != null)
-                    KeyedSubtree(
-                      key: _miniKey,
-                      child: Stack(
-                        children: [
-                          const Positioned.fill(child: BackgroundFade()),
-                          widget.miniPlayer!,
-                        ],
-                      ),
-                    ),
-                  KeyedSubtree(
-                    key: _tabBarKey,
-                    child: _TabBar(
-                      section: widget.section,
-                      onSelect: widget.onSelect,
-                    ),
-                  ),
-                ],
+          if (_fullScreen)
+            Positioned(
+              top: Tokens.s8,
+              left: Tokens.s8,
+              child: RoundIconButton(
+                icon: Icons.keyboard_arrow_down_rounded,
+                tooltip: 'Close Now Playing',
+                onTap: widget.onClose,
               ),
             ),
-          ),
+          // Tab bar pinned to the screen bottom: the keyboard overlays it
+          // instead of pushing it up.
+          if (!_fullScreen)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              // Toasts float above the bar and the mini-player.
+              child: SnackObstacle(
+                edge: SnackEdge.bottom,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Only its card paints: the page shows around it,
+                    // fading into the page background towards the tab bar
+                    // so rows passing behind the margins stay quiet.
+                    if (widget.miniPlayer != null)
+                      KeyedSubtree(
+                        key: _miniKey,
+                        child: Stack(
+                          children: [
+                            const Positioned.fill(child: BackgroundFade()),
+                            widget.miniPlayer!,
+                          ],
+                        ),
+                      ),
+                    KeyedSubtree(
+                      key: _tabBarKey,
+                      child: _TabBar(
+                        section: widget.section,
+                        onSelect: widget.onSelect,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -159,7 +186,7 @@ class _TabBar extends StatelessWidget {
   const _TabBar({required this.section, required this.onSelect});
 
   /// The section tabs and More.
-  static final _tabCount = Section.tabs.length + 1;
+  static final _tabCount = Section.phoneTabs.length + 1;
 
   @override
   Widget build(BuildContext context) {
@@ -171,7 +198,7 @@ class _TabBar extends StatelessWidget {
       padding: EdgeInsets.only(top: Tokens.s8, bottom: Tokens.s8 + bottomInset),
       child: Row(
         children: [
-          for (final (i, s) in Section.tabs.indexed)
+          for (final (i, s) in Section.phoneTabs.indexed)
             Expanded(
               child: SectionDestination(
                 section: s,
@@ -185,6 +212,7 @@ class _TabBar extends StatelessWidget {
             child: MoreDestination(
               section: section,
               onSelect: onSelect,
+              sections: Section.phoneMore,
               indicatorWidth: 64,
               semanticsValue: 'tab $_tabCount of $_tabCount',
             ),

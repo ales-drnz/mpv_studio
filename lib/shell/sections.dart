@@ -71,7 +71,14 @@ enum Section {
       if (s.navGroup == group) s,
   ];
 
-  /// The sections with a mobile tab, in order.
+  /// The tabs of a phone: Now Playing is not one, it opens full screen
+  /// from the mini-player.
+  static const List<Section> phoneTabs = [stream, queue, effects];
+
+  /// The sections of a phone's More page.
+  static const List<Section> phoneMore = [engine, settings, console];
+
+  /// The sections with a tab in the rail of a low window, in order.
   static List<Section> get tabs => [
     for (final s in values)
       if (s.tab) s,

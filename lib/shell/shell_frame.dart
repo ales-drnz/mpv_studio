@@ -27,6 +27,7 @@ class ShellFrame extends StatelessWidget {
     this.miniPlayer,
     this.statusBar,
     this.dock,
+    this.onCloseNowPlaying,
   });
 
   final Section section;
@@ -40,6 +41,9 @@ class ShellFrame extends StatelessWidget {
   /// Builds the side panel; the sidebar layout shows it while the dock
   /// controller above says it is open and the window is wide enough.
   final WidgetBuilder? dock;
+
+  /// Closes the phone's full-screen Now Playing.
+  final VoidCallback? onCloseNowPlaying;
 
   /// The narrowest window that shows the side panel.
   static const double dockFrom = 1200;
@@ -57,6 +61,7 @@ class ShellFrame extends StatelessWidget {
           onSelect: onSelect,
           body: body,
           miniPlayer: build(MiniPlayerVariant.compact),
+          onClose: onCloseNowPlaying,
         );
       case ShellNavigation.rail:
         return RailShell(

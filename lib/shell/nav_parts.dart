@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../ui/layout/layout.dart';
 import '../ui/tokens.dart';
+import '../ui/widgets/round_icon_button.dart';
 import '../ui/widgets/focus_ring.dart';
 import 'section_badge.dart';
 import 'sections.dart';
@@ -337,9 +338,10 @@ class StagePanel extends StatelessWidget {
 }
 
 /// The More destination of the bottom bar and the low rail: it opens the
-/// sections without a tab ([Section.more]) in a sheet. The Console lives
-/// there, so its error count rides on it; on a More section it carries
-/// that section's icon, so the bar still says where you are.
+/// sections without a tab ([sections]) on a page of their own, not a
+/// sheet. The Console lives there, so its error count rides on it; on a
+/// More section it carries that section's icon, so the bar still says
+/// where you are.
 class MoreDestination extends StatelessWidget {
   const MoreDestination({
     super.key,
@@ -348,10 +350,15 @@ class MoreDestination extends StatelessWidget {
     this.layout = NavItemLayout.stacked,
     this.indicatorWidth = 56,
     this.semanticsValue,
-  });
+    List<Section>? sections,
+  }) : _sections = sections;
 
   final Section section;
   final ValueChanged<Section> onSelect;
+
+  /// The sections More lists: [Section.more] unless given.
+  final List<Section>? _sections;
+  List<Section> get sections => _sections ?? Section.more;
 
   /// See [NavDestination.semanticsValue]; the section on show, when it is
   /// one of More's, goes before it.
@@ -360,9 +367,24 @@ class MoreDestination extends StatelessWidget {
   final double indicatorWidth;
 
   Future<void> _open(BuildContext context) async {
-    final picked = await showStudioSheet<Section>(
-      context,
-      builder: (context) => _MoreSheet(current: section),
+    final picked = await Navigator.of(context, rootNavigator: true).push(
+      PageRouteBuilder<Section>(
+        settings: const RouteSettings(name: 'more'),
+        transitionDuration: Tokens.motion(context, Tokens.motionLong),
+        reverseTransitionDuration: Tokens.motion(context, Tokens.motionMedium),
+        pageBuilder: (context, _, _) =>
+            MorePage(current: section, sections: sections),
+        transitionsBuilder: (context, animation, _, child) => FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween(
+              begin: const Offset(0.08, 0),
+              end: Offset.zero,
+            ).chain(CurveTween(curve: Curves.easeOutCubic)).animate(animation),
+            child: child,
+          ),
+        ),
+      ),
     );
     if (picked != null) onSelect(picked);
   }
@@ -370,35 +392,79 @@ class MoreDestination extends StatelessWidget {
   @override
   Widget build(BuildContext context) => NavDestination(
     badge: Section.console,
-    icon: section.tab ? Icons.more_horiz_rounded : section.icon,
+    icon: sections.contains(section) ? section.icon : Icons.more_horiz_rounded,
     activeIcon: section.activeIcon,
     label: 'More',
     tooltip: 'More sections',
-    active: !section.tab,
+    active: sections.contains(section),
     onTap: () => _open(context),
     layout: layout,
     indicatorWidth: indicatorWidth,
-    semanticsValue: section.tab
-        ? semanticsValue
-        : [section.title, ?semanticsValue].join(', '),
+    semanticsValue: sections.contains(section)
+        ? [section.title, ?semanticsValue].join(', ')
+        : semanticsValue,
   );
 }
 
-/// The More sheet: the sections without a tab of their own, as pill rows
-/// under a group label, then the shell tools.
-class _MoreSheet extends StatelessWidget {
+/// The More page: the sections without a tab of their own, as pill rows
+/// under a group label, then the shell tools. Back, or the arrow, closes
+/// it; a section closes it and opens there.
+class MorePage extends StatelessWidget {
   final Section current;
-  const _MoreSheet({required this.current});
+  final List<Section> sections;
+  const MorePage({super.key, required this.current, required this.sections});
 
   @override
   Widget build(BuildContext context) {
     final tools = shellTools(context);
+    return Scaffold(
+      backgroundColor: Tokens.bg,
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(Tokens.s16),
+          children: [
+            Row(
+              children: [
+                RoundIconButton(
+                  icon: Icons.arrow_back_rounded,
+                  tooltip: 'Back',
+                  onTap: () => Navigator.of(context).pop(),
+                ),
+                const SizedBox(width: Tokens.s8),
+                Semantics(
+                  header: true,
+                  namesRoute: true,
+                  child: Text('More', style: Tokens.title),
+                ),
+              ],
+            ),
+            const SizedBox(height: Tokens.s16),
+            _MoreList(current: current, sections: sections, tools: tools),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MoreList extends StatelessWidget {
+  final Section current;
+  final List<Section> sections;
+  final List<Widget> tools;
+  const _MoreList({
+    required this.current,
+    required this.sections,
+    required this.tools,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const NavGroupLabel('Tools'),
-        for (final s in Section.more)
+        for (final s in sections)
           Padding(
             padding: const EdgeInsets.only(bottom: Tokens.s4),
             child: SectionDestination(

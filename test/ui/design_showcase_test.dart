@@ -200,7 +200,7 @@ void main() {
     });
   }
 
-  // ---- Extras: the collapsed sidebar and the More sheet ----------------
+  // ---- Extras: the collapsed sidebar, the side panel, the More page ----
   testWidgets('collapsed sidebar 1440x900', (tester) async {
     await queue(tester, '1440x900', Palette.dark);
     await tester.tap(find.byTooltip('Collapse the sidebar'));
@@ -218,11 +218,11 @@ void main() {
     await shot('extra_dock_chapters_dark_1440x900');
   });
 
-  testWidgets('more sheet 412x915', (tester) async {
+  testWidgets('more page 412x915', (tester) async {
     await queue(tester, '412x915', Palette.dark);
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
-    await shot('extra_more_sheet_dark_412x915');
+    await shot('extra_more_page_dark_412x915');
   });
 
   // ---- Effects --------------------------------------------------------

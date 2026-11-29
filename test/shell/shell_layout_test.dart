@@ -188,7 +188,7 @@ void main() {
       }
     }
 
-    testWidgets('the More sheet at 360x780', (tester) async {
+    testWidgets('the More page at 360x780', (tester) async {
       await pumpShell(
         tester,
         size: const Size(360, 780),
@@ -199,11 +199,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.descendant(
-          of: find.byType(BottomSheet),
+          of: find.byType(MorePage),
           matching: find.text('Console'),
         ),
         findsOneWidget,
       );
+      expect(find.byType(BottomSheet), findsNothing);
       expect(find.text('Theme: Dark'), findsNothing);
       expectNoOverflow(tester);
     });
@@ -216,20 +217,35 @@ void main() {
       return handled;
     }
 
-    testWidgets('closes the More sheet, then returns to Playback', (
+    testWidgets('closes the More page, then leaves from the tab', (
       tester,
     ) async {
       await pumpShell(tester, size: const Size(360, 780));
       await tester.tap(find.text('More'));
       await tester.pumpAndSettle();
-      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(find.byType(MorePage), findsOneWidget);
 
       await back(tester);
-      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.byType(MorePage), findsNothing);
       expect(find.text('page queue'), findsOneWidget);
 
+      final calls = <MethodCall>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          calls.add(call);
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
       await back(tester);
-      expect(find.text('page nowPlaying'), findsOneWidget);
+      expect(find.text('page queue'), findsOneWidget);
+      expect(calls.map((c) => c.method), contains('SystemNavigator.pop'));
     });
 
     testWidgets('pops a pushed detail before leaving the section', (
@@ -291,41 +307,25 @@ void main() {
         size: const Size(360, 780),
         section: Section.nowPlaying,
       );
-      expect(handles.last, isFalse, reason: 'Playback lets the system exit');
-
-      // The tab, not the page's own Queue tile.
-      await tester.tap(find.byTooltip('Queue'));
-      await tester.pumpAndSettle();
-      expect(handles.last, isTrue, reason: 'Queue goes back to Playback');
+      expect(handles.last, isTrue, reason: 'back closes Now Playing');
 
       await back(tester);
-      expect(find.text('page nowPlaying'), findsOneWidget);
-      expect(handles.last, isFalse);
+      expect(find.text('page stream'), findsOneWidget, reason: 'first tab');
+      expect(handles.last, isFalse, reason: 'a tab lets the system exit');
     });
 
-    testWidgets('lets the system exit from Playback', (tester) async {
-      await pumpShell(
-        tester,
-        size: const Size(360, 780),
-        section: Section.nowPlaying,
-      );
-      final calls = <MethodCall>[];
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async {
-          calls.add(call);
-          return null;
-        },
-      );
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          SystemChannels.platform,
-          null,
-        ),
-      );
-      await back(tester);
+    testWidgets('closes Now Playing back to where it came from', (
+      tester,
+    ) async {
+      final shell = await pumpShell(tester, size: const Size(360, 780));
+      // The tab, not the page's own Effects tile.
+      await tester.tap(find.byTooltip('Effects'));
+      await tester.pumpAndSettle();
+      shell.router.go(Section.nowPlaying.path);
+      await tester.pumpAndSettle();
       expect(find.text('page nowPlaying'), findsOneWidget);
-      expect(calls.map((c) => c.method), contains('SystemNavigator.pop'));
+      await back(tester);
+      expect(find.text('page effects'), findsOneWidget);
     });
   });
 

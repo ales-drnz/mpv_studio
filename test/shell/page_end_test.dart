@@ -71,10 +71,19 @@ void main() {
   }
 
   /// The visible bottom edge of the page: the inside of the stage panel,
-  /// or the top of the mini-player and tab bar on a phone.
+  /// or the top of the mini-player and tab bar on a phone, or the top of
+  /// the home indicator on the phone's full-screen Now Playing.
   double edgeOf(WidgetTester tester) {
     final mobile = find.byType(MobileShell);
     if (mobile.evaluate().isNotEmpty) {
+      final chrome = find.descendant(
+        of: mobile,
+        matching: find.byType(SnackObstacle),
+      );
+      if (chrome.evaluate().isEmpty) {
+        return tester.view.physicalSize.height / tester.view.devicePixelRatio -
+            tester.view.viewPadding.bottom / tester.view.devicePixelRatio;
+      }
       return tester
           .getRect(
             find.descendant(of: mobile, matching: find.byType(SnackObstacle)),

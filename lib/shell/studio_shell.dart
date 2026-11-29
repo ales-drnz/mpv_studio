@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../ui/commands.dart';
+import '../ui/layout/layout.dart';
 import '../ui/theme_host.dart';
 import '../ui/tokens.dart';
 import 'command_palette.dart';
@@ -203,9 +204,19 @@ class _StudioShellState extends State<StudioShell> {
     // Every way to another section (the sidebar, the keys, the
     // mini-player, Show log, the system back) moves the focus there.
     if (old.navigationShell.currentIndex != _shell.currentIndex) {
+      final left = Section.values[old.navigationShell.currentIndex];
+      if (left != Section.nowPlaying) _cameFrom = left;
       _focusPage();
     }
   }
+
+  /// The section the phone's full-screen Now Playing goes back to: the
+  /// last other one shown, the first tab at first.
+  Section _cameFrom = Section.phoneTabs.first;
+
+  bool get _phone => context.layout.navigation == ShellNavigation.bottomBar;
+
+  void _closeNowPlaying() => _shell.goBranch(_cameFrom.index);
 
   /// Escape closes the open section's detail when nothing below took it.
   /// (Ctrl+1 to Ctrl+7, Cmd on Apple platforms, are section commands.)
@@ -267,6 +278,13 @@ class _StudioShellState extends State<StudioShell> {
     }
     final branch = _branchNavigator(_shell.currentIndex);
     if (branch != null && await branch.maybePop()) return true;
+    // On a phone Now Playing is a screen over the tabs: back closes it,
+    // and back on a tab leaves the app.
+    if (_phone) {
+      if (_section != Section.nowPlaying) return false;
+      _closeNowPlaying();
+      return true;
+    }
     if (_section != Section.nowPlaying) {
       _shell.goBranch(Section.nowPlaying.index);
       return true;
@@ -288,7 +306,9 @@ class _StudioShellState extends State<StudioShell> {
       skipTraversal: true,
       onKeyEvent: _onKey,
       child: PopScope(
-        canPop: section == Section.nowPlaying,
+        canPop: _phone
+            ? section != Section.nowPlaying
+            : section == Section.nowPlaying,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) _onBack();
         },
@@ -317,6 +337,7 @@ class _StudioShellState extends State<StudioShell> {
                         // Playback already shows the full transport.
                         miniPlayer: section == Section.nowPlaying ? null : mini,
                         statusBar: widget.statusBar,
+                        onCloseNowPlaying: _closeNowPlaying,
                         dock: widget.dock == null
                             ? null
                             : (context) => widget.dock!(context, _dock),
