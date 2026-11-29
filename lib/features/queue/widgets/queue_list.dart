@@ -7,6 +7,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
+import '../../../ui/widgets/button_group.dart';
 import '../../../ui/widgets/reorder_proxy.dart';
 import '../queue_controller.dart';
 import '../queue_details.dart';
@@ -133,6 +134,9 @@ class _QueueListState extends State<QueueList> {
     if (!identical(old.playlist, widget.playlist)) {
       _dismissed = null;
       _dismissedFrom = null;
+      // Indices move with the queue: a picked set from before would point
+      // at other entries.
+      _picked.clear();
     }
   }
 
@@ -141,7 +145,32 @@ class _QueueListState extends State<QueueList> {
   Timer? _clickTimer;
   int? _clickIndex;
 
+  /// The entries picked for a bulk action (Ctrl or Shift click, Ctrl+A),
+  /// beside the single [QueueList.selected]; empty for none.
+  final _picked = <int>{};
+
   void _click(int index) {
+    final keys = HardwareKeyboard.instance;
+    final anchor = widget.selected;
+    if (keys.isControlPressed || keys.isMetaPressed) {
+      setState(() {
+        if (_picked.isEmpty && anchor != null) _picked.add(anchor);
+        if (!_picked.remove(index)) _picked.add(index);
+      });
+      _focus.requestFocus();
+      return;
+    }
+    if (keys.isShiftPressed && anchor != null) {
+      final (from, to) = anchor <= index ? (anchor, index) : (index, anchor);
+      setState(() {
+        _picked
+          ..clear()
+          ..addAll([for (var i = from; i <= to; i++) i]);
+      });
+      _focus.requestFocus();
+      return;
+    }
+    if (_picked.isNotEmpty) setState(_picked.clear);
     if ((_clickTimer?.isActive ?? false) && _clickIndex == index) {
       _clickTimer!.cancel();
       widget.onAction(QueueAction.play, index);
@@ -210,6 +239,28 @@ class _QueueListState extends State<QueueList> {
     final selected = widget.selected;
     final key = event.logicalKey;
     final onButton = !node.hasPrimaryFocus;
+    final keys = HardwareKeyboard.instance;
+    if (key == LogicalKeyboardKey.keyA &&
+        (keys.isControlPressed || keys.isMetaPressed) &&
+        !onButton) {
+      setState(
+        () => _picked
+          ..clear()
+          ..addAll([for (var i = 0; i < count; i++) i]),
+      );
+      return KeyEventResult.handled;
+    }
+    if (_picked.isNotEmpty && key == LogicalKeyboardKey.escape) {
+      setState(_picked.clear);
+      return KeyEventResult.handled;
+    }
+    if (_picked.isNotEmpty &&
+        key == LogicalKeyboardKey.delete &&
+        event is KeyDownEvent &&
+        !onButton) {
+      _removePicked();
+      return KeyEventResult.handled;
+    }
     final up = key == LogicalKeyboardKey.arrowUp;
     final down = key == LogicalKeyboardKey.arrowDown;
     if ((up || down) && HardwareKeyboard.instance.isAltPressed) {
@@ -275,6 +326,16 @@ class _QueueListState extends State<QueueList> {
     return KeyEventResult.ignored;
   }
 
+  /// Removes every picked entry, last first so the indices hold; the page
+  /// gathers them under one undo.
+  Future<void> _removePicked() async {
+    final picked = _picked.toList()..sort((a, b) => b.compareTo(a));
+    setState(_picked.clear);
+    for (final i in picked) {
+      await widget.onRemove(i);
+    }
+  }
+
   /// Removes a swiped row; the page offers to put it back.
   Future<void> _dismiss(int index) async {
     setState(() {
@@ -298,7 +359,7 @@ class _QueueListState extends State<QueueList> {
         if (i != hidden) i,
     ];
 
-    return Focus(
+    final list = Focus(
       focusNode: _focus,
       onKeyEvent: _onKey,
       child: ReorderableListView.builder(
@@ -328,7 +389,7 @@ class _QueueListState extends State<QueueList> {
               info: QueueRowInfo.of(item, widget.details[item]),
               outcome: widget.outcomes[item],
               current: i == widget.playlist.index,
-              selected: !touch && i == widget.selected,
+              selected: !touch && (i == widget.selected || _picked.contains(i)),
               player: widget.controller.player,
               onTap: () =>
                   touch ? widget.onAction(QueueAction.play, i) : _click(i),
@@ -349,6 +410,48 @@ class _QueueListState extends State<QueueList> {
           );
         },
       ),
+    );
+    if (_picked.isEmpty) return list;
+    // A bulk selection is a mode: the vibrant toolbar floats over the
+    // list with what can be done to it.
+    final fg = Tokens.onAccent;
+    return Stack(
+      children: [
+        Positioned.fill(child: list),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: PageEnd.of(context) + Tokens.s16,
+          child: Center(
+            child: FloatingToolbar(
+              vibrant: true,
+              semanticLabel: 'Selected tracks',
+              children: [
+                IconButton(
+                  tooltip: 'Clear the selection',
+                  color: fg,
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () => setState(_picked.clear),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Tokens.s8),
+                  child: Text(
+                    _picked.length == 1
+                        ? '1 selected'
+                        : '${_picked.length} selected',
+                  ),
+                ),
+                TextButton.icon(
+                  style: TextButton.styleFrom(foregroundColor: fg),
+                  onPressed: _removePicked,
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  label: const Text('Remove'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

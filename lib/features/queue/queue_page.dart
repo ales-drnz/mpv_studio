@@ -10,6 +10,7 @@ import '../../studio/playback_issues.dart';
 import '../../studio/player_scope.dart';
 import '../../ui/layout/layout.dart';
 import '../../ui/tokens.dart';
+import '../../ui/widgets/round_icon_button.dart';
 import '../../ui/widgets/studio_snack.dart';
 import '../../util/media_import.dart';
 import '../../util/media_labels.dart';
@@ -150,30 +151,32 @@ class _QueueViewState extends State<QueueView> {
       _select(items, index);
       return;
     }
-    // The sheet follows the entry while the queue changes under it.
+    // A page of its own, not a sheet; it follows the entry while the
+    // queue changes under it.
     var ref = EntryRef(items[index], index);
-    await showStudioSheet<void>(
-      context,
-      builder: (context) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Tokens.s16),
-        child: Live<Playlist>(
-          stream: widget.player.stream.playlist,
-          initial: widget.player.state.playback.playlist,
-          builder: (context, pl) {
-            final at = ref.resolve(pl.items);
-            if (at == null) {
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: Tokens.s24),
-                child: Text(
-                  'This track is no longer in the queue.',
-                  style: Tokens.body,
-                  textAlign: TextAlign.center,
-                ),
-              );
-            }
-            ref = EntryRef(ref.media, at);
-            return _info(pl, at, close: () => Navigator.pop(context));
-          },
+    await Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'queue-entry'),
+        builder: (context) => QueueEntryPage(
+          child: Live<Playlist>(
+            stream: widget.player.stream.playlist,
+            initial: widget.player.state.playback.playlist,
+            builder: (context, pl) {
+              final at = ref.resolve(pl.items);
+              if (at == null) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: Tokens.s24),
+                  child: Text(
+                    'This track is no longer in the queue.',
+                    style: Tokens.body,
+                    textAlign: TextAlign.center,
+                  ),
+                );
+              }
+              ref = EntryRef(ref.media, at);
+              return _info(pl, at, close: () => Navigator.pop(context));
+            },
+          ),
         ),
       ),
     );
@@ -562,4 +565,41 @@ class EntryRef {
     }
     return best;
   }
+}
+
+/// A queue entry's details on a page of its own (a phone, a touch
+/// window), with a back arrow.
+class QueueEntryPage extends StatelessWidget {
+  const QueueEntryPage({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Tokens.bg,
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(Tokens.s16),
+        children: [
+          Row(
+            children: [
+              RoundIconButton(
+                icon: Icons.arrow_back_rounded,
+                tooltip: 'Back',
+                onTap: () => Navigator.of(context).pop(),
+              ),
+              const SizedBox(width: Tokens.s8),
+              Semantics(
+                header: true,
+                namesRoute: true,
+                child: Text('Track', style: Tokens.title),
+              ),
+            ],
+          ),
+          const SizedBox(height: Tokens.s16),
+          child,
+        ],
+      ),
+    ),
+  );
 }
