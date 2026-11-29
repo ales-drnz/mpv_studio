@@ -12,6 +12,8 @@ import 'package:mpv_studio/ui/widgets/studio_popover.dart';
 /// registry and its search, shortcut labels, springs, density and the
 /// popover's placement.
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('UndoStack', () {
     test('undo and redo walk the history', () {
       var value = 0;

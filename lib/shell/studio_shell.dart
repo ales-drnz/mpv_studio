@@ -1,8 +1,12 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import '../ui/commands.dart';
+import '../ui/theme_host.dart';
 import '../ui/tokens.dart';
+import 'command_palette.dart';
 import 'sections.dart';
 import 'shell_frame.dart';
 import 'snack_clearance.dart';
@@ -13,18 +17,26 @@ import 'snack_clearance.dart';
 /// system back button and Escape, and the root [Scaffold] that hosts
 /// SnackBars. The chrome itself is [ShellFrame].
 ///
+/// It owns the app's [CommandRegistry]: the section commands, the theme
+/// switch and whatever [commands] adds (the playback commands), bound to
+/// their keys and searchable in the command palette (Ctrl+K).
+///
 /// It needs no player, so tests run it with any [miniPlayer].
 class StudioShell extends StatefulWidget {
   const StudioShell({
     super.key,
     required this.navigationShell,
     this.miniPlayer,
+    this.commands,
   });
 
   final StatefulNavigationShell navigationShell;
 
   /// Builds the mini-player, shown on every section but Playback.
   final MiniPlayerBuilder? miniPlayer;
+
+  /// More commands for the registry, built once the shell is in the tree.
+  final List<StudioCommand> Function(BuildContext context)? commands;
 
   @override
   State<StudioShell> createState() => _StudioShellState();
@@ -37,8 +49,67 @@ class _StudioShellState extends State<StudioShell> {
   /// Tab goes on into the page and the page's own keys (Ctrl+F) work.
   final _page = FocusNode(debugLabel: 'section page', skipTraversal: true);
 
+  final _registry = CommandRegistry();
+  final _removers = <VoidCallback>[];
+  bool _extras = false;
+
+  static bool get _apple =>
+      defaultTargetPlatform == TargetPlatform.macOS ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+
+  @override
+  void initState() {
+    super.initState();
+    for (final (i, section) in Section.values.indexed) {
+      _removers.add(
+        _registry.register(
+          StudioCommand(
+            id: 'section.${section.name}',
+            label: 'Go to ${section.title}',
+            group: 'Go to',
+            icon: section.icon,
+            shortcut: i < _digits.length
+                ? SingleActivator(_digits[i], control: !_apple, meta: _apple)
+                : null,
+            keywords: [section.shortLabel],
+            run: () => _select(section),
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_extras) return;
+    _extras = true;
+    final theme = ThemeController.maybeOf(context);
+    if (theme != null) {
+      _removers.add(
+        _registry.register(
+          StudioCommand(
+            id: 'app.theme',
+            label: 'Switch the theme (system, light, dark)',
+            group: 'App',
+            icon: Icons.contrast_rounded,
+            keywords: ['dark', 'light', 'appearance'],
+            run: theme.cycle,
+          ),
+        ),
+      );
+    }
+    for (final c in widget.commands?.call(context) ?? const <StudioCommand>[]) {
+      _removers.add(_registry.register(c));
+    }
+  }
+
   @override
   void dispose() {
+    for (final remove in _removers) {
+      remove();
+    }
+    _registry.dispose();
     _page.dispose();
     super.dispose();
   }
@@ -69,8 +140,8 @@ class _StudioShellState extends State<StudioShell> {
     }
   }
 
-  /// Ctrl+1 to Ctrl+7 (Cmd on macOS) open the sections in order; Escape
-  /// closes the open section's detail when nothing below took it.
+  /// Escape closes the open section's detail when nothing below took it.
+  /// (Ctrl+1 to Ctrl+7, Cmd on Apple platforms, are section commands.)
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final keys = HardwareKeyboard.instance;
@@ -86,15 +157,6 @@ class _StudioShellState extends State<StudioShell> {
       if (nav == null || !nav.canPop()) return KeyEventResult.ignored;
       nav.maybePop();
       return KeyEventResult.handled;
-    }
-    if ((keys.isControlPressed || keys.isMetaPressed) &&
-        !keys.isAltPressed &&
-        !keys.isShiftPressed) {
-      final index = _digits.indexOf(key);
-      if (index >= 0 && index < Section.values.length) {
-        _select(Section.values[index]);
-        return KeyEventResult.handled;
-      }
     }
     return KeyEventResult.ignored;
   }
@@ -169,16 +231,25 @@ class _StudioShellState extends State<StudioShell> {
           // on (the shells themselves are custom, not Scaffolds). The shells
           // handle the soft keyboard themselves, so it must not resize. The
           // clearance host floats the SnackBars above the shell chrome.
-          child: SnackClearanceHost(
-            child: Scaffold(
-              backgroundColor: Tokens.bg,
-              resizeToAvoidBottomInset: false,
-              body: ShellFrame(
-                section: section,
-                onSelect: _select,
-                body: Focus(focusNode: _page, child: _shell),
-                // Playback already shows the full transport.
-                miniPlayer: section == Section.nowPlaying ? null : mini,
+          child: CommandScope(
+            registry: _registry,
+            child: CommandShortcuts(
+              registry: _registry,
+              child: CommandPaletteHost(
+                registry: _registry,
+                child: SnackClearanceHost(
+                  child: Scaffold(
+                    backgroundColor: Tokens.bg,
+                    resizeToAvoidBottomInset: false,
+                    body: ShellFrame(
+                      section: section,
+                      onSelect: _select,
+                      body: Focus(focusNode: _page, child: _shell),
+                      // Playback already shows the full transport.
+                      miniPlayer: section == Section.nowPlaying ? null : mini,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),

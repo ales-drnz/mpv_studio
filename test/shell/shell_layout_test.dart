@@ -338,11 +338,20 @@ void main() {
       expect(Palette.active, Palette.dark);
       final darkBg = Tokens.bg;
 
-      await tester.tap(find.byTooltip('Theme: Dark'));
-      await tester.pumpAndSettle();
+      Future<void> runTheme() async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(EditableText).last, 'theme');
+        await tester.testTextInput.receiveAction(TextInputAction.go);
+        await tester.pumpAndSettle();
+      }
+
+      // The theme switch is a command of the palette (Ctrl+K).
+      await runTheme();
       expect(shell.theme.mode, ThemeMode.light);
       expect(Palette.active, Palette.light);
-      expect(find.byTooltip('Theme: Light'), findsOneWidget);
       expect(find.text('page queue'), findsOneWidget);
       expect(find.text('kept'), findsOneWidget);
       // The root Scaffold was rebuilt with the light background.
@@ -350,8 +359,7 @@ void main() {
       expect(scaffold.backgroundColor, Palette.light.bg);
       expect(scaffold.backgroundColor, isNot(darkBg));
 
-      await tester.tap(find.byTooltip('Theme: Light'));
-      await tester.pumpAndSettle();
+      await runTheme();
       expect(shell.theme.mode, ThemeMode.system);
     });
 
@@ -369,20 +377,43 @@ void main() {
     });
   });
 
-  testWidgets('F1 and the sidebar list the keyboard shortcuts', (tester) async {
+  testWidgets('F1 lists the keyboard shortcuts', (tester) async {
     await pumpShell(tester, size: const Size(1440, 900));
     await tester.sendKeyEvent(LogicalKeyboardKey.f1);
     await tester.pumpAndSettle();
     expect(find.text('Play or pause'), findsOneWidget);
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
-
-    await tester.tap(find.byTooltip('Keyboard shortcuts'));
-    await tester.pumpAndSettle();
-    expect(find.text('Play or pause'), findsOneWidget);
-    await tester.tap(find.text('Close'));
-    await tester.pumpAndSettle();
     expect(find.text('Play or pause'), findsNothing);
+  });
+
+  testWidgets('the sidebar search opens the palette, which goes anywhere', (
+    tester,
+  ) async {
+    await pumpShell(tester, size: const Size(1440, 900));
+    await tester.tap(find.text('Search…'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Command palette'), findsOneWidget);
+    expect(find.text('Go to Engine'), findsOneWidget);
+
+    await tester.enterText(find.byType(EditableText).last, 'engi');
+    await tester.pumpAndSettle();
+    expect(find.text('Go to Queue'), findsNothing);
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Command palette'), findsNothing);
+    expect(find.text('page engine'), findsOneWidget);
+
+    // Escape closes it without running anything.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(find.text('Go to Engine'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Go to Engine'), findsNothing);
+    expect(find.text('page engine'), findsOneWidget);
   });
 
   testWidgets('touch layouts leave the tools to Settings', (tester) async {

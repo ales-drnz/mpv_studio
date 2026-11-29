@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/now_playing/transport_actions.dart';
 import '../features/queue/queue_controller.dart';
 import '../studio/player_scope.dart';
 import 'file_drop_host.dart';
@@ -8,6 +9,7 @@ import 'mini_player.dart';
 import 'playback_notice_host.dart';
 import 'playback_shortcuts.dart';
 import 'sections.dart';
+import 'shell_commands.dart';
 import 'studio_shell.dart';
 import 'ui_memory.dart';
 
@@ -62,6 +64,13 @@ class AppShell extends StatelessWidget {
           },
           child: StudioShell(
             navigationShell: navigationShell,
+            commands: (context) => playbackCommands(
+              player: player,
+              guard: guard,
+              rack: rack,
+              notify: feedbackFor(context),
+              showShortcuts: () => showShortcutHelp(context),
+            ),
             miniPlayer: (context, variant) => MiniPlayer(
               player: player,
               rack: rack,

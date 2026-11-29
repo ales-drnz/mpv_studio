@@ -5,15 +5,21 @@ import 'package:flutter/material.dart';
 /// menu. Only the shell chrome differs.
 enum Section {
   nowPlaying(
-    'Playback',
-    'Play',
+    'Now Playing',
+    'Now Playing',
     Icons.play_circle_outline_rounded,
     '/',
     tab: true,
   ),
   queue('Queue', 'Queue', Icons.queue_music_rounded, '/queue', tab: true),
   stream('Stream', 'Stream', Icons.podcasts_rounded, '/stream', tab: true),
-  effects('Effects', 'FX', Icons.graphic_eq_rounded, '/effects', tab: true),
+  effects(
+    'Effects',
+    'Effects',
+    Icons.graphic_eq_rounded,
+    '/effects',
+    tab: true,
+  ),
   engine('Engine', 'Engine', Icons.monitor_heart_outlined, '/engine'),
   settings('Settings', 'Settings', Icons.tune_rounded, '/settings'),
   console('Console', 'Console', Icons.terminal_rounded, '/console');
@@ -50,6 +56,21 @@ enum Section {
   /// the More menu.
   final bool tab;
 
+  /// Where the sidebar lists the section: what is played, how it is
+  /// processed, the tools to look inside, and Settings at the foot.
+  NavGroup get navGroup => switch (this) {
+    nowPlaying || queue || stream => NavGroup.listen,
+    effects => NavGroup.process,
+    engine || console => NavGroup.tools,
+    settings => NavGroup.system,
+  };
+
+  /// The sections of [group], in order.
+  static List<Section> inGroup(NavGroup group) => [
+    for (final s in values)
+      if (s.navGroup == group) s,
+  ];
+
   /// The sections with a mobile tab, in order.
   static List<Section> get tabs => [
     for (final s in values)
@@ -61,4 +82,16 @@ enum Section {
     for (final s in values)
       if (!s.tab) s,
   ];
+}
+
+/// The groups of the sidebar; [system] (Settings) sits at its foot.
+enum NavGroup {
+  listen('Listen'),
+  process('Process'),
+  tools('Tools'),
+  system('System');
+
+  const NavGroup(this.label);
+
+  final String label;
 }

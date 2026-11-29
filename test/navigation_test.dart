@@ -64,16 +64,23 @@ void main() {
   group('mobile', () {
     const phone = Size(390, 844);
 
-    testWidgets('the tab bar has Play, Queue, Stream, FX and More', (
-      tester,
-    ) async {
-      await _pump(tester, const _Host(desktop: false), phone);
-      for (final label in ['Play', 'Queue', 'Stream', 'FX', 'More']) {
-        expect(find.text(label), findsOneWidget, reason: label);
-      }
-      expect(find.text('Settings'), findsNothing);
-      expect(find.text('Engine'), findsNothing);
-    });
+    testWidgets(
+      'the tab bar has Now Playing, Queue, Stream, Effects and More',
+      (tester) async {
+        await _pump(tester, const _Host(desktop: false), phone);
+        for (final label in [
+          'Now Playing',
+          'Queue',
+          'Stream',
+          'Effects',
+          'More',
+        ]) {
+          expect(find.text(label), findsOneWidget, reason: label);
+        }
+        expect(find.text('Settings'), findsNothing);
+        expect(find.text('Engine'), findsNothing);
+      },
+    );
 
     testWidgets('More opens Engine, Settings and Console', (tester) async {
       await _pump(tester, const _Host(desktop: false), phone);
@@ -105,10 +112,10 @@ void main() {
       await _pump(tester, const _Host(desktop: false), phone);
       expect(find.byKey(const ValueKey('mini')), findsNothing);
 
-      await tester.tap(find.text('FX'));
+      await tester.tap(find.text('Effects'));
       await tester.pumpAndSettle();
       final mini = tester.getRect(find.byKey(const ValueKey('mini')));
-      final tab = tester.getRect(find.text('FX'));
+      final tab = tester.getRect(find.text('Effects'));
       expect(mini.bottom, lessThanOrEqualTo(tab.top));
       expect(mini.bottom, greaterThan(phone.height - 120));
     });
@@ -119,9 +126,9 @@ void main() {
       expect(find.byTooltip('More sections'), findsOneWidget);
       expect(find.byTooltip('Effects'), findsOneWidget);
       expect(
-        tester.getSemantics(find.text('Play')),
+        tester.getSemantics(find.text('Now Playing')),
         matchesSemantics(
-          label: 'Play',
+          label: 'Now Playing',
           isButton: true,
           isSelected: true,
           hasSelectedState: true,

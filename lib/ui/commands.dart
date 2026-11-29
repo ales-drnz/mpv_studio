@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -16,6 +17,7 @@ class StudioCommand {
     this.group,
     this.icon,
     this.shortcut,
+    this.bindShortcut = true,
     this.keywords = const [],
     this.isEnabled,
   });
@@ -32,6 +34,11 @@ class StudioCommand {
 
   /// Its keyboard shortcut, if any.
   final SingleActivator? shortcut;
+
+  /// Whether [CommandShortcuts] binds [shortcut]. False for a command
+  /// whose key is handled elsewhere (the playback keys, which follow the
+  /// character typed): the palette and the tooltips still show it.
+  final bool bindShortcut;
 
   /// More words that find it ("pause", "resume" for "Play or pause").
   final List<String> keywords;
@@ -51,6 +58,33 @@ class StudioCommand {
 /// their shortcuts; the palette reads [search].
 class CommandRegistry extends ChangeNotifier {
   final Map<String, StudioCommand> _commands = {};
+  bool _notifyPending = false;
+  bool _disposed = false;
+
+  /// Tells the listeners, after the frame when a widget registers or
+  /// removes commands while the tree builds (its initState, its dispose).
+  void _changed() {
+    final binding = SchedulerBinding.instance;
+    final phase = binding.schedulerPhase;
+    if (phase == SchedulerPhase.idle ||
+        phase == SchedulerPhase.postFrameCallbacks) {
+      notifyListeners();
+      return;
+    }
+    if (_notifyPending) return;
+    _notifyPending = true;
+    binding.addPostFrameCallback((_) {
+      _notifyPending = false;
+      if (!_disposed) notifyListeners();
+    });
+    binding.ensureVisualUpdate();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 
   /// Every command, in the order registered.
   Iterable<StudioCommand> get all => _commands.values;
@@ -61,11 +95,11 @@ class CommandRegistry extends ChangeNotifier {
   /// that removes it (only if it has not been replaced since).
   VoidCallback register(StudioCommand command) {
     _commands[command.id] = command;
-    notifyListeners();
+    _changed();
     return () {
       if (identical(_commands[command.id], command)) {
         _commands.remove(command.id);
-        notifyListeners();
+        if (!_disposed) _changed();
       }
     };
   }
@@ -209,7 +243,8 @@ class CommandShortcuts extends StatelessWidget {
       builder: (context, child) => Shortcuts(
         shortcuts: {
           for (final c in registry.all)
-            if (c.shortcut != null) c.shortcut!: _CommandKeyIntent(c.shortcut!),
+            if (c.shortcut != null && c.bindShortcut)
+              c.shortcut!: _CommandKeyIntent(c.shortcut!),
         },
         child: Actions(
           actions: {_CommandKeyIntent: _CommandAction(registry)},
@@ -230,7 +265,7 @@ class _CommandAction extends Action<_CommandKeyIntent> {
 
   StudioCommand? _target(SingleActivator a) {
     for (final c in registry.all) {
-      if (c.shortcut == a && c.enabled) return c;
+      if (c.shortcut == a && c.bindShortcut && c.enabled) return c;
     }
     return null;
   }

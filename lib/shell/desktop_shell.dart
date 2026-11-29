@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../ui/commands.dart';
 import '../ui/tokens.dart';
+import '../ui/widgets/focus_ring.dart';
+import 'command_palette.dart';
 import 'nav_parts.dart';
 import 'shell_tools.dart';
 import 'sections.dart';
@@ -10,10 +13,12 @@ import 'ui_memory.dart';
 /// The sidebar chrome (expanded windows and up): a tonal sidebar on the
 /// left, the section body in a rounded [StagePanel] beside it, and the
 /// [miniPlayer], when given, along the bottom under both. There is no
-/// drag handle: the sidebar has two widths, full (labels, grouped under
-/// "Listen" and "Tools") and collapsed (icons in pill indicators), toggled
-/// by the round button at its foot, beside the theme and shortcut tools. The safe area is applied here; the
-/// soft keyboard lifts the whole shell.
+/// drag handle: the sidebar has two widths, full (the search field, the
+/// sections grouped under Listen, Process and Tools, Settings at the foot)
+/// and collapsed (icons in pill indicators), toggled by the round button
+/// at its foot. The theme switch and the shortcut list are commands of
+/// the palette. The safe area is applied here; the soft keyboard lifts
+/// the whole shell.
 class DesktopShell extends StatefulWidget {
   final Section section;
   final ValueChanged<Section> onSelect;
@@ -29,7 +34,7 @@ class DesktopShell extends StatefulWidget {
   });
 
   /// The sidebar width when open and when collapsed.
-  static const double openWidth = 224;
+  static const double openWidth = 232;
   static const double collapsedWidth = 88;
 
   @override
@@ -155,10 +160,10 @@ class _Sidebar extends StatelessWidget {
       expanded: false,
     );
     final header = narrow
-        ? const Center(child: StudioMark(size: 40))
+        ? const Center(child: StudioMark(size: 32))
         : Row(
             children: [
-              const StudioMark(size: 40),
+              const StudioMark(size: 32),
               const SizedBox(width: Tokens.s12),
               Expanded(
                 child: Text(
@@ -171,7 +176,6 @@ class _Sidebar extends StatelessWidget {
                     context,
                   ).clamp(maxScaleFactor: 1.3),
                   style: Tokens.heading.copyWith(
-                    fontSize: 18,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.2,
                   ),
@@ -203,23 +207,48 @@ class _Sidebar extends StatelessWidget {
                 ),
                 child: header,
               ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: Tokens.s8),
+                child: PaletteSearchField(iconOnly: narrow),
+              ),
+              // Settings sits at the foot while there is room, and scrolls
+              // with the rest when there is not.
               Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (narrow)
-                        const SizedBox(height: Tokens.s8)
-                      else
-                        const NavGroupLabel('Listen'),
-                      for (final s in Section.tabs) item(s),
-                      if (narrow)
-                        const NavGroupGap()
-                      else
-                        const NavGroupLabel('Tools'),
-                      for (final s in Section.more) item(s),
-                    ],
-                  ),
+                child: CustomScrollView(
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final (i, group) in const [
+                            NavGroup.listen,
+                            NavGroup.process,
+                            NavGroup.tools,
+                          ].indexed) ...[
+                            if (!narrow)
+                              NavGroupLabel(group.label)
+                            else if (i > 0)
+                              const NavGroupGap()
+                            else
+                              const SizedBox(height: Tokens.s8),
+                            for (final s in Section.inGroup(group)) item(s),
+                          ],
+                        ],
+                      ),
+                    ),
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const SizedBox(height: Tokens.s16),
+                          for (final s in Section.inGroup(NavGroup.system))
+                            item(s),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
               _ToolRow(collapsed: narrow, toggle: toggle),
@@ -242,7 +271,7 @@ class _ToolRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tools = [toggle, ...shellTools(context, expanded: false)];
+    final tools = [toggle];
     return collapsed
         ? Column(
             mainAxisSize: MainAxisSize.min,
@@ -259,5 +288,74 @@ class _ToolRow extends StatelessWidget {
               for (final t in tools) ...[t, const SizedBox(width: Tokens.s8)],
             ],
           );
+  }
+}
+
+/// The sidebar's way into the command palette: a search field that opens
+/// it (it is not a field itself: typing happens in the palette), with the
+/// palette's shortcut on its right; a round search button when the
+/// sidebar is collapsed.
+class PaletteSearchField extends StatelessWidget {
+  const PaletteSearchField({super.key, this.iconOnly = false});
+
+  final bool iconOnly;
+
+  @override
+  Widget build(BuildContext context) {
+    final registry = CommandScope.maybeOf(context);
+    void open() => registry?.invoke(paletteCommandId);
+    final keys = shortcutLabel(paletteShortcut);
+    if (iconOnly) {
+      return Center(
+        child: ShellToolButton(
+          icon: Icons.search_rounded,
+          label: 'Search or run a command ($keys)',
+          onTap: open,
+          expanded: false,
+        ),
+      );
+    }
+    return Semantics(
+      button: true,
+      label: 'Search or run a command',
+      hint: keys,
+      excludeSemantics: true,
+      onTap: open,
+      child: FocusRing(
+        child: Material(
+          color: Tokens.surface3,
+          shape: Tokens.pill,
+          child: InkWell(
+            onTap: open,
+            customBorder: Tokens.pill,
+            child: SizedBox(
+              height: Tokens.controlH,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Tokens.s12),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.search_rounded,
+                      size: Tokens.iconMd,
+                      color: Tokens.fgFaint,
+                    ),
+                    const SizedBox(width: Tokens.s8),
+                    Expanded(
+                      child: Text(
+                        'Search…',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Tokens.body.copyWith(color: Tokens.fgFaint),
+                      ),
+                    ),
+                    KeyCap(keys),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
