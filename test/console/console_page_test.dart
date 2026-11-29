@@ -98,7 +98,7 @@ void main() {
     expect(find.textContaining('Audio device'), findsNothing);
   });
 
-  testWidgets('touch: the level filter opens a sheet, suggestions are tall', (
+  testWidgets('touch: the level filter opens a menu, suggestions are tall', (
     tester,
   ) async {
     final player = consolePlayer();
@@ -111,7 +111,8 @@ void main() {
     );
     await tester.tap(find.text('Info'));
     await tester.pumpAndSettle();
-    expect(find.byType(BottomSheet), findsOneWidget);
+    // A menu under the field, not a sheet.
+    expect(find.byType(BottomSheet), findsNothing);
     await tester.tap(find.text('Errors'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Audio device'), findsNothing);

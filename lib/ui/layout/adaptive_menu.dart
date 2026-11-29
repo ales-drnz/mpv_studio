@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../tokens.dart';
-import '../widgets/focus_ring.dart';
 import '../widgets/pill_menu_item.dart';
-import 'adaptive_dialog.dart';
 import 'layout_scope.dart';
 
 /// One entry of [showStudioMenu].
@@ -29,10 +27,12 @@ class StudioMenuItem<T> {
 }
 
 /// Opens a menu of [items] and returns the picked value (null when
-/// dismissed). With a pointer and a [position] (the global position of
-/// the click) it is a context menu there; on touch, on compact windows or
-/// without a position it is a bottom sheet with [title] on top and full
-/// size tap targets.
+/// dismissed): a popup anchored where it was asked for, never a bottom
+/// sheet. [position] is the global position of the click or the long
+/// press; without one the menu opens under the widget of [context] (a
+/// "more" button, a focused row). [title] heads the menu when the opener
+/// does not say what it is about (a long press on a row). Touch gets the
+/// full tap target per item.
 Future<T?> showStudioMenu<T>(
   BuildContext context, {
   required List<StudioMenuItem<T>> items,
@@ -40,83 +40,54 @@ Future<T?> showStudioMenu<T>(
   String? title,
 }) {
   final layout = context.layout;
-  if (position != null && !layout.prefersSheets) {
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
+  // On the root navigator, as the sheets were: its barrier covers the
+  // whole window, the mini-player and the tab bar too, so a tap there
+  // closes the menu instead of switching section under it.
+  final overlay =
+      Overlay.of(context, rootOverlay: true).context.findRenderObject()!
+          as RenderBox;
+  final Rect anchor;
+  if (position != null) {
     final at = overlay.globalToLocal(position);
-    return showMenu<T>(
-      context: context,
-      position: RelativeRect.fromRect(
-        Rect.fromLTWH(at.dx, at.dy, 0, 0),
-        Offset.zero & overlay.size,
-      ),
-      // The tonal step: it stands off the rows and cards under it in both
-      // themes, and its own text (onTonal) reads 8.5:1 or more.
-      color: Tokens.tonal,
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      shape: Tokens.shape(Tokens.rLg),
-      clipBehavior: Clip.antiAlias,
-      // The items are pills inset from the menu's edge, as the dropdown's
-      // are: their hover never meets the menu's corners.
-      menuPadding: const EdgeInsets.all(Tokens.s4),
-      items: [
-        for (final item in items)
-          PillMenuItem<T>(
-            value: item.value,
-            enabled: item.enabled,
-            height: layout.minTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Tokens.s12),
-              child: _MenuRow(item: item),
-            ),
-          ),
-      ],
-    );
+    anchor = Rect.fromLTWH(at.dx, at.dy, 0, 0);
+  } else {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box != null && box.hasSize && box.attached) {
+      final topLeft = box.localToGlobal(Offset.zero, ancestor: overlay);
+      final bottomLeft = topLeft + Offset(0, box.size.height);
+      anchor = Rect.fromLTWH(bottomLeft.dx, bottomLeft.dy, 0, 0);
+    } else {
+      final centre = overlay.size.center(Offset.zero);
+      anchor = Rect.fromLTWH(centre.dx, centre.dy, 0, 0);
+    }
   }
-  return showStudioSheet<T>(
-    context,
-    builder: (context) => Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (title != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              Tokens.s16,
-              0,
-              Tokens.s16,
-              Tokens.s8,
-            ),
-            child: Text(
-              title,
-              style: Tokens.heading,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
+  return showMenu<T>(
+    context: context,
+    useRootNavigator: true,
+    position: RelativeRect.fromRect(anchor, Offset.zero & overlay.size),
+    // The tonal step: it stands off the rows and cards under it in both
+    // themes, and its own text (onTonal) reads 8.5:1 or more.
+    color: Tokens.tonal,
+    surfaceTintColor: Colors.transparent,
+    elevation: 0,
+    shape: Tokens.shape(Tokens.rLg),
+    clipBehavior: Clip.antiAlias,
+    // The items are pills inset from the menu's edge, as the dropdown's
+    // are: their hover never meets the menu's corners.
+    menuPadding: const EdgeInsets.all(Tokens.s4),
+    items: [
+      if (title != null) _MenuTitle<T>(title),
+      for (final item in items)
+        PillMenuItem<T>(
+          value: item.value,
+          enabled: item.enabled,
+          height: layout.minTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Tokens.s12),
+            child: _MenuRow(item: item),
           ),
-        for (final item in items)
-          FocusRing(
-            inside: true,
-            child: InkWell(
-              onTap: item.enabled
-                  ? () => Navigator.of(context).pop(item.value)
-                  : null,
-              customBorder: Tokens.pill,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: Tokens.s16),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: _MenuRow(item: item),
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    ),
+        ),
+    ],
   );
 }
 
@@ -170,7 +141,7 @@ class StudioMenuRegion<T> extends StatelessWidget {
   final List<StudioMenuItem<T>> Function() items;
   final ValueChanged<T> onSelected;
 
-  /// Heads the bottom sheet variant.
+  /// Heads the menu, when the opener does not say what it is about.
   final String? title;
 
   final Widget child;
@@ -214,4 +185,41 @@ class StudioMenuRegion<T> extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The heading of a menu: a label, nothing to tap.
+class _MenuTitle<T> extends PopupMenuEntry<T> {
+  const _MenuTitle(this.title);
+
+  final String title;
+
+  @override
+  double get height => Tokens.s32;
+
+  @override
+  bool represents(T? value) => false;
+
+  @override
+  State<_MenuTitle<T>> createState() => _MenuTitleState<T>();
+}
+
+class _MenuTitleState<T> extends State<_MenuTitle<T>> {
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      Tokens.s16,
+      Tokens.s8,
+      Tokens.s16,
+      Tokens.s4,
+    ),
+    child: Semantics(
+      header: true,
+      child: Text(
+        widget.title,
+        style: Tokens.labelLg,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    ),
+  );
 }

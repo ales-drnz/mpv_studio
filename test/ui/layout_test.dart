@@ -148,7 +148,7 @@ void main() {
       expect(picked, 2);
     });
 
-    testWidgets('long press opens a bottom sheet on touch', (tester) async {
+    testWidgets('long press opens an anchored menu on touch', (tester) async {
       int? picked;
       await pumpStudio(
         tester,
@@ -158,7 +158,7 @@ void main() {
       );
       await tester.longPress(find.text('target'));
       await tester.pumpAndSettle();
-      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(find.byType(BottomSheet), findsNothing);
       expect(find.text('Track'), findsOneWidget);
       await tester.tap(find.text('Rename'));
       await tester.pumpAndSettle();

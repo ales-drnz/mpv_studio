@@ -25,7 +25,7 @@ Widget _page(Section section) => section == Section.queue
     : DemoPage(section: section);
 
 void main() {
-  testWidgets('a touch sheet dims the whole screen and back closes it first', (
+  testWidgets('a touch menu covers the whole screen and back closes it first', (
     tester,
   ) async {
     final size = studioSize('412x915');

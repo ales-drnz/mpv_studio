@@ -96,7 +96,7 @@ void main() {
       expect(find.text('3 tracks, at least 14:59'), findsOneWidget);
     });
 
-    testWidgets('a pointer gets a context menu, touch an action sheet', (
+    testWidgets('a pointer gets a context menu, touch one too', (
       tester,
     ) async {
       final (player, details) = await threeEntries(() => tester.pump());
@@ -123,7 +123,7 @@ void main() {
       );
       await tester.longPress(find.text('Kveld'));
       await tester.pumpAndSettle();
-      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(find.byType(BottomSheet), findsNothing, reason: 'a menu');
       await tester.tap(find.text('Move to bottom'));
       await tester.pumpAndSettle();
       expect(touchPlayer.calls.last, 'move 0 3');

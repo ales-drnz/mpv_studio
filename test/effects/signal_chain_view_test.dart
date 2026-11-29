@@ -345,7 +345,7 @@ void main() {
       expect(find.text('Input'), findsOneWidget);
     });
 
-    testWidgets('long press opens the stage actions as a sheet', (
+    testWidgets('long press opens the stage actions as a menu', (
       tester,
     ) async {
       final engine = FakeEngine([bass, comp]);
@@ -359,7 +359,8 @@ void main() {
         find.byKey(ValueKey('stage-header-${rack.chain.stages.first.id}')),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(BottomSheet), findsOneWidget);
+      // Anchored where the finger was, not a sheet.
+      expect(find.byType(BottomSheet), findsNothing);
       final row = tester.getRect(
         find.ancestor(
           of: find.text('Duplicate'),
