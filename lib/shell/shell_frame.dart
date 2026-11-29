@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../ui/layout/layout.dart';
 import 'desktop_shell.dart';
+import 'inspector_dock.dart';
 import 'mini_player.dart';
 import 'mobile_shell.dart';
 import 'rail_shell.dart';
@@ -25,6 +26,7 @@ class ShellFrame extends StatelessWidget {
     required this.body,
     this.miniPlayer,
     this.statusBar,
+    this.dock,
   });
 
   final Section section;
@@ -34,6 +36,13 @@ class ShellFrame extends StatelessWidget {
 
   /// The status bar, shown along the foot of the sidebar layout only.
   final WidgetBuilder? statusBar;
+
+  /// Builds the side panel; the sidebar layout shows it while the dock
+  /// controller above says it is open and the window is wide enough.
+  final WidgetBuilder? dock;
+
+  /// The narrowest window that shows the side panel.
+  static const double dockFrom = 1200;
 
   @override
   Widget build(BuildContext context) {
@@ -58,12 +67,21 @@ class ShellFrame extends StatelessWidget {
           railMiniPlayer: layout.isShort ? build(MiniPlayerVariant.rail) : null,
         );
       case ShellNavigation.sidebar:
+        final controller = DockScope.maybeOf(context);
+        final dockShown =
+            dock != null &&
+            controller != null &&
+            controller.isOpen &&
+            MediaQuery.sizeOf(context).width >= dockFrom;
         return DesktopShell(
           section: section,
           onSelect: onSelect,
           body: body,
           miniPlayer: build(MiniPlayerVariant.bar),
           statusBar: statusBar?.call(context),
+          dock: dockShown ? dock!(context) : null,
+          dockWidth: controller?.width ?? 0,
+          onDockResize: controller?.resize,
         );
     }
   }

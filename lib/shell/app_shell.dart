@@ -10,6 +10,7 @@ import 'playback_notice_host.dart';
 import 'playback_shortcuts.dart';
 import 'sections.dart';
 import 'shell_commands.dart';
+import 'inspector_dock.dart';
 import 'status_bar.dart';
 import 'studio_shell.dart';
 import 'ui_memory.dart';
@@ -65,6 +66,13 @@ class AppShell extends StatelessWidget {
           },
           child: StudioShell(
             navigationShell: navigationShell,
+            dock: (context, dock) => InspectorDock(
+              controller: dock,
+              player: player,
+              guard: guard,
+              loudnessSeed: () => PlayerScope.normalizerOf(context).lastScan,
+              details: PlayerScope.queueDetailsOf(context).details,
+            ),
             statusBar: (context) => StudioStatusBar(
               player: player,
               unseenErrors: issues.unseenLogErrors,

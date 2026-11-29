@@ -14,6 +14,8 @@ import '../ui/layout/layout.dart';
 import '../features/now_playing/widgets/speed_pitch.dart';
 import '../features/now_playing/widgets/volume_control.dart';
 import '../ui/tokens.dart';
+import 'inspector_dock.dart';
+import 'shell_frame.dart';
 import '../ui/widgets/studio_spinner.dart';
 import '../ui/widgets/focus_ring.dart';
 import '../ui/widgets/round_icon_button.dart';
@@ -321,6 +323,7 @@ class MiniPlayer extends StatelessWidget {
   /// transport centred over the seek line, then the speed, the volume and
   /// the FX switch on the right.
   Widget _wide(BuildContext context, Widget infoArea) {
+    final dock = DockScope.maybeOf(context);
     final play = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -369,6 +372,17 @@ class MiniPlayer extends StatelessWidget {
           if (rack != null) ...[
             const SizedBox(width: Tokens.s8),
             FxBypassToggle(rack: rack!, compact: false),
+          ],
+          if (dock != null &&
+              MediaQuery.sizeOf(context).width >= ShellFrame.dockFrom) ...[
+            const SizedBox(width: Tokens.s8),
+            RoundIconButton(
+              icon: Icons.view_sidebar_outlined,
+              tooltip: 'Side panel',
+              size: Tokens.iconMd,
+              selected: dock.isOpen,
+              onTap: dock.toggle,
+            ),
           ],
         ],
       ),

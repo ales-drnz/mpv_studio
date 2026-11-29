@@ -14,6 +14,7 @@ import 'package:mpv_studio/shell/mini_player.dart';
 import 'package:mpv_studio/shell/playback_shortcuts.dart';
 import 'package:mpv_studio/shell/router.dart';
 import 'package:mpv_studio/shell/sections.dart';
+import 'package:mpv_studio/shell/inspector_dock.dart';
 import 'package:mpv_studio/shell/status_bar.dart';
 import 'package:mpv_studio/shell/studio_shell.dart';
 import 'package:mpv_studio/studio/playback_issues.dart';
@@ -87,6 +88,8 @@ void main() {
             variant: variant,
             onOpen: () {},
           ),
+          dock: (context, dock) =>
+              InspectorDock(controller: dock, player: mini),
           statusBar: (context) => StudioStatusBar(
             player: mini,
             unseenErrors: ValueNotifier(2),
@@ -203,6 +206,16 @@ void main() {
     await tester.tap(find.byTooltip('Collapse the sidebar'));
     await tester.pumpAndSettle();
     await shot('extra_collapsed_dark_1440x900');
+  });
+
+  testWidgets('side panel 1440x900', (tester) async {
+    await queue(tester, '1440x900', Palette.dark);
+    await tester.tap(find.byTooltip('Side panel'));
+    await tester.pumpAndSettle();
+    await shot('extra_dock_upnext_dark_1440x900');
+    await tester.tap(find.text('Chapters'));
+    await tester.pumpAndSettle();
+    await shot('extra_dock_chapters_dark_1440x900');
   });
 
   testWidgets('more sheet 412x915', (tester) async {

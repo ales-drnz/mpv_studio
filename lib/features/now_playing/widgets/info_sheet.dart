@@ -53,6 +53,19 @@ Future<void> showInfoSheet(BuildContext context) {
   );
 }
 
+/// The track report of the side panel's Info tab and of the dialog:
+/// signal facts, loudness, output, the source and the timing.
+class TrackInfoReport extends StatelessWidget {
+  const TrackInfoReport({super.key, required this.player, this.loudnessSeed});
+
+  final PlayerApi player;
+  final LoudnessScan? loudnessSeed;
+
+  @override
+  Widget build(BuildContext context) =>
+      _InfoBody(player: player, loudnessSeed: loudnessSeed);
+}
+
 class _InfoBody extends StatelessWidget {
   final PlayerApi player;
   final LoudnessScan? loudnessSeed;

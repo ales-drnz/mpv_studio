@@ -95,6 +95,16 @@ class FakePlayer implements PlayerApi {
   }
 
   @override
+  Future<void> jump(int index) async {
+    calls.add('jump $index');
+  }
+
+  @override
+  Future<void> setChapter(int index) async {
+    calls.add('setChapter $index');
+  }
+
+  @override
   Future<void> setRate(double rate) async {
     calls.add('setRate $rate');
     emit((s) => s.copyWith(rate: rate));
@@ -184,6 +194,10 @@ class FakePlayerStream implements PlayerStream {
   Stream<String> get audioDriver => _s((s) => s.settings.audioDriver);
   @override
   Stream<double> get pitch => _s((s) => s.settings.pitch);
+  @override
+  Stream<List<Chapter>> get chapters => _s((s) => s.file.chapters);
+  @override
+  Stream<int?> get currentChapter => _s((s) => s.playback.currentChapter);
   @override
   Stream<bool> get pitchCorrection => _s((s) => s.settings.pitchCorrection);
   @override

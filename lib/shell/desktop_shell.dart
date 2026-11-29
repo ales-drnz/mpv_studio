@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../ui/commands.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets/focus_ring.dart';
+import '../ui/widgets/resize_handle.dart';
 import 'command_palette.dart';
 import 'nav_parts.dart';
 import 'shell_tools.dart';
@@ -28,6 +29,12 @@ class DesktopShell extends StatefulWidget {
   /// Along the whole foot of the window, under the sidebar too.
   final Widget? statusBar;
 
+  /// The side panel, to the right of the page and above the transport
+  /// bar, [dockWidth] wide; its seam drags through [onDockResize].
+  final Widget? dock;
+  final double dockWidth;
+  final ValueChanged<double>? onDockResize;
+
   const DesktopShell({
     super.key,
     required this.section,
@@ -35,6 +42,9 @@ class DesktopShell extends StatefulWidget {
     required this.body,
     this.miniPlayer,
     this.statusBar,
+    this.dock,
+    this.dockWidth = 0,
+    this.onDockResize,
   });
 
   /// The sidebar width when open and when collapsed.
@@ -46,6 +56,9 @@ class DesktopShell extends StatefulWidget {
 }
 
 class _DesktopShellState extends State<DesktopShell> {
+  /// The grab width of the seam between the page and the side panel.
+  static const double _seam = 9;
+
   /// As the user left it.
   late bool _collapsed =
       UiMemory.recall<bool>(context, 'sidebarCollapsed') ?? false;
@@ -69,12 +82,51 @@ class _DesktopShellState extends State<DesktopShell> {
     // The sidebar covers the left inset, so the stage must not see it;
     // the panel clips the stage, so a full-bleed painter never bleeds over
     // the sidebar.
-    final stage = withoutLeftInset(
+    final dock = widget.dock;
+    Widget stage = withoutLeftInset(
       SafeArea(
         bottom: mini == null && status == null,
         child: StagePanel(child: widget.body),
       ),
     );
+    if (dock != null) {
+      final width = widget.dockWidth;
+      stage = Stack(
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: stage),
+              SizedBox(
+                width: width + Tokens.s8,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    0,
+                    Tokens.s8,
+                    Tokens.s8,
+                    Tokens.s8,
+                  ),
+                  child: dock,
+                ),
+              ),
+            ],
+          ),
+          // The grip sits in the gap between the page and the panel.
+          Positioned(
+            top: 0,
+            bottom: 0,
+            right: width + Tokens.s8 + Tokens.s4 - _seam / 2,
+            width: _seam,
+            child: ResizeHandle(
+              axis: Axis.vertical,
+              hitThickness: _seam,
+              label: 'Side panel width',
+              onDelta: (d) => widget.onDockResize?.call(-d),
+            ),
+          ),
+        ],
+      );
+    }
     // The chrome is the tonal container; the stage panel and the cards
     // in it sit one and two steps away from it. The mini-player sits
     // under the stage, beside the sidebar, as it does beside the rail.

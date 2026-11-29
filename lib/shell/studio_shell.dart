@@ -7,6 +7,8 @@ import '../ui/commands.dart';
 import '../ui/theme_host.dart';
 import '../ui/tokens.dart';
 import 'command_palette.dart';
+import 'inspector_dock.dart';
+import 'ui_memory.dart';
 import 'sections.dart';
 import 'shell_frame.dart';
 import 'snack_clearance.dart';
@@ -29,6 +31,7 @@ class StudioShell extends StatefulWidget {
     this.miniPlayer,
     this.commands,
     this.statusBar,
+    this.dock,
   });
 
   final StatefulNavigationShell navigationShell;
@@ -42,6 +45,9 @@ class StudioShell extends StatefulWidget {
   /// Builds the status bar of the sidebar layout.
   final WidgetBuilder? statusBar;
 
+  /// Builds the side panel of wide windows, on the shell's controller.
+  final Widget Function(BuildContext context, DockController dock)? dock;
+
   @override
   State<StudioShell> createState() => _StudioShellState();
 }
@@ -54,6 +60,15 @@ class _StudioShellState extends State<StudioShell> {
   final _page = FocusNode(debugLabel: 'section page', skipTraversal: true);
 
   final _registry = CommandRegistry();
+  late final DockController _dock;
+
+  /// The next launch opens the panel as this one left it.
+  void _keepDock() {
+    UiMemory.keep(context, 'dockOpen', _dock.isOpen);
+    UiMemory.keep(context, 'dockTab', _dock.tab.name);
+    UiMemory.keep(context, 'dockWidth', _dock.width);
+  }
+
   final _removers = <VoidCallback>[];
   bool _extras = false;
 
@@ -64,6 +79,18 @@ class _StudioShellState extends State<StudioShell> {
   @override
   void initState() {
     super.initState();
+    _dock = DockController(
+      open: UiMemory.recall<bool>(context, 'dockOpen') ?? false,
+      tab:
+          DockTab.values.asNameMap()[UiMemory.recall<String>(
+            context,
+            'dockTab',
+          )] ??
+          DockTab.upNext,
+      width:
+          UiMemory.recall<double>(context, 'dockWidth') ??
+          DockController.defaultWidth,
+    )..addListener(_keepDock);
     for (final (i, section) in Section.values.indexed) {
       _removers.add(
         _registry.register(
@@ -88,6 +115,41 @@ class _StudioShellState extends State<StudioShell> {
     super.didChangeDependencies();
     if (_extras) return;
     _extras = true;
+    if (widget.dock != null) {
+      for (final c in [
+        StudioCommand(
+          id: 'view.dock',
+          label: 'Show or hide the side panel',
+          group: 'View',
+          icon: Icons.view_sidebar_outlined,
+          shortcut: SingleActivator(
+            LogicalKeyboardKey.keyI,
+            control: !_apple,
+            meta: _apple,
+          ),
+          keywords: ['inspector', 'dock', 'panel'],
+          run: _dock.toggle,
+        ),
+        for (final t in DockTab.values)
+          StudioCommand(
+            id: 'view.dock.${t.name}',
+            label: 'Side panel: ${t.label}',
+            group: 'View',
+            icon: switch (t) {
+              DockTab.upNext => Icons.queue_music_rounded,
+              DockTab.info => Icons.info_outline_rounded,
+              DockTab.chapters => Icons.bookmarks_outlined,
+            },
+            keywords: [
+              if (t == DockTab.info) 'track info',
+              if (t == DockTab.upNext) 'queue',
+            ],
+            run: () => _dock.show(t),
+          ),
+      ]) {
+        _removers.add(_registry.register(c));
+      }
+    }
     final theme = ThemeController.maybeOf(context);
     if (theme != null) {
       _removers.add(
@@ -114,6 +176,7 @@ class _StudioShellState extends State<StudioShell> {
       remove();
     }
     _registry.dispose();
+    _dock.dispose();
     _page.dispose();
     super.dispose();
   }
@@ -235,23 +298,29 @@ class _StudioShellState extends State<StudioShell> {
           // on (the shells themselves are custom, not Scaffolds). The shells
           // handle the soft keyboard themselves, so it must not resize. The
           // clearance host floats the SnackBars above the shell chrome.
-          child: CommandScope(
-            registry: _registry,
-            child: CommandShortcuts(
+          child: DockScope(
+            controller: widget.dock == null ? null : _dock,
+            child: CommandScope(
               registry: _registry,
-              child: CommandPaletteHost(
+              child: CommandShortcuts(
                 registry: _registry,
-                child: SnackClearanceHost(
-                  child: Scaffold(
-                    backgroundColor: Tokens.bg,
-                    resizeToAvoidBottomInset: false,
-                    body: ShellFrame(
-                      section: section,
-                      onSelect: _select,
-                      body: Focus(focusNode: _page, child: _shell),
-                      // Playback already shows the full transport.
-                      miniPlayer: section == Section.nowPlaying ? null : mini,
-                      statusBar: widget.statusBar,
+                child: CommandPaletteHost(
+                  registry: _registry,
+                  child: SnackClearanceHost(
+                    child: Scaffold(
+                      backgroundColor: Tokens.bg,
+                      resizeToAvoidBottomInset: false,
+                      body: ShellFrame(
+                        section: section,
+                        onSelect: _select,
+                        body: Focus(focusNode: _page, child: _shell),
+                        // Playback already shows the full transport.
+                        miniPlayer: section == Section.nowPlaying ? null : mini,
+                        statusBar: widget.statusBar,
+                        dock: widget.dock == null
+                            ? null
+                            : (context) => widget.dock!(context, _dock),
+                      ),
                     ),
                   ),
                 ),
