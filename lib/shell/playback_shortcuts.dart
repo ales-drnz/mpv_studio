@@ -152,23 +152,23 @@ bool isShortcutHelpKey(KeyEvent event) {
 /// (Back or Escape closes it), never a dialog. On a second F1 while it
 /// shows, nothing more opens.
 Future<void> showShortcutHelp(BuildContext context) {
-  final navigator = Navigator.of(context, rootNavigator: true);
-  var open = false;
-  navigator.popUntil((route) {
-    open = route.settings.name == ShortcutsPage.routeName;
-    return true;
-  });
-  if (open) return Future.value();
-  return navigator.push(
-    PageRouteBuilder<void>(
-      settings: const RouteSettings(name: ShortcutsPage.routeName),
-      transitionDuration: Tokens.motion(context, Tokens.motionLong),
-      reverseTransitionDuration: Tokens.motion(context, Tokens.motionMedium),
-      pageBuilder: (context, _, _) => const ShortcutsPage(),
-      transitionsBuilder: (context, animation, _, child) =>
-          FadeTransition(opacity: animation, child: child),
-    ),
-  );
+  if (ShortcutsPage._showing) return Future.value();
+  ShortcutsPage._showing = true;
+  return Navigator.of(context, rootNavigator: true)
+      .push(
+        PageRouteBuilder<void>(
+          settings: const RouteSettings(name: ShortcutsPage.routeName),
+          transitionDuration: Tokens.motion(context, Tokens.motionLong),
+          reverseTransitionDuration: Tokens.motion(
+            context,
+            Tokens.motionMedium,
+          ),
+          pageBuilder: (context, _, _) => const ShortcutsPage(),
+          transitionsBuilder: (context, animation, _, child) =>
+              FadeTransition(opacity: animation, child: child),
+        ),
+      )
+      .whenComplete(() => ShortcutsPage._showing = false);
 }
 
 /// The keyboard shortcuts, by where they work, as a reference page.
@@ -176,6 +176,10 @@ class ShortcutsPage extends StatelessWidget {
   const ShortcutsPage({super.key});
 
   static const routeName = 'keyboard-shortcuts';
+
+  /// Whether the page is on show, wherever it sits in the stack: a
+  /// second F1 opens nothing more.
+  static bool _showing = false;
 
   Widget _row((String, String) entry) => Padding(
     padding: const EdgeInsets.symmetric(vertical: Tokens.s8),

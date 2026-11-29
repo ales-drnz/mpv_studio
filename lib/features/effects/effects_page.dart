@@ -146,9 +146,26 @@ class _SignalChainViewState extends State<SignalChainView> {
   }
 
   void _restore(List<AudioEffect> effects) {
+    // The open stages stay open, by their place in the chain: replacing
+    // the chain gives every stage a new id.
+    final stages = rack.chain.stages;
+    final open = [
+      for (var i = 0; i < stages.length; i++)
+        if (rack.isExpanded(stages[i].id)) i,
+    ];
+    final focused = rack.focused == null
+        ? null
+        : rack.chain.indexOf(rack.focused!);
     _replaying = true;
     try {
       rack.replaceAll(effects);
+      final now = rack.chain.stages;
+      for (final i in open) {
+        if (i < now.length && i != focused) rack.open(now[i].id);
+      }
+      if (focused != null && focused >= 0 && focused < now.length) {
+        rack.open(now[focused].id, only: _mode != RackMode.inline);
+      }
     } finally {
       _replaying = false;
     }
@@ -565,7 +582,7 @@ class _SignalChainViewState extends State<SignalChainView> {
                 autofocus: true,
                 debugLabel: 'rack page',
                 child: PopScope(
-                  canPop: !addingOver,
+                  canPop: !adding,
                   onPopInvokedWithResult: (didPop, _) {
                     if (!didPop) _stopAdding();
                   },

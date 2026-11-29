@@ -155,8 +155,13 @@ class _ChainPanelState extends State<ChainPanel> {
   }
 
   Future<void> _paste() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final chain = chainFromText(data?.text ?? '');
+    String? text;
+    try {
+      text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    } on PlatformException {
+      text = null;
+    }
+    final chain = chainFromText(text ?? '');
     if (!mounted) return;
     if (chain == null) {
       setState(() => _pasteError = 'The clipboard holds no effects chain.');

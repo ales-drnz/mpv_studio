@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../ui/layout/layout.dart';
@@ -97,10 +98,18 @@ void removeStage(BuildContext context, RackController rack, int id) {
   final index = rack.chain.indexOf(id);
   final open = rack.isExpanded(id);
   rack.remove(id);
+  // The toast's Undo puts the stage back only while the chain is still as
+  // the removal left it: the rack's own history (Ctrl+Z) may have done it
+  // already, or other changes made the index mean something else.
+  final after = rack.chain.effects;
   showStudioSnack(
     context,
     'Removed "${stageTitle(stage.effect)}"',
     actionLabel: 'Undo',
-    onAction: () => rack.putBack(stage.effect, index, open: open),
+    onAction: () {
+      if (listEquals(rack.chain.effects, after)) {
+        rack.putBack(stage.effect, index, open: open);
+      }
+    },
   );
 }

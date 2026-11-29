@@ -218,7 +218,7 @@ void main() {
       expect(find.text('Nothing playing'), findsOneWidget);
       expect(find.byType(NowPlayingPage), findsOneWidget);
       await tester.tap(find.text('Open files'));
-      await tester.tap(find.text('Go to Stream'));
+      await tester.tap(find.text('Go to Library'));
       expect((files, stream), (1, 1));
       expect(find.bySemanticsLabel('Waveform and position'), findsNothing);
     });

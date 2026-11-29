@@ -5,6 +5,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
+import '../../../ui/widgets/escape_closes.dart';
 import '../../../ui/widgets/round_icon_button.dart';
 import '../../../ui/widgets/section_header.dart';
 import '../../../util/reactive.dart';
@@ -45,32 +46,34 @@ class TrackInfoPage extends StatelessWidget {
   final LoudnessScan? loudnessSeed;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Tokens.bg,
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(Tokens.s16),
-        children: [
-          Row(
-            children: [
-              RoundIconButton(
-                icon: Icons.arrow_back_rounded,
-                tooltip: 'Back',
-                onTap: () => Navigator.of(context).pop(),
-              ),
-              const SizedBox(width: Tokens.s8),
-              Expanded(
-                child: Semantics(
-                  header: true,
-                  namesRoute: true,
-                  child: Text('Track info', style: Tokens.title),
+  Widget build(BuildContext context) => EscapeCloses(
+    child: Scaffold(
+      backgroundColor: Tokens.bg,
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(Tokens.s16),
+          children: [
+            Row(
+              children: [
+                RoundIconButton(
+                  icon: Icons.arrow_back_rounded,
+                  tooltip: 'Back',
+                  onTap: () => Navigator.of(context).pop(),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: Tokens.s16),
-          TrackInfoReport(player: player, loudnessSeed: loudnessSeed),
-        ],
+                const SizedBox(width: Tokens.s8),
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    namesRoute: true,
+                    child: Text('Track info', style: Tokens.title),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: Tokens.s16),
+            TrackInfoReport(player: player, loudnessSeed: loudnessSeed),
+          ],
+        ),
       ),
     ),
   );

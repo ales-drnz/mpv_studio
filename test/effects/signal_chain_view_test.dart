@@ -345,9 +345,7 @@ void main() {
       expect(find.text('Input'), findsOneWidget);
     });
 
-    testWidgets('long press opens the stage actions as a menu', (
-      tester,
-    ) async {
+    testWidgets('long press opens the stage actions as a menu', (tester) async {
       final engine = FakeEngine([bass, comp]);
       final rack = await pumpRack(
         tester,

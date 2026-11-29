@@ -10,6 +10,7 @@ import '../../studio/playback_issues.dart';
 import '../../studio/player_scope.dart';
 import '../../ui/layout/layout.dart';
 import '../../ui/tokens.dart';
+import '../../ui/widgets/escape_closes.dart';
 import '../../ui/widgets/round_icon_button.dart';
 import '../../ui/widgets/studio_snack.dart';
 import '../../util/media_import.dart';
@@ -575,30 +576,32 @@ class QueueEntryPage extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Tokens.bg,
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(Tokens.s16),
-        children: [
-          Row(
-            children: [
-              RoundIconButton(
-                icon: Icons.arrow_back_rounded,
-                tooltip: 'Back',
-                onTap: () => Navigator.of(context).pop(),
-              ),
-              const SizedBox(width: Tokens.s8),
-              Semantics(
-                header: true,
-                namesRoute: true,
-                child: Text('Track', style: Tokens.title),
-              ),
-            ],
-          ),
-          const SizedBox(height: Tokens.s16),
-          child,
-        ],
+  Widget build(BuildContext context) => EscapeCloses(
+    child: Scaffold(
+      backgroundColor: Tokens.bg,
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(Tokens.s16),
+          children: [
+            Row(
+              children: [
+                RoundIconButton(
+                  icon: Icons.arrow_back_rounded,
+                  tooltip: 'Back',
+                  onTap: () => Navigator.of(context).pop(),
+                ),
+                const SizedBox(width: Tokens.s8),
+                Semantics(
+                  header: true,
+                  namesRoute: true,
+                  child: Text('Track', style: Tokens.title),
+                ),
+              ],
+            ),
+            const SizedBox(height: Tokens.s16),
+            child,
+          ],
+        ),
       ),
     ),
   );

@@ -96,9 +96,7 @@ void main() {
       expect(find.text('3 tracks, at least 14:59'), findsOneWidget);
     });
 
-    testWidgets('a pointer gets a context menu, touch one too', (
-      tester,
-    ) async {
+    testWidgets('a pointer gets a context menu, touch one too', (tester) async {
       final (player, details) = await threeEntries(() => tester.pump());
       await pumpQueue(tester, player, details);
       await tester.tap(find.text('Kveld'), buttons: kSecondaryButton);

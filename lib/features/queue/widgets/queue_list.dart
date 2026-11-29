@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -134,9 +135,11 @@ class _QueueListState extends State<QueueList> {
     if (!identical(old.playlist, widget.playlist)) {
       _dismissed = null;
       _dismissedFrom = null;
-      // Indices move with the queue: a picked set from before would point
-      // at other entries.
-      _picked.clear();
+      // Indices move when the entries do (a move, a removal): a picked set
+      // from before would point at others. A new current entry keeps it.
+      if (!listEquals(old.playlist.items, widget.playlist.items)) {
+        _picked.clear();
+      }
     }
   }
 
@@ -411,46 +414,47 @@ class _QueueListState extends State<QueueList> {
         },
       ),
     );
-    if (_picked.isEmpty) return list;
     // A bulk selection is a mode: the vibrant toolbar floats over the
-    // list with what can be done to it.
+    // list with what can be done to it. The list keeps its place in the
+    // tree either way, so its scroll stays put.
     final fg = Tokens.onAccent;
     return Stack(
       children: [
         Positioned.fill(child: list),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: PageEnd.of(context) + Tokens.s16,
-          child: Center(
-            child: FloatingToolbar(
-              vibrant: true,
-              semanticLabel: 'Selected tracks',
-              children: [
-                IconButton(
-                  tooltip: 'Clear the selection',
-                  color: fg,
-                  icon: const Icon(Icons.close_rounded),
-                  onPressed: () => setState(_picked.clear),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: Tokens.s8),
-                  child: Text(
-                    _picked.length == 1
-                        ? '1 selected'
-                        : '${_picked.length} selected',
+        if (_picked.isNotEmpty)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: PageEnd.of(context) + Tokens.s16,
+            child: Center(
+              child: FloatingToolbar(
+                vibrant: true,
+                semanticLabel: 'Selected tracks',
+                children: [
+                  IconButton(
+                    tooltip: 'Clear the selection',
+                    color: fg,
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => setState(_picked.clear),
                   ),
-                ),
-                TextButton.icon(
-                  style: TextButton.styleFrom(foregroundColor: fg),
-                  onPressed: _removePicked,
-                  icon: const Icon(Icons.delete_outline_rounded),
-                  label: const Text('Remove'),
-                ),
-              ],
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Tokens.s8),
+                    child: Text(
+                      _picked.length == 1
+                          ? '1 selected'
+                          : '${_picked.length} selected',
+                    ),
+                  ),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(foregroundColor: fg),
+                    onPressed: _removePicked,
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    label: const Text('Remove'),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
       ],
     );
   }
