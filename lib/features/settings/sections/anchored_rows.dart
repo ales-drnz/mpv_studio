@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../ui/glyphs.dart';
 import '../../../ui/widgets/controls.dart';
 import '../../../ui/widgets/controls/board_rows.dart';
+import '../../../ui/widgets/controls/phone_rows.dart';
 import '../setting_anchor.dart';
 import '../settings_catalog.dart';
 import '../settings_scope.dart';
@@ -77,6 +78,17 @@ Widget anchoredSegments<T>(
     title: entry.title,
     description: entry.description,
     enabled: enabled,
+    phoneValue: options.where((o) => o.value == selected).firstOrNull?.label,
+    phoneMenu: true,
+    phoneBody: PhoneChoices<T>(
+      choices: [
+        for (final o in options)
+          (value: o.value, label: o.label, detail: o.tooltip, raw: null),
+      ],
+      value: selected,
+      enabled: enabled,
+      onPick: (v) => scope.run(() => set(v)),
+    ),
     below: SegmentedControl<T>(
       selected: selected,
       options: options,
@@ -119,6 +131,7 @@ Widget anchoredPath(
   required Future<String?> Function() pick,
   required ValueChanged<String> onChanged,
   String? placeholder,
+  String phoneEmpty = 'Default',
 }) => SettingAnchor(
   entry: entry,
   child: Builder(
@@ -131,20 +144,26 @@ Widget anchoredPath(
       if (boardRows(context)) {
         // The path is a field, written or picked; choosing is the rare
         // way, so a text button.
+        final field = BoardTextField(
+          value: path,
+          label: entry.title,
+          hint: placeholder ?? 'Default',
+          onSubmitted: (v) => onChanged(v.trim()),
+          trailing: BoardTextButton(
+            label: 'Choose…',
+            glyph: Glyphs.folder,
+            onTap: choose,
+          ),
+        );
         return SettingTile(
           title: entry.title,
           description: entry.description,
-          trailing: BoardTextField(
-            value: path,
-            label: entry.title,
-            hint: placeholder ?? 'Default',
-            onSubmitted: (v) => onChanged(v.trim()),
-            trailing: BoardTextButton(
-              label: 'Choose…',
-              glyph: Glyphs.folder,
-              onTap: choose,
-            ),
+          phoneValue: path.isEmpty ? phoneEmpty : path.split('/').last,
+          phoneBody: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 12, 6),
+            child: field,
           ),
+          trailing: field,
         );
       }
       return SettingTile(

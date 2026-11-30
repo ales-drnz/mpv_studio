@@ -608,14 +608,26 @@ void main() {
           await revealGroup(tester, group);
           await tester.tap(find.text(group).first);
           await tester.pumpAndSettle();
-          // Visuals is short: nothing to scroll.
-          await expectScrollEnds(tester, group, mustScroll: group != 'Visuals');
+          // Visuals is short: nothing to scroll; on a phone the rows are
+          // 52 high, and Loudness fits too.
+          final phone = tester.view.physicalSize.width < 600;
+          await expectScrollEnds(
+            tester,
+            group,
+            mustScroll: group != 'Visuals' && !(phone && group == 'Loudness'),
+          );
           await tester.pump(const Duration(seconds: 1));
         });
       }
 
       testWidgets('search results', (tester) async {
         await settings(tester);
+        // A phone's list opens the search from its pill.
+        final pill = find.bySemanticsLabel(RegExp(r'^Search \d+ settings'));
+        if (pill.evaluate().isNotEmpty) {
+          await tester.tap(pill.first);
+          await tester.pump(const Duration(milliseconds: 300));
+        }
         await tester.enterText(find.byType(TextField).first, 'a');
         await tester.pumpAndSettle();
         await expectScrollEnds(tester, 'search');
@@ -657,7 +669,13 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Restart player').first);
         await tester.pumpAndSettle();
-        await expectScrollEnds(tester, 'search jump');
+        // The board keeps the few results in place, with no jump: they
+        // may fit.
+        await expectScrollEnds(
+          tester,
+          'search jump',
+          mustScroll: find.byType(SettingsBoard).evaluate().isEmpty,
+        );
         await tester.pump(const Duration(seconds: 1));
       });
     });

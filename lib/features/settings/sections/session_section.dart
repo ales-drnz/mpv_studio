@@ -7,6 +7,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../../../studio/app_settings.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/controls.dart';
+import '../../../ui/widgets/controls/board_rows.dart';
 import '../../../ui/widgets/empty_state.dart';
 import '../../../ui/widgets/reorder_proxy.dart';
 import '../../../ui/widgets/section_body.dart';
@@ -167,68 +168,77 @@ class _SessionSectionState extends State<SessionSection> {
           ],
         ),
         // Editing the set while the session is off is meaningless: dim it.
-        Opacity(
-          opacity: _on ? 1 : 0.4,
-          child: IgnorePointer(
-            ignoring: !_on,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SettingAnchor(
-                  entry: SettingsCatalog.sessionControls,
-                  child: SectionHeader(SettingsCatalog.sessionControls.title),
-                ),
-                _caption(
-                  'Capabilities advertised to the system. Drag to reorder; '
-                  'each OS decides how many to show and where.',
-                ),
-                _shownList(),
-                if (_availableSupported.isNotEmpty) ...[
-                  const SizedBox(height: Tokens.s16),
-                  const SectionHeader('More actions'),
-                  Wrap(
-                    spacing: Tokens.s8,
-                    runSpacing: Tokens.s8,
-                    children: [
-                      for (final a in _availableSupported)
-                        SessionActionChip(
-                          action: a,
-                          onTap: () => _enable(a),
-                          unsupported: false,
-                          platform: _platform,
-                        ),
-                    ],
+        // The search and the filters keep the editor only when it matches.
+        if (_controlsShown(context))
+          Opacity(
+            opacity: _on ? 1 : 0.4,
+            child: IgnorePointer(
+              ignoring: !_on,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SettingAnchor(
+                    entry: SettingsCatalog.sessionControls,
+                    child: SectionHeader(SettingsCatalog.sessionControls.title),
                   ),
-                ],
-                if (_allUnsupported.isNotEmpty) ...[
-                  const SizedBox(height: Tokens.s16),
-                  SectionHeader('Not shown on $_platform'),
                   _caption(
-                    "$_platform's media UI won't draw these, but you can "
-                    'still advertise them; they may appear on your other '
-                    'devices. Tap to toggle.',
+                    'Capabilities advertised to the system. Drag to reorder; '
+                    'each OS decides how many to show and where.',
                   ),
-                  Wrap(
-                    spacing: Tokens.s8,
-                    runSpacing: Tokens.s8,
-                    children: [
-                      for (final a in _allUnsupported)
-                        SessionActionChip(
-                          action: a,
-                          onTap: () => _toggle(a),
-                          unsupported: true,
-                          advertised: _shown.contains(a),
-                          platform: _platform,
-                        ),
-                    ],
-                  ),
+                  _shownList(),
+                  if (_availableSupported.isNotEmpty) ...[
+                    const SizedBox(height: Tokens.s16),
+                    const SectionHeader('More actions'),
+                    Wrap(
+                      spacing: Tokens.s8,
+                      runSpacing: Tokens.s8,
+                      children: [
+                        for (final a in _availableSupported)
+                          SessionActionChip(
+                            action: a,
+                            onTap: () => _enable(a),
+                            unsupported: false,
+                            platform: _platform,
+                          ),
+                      ],
+                    ),
+                  ],
+                  if (_allUnsupported.isNotEmpty) ...[
+                    const SizedBox(height: Tokens.s16),
+                    SectionHeader('Not shown on $_platform'),
+                    _caption(
+                      "$_platform's media UI won't draw these, but you can "
+                      'still advertise them; they may appear on your other '
+                      'devices. Tap to toggle.',
+                    ),
+                    Wrap(
+                      spacing: Tokens.s8,
+                      runSpacing: Tokens.s8,
+                      children: [
+                        for (final a in _allUnsupported)
+                          SessionActionChip(
+                            action: a,
+                            onTap: () => _toggle(a),
+                            unsupported: true,
+                            advertised: _shown.contains(a),
+                            platform: _platform,
+                          ),
+                      ],
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
-        ),
       ],
     );
+  }
+
+  bool _controlsShown(BuildContext context) {
+    final b = SettingsBoardRows.maybeOf(context);
+    return b == null ||
+        !b.hidesEmpty ||
+        b.visible(SettingsCatalog.sessionControls.id);
   }
 
   Widget _shownList() {

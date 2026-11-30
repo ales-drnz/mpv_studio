@@ -12,6 +12,7 @@ import '../../ui/theme_host.dart';
 import '../../ui/tokens.dart';
 import '../../ui/undo.dart';
 import '../../ui/widgets/controls/board_rows.dart';
+import '../../ui/widgets/controls/phone_rows.dart';
 import '../../ui/widgets/focus_ring.dart';
 import 'licenses_panel.dart';
 import 'setting_anchor.dart';
@@ -19,6 +20,8 @@ import 'setting_values.dart';
 import 'settings_catalog.dart';
 import 'settings_groups.dart';
 import 'settings_scope.dart';
+
+part 'settings_board_phone.dart';
 
 /// The settings read only when the player starts, by entry id.
 const Map<RestartSetting, String> kRestartEntries = {
@@ -46,7 +49,16 @@ class SettingsBoard extends StatefulWidget {
     required this.query,
     required this.searchFocus,
     this.poll = const Duration(milliseconds: 250),
+    this.phone = false,
+    this.phoneList = false,
+    this.onClose,
   });
+
+  /// The phone board: one page at a time, the list of groups
+  /// ([phoneList]) or [group]'s, closed with [onClose].
+  final bool phone;
+  final bool phoneList;
+  final VoidCallback? onClose;
 
   final SettingsGroupId group;
   final ValueChanged<SettingsGroupId> onGroup;
@@ -72,6 +84,14 @@ class _SettingsBoardState extends State<SettingsBoard> {
 
   /// The licenses page is open in place of the group's sections.
   bool _licenses = false;
+
+  /// On a phone: the search has the app bar.
+  bool _phoneSearch = false;
+
+  /// On a phone: the row open in place.
+  final _openRow = ValueNotifier<String?>(null);
+
+  void _setState(VoidCallback f) => setState(f);
 
   final _licensesFocus = FocusNode(debugLabel: 'licenses');
 
@@ -111,9 +131,10 @@ class _SettingsBoardState extends State<SettingsBoard> {
   @override
   void didUpdateWidget(SettingsBoard old) {
     super.didUpdateWidget(old);
-    if (old.group != widget.group) {
+    if (old.group != widget.group || old.phoneList != widget.phoneList) {
       _current = null;
       _licenses = false;
+      _openRow.value = null;
       if (_scroll.hasClients) _scroll.jumpTo(0);
     }
   }
@@ -123,6 +144,7 @@ class _SettingsBoardState extends State<SettingsBoard> {
     _poll?.cancel();
     _seal?.cancel();
     _scroll.dispose();
+    _openRow.dispose();
     _licensesFocus.dispose();
     _history.dispose();
     widget.query.removeListener(_refresh);
@@ -220,6 +242,11 @@ class _SettingsBoardState extends State<SettingsBoard> {
       .map((e) => e.id)
       .firstOrNull;
 
+  String? _lastVisible(String section) => SettingsCatalog.all
+      .where((e) => e.section == section && _visible(e.id))
+      .map((e) => e.id)
+      .lastOrNull;
+
   List<String> get _shownSections => [
     for (final s in _sections)
       if (!_filtering || _firstVisible(s) != null) s,
@@ -280,6 +307,9 @@ class _SettingsBoardState extends State<SettingsBoard> {
         needsRestart: kRestartIds.contains,
         visible: _visible,
         firstVisible: _firstVisible,
+        lastVisible: _lastVisible,
+        phone: widget.phone,
+        sectionLabel: widget.phone ? _phoneLabel : null,
         isFirstSection: (s) => s == sections.firstOrNull,
         sectionKey: _key,
         defaultText: (id) {
@@ -291,30 +321,32 @@ class _SettingsBoardState extends State<SettingsBoard> {
           if (v == null) return null;
           return () => _write(id, v, v.fallback(_scope));
         },
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _toolbar(),
-            Container(height: 1, color: Tokens.line),
-            Expanded(
-              child: Row(
+        child: widget.phone
+            ? _phone(pending)
+            : Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SizedBox(width: 264, child: _outline(current, pending)),
-                  Container(width: 1, color: Tokens.line),
+                  _toolbar(),
+                  Container(height: 1, color: Tokens.line),
                   Expanded(
-                    child: _licenses
-                        ? _licensesPage()
-                        : OpenLicenses(
-                            open: _openLicenses,
-                            child: _content(sections, current, pending),
-                          ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(width: 264, child: _outline(current, pending)),
+                        Container(width: 1, color: Tokens.line),
+                        Expanded(
+                          child: _licenses
+                              ? _licensesPage()
+                              : OpenLicenses(
+                                  open: _openLicenses,
+                                  child: _content(sections, current, pending),
+                                ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -1120,10 +1152,17 @@ class _RestartBar extends StatelessWidget {
 }
 
 class _FilledButton extends StatelessWidget {
-  const _FilledButton({required this.label, required this.onTap});
+  const _FilledButton({
+    required this.label,
+    required this.onTap,
+    this.icon = true,
+  });
 
   final String label;
   final VoidCallback? onTap;
+
+  /// The restart arrow before the label.
+  final bool icon;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -1147,7 +1186,8 @@ class _FilledButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               spacing: 8,
               children: [
-                GlyphIcon(Glyphs.restart, size: 16, color: Tokens.onAccent),
+                if (icon)
+                  GlyphIcon(Glyphs.restart, size: 16, color: Tokens.onAccent),
                 Text(
                   label,
                   style: Tokens.body.copyWith(

@@ -15,6 +15,7 @@ import '../../../studio/app_settings.dart';
 import '../../../studio/settings_restore.dart';
 import '../../../ui/glyphs.dart';
 import '../../../ui/widgets/controls/board_rows.dart';
+import '../../../ui/widgets/controls/phone_rows.dart';
 import '../licenses_panel.dart';
 import '../settings_scope.dart';
 import 'anchored_rows.dart';
@@ -63,6 +64,24 @@ class LoggingSection extends StatelessWidget {
               child: SettingTile(
                 title: entry.title,
                 description: entry.description,
+                phoneValue:
+                    boardLevels
+                        .where((l) => l.$1 == settings.logLevel)
+                        .firstOrNull
+                        ?.$2 ??
+                    settings.logLevel.name,
+                phoneMenu: true,
+                phoneBody: PhoneChoices<LogLevel>(
+                  choices: [
+                    for (final (v, label) in boardLevels)
+                      (value: v, label: label, detail: null, raw: null),
+                  ],
+                  value: settings.logLevel,
+                  onPick: (level) {
+                    scope.player.setLogLevel(level);
+                    settings.recordLogLevel(level);
+                  },
+                ),
                 trailing: BoardSegments<LogLevel>(
                   label: entry.title,
                   options: boardLevels,

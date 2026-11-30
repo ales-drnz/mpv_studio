@@ -7,6 +7,7 @@ import '../pill_menu_item.dart';
 import 'control_metrics.dart';
 import 'setting_tile.dart';
 import 'board_rows.dart';
+import 'phone_rows.dart';
 
 /// Title (+ description) with a full-width [AppDropdown] beneath.
 class DropdownRow<T> extends StatelessWidget {
@@ -56,26 +57,38 @@ class DropdownRow<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (boardRows(context)) {
+      final choices = <BoardChoice<T>>[
+        for (final i in items)
+          if (i.value case final T v)
+            (
+              value: v,
+              label: _textOf(i.child).$1,
+              detail: _textOf(i.child).$2,
+              raw: _raw(v),
+            ),
+      ];
       return SettingTile(
         title: label,
         description: description,
         enabled: enabled,
+        phoneValue:
+            choices.where((c) => c.value == value).firstOrNull?.label ??
+            hint ??
+            '',
+        phoneMenu: true,
+        phoneBody: PhoneChoices<T>(
+          choices: choices,
+          value: value,
+          onPick: onChanged,
+          enabled: enabled,
+        ),
         trailing: BoardDropdown<T>(
           label: label,
           value: value,
           hint: hint,
           enabled: enabled,
           heading: heading,
-          choices: [
-            for (final i in items)
-              if (i.value case final T v)
-                (
-                  value: v,
-                  label: _textOf(i.child).$1,
-                  detail: _textOf(i.child).$2,
-                  raw: _raw(v),
-                ),
-          ],
+          choices: choices,
           onPick: onChanged,
         ),
       );

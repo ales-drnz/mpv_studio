@@ -111,6 +111,18 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _layout(BuildContext context, BoxConstraints c) {
     final layout = context.layout;
+    // The design board's page on a phone: one page at a time.
+    if (layout.width == WidthClass.compact) {
+      return SettingsBoard(
+        phone: true,
+        phoneList: _open == null,
+        group: _open ?? SettingsGroupId.general,
+        onGroup: _openGroup,
+        onClose: _close,
+        query: _query,
+        searchFocus: _searchField,
+      );
+    }
     // The design board's page on a desktop: wide, with a pointer.
     if (TransportPresence.of(context) &&
         layout.isPointer &&

@@ -96,6 +96,9 @@ void main() {
         palette: palette,
         padding: phoneInsets(s.size),
       );
+      // The list's pill opens the search in the app bar.
+      await tester.tap(find.bySemanticsLabel(RegExp(r'^Search \d+ settings')));
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.enterText(find.byType(TextField).first, 'cache');
       await tester.pumpAndSettle();
       expectNoOverflow(tester);

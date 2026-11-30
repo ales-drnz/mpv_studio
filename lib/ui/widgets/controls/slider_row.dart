@@ -8,6 +8,7 @@ import '../../tokens.dart';
 import 'setting_tile.dart';
 import 'value_badge.dart';
 import 'board_rows.dart';
+import 'phone_rows.dart';
 
 /// Title (+ description) with a full-width custom [AppSlider] beneath and a
 /// numeric readout in the header. Double-tap the slider to reset to
@@ -84,10 +85,39 @@ class SliderRow extends StatelessWidget {
     final s =
         step ??
         (divisions != null ? (max - min) / divisions! : (max - min) / 100);
+    final board = SettingsBoardRows.maybeOf(context);
+    final id = SettingRowId.maybeOf(context)?.id;
+    String bare(double v) {
+      final t = _fmt(v);
+      return RegExp(r'^([−+\-]?[\d.,:]+)').firstMatch(t.trim())?.group(1) ?? t;
+    }
+
+    void stepBy(int dir, {bool fine = false}) {
+      final next = scale == SliderScale.log && min > 0
+          ? _from(_at(clamped) + dir * (fine ? 0.002 : 0.02))
+          : (clamped + dir * s * (fine ? 0.1 : 1)).clamp(min, max);
+      onChanged(next.toDouble());
+      onChangeEnd?.call(next.toDouble());
+    }
+
     return SettingTile(
       title: label,
       description: description,
       enabled: enabled,
+      phoneValue: shown,
+      phoneBody: PhoneNumber(
+        label: label,
+        text: shown,
+        at: _at(clamped),
+        enabled: enabled,
+        onAt: (t) => onChanged(_from(t)),
+        onEnd: onChangeEnd == null ? null : () => onChangeEnd!(value),
+        onStep: stepBy,
+        minText: bare(min),
+        maxText: bare(max),
+        defaultText: id == null ? null : board?.defaultText(id),
+        onReset: id == null ? null : board?.reset(id),
+      ),
       trailing: BoardNumber(
         label: label,
         at: _at(clamped),

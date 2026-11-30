@@ -5,6 +5,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/controls.dart';
 import '../../../ui/widgets/controls/board_rows.dart';
+import '../../../ui/widgets/controls/phone_rows.dart';
 import '../../../ui/widgets/section_body.dart';
 import '../../../util/reactive.dart';
 import '../setting_anchor.dart';
@@ -255,6 +256,22 @@ class DemuxerSection extends StatelessWidget {
   }
 }
 
+const _hlsChoices = <BoardChoice<HlsBitrate>>[
+  (value: HlsBitrate.no, label: 'Off', detail: 'The stream decides', raw: 'no'),
+  (
+    value: HlsBitrate.min,
+    label: 'Lowest bitrate',
+    detail: 'Saves data on metered networks',
+    raw: 'min',
+  ),
+  (
+    value: HlsBitrate.max,
+    label: 'Highest bitrate',
+    detail: 'Best quality the server offers',
+    raw: 'max',
+  ),
+];
+
 /// Prefetch, force seeking (read when the player is created) and the HLS
 /// variant, with the live prefetch state.
 class StreamingSection extends StatelessWidget {
@@ -275,6 +292,17 @@ class StreamingSection extends StatelessWidget {
               child: SettingTile(
                 title: SettingsCatalog.hlsVariant.title,
                 description: SettingsCatalog.hlsVariant.description,
+                phoneValue: switch (v) {
+                  HlsBitrate.no => 'Off',
+                  HlsBitrate.min => 'Lowest',
+                  _ => 'Highest',
+                },
+                phoneMenu: true,
+                phoneBody: PhoneChoices<HlsBitrate>(
+                  choices: _hlsChoices,
+                  value: v,
+                  onPick: (b) => scope.run(() => p.setHlsBitrate(b)),
+                ),
                 trailing: BoardDropdown<HlsBitrate>(
                   label: SettingsCatalog.hlsVariant.title,
                   value: v,

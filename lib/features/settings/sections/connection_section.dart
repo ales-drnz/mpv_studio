@@ -80,6 +80,7 @@ class ConnectionSection extends StatelessWidget {
               path: settings.tlsCaFile,
               unset: 'The system certificates are used.',
               placeholder: 'System certificates',
+              phoneEmpty: 'System',
               pick: pickCertificateFile,
               onChanged: (path) {
                 settings.recordTlsCaFile(path);
@@ -135,6 +136,7 @@ class ConnectionSection extends StatelessWidget {
                   'Press Enter to apply.',
               value: settings.userAgent,
               hint: engineUserAgent,
+              emptyText: engineUserAgent,
               onSubmitted: (agent) {
                 final value = agent.trim();
                 settings.recordUserAgent(value);

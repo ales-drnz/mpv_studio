@@ -74,24 +74,27 @@ void main() {
     expect(find.text(SettingsCatalog.speed.title), findsNothing);
   });
 
-  testWidgets('a search jump on a phone lets go of the search focus', (
+  testWidgets('a row opened from a phone search lets go of the search', (
     tester,
   ) async {
     await pumpSettings(tester, size: '360x780');
-    await tester.tap(find.byType(TextField).first);
+    await tester.tap(find.bySemanticsLabel(RegExp(r'^Search \d+ settings')));
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.enterText(find.byType(TextField).first, 'proxy');
-    await tester.pumpAndSettle();
-    final field = tester.widget<TextField>(find.byType(TextField).first);
-    final search = field.focusNode!;
+    await tester.pump(const Duration(milliseconds: 300));
+    final search = tester
+        .widget<TextField>(find.byType(TextField).first)
+        .focusNode!;
     expect(search.hasFocus, isTrue);
     expect(tester.testTextInput.isVisible, isTrue);
 
-    await tester.tap(find.text('Network \u203a Connection'));
-    await tester.pumpAndSettle();
-    expect(find.text(SettingsCatalog.tlsVerify.title), findsOneWidget);
+    // The proxy opens in place, among the results.
+    await tester.tap(find.text(SettingsCatalog.httpProxy.title));
+    await tester.pump(const Duration(milliseconds: 400));
     expect(search.hasFocus, isFalse);
     // The soft keyboard closes with it.
     expect(tester.testTextInput.isVisible, isFalse);
+    await tester.pump(const Duration(seconds: 9));
   });
 
   testWidgets('a narrow window pushes the group and back closes it', (

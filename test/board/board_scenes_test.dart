@@ -205,8 +205,10 @@ void main() {
     Map<String, Object> memory = const {},
     List<StudioCommand> Function(PlaybackFake player)? commands,
     List<PaletteSource> Function(PlaybackFake player)? sources,
+    InputMode input = InputMode.pointer,
+    EdgeInsets padding = EdgeInsets.zero,
   }) async {
-    setStudioView(tester, size);
+    setStudioView(tester, size, padding: padding);
     usePalette(palette);
     final player = given ?? boardPlayer();
     final rack = RackController(
@@ -272,11 +274,11 @@ void main() {
         values: {'dockOpen': dock, 'dockTab': dockTab, ...memory},
         child: MaterialApp.router(
           debugShowCheckedModeBanner: false,
-          theme: AppTheme.of(palette, input: InputMode.pointer),
+          theme: AppTheme.of(palette, input: input),
           themeAnimationDuration: Duration.zero,
           routerConfig: router,
           builder: (context, child) =>
-              LayoutScope(inputMode: InputMode.pointer, child: child!),
+              LayoutScope(inputMode: input, child: child!),
         ),
       ),
     );
@@ -1347,6 +1349,80 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
     }
     await shot('settings-desktop-light-licenses');
+  });
+
+  /// A phone of the boards: 412 × 915, the system's status bar 32 high
+  /// and its gesture bar 12.
+  Future<SettingsHarness> pumpSettingsPhone(
+    WidgetTester tester, {
+    bool restart = true,
+  }) async {
+    final h = await SettingsHarness.create(live: true);
+    h.settings.recordThemeMode(ThemeMode.system);
+    // Board A waits for a restart; B and C do not.
+    if (restart) {
+      h.settings
+        ..recordForceSeekable(true)
+        ..recordDemuxerCacheDir('/home/user/.cache/mpv-studio');
+    }
+    await h.player.setAudioBuffer(const Duration(milliseconds: 300));
+    await h.player.setPrefetchPlaylist(true);
+    await h.player.setNetworkTimeout(const Duration(seconds: 30));
+    await pumpBoard(
+      tester,
+      section: Section.settings,
+      palette: Palette.dark,
+      dock: false,
+      size: const Size(412, 915),
+      padding: const EdgeInsets.only(top: 32, bottom: 12),
+      input: InputMode.touch,
+      pageFor: (s, player, rack) =>
+          s != Section.settings ? null : h.wrap(const SettingsPage()),
+    );
+    return h;
+  }
+
+  testWidgets('settings phone A: the groups', (tester) async {
+    await pumpSettingsPhone(tester);
+    await shot('settings-phone-dark-a');
+    await tester.pump(const Duration(seconds: 9));
+  });
+
+  testWidgets('settings phone B: Network, the HLS variant open', (
+    tester,
+  ) async {
+    await pumpSettingsPhone(tester, restart: false);
+    await tester.tap(find.bySemanticsLabel(RegExp('^Network')).first);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('HLS variant'));
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await shot('settings-phone-dark-b');
+    await tester.pump(const Duration(seconds: 9));
+  });
+
+  testWidgets('settings phone C: the search, the output buffer open', (
+    tester,
+  ) async {
+    await pumpSettingsPhone(tester, restart: false);
+    await tester.tap(find.bySemanticsLabel(RegExp('^Search')).first);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.enterText(find.byType(EditableText).first, 'buffer');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.textContaining('Audio queued at the device'));
+    await tester.pump(const Duration(milliseconds: 100));
+    // The caret back in the search, at its end.
+    await tester.showKeyboard(find.byType(EditableText).first);
+    tester
+        .widget<EditableText>(find.byType(EditableText).first)
+        .controller
+        .selection = const TextSelection.collapsed(offset: 6);
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await shot('settings-phone-dark-c');
+    await tester.pump(const Duration(seconds: 9));
   });
 
   testWidgets('now playing light, panel on Info', (tester) async {

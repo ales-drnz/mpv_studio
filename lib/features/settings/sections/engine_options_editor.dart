@@ -146,11 +146,14 @@ class _EngineOptionsEditorState extends State<EngineOptionsEditor> {
     final canApply = _dirty && errors.isEmpty;
     final count = engineOptionLines(_text.text);
     final mono = Tokens.numeric.copyWith(fontSize: 12);
+    final phone = SettingsBoardRows.maybeOf(context)?.phone ?? false;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
-          margin: const EdgeInsets.fromLTRB(36, 4, 16, 0),
+          margin: phone
+              ? const EdgeInsets.fromLTRB(12, 0, 12, 0)
+              : const EdgeInsets.fromLTRB(36, 4, 16, 0),
           clipBehavior: Clip.antiAlias,
           decoration: ShapeDecoration(
             color: Tokens.inset,
@@ -211,46 +214,64 @@ class _EngineOptionsEditorState extends State<EngineOptionsEditor> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(36, 8, 16, 8),
-          child: Row(
-            spacing: 10,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 12,
-                children: [
-                  Text(count == 1 ? '1 line' : '$count lines', style: mono),
-                  if (errors.isNotEmpty)
-                    Text(
-                      errors.length == 1
-                          ? '1 error'
-                          : '${errors.length} errors',
-                      style: mono.copyWith(color: Tokens.red),
-                    ),
-                  if (warnings > 0)
-                    Text(
-                      warnings == 1 ? '1 warning' : '$warnings warnings',
-                      style: mono.copyWith(color: Tokens.amber),
-                    ),
-                ],
-              ),
-              const Spacer(),
-              if (errors.isNotEmpty)
-                Text(
-                  fixLinesText(errors),
-                  style: Tokens.body.copyWith(
-                    fontSize: 12.5,
-                    color: Tokens.fgFaint,
+          padding: phone
+              ? const EdgeInsets.fromLTRB(12, 8, 12, 0)
+              : const EdgeInsets.fromLTRB(36, 8, 16, 8),
+          child: () {
+            final counts = Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 12,
+              children: [
+                Text(count == 1 ? '1 line' : '$count lines', style: mono),
+                if (errors.isNotEmpty)
+                  Text(
+                    errors.length == 1 ? '1 error' : '${errors.length} errors',
+                    style: mono.copyWith(color: Tokens.red),
                   ),
-                ),
+                if (warnings > 0)
+                  Text(
+                    warnings == 1 ? '1 warning' : '$warnings warnings',
+                    style: mono.copyWith(color: Tokens.amber),
+                  ),
+              ],
+            );
+            final fix = errors.isEmpty
+                ? null
+                : Text(
+                    fixLinesText(errors),
+                    style: Tokens.body.copyWith(
+                      fontSize: 12.5,
+                      color: Tokens.fgFaint,
+                    ),
+                  );
+            final buttons = [
               BoardTextButton(label: 'Revert', onTap: _dirty ? _revert : null),
               BoardTextButton(
                 label: 'Apply on restart',
                 tonal: true,
                 onTap: canApply ? _apply : null,
               ),
-            ],
-          ),
+            ];
+            // A phone has the width for one of the two lines at a time.
+            if (phone) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 6,
+                children: [
+                  Row(children: [counts, const Spacer(), ?fix]),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    spacing: 10,
+                    children: buttons,
+                  ),
+                ],
+              );
+            }
+            return Row(
+              spacing: 10,
+              children: [counts, const Spacer(), ?fix, ...buttons],
+            );
+          }(),
         ),
       ],
     );
@@ -490,6 +511,11 @@ class EngineOptionsBoardRow extends StatelessWidget {
           BoardSettingRow(
             title: entry.title,
             description: entry.description,
+            phoneValue: () {
+              final n = SettingsScope.of(context).settings.rawOptions.length;
+              return n == 1 ? '1 option' : '$n options';
+            }(),
+            phoneBody: const EngineOptionsEditor(),
             controls: BoardTextButton(
               label: 'mpv option reference',
               glyph: Glyphs.book,
@@ -503,7 +529,8 @@ class EngineOptionsBoardRow extends StatelessWidget {
               },
             ),
           ),
-          const EngineOptionsEditor(),
+          if (!(SettingsBoardRows.maybeOf(context)?.phone ?? false))
+            const EngineOptionsEditor(),
         ],
       ),
     );

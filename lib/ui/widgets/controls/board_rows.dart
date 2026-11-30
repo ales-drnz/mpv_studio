@@ -8,6 +8,7 @@ import '../../glyphs.dart';
 import '../../tokens.dart';
 import '../button_group.dart';
 import '../focus_ring.dart';
+import 'phone_rows.dart';
 
 // The settings rows as the design board draws them: a dot for "changed",
 // the title and its help, the reset slot, and a column of controls 320
@@ -32,8 +33,21 @@ class SettingsBoardRows extends InheritedWidget {
     required this.isFirstSection,
     this.hidesEmpty = false,
     this.reservedBottom = 0,
+    this.phone = false,
+    this.lastVisible,
+    this.sectionLabel,
     required super.child,
   });
+
+  /// The label over a section on a phone, by its name; the plain name
+  /// when null.
+  final Widget Function(String section)? sectionLabel;
+
+  /// The rows of a phone: the value on the right, opening in place.
+  final bool phone;
+
+  /// The last row the filters keep in a section, by the section's name.
+  final String? Function(String section)? lastVisible;
 
   /// How much of the page's bottom something covers (the restart bar):
   /// a menu opens above its field rather than under it.
@@ -77,6 +91,7 @@ class SettingsBoardRows extends InheritedWidget {
       old.revision != revision ||
       old.query != query ||
       old.hidesEmpty != hidesEmpty ||
+      old.phone != phone ||
       old.reservedBottom != reservedBottom;
 }
 
@@ -132,7 +147,16 @@ class BoardSettingRow extends StatefulWidget {
     this.wash,
     this.titleColor,
     this.footer,
+    this.phoneValue,
+    this.phoneBody,
+    this.phoneMenu = false,
   });
+
+  /// On a phone: the value on the right, and what the row opens to
+  /// ([phoneMenu]: choices); without a body the [controls] show.
+  final String? phoneValue;
+  final Widget? phoneBody;
+  final bool phoneMenu;
 
   /// The row's ground while it asks for something (red for an armed
   /// reset): it takes the hover's place.
@@ -162,6 +186,22 @@ class _BoardSettingRowState extends State<BoardSettingRow> {
   @override
   Widget build(BuildContext context) {
     final board = SettingsBoardRows.maybeOf(context)!;
+    if (board.phone) {
+      return PhoneSettingRow(
+        title: widget.title,
+        description: widget.description,
+        value: widget.phoneValue,
+        body: widget.phoneBody,
+        menu: widget.phoneMenu,
+        trailing: widget.phoneBody == null ? widget.controls : null,
+        onTap: widget.onTap,
+        toggled: widget.toggled,
+        enabled: widget.enabled,
+        wash: widget.wash,
+        titleColor: widget.titleColor,
+        footer: widget.footer,
+      );
+    }
     final row = SettingRowId.maybeOf(context);
     final id = row?.id;
     if (id != null && !board.visible(id)) return const SizedBox.shrink();
@@ -196,7 +236,7 @@ class _BoardSettingRowState extends State<BoardSettingRow> {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            if (restart) const _RestartTag(),
+            if (restart) const BoardRestartTag(),
           ],
         ),
         if (description != null && description.isNotEmpty) ...[
@@ -433,8 +473,8 @@ class _ResetButton extends StatelessWidget {
   );
 }
 
-class _RestartTag extends StatelessWidget {
-  const _RestartTag();
+class BoardRestartTag extends StatelessWidget {
+  const BoardRestartTag({super.key});
 
   @override
   Widget build(BuildContext context) => Container(
