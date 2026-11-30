@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/now_playing/widgets/board_parts.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/console/board/log_table.dart';
 import 'package:mpv_studio/features/console/console_page.dart';
 import 'package:mpv_studio/features/console/widgets/console_log_view.dart';
 import 'package:mpv_studio/features/effects/board/effects_board.dart';
@@ -699,6 +700,18 @@ void main() {
         );
       }
       await tester.pumpAndSettle();
+      // The design board's page fills the stage: its command bar ends it,
+      // and following the tail keeps the newest row inside the log.
+      if (find.byType(LogTable).evaluate().isNotEmpty) {
+        final table = find.byType(LogTable);
+        final list = tester.state<ScrollableState>(
+          find.descendant(of: table, matching: find.byType(Scrollable)),
+        );
+        expect(list.position.pixels, list.position.maxScrollExtent);
+        final last = tester.getRect(find.text('line 199'));
+        expect(last.bottom, lessThanOrEqualTo(tester.getRect(table).bottom));
+        return;
+      }
       // The command line ends the page, the gutter above the edge.
       expectPageEnds(tester, 'console');
       // Following the tail, the newest line sits inside the card, above

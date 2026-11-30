@@ -15,6 +15,8 @@ import 'package:mpv_studio/features/effects/board/fx_parts.dart';
 import 'package:mpv_studio/features/effects/board/stage_browser.dart';
 import 'package:mpv_studio/features/effects/effects_page.dart';
 import 'package:mpv_studio/features/engine/engine_board.dart';
+import 'package:mpv_studio/features/console/console_log.dart';
+import 'package:mpv_studio/features/console/console_page.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
 import 'package:mpv_studio/ui/widgets/controls/board_rows.dart';
 import 'package:mpv_studio/features/engine/engine_session.dart';
@@ -1417,11 +1419,205 @@ void main() {
     tester
         .widget<EditableText>(find.byType(EditableText).first)
         .controller
-        .selection = const TextSelection.collapsed(offset: 6);
+        .selection = const TextSelection.collapsed(
+      offset: 6,
+    );
     for (var i = 0; i < 3; i++) {
       await tester.pump(const Duration(milliseconds: 200));
     }
     await shot('settings-phone-dark-c');
+    await tester.pump(const Duration(seconds: 9));
+  });
+
+  /// The Console board's player: what mpv answers about the audio
+  /// properties the board completes and explains.
+  PlaybackFake consolePlayer() {
+    final p = boardPlayer();
+    p.rawProperties.addAll({
+      'property-list':
+          'volume,audio-params,audio-samplerate,audio-spdif,'
+          'audio-stream-silence,audio-swresample-o,audio-device,'
+          'audio-buffer,time-pos,demuxer-cache-duration,'
+          'cache-buffering-state',
+      'options':
+          'volume,audio-samplerate,audio-spdif,audio-stream-silence,'
+          'audio-swresample-o,audio-device,audio-buffer',
+      'audio-params':
+          '{"format":"floatp","samplerate":44100,"channels":"stereo",'
+          '"channel-count":2}',
+      'audio-samplerate': '0',
+      'audio-spdif': '',
+      'audio-stream-silence': 'no',
+      'audio-swresample-o': '',
+      'audio-out-params/samplerate': '48000',
+      'option-info/audio-samplerate/type': 'Integer',
+      'option-info/audio-samplerate/min': '0',
+      'option-info/audio-samplerate/max': '768000',
+      'option-info/audio-spdif/type': 'String list',
+      'option-info/audio-stream-silence/type': 'Flag',
+      'option-info/audio-swresample-o/type': 'Key/value list',
+    });
+    return p;
+  }
+
+  DateTime boardTime(String hms) {
+    final [h, m, s] = hms.split(':');
+    final [sec, ms] = s.split('.');
+    return DateTime(
+      2026,
+      11,
+      30,
+      int.parse(h),
+      int.parse(m),
+      int.parse(sec),
+      int.parse(ms),
+    );
+  }
+
+  testWidgets('console dark: Info, a regex, set audio-s completing', (
+    tester,
+  ) async {
+    final player = consolePlayer();
+    final log = ConsoleLog();
+    addTearDown(log.dispose);
+    void addLog(Iterable<(String, LogLevel, String, String)> lines) {
+      for (final (t, level, module, text) in lines) {
+        log.add(
+          MpvLogEntry(prefix: module, level: level, text: text),
+          at: boardTime(t),
+        );
+      }
+    }
+
+    // The commands at the board's times, their answers a millisecond on.
+    var now = boardTime('16:42:12.005');
+    DateTime clock() {
+      final t = now;
+      now = now.add(const Duration(milliseconds: 1));
+      return t;
+    }
+
+    addLog(consoleBoardLog.take(17));
+    await pumpBoard(
+      tester,
+      section: Section.console,
+      palette: Palette.dark,
+      dock: false,
+      given: player,
+      pageFor: (s, p, rack) => s != Section.console
+          ? null
+          : ConsoleView(player: p, log: log, clock: clock),
+    );
+    final field = find.byType(EditableText).last;
+    for (final (_, line, at, _) in consoleBoardCommands) {
+      now = boardTime(at);
+      await tester.enterText(field, line);
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    addLog(consoleBoardLog.skip(17));
+    await tester.pump(const Duration(milliseconds: 100));
+    // The search: a regex over the audio outputs.
+    await tester.tap(find.bySemanticsLabel('Regular expression'));
+    await tester.enterText(
+      find.byType(EditableText).first,
+      'ao/(pipewire|alsa)',
+    );
+    // Desktop fields select what they get on focus: the caret at the end.
+    void caretAtEnd(Finder f) {
+      final c = tester.widget<EditableText>(f).controller;
+      c.selection = TextSelection.collapsed(offset: c.text.length);
+    }
+
+    caretAtEnd(find.byType(EditableText).first);
+    await tester.pump(const Duration(milliseconds: 100));
+    // The cache warning selected.
+    await tester.tap(
+      find.text('Cache is not responding - slow/stuck network connection?'),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    caretAtEnd(find.byType(EditableText).first);
+    StatusNotesScope.read(
+      tester.element(find.byType(ConsoleView)),
+    )!.show('Log copied · 25 lines');
+    // set audio-s, the completion open on it.
+    await tester.showKeyboard(field);
+    await tester.enterText(field, 'set audio-s');
+    caretAtEnd(field);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await shot('console-desktop-dark');
+    await tester.pump(const Duration(seconds: 9));
+  });
+
+  testWidgets('console dark: History and Watches', (tester) async {
+    final player = consolePlayer();
+    player.rawProperties.addAll({
+      'time-pos': '123.480000',
+      'demuxer-cache-duration': '12.400000',
+      'demuxer-readahead-secs': '20.000000',
+      'cache-buffering-state': '100',
+      'volume': '70.000000',
+    });
+    final log = ConsoleLog();
+    addTearDown(log.dispose);
+    var now = boardTime('16:38:02.000');
+    DateTime clock() {
+      final t = now;
+      now = now.add(const Duration(milliseconds: 1));
+      return t;
+    }
+
+    await pumpBoard(
+      tester,
+      section: Section.console,
+      palette: Palette.dark,
+      dock: false,
+      given: player,
+      pageFor: (s, p, rack) => s != Section.console
+          ? null
+          : ConsoleView(player: p, log: log, clock: clock),
+    );
+    final field = find.byType(EditableText).last;
+    for (final (at, line) in const [
+      (
+        '16:38:02.000',
+        'loadfile "smb://nas.local/music/Halvorsen Trio/04 Wintering.flac" '
+            'append+play',
+      ),
+      ('16:40:51.000', 'af add lavfi=[aecho]'),
+      ('16:42:12.005', 'set volume 70'),
+      ('16:42:13.140', 'get audio-params'),
+    ]) {
+      now = boardTime(at);
+      await tester.enterText(field, line);
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.tap(find.bySemanticsLabel(RegExp('^History')));
+    await tester.pump(const Duration(milliseconds: 100));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(find.text('get audio-params').last));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.byTooltip('Pin'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await mouse.moveTo(tester.getCenter(find.text('get audio-params').last));
+    await tester.pump(const Duration(milliseconds: 300));
+    await shot('console-desktop-dark-history');
+
+    await mouse.moveTo(Offset.zero);
+    await tester.tap(find.bySemanticsLabel(RegExp('^Watches')));
+    player.rawProperties['audio-params'] =
+        '{"format":"floatp","samplerate":44100,"channel-count":2}';
+    await tester.pump(const Duration(milliseconds: 300));
+    player.rawProperties['audio-params'] =
+        '{"format":"float","samplerate":48000,"channel-count":2}';
+    await tester.pump(const Duration(milliseconds: 300));
+    await shot('console-desktop-dark-watches');
+    await tester.tap(find.bySemanticsLabel(RegExp('^Reference')));
     await tester.pump(const Duration(seconds: 9));
   });
 

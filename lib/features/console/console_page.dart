@@ -1,10 +1,29 @@
+import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
+import 'dart:math' as math;
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../shell/sections.dart';
+import '../../shell/status_notes.dart';
 import '../../studio/player_scope.dart';
+import '../../ui/glyphs.dart';
+import '../../ui/undo.dart' show isEditingText;
+import '../settings/setting_anchor.dart';
+import '../settings/settings_catalog.dart';
+import 'board/command_line.dart';
+import 'board/console_side.dart';
+import 'board/console_toolbar.dart';
+import 'board/log_table.dart';
+import 'command_catalog.dart';
+import 'console_tokenizer.dart';
+import 'log_search.dart';
+import 'property_reference.dart';
 import '../../ui/layout/layout.dart';
 import '../../ui/tokens.dart';
 import '../../ui/widgets/studio_popover.dart';
@@ -19,6 +38,8 @@ import 'widgets/console_controls.dart';
 import 'widgets/console_log_view.dart';
 import 'widgets/console_side_panel.dart';
 import '../../ui/widgets/studio_snack.dart';
+
+part 'board/console_board_view.dart';
 
 /// The engine console of the app's player.
 class ConsolePage extends StatelessWidget {
@@ -36,6 +57,12 @@ class ConsolePage extends StatelessWidget {
         log: PlayerScope.consoleLogOf(context),
         level: settings.logLevel,
         onLevel: settings.recordLogLevel,
+        onSetting: (id) {
+          SettingsFocus.requested.value = id;
+          StatefulNavigationShell.maybeOf(
+            context,
+          )?.goBranch(Section.settings.index);
+        },
       ),
     );
   }
@@ -57,6 +84,8 @@ class ConsoleView extends StatefulWidget {
     required this.log,
     this.level = LogLevel.info,
     this.onLevel,
+    this.onSetting,
+    this.clock,
   });
 
   final PlayerApi player;
@@ -69,6 +98,13 @@ class ConsoleView extends StatefulWidget {
 
   /// Records a level picked here, the app's single log level setting.
   final ValueChanged<LogLevel>? onLevel;
+
+  /// Opens a setting by its id: the Reference's link to the setting that
+  /// changes a property.
+  final ValueChanged<String>? onSetting;
+
+  /// The time of the commands and their answers; now when not given.
+  final DateTime Function()? clock;
 
   @override
   State<ConsoleView> createState() => _ConsoleViewState();
@@ -85,6 +121,43 @@ class _ConsoleViewState extends State<ConsoleView>
   final _scroll = ScrollController();
   final _input = TextEditingController();
   final _search = TextEditingController();
+  late final DateTime Function() _clock = widget.clock ?? DateTime.now;
+
+  // ---- the board's state -----------------------------------------
+  final _searchFocus = FocusNode(debugLabel: 'console search');
+  final _logFocus = FocusNode(debugLabel: 'console log');
+  LogSearch _find = LogSearch.none;
+  int _hit = 0;
+  bool _onlyMatching = false;
+  bool _wrap = false;
+  Set<String>? _modules;
+  LogLevel? _only;
+  ConsoleLine? _anchor;
+  ConsoleLine? _extent;
+
+  /// The side panel: shown, hidden, or as the width decides (null).
+  bool? _side;
+  ConsoleSideTab _tab = ConsoleSideTab.reference;
+  bool _help = false;
+  final _runs = <HistoryItem>[];
+  final _pinned = <String>[];
+  final _historyFilter = TextEditingController();
+  final _gists = <String, PropertyGist>{};
+  ReferenceInfo? _reference;
+  String? _referenceFor;
+  int _referenceSeq = 0;
+  final _watches = <String>[
+    'time-pos',
+    'audio-params',
+    'demuxer-cache-duration',
+    'cache-buffering-state',
+    'volume',
+  ];
+  final _watched = <String, ({String value, double? fraction, DateTime at})>{};
+  Timer? _watchTimer;
+  final _fieldKey = GlobalKey();
+  final _logBoxKey = GlobalKey();
+  bool _boardShown = false;
   late final FocusNode _inputFocus = FocusNode(onKeyEvent: _onKey);
 
   // Shared by the command field and the popup so a tap on either counts
@@ -131,6 +204,7 @@ class _ConsoleViewState extends State<ConsoleView>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _takeRequest();
     });
+    _search.addListener(_onFind);
     for (final e in widget.log.backlog) {
       _lines.addLast(ConsoleLine.log(e));
     }
@@ -169,6 +243,10 @@ class _ConsoleViewState extends State<ConsoleView>
     _input.dispose();
     _search.dispose();
     _inputFocus.dispose();
+    _searchFocus.dispose();
+    _logFocus.dispose();
+    _historyFilter.dispose();
+    _watchTimer?.cancel();
     super.dispose();
   }
 
@@ -213,6 +291,11 @@ class _ConsoleViewState extends State<ConsoleView>
     }
   }
 
+  /// Updates the board's state; for the part's extension.
+  void _update(VoidCallback f) {
+    if (mounted) setState(f);
+  }
+
   bool _visible(ConsoleLine l) {
     if (l.kind == ConsoleLineKind.log &&
         logSeverity(l.level) > logSeverity(_level)) {
@@ -233,12 +316,13 @@ class _ConsoleViewState extends State<ConsoleView>
   void _clear() {
     if (_lines.isEmpty) return;
     final cleared = List.of(_lines);
-    setState(_lines.clear);
-    showStudioSnack(
-      context,
-      'Log cleared',
-      actionLabel: 'Undo',
-      onAction: () {
+    setState(() {
+      _lines.clear();
+      _anchor = _extent = null;
+    });
+    _say(
+      'Log cleared · ${cleared.length} lines',
+      onUndo: () {
         if (!mounted) return;
         setState(() {
           final since = List.of(_lines);
@@ -255,22 +339,17 @@ class _ConsoleViewState extends State<ConsoleView>
   }
 
   Future<void> _copyAll() async {
-    final text = _lines.where(_visible).map((l) => l.plain).join('\n');
+    final lines = _boardShown
+        ? _boardModel().lines
+        : _lines.where(_visible).toList();
+    final text = lines.map((l) => l.plain).join('\n');
     if (text.isEmpty) {
-      showStudioSnack(
-        context,
-        'Nothing to copy',
-        duration: const Duration(seconds: 2),
-      );
+      _say('Nothing to copy');
       return;
     }
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
-    showStudioSnack(
-      context,
-      'Log copied',
-      duration: const Duration(seconds: 2),
-    );
+    _say('Log copied · ${lines.length} lines');
   }
 
   /// The history newest first, in a menu; the line picked goes to the
@@ -300,7 +379,7 @@ class _ConsoleViewState extends State<ConsoleView>
   Future<void> _run(String raw) async {
     final text = raw.trim();
     if (text.isEmpty) return;
-    _add(ConsoleLine(ConsoleLineKind.input, '› $text'));
+    _add(ConsoleLine(ConsoleLineKind.input, text, at: _clock()));
     _history
       ..remove(text)
       ..add(text);
@@ -308,15 +387,23 @@ class _ConsoleViewState extends State<ConsoleView>
     _input.clear();
     _closePopup();
     _inputFocus.requestFocus();
-    for (final r in await _runner.run(text)) {
+    final at = _clock();
+    final results = await _runner.run(text);
+    for (final r in results) {
       _add(
-        ConsoleLine(switch (r.kind) {
-          ConsoleResultKind.output => ConsoleLineKind.output,
-          ConsoleResultKind.routed => ConsoleLineKind.routed,
-          ConsoleResultKind.error => ConsoleLineKind.error,
-        }, r.text),
+        ConsoleLine(
+          switch (r.kind) {
+            ConsoleResultKind.output => ConsoleLineKind.output,
+            ConsoleResultKind.routed => ConsoleLineKind.routed,
+            ConsoleResultKind.error => ConsoleLineKind.error,
+          },
+          r.text,
+          at: _clock(),
+        ),
       );
     }
+    if (!mounted) return;
+    setState(() => _record(text, at, results));
   }
 
   // ---- completion --------------------------------------------------
@@ -333,6 +420,8 @@ class _ConsoleViewState extends State<ConsoleView>
     // Empty input is valid: it lists every command.
     final result = await _completion.compute(text, cursor);
     if (!mounted || seq != _computeSeq) return; // a newer keystroke won
+    _fetchGists(result);
+    _follow(text, cursor, result);
     if (onNone != null && result.suggestions.isEmpty) {
       onNone();
       return;
@@ -369,6 +458,7 @@ class _ConsoleViewState extends State<ConsoleView>
     final n = _result.suggestions.length;
     if (n == 0) return;
     setState(() => _selected = (_selected + delta) % n);
+    _follow(_input.text, _input.selection.baseOffset, _result);
   }
 
   void _accept(int index) {
@@ -458,6 +548,13 @@ class _ConsoleViewState extends State<ConsoleView>
 
   @override
   Widget build(BuildContext context) {
+    final layout = context.layout;
+    // The design board's page: wide, with a pointer and the transport bar.
+    _boardShown =
+        TransportPresence.of(context) &&
+        layout.isPointer &&
+        !layout.width.below(WidthClass.expanded);
+    if (_boardShown) return _board(context);
     final visible = _lines.where(_visible).toList(growable: false);
     return CallbackShortcuts(
       bindings: {

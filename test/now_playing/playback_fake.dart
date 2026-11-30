@@ -96,6 +96,49 @@ class PlaybackFake extends FakePlayer {
 
   @override
   Future<void> jump(int index) async => calls.add('jump $index');
+
+  @override
+  Future<void> add(Media media) async {
+    calls.add('add ${media.uri}');
+    emit(
+      (s) => s.copyWith(
+        playlist: Playlist([
+          ...s.playback.playlist.items,
+          media,
+        ], index: s.playback.playlist.index),
+      ),
+    );
+  }
+
+  /// Records the command; refuses `af` as the engine does.
+  @override
+  Future<void> sendRawCommand(List<String> args) async {
+    calls.add('sendRawCommand ${args.join(' ')}');
+    if (args.contains('af')) {
+      throw ArgumentError.value(
+        'af',
+        'args',
+        'Command `af` is owned by the effects chain. Use '
+            'Player.setAudioEffects',
+      );
+    }
+  }
+
+  /// What [getRawProperty] answers, by name; [setRawProperty] writes it.
+  final rawProperties = <String, String>{};
+
+  @override
+  Future<String?> getRawProperty(String name) async => rawProperties[name];
+
+  @override
+  Future<void> setRawProperty(String name, String value) async {
+    calls.add('setRawProperty $name $value');
+    rawProperties[name] = value;
+  }
+
+  @override
+  void setLogLevel(LogLevel level) =>
+      calls.add('setLogLevel ${level.mpvValue}');
 }
 
 /// The streams of a [PlaybackFake]: the shared fake's, plus the ones the

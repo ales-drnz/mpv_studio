@@ -1,6 +1,8 @@
 // Generated from the design board's _src/common.py (envelope seed 7,
 // spectrum seed 3): the same data the board draws.
 
+import 'package:mpv_audio_kit/mpv_audio_kit.dart' show LogLevel;
+
 /// The board's waveform envelope: one peak, 0 to 1, per bar.
 const boardEnvelope = <double>[
   0.0600,
@@ -433,4 +435,110 @@ const boardSpectrumDb = <double>[
   -39.705,
   -38.669,
   -37.880,
+];
+
+/// The Console board's log (tools-sys/console-desktop-dark): the time, the
+/// level, the module and the message of each engine line; the commands
+/// and their answers come from running them, at the times in
+/// [consoleBoardCommands].
+const consoleBoardLog = <(String, LogLevel, String, String)>[
+  (
+    '16:42:07.112',
+    LogLevel.info,
+    'cplayer',
+    'Playing: smb://nas.local/music/Halvorsen Trio/Paper Lanterns/03 Paper Lanterns.flac',
+  ),
+  (
+    '16:42:07.140',
+    LogLevel.v,
+    'stream',
+    'Opening smb://nas.local/music/Halvorsen Trio/Paper Lanterns/03 Paper Lanterns.flac',
+  ),
+  ('16:42:07.188', LogLevel.v, 'demux', 'Trying demuxers for level=normal.'),
+  (
+    '16:42:07.190',
+    LogLevel.info,
+    'demux',
+    'Detected file format: flac (FLAC (Free Lossless Audio Codec))',
+  ),
+  (
+    '16:42:07.203',
+    LogLevel.info,
+    'cplayer',
+    " (+) Audio --aid=1 'Paper Lanterns' (flac 2ch 44100Hz)",
+  ),
+  ('16:42:07.204', LogLevel.info, 'cplayer', 'File tags:'),
+  ('16:42:07.204', LogLevel.info, 'cplayer', ' Artist: Halvorsen Trio'),
+  ('16:42:07.205', LogLevel.info, 'cplayer', ' Title: Paper Lanterns'),
+  ('16:42:07.228', LogLevel.v, 'ao', "Trying audio driver 'pipewire'"),
+  (
+    '16:42:07.231',
+    LogLevel.v,
+    'ao/pipewire',
+    'requested format: 48000 Hz, stereo channels, float',
+  ),
+  (
+    '16:42:07.236',
+    LogLevel.warn,
+    'ao/pipewire',
+    'Could not set buffer size to 0.200 s, using 0.170 s',
+  ),
+  (
+    '16:42:07.240',
+    LogLevel.info,
+    'cplayer',
+    'AO: [pipewire] 48000Hz stereo 2ch float',
+  ),
+  (
+    '16:42:07.241',
+    LogLevel.v,
+    'af',
+    '[lavrresample] 44100Hz stereo s16 -> 48000Hz stereo float',
+  ),
+  ('16:42:07.244', LogLevel.v, 'af', '[loudnorm] I=-18:TP=-1:LRA=11'),
+  (
+    '16:42:09.876',
+    LogLevel.warn,
+    'cache',
+    'Cache is not responding - slow/stuck network connection?',
+  ),
+  (
+    '16:42:10.002',
+    LogLevel.error,
+    'stream',
+    'smb2_read: STATUS_IO_TIMEOUT, retrying (1/3)',
+  ),
+  ('16:42:10.420', LogLevel.info, 'stream', 'Reconnected after 418 ms'),
+  // set volume 70, get audio-params
+  (
+    '16:42:14.512',
+    LogLevel.warn,
+    'ao/alsa',
+    "Device 'hw:1,0' is busy, skipping",
+  ),
+  (
+    '16:42:15.300',
+    LogLevel.error,
+    'ao/pipewire',
+    'Underrun: 1024 frames dropped',
+  ),
+  (
+    '16:42:15.302',
+    LogLevel.info,
+    'cplayer',
+    'Audio underrun recovered, buffer refilled in 34 ms',
+  ),
+  (
+    '16:42:18.044',
+    LogLevel.info,
+    'cplayer',
+    'audio-params changed: float 48000 Hz stereo',
+  ),
+];
+
+/// The commands on the Console board, after the log line they follow,
+/// with the time of the command and of its answer.
+const consoleBoardCommands = <(int, String, String, String)>[
+  (17, 'set volume 70', '16:42:12.005', '16:42:12.006'),
+  (17, 'get audio-params', '16:42:13.140', '16:42:13.141'),
 ];

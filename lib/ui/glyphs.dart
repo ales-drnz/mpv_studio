@@ -659,6 +659,23 @@ abstract final class Glyphs {
     GlyphRect(9.0, 9.0, 11.0, 11.0, r: 2.0),
     GlyphPath('M5 15V6a2 2 0 0 1 2-2h8'),
   ]);
+  static const pushpin = Glyph([
+    GlyphPath('M12 16v5M8.5 3h7l-1 6 3.5 4h-12L9.5 9z'),
+  ]);
+  static const followLog = Glyph([GlyphPath('M12 4v11M7 10l5 5 5-5M5 20h14')]);
+  static const history = Glyph([
+    GlyphPath('M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5'),
+    GlyphPath('M3.5 3.5v5h5M12 7.5V12l3 2'),
+  ]);
+  static const eye = Glyph([
+    GlyphPath(
+      'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z',
+    ),
+    GlyphCircle(12.0, 12.0, 3.0),
+  ]);
+  static const wrapLines = Glyph([
+    GlyphPath('M4 6h16M4 12h13a3 3 0 0 1 0 6h-4M15 16l-2 2 2 2M4 18h5'),
+  ]);
   static const external = Glyph([
     GlyphPath(
       'M14 4h6v6M10 14L20 4M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4',

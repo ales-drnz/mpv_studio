@@ -115,7 +115,7 @@ void main() {
     addTearDown(() => StudioLog.detach(log));
     final failing = SourceResolverChain([(_) => throw StateError('expired')]);
     await failing(_first('https://pms.test/a.mp3?X-Plex-Token=secret'));
-    final line = log.backlog.single.text;
+    final line = log.backlog.single.entry.text;
     expect(line, contains('https://pms.test/a.mp3'));
     expect(line, isNot(contains('secret')));
   });

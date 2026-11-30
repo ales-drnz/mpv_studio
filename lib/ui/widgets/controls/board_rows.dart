@@ -1443,6 +1443,10 @@ class _BoardDropdownState<T> extends State<BoardDropdown<T>> {
 
 /// Connected segments as the board draws them (`group sm`): 32 high, the
 /// one picked in the accent.
+///
+/// The Console's level row is the same control with more on it: a [lead]
+/// mark before each label, a [count] after it, the options [excluded]
+/// drawn as an outline only, and an Alt-click ([onAlt]) beside the click.
 class BoardSegments<T> extends StatelessWidget {
   const BoardSegments({
     super.key,
@@ -1451,6 +1455,10 @@ class BoardSegments<T> extends StatelessWidget {
     required this.selected,
     required this.onPick,
     this.enabled = true,
+    this.lead,
+    this.count,
+    this.excluded,
+    this.onAlt,
   });
 
   final String label;
@@ -1459,9 +1467,22 @@ class BoardSegments<T> extends StatelessWidget {
   final ValueChanged<T> onPick;
   final bool enabled;
 
+  /// A mark before the label, drawn for the segment picked or not.
+  final Widget Function(T value, bool on)? lead;
+
+  /// A figure after the label, or none.
+  final String? Function(T value)? count;
+
+  /// The options left out: no fill, an outline, the text faint.
+  final bool Function(T value)? excluded;
+
+  /// An Alt-click on an option.
+  final ValueChanged<T>? onAlt;
+
   @override
   Widget build(BuildContext context) {
     final n = options.length;
+    final rich = lead != null || count != null;
     return Semantics(
       container: true,
       label: label,
@@ -1473,37 +1494,85 @@ class BoardSegments<T> extends StatelessWidget {
             Builder(
               builder: (context) {
                 final on = v == selected;
-                final shape = on
+                final out = !on && (excluded?.call(v) ?? false);
+                final base = on
                     ? Tokens.pill
                     : connectedSegmentShape(
                         first: i == 0,
                         last: i == n - 1,
                         outer: 16,
                       );
+                final shape = out
+                    ? (base as OutlinedBorder).copyWith(
+                        side: BorderSide(
+                          color: Tokens.line2,
+                          strokeAlign: BorderSide.strokeAlignInside,
+                        ),
+                      )
+                    : base;
+                void tap() {
+                  if (onAlt != null && HardwareKeyboard.instance.isAltPressed) {
+                    onAlt!(v);
+                  } else {
+                    onPick(v);
+                  }
+                }
+
+                final figure = count?.call(v);
                 return Semantics(
                   container: true,
                   button: true,
                   selected: on,
-                  label: text,
+                  label: figure == null ? text : '$text, $figure',
                   excludeSemantics: true,
-                  onTap: enabled ? () => onPick(v) : null,
+                  onTap: enabled ? tap : null,
                   child: Material(
-                    color: on ? Tokens.accent : Tokens.tonal,
+                    color: on
+                        ? Tokens.accent
+                        : out
+                        ? Colors.transparent
+                        : Tokens.tonal,
                     shape: shape,
                     child: InkWell(
-                      onTap: enabled ? () => onPick(v) : null,
+                      onTap: enabled ? tap : null,
                       customBorder: shape,
                       child: Container(
                         height: 32,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        padding: rich
+                            ? EdgeInsets.only(
+                                left: i == 0 ? 12 : 9,
+                                right: i == n - 1 ? 12 : 9,
+                              )
+                            : const EdgeInsets.symmetric(horizontal: 12),
                         alignment: Alignment.center,
-                        child: Text(
-                          text,
-                          style: Tokens.body.copyWith(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: on ? Tokens.onAccent : Tokens.onTonal,
-                          ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 6,
+                          children: [
+                            ?lead?.call(v, on),
+                            Text(
+                              text,
+                              style: Tokens.body.copyWith(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: on
+                                    ? Tokens.onAccent
+                                    : out
+                                    ? Tokens.fgFaint
+                                    : Tokens.onTonal,
+                              ),
+                            ),
+                            if (figure != null)
+                              Text(
+                                figure,
+                                style: Tokens.numeric.copyWith(
+                                  fontSize: 11.5,
+                                  color: on
+                                      ? Tokens.onAccent.withValues(alpha: 0.75)
+                                      : Tokens.fgDim,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     ),

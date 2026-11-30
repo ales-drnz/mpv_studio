@@ -1060,13 +1060,34 @@ class KeyCap extends StatelessWidget {
       color: Tokens.fgDim,
     );
     final drawn = _drawn[label];
+    // Two drawn keys in one cap: "↑ ↓".
+    final pair = label.split(' ');
+    final drawnPair =
+        drawn == null && pair.length > 1 && pair.every(_drawn.containsKey);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: ShapeDecoration(
         color: Tokens.surface4,
         shape: Tokens.shape(6),
       ),
-      child: drawn == null
+      child: drawnPair
+          ? SizedBox(
+              height: fontSize * 1.3,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 3,
+                children: [
+                  for (final k in pair)
+                    GlyphIcon(
+                      _drawn[k]!,
+                      size: fontSize,
+                      strokeWidth: 2.4,
+                      color: Tokens.fgDim,
+                    ),
+                ],
+              ),
+            )
+          : drawn == null
           ? Text(label, style: style)
           : SizedBox(
               height: fontSize * 1.3,
