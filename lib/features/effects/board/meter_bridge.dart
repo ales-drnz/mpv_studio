@@ -25,7 +25,11 @@ class MeterBridge extends StatefulWidget {
     required this.onReset,
     required this.onSettings,
     this.onAddMeter,
+    this.thisFile = true,
   });
+
+  /// Whether the scan of the file playing shows.
+  final bool thisFile;
 
   /// The levels into the chain and out of it.
   final SideLevels? input, output;
@@ -187,7 +191,7 @@ class _MeterBridgeState extends State<MeterBridge> {
             faint: true,
             color: Tokens.amber,
           ),
-          ..._thisFile(),
+          if (widget.thisFile) ..._thisFile(),
           const Spacer(),
           Row(
             spacing: 6,

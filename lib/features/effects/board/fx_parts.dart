@@ -152,7 +152,7 @@ class FxKey extends StatelessWidget {
         color: Tokens.surface4,
         shape: Tokens.shape(5),
       ),
-      child: Text(
+      child: monoText(
         label,
         style: Tokens.numeric.copyWith(
           fontSize: 10.5,
@@ -718,8 +718,12 @@ Widget monoText(
   int? maxLines,
   TextAlign? textAlign,
 }) {
-  const drawn = {'→': Glyphs.arrowRight, '↵': Glyphs.enterKey};
-  if (!text.contains(RegExp('[→↵]'))) {
+  const drawn = {
+    '→': Glyphs.arrowRight,
+    '↵': Glyphs.enterKey,
+    '⇧': Glyphs.shiftKey,
+  };
+  if (!text.contains(RegExp('[→↵⇧]'))) {
     return Text(text, style: style, maxLines: maxLines, textAlign: textAlign);
   }
   final size = style.fontSize ?? 12;

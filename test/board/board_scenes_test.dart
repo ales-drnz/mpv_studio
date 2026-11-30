@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:mpv_studio/audio/biquad.dart';
 import 'package:mpv_studio/features/effects/board/effects_board.dart';
 import 'package:mpv_studio/features/effects/board/fx_parts.dart';
+import 'package:mpv_studio/features/effects/board/stage_browser.dart';
 import 'package:mpv_studio/features/effects/effects_page.dart';
 import 'package:mpv_studio/features/effects/rack_environment.dart';
 import 'package:mpv_studio/features/effects/saved_chains.dart';
@@ -775,6 +776,242 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
     }
     await shot('effects-desktop-dark');
+  });
+
+  testWidgets('effects light: Compressor on B, Crossfeed removed, naming', (
+    tester,
+  ) async {
+    final shelf = BiquadResponse.lowShelf(120, 4.5);
+    Stream<PcmFrame> taps(AudioFilter f, int i, TapSide side) =>
+        switch ((f, side)) {
+          (AudioFilter.bass, TapSide.pre) => boardTap(
+            level: (-9, -10),
+            hold: (-4.1, -4.6),
+          ),
+          (AudioFilter.bass, TapSide.post) => boardTap(
+            level: (-8, -9),
+            hold: (-3.9, -4.4),
+            eq: shelf,
+          ),
+          (AudioFilter.acompressor, TapSide.pre) => boardTap(
+            level: (-8, -9),
+            hold: (-3.9, -4.4),
+          ),
+          (AudioFilter.acompressor, TapSide.post) => boardTap(
+            level: (-8.2, -9.2),
+            hold: (-5.6, -6.1),
+          ),
+          (AudioFilter.treble, _) => boardTap(
+            level: (-9.5, -10.2),
+            hold: (-5.6, -6.1),
+          ),
+          _ => const Stream.empty(),
+        };
+    const night = [
+      BassEffect(gain: 4.5, frequency: 120, width: 0.71),
+      AcompressorEffect(threshold: 0.125, ratio: 2),
+      CrossfeedEffect(enabled: false, strength: 0.2),
+      Ebur128Effect(metadata: true),
+      TrebleEffect(gain: -1.5, frequency: 8000),
+    ];
+    await pumpBoard(
+      tester,
+      section: Section.effects,
+      palette: Palette.light,
+      dock: false,
+      stages: night,
+      pageFor: (s, player, rack) => s != Section.effects
+          ? null
+          : RackEnvironment(
+              taps: taps,
+              pcm: boardTap(level: (-7.5, -8.2), hold: (-3.2, -3.6)),
+              spectrum: const SpectrumSettings(),
+              loudness: Stream.value(
+                const Loudness(
+                  momentary: -15.8,
+                  shortTerm: -16.4,
+                  integrated: -16.9,
+                  range: 6.2,
+                ),
+              ),
+              child: SignalChainView(
+                rack: rack,
+                chains: MemoryChainLibrary(
+                  initial: {
+                    'Late jazz': const [BassEffect(gain: 2)],
+                    'Podcast': const [AcompressorEffect(ratio: 3)],
+                    'Flat': const [],
+                    'Car': const [TrebleEffect(gain: 2)],
+                    'Vinyl warmth': const [BassEffect(gain: 3)],
+                    'Night listening': night,
+                  },
+                ),
+                signal: BoardSignal(
+                  ports: const RackPorts(
+                    input: 'FLAC 96k/24',
+                    inputDetail: '2 ch · float',
+                    output: '→ volume → PipeWire 48k',
+                    rate: 96000,
+                  ),
+                  target: -16,
+                  scan: LoudnessScan(
+                    state: LoudnessScanState.ready,
+                    integrated: -11.2,
+                    range: 7.4,
+                    truePeak: math.pow(10, 0.4 / 20).toDouble(),
+                  ),
+                  onResetIntegrated: () {},
+                ),
+              ),
+            ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('Compressor'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.bySemanticsLabel('Compare: setting B'));
+    await tester.pump(const Duration(milliseconds: 300));
+    Future<void> pick(Future<void> Function() open, String item) async {
+      await open();
+      await tester.pump(const Duration(seconds: 1));
+      Navigator.of(tester.element(find.text(item).last)).pop(
+        tester
+            .widget<PopupMenuItem<Object?>>(
+              find.ancestor(
+                of: find.text(item).last,
+                matching: find.byWidgetPredicate((w) => w is PopupMenuItem),
+              ),
+            )
+            .value,
+      );
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    await pick(
+      () => tester.tap(find.bySemanticsLabel(RegExp('^Stage preset'))),
+      'Gentle glue',
+    );
+    Future<void> type(String label, String text) async {
+      final value = find.byWidgetPredicate(
+        (w) => w is EditableValue && w.label == label,
+      );
+      await tester.tap(value);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(value);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.enterText(find.byType(TextField).last, text);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    await type('Ratio', '4');
+    await type('Makeup', '3');
+    await pick(() async {
+      final g = await tester.startGesture(
+        tester.getCenter(find.text('Crossfeed')),
+        buttons: kSecondaryMouseButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await g.up();
+    }, 'Remove');
+    await tester.tap(find.bySemanticsLabel('Save as a new chain'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(
+      find.byType(TextField).last,
+      'Night listening · sofa',
+    );
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await shot('effects-desktop-light');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(seconds: 9));
+  });
+
+  testWidgets('effects dark: the stage browser at 02, "comp"', (tester) async {
+    recentStages.value = const ['bass', 'alimiter', 'firequalizer', 'haas'];
+    addTearDown(() => recentStages.value = const []);
+    Stream<PcmFrame> taps(AudioFilter f, int i, TapSide side) =>
+        switch ((f, side)) {
+          (AudioFilter.bass, TapSide.pre) => boardTap(
+            level: (-9, -10),
+            hold: (-4.1, -4.6),
+          ),
+          (AudioFilter.bass, _) => boardTap(
+            level: (-7.5, -8.2),
+            hold: (-3.2, -3.6),
+          ),
+          _ => const Stream.empty(),
+        };
+    await pumpBoard(
+      tester,
+      section: Section.effects,
+      palette: Palette.dark,
+      dock: false,
+      stages: const [
+        BassEffect(gain: 4.5, frequency: 120, width: 0.71),
+        CrossfeedEffect(enabled: false, strength: 0.2),
+        Ebur128Effect(metadata: true),
+        TrebleEffect(gain: -1.5, frequency: 8000),
+      ],
+      pageFor: (s, player, rack) => s != Section.effects
+          ? null
+          : RackEnvironment(
+              taps: taps,
+              pcm: boardTap(level: (-7.5, -8.2), hold: (-3.2, -3.6)),
+              spectrum: const SpectrumSettings(),
+              loudness: Stream.value(
+                const Loudness(
+                  momentary: -15.8,
+                  shortTerm: -16.4,
+                  integrated: -16.9,
+                  range: 6.2,
+                ),
+              ),
+              child: SignalChainView(
+                rack: rack,
+                chains: MemoryChainLibrary(
+                  initial: {
+                    'Night listening': const [
+                      BassEffect(gain: 3, frequency: 120, width: 0.71),
+                    ],
+                  },
+                ),
+                signal: const BoardSignal(
+                  ports: RackPorts(
+                    input: 'FLAC 96k/24',
+                    inputDetail: '2 ch · float',
+                    output: '→ volume → PipeWire 48k',
+                    rate: 96000,
+                  ),
+                  target: -16,
+                ),
+              ),
+            ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    final bass = tester.getRect(
+      find.ancestor(
+        of: find.text('Bass'),
+        matching: find.byWidgetPredicate(
+          (w) => w is SizedBox && w.height == 52,
+        ),
+      ),
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(Offset(bass.center.dx, bass.bottom + 3));
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('Insert a stage here'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await mouse.moveTo(Offset.zero);
+    await tester.enterText(find.byType(TextField).last, 'comp');
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await shot('effects-add-stage-dark');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(seconds: 9));
   });
 
   testWidgets('now playing light, panel on Info', (tester) async {

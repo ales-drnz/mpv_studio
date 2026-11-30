@@ -495,9 +495,8 @@ class _SignalChainViewState extends State<SignalChainView> {
                       history: _history,
                       chains: widget.chains,
                       signal: widget.signal,
-                      adding: _adding == null
-                          ? null
-                          : _catalog(const EdgeInsets.all(Tokens.s16)),
+                      addingAt: _adding,
+                      onCloseAdd: _stopAdding,
                       onAdd: (i) => _add(index: i),
                       onAction: _action,
                     ),

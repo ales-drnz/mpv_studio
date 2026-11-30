@@ -4,15 +4,28 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../../../ui/glyphs.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/focus_ring.dart';
+import '../../../generated/filter_catalog.dart';
 import '../rack_catalog.dart';
 import '../rack_chain.dart';
 import 'board_graph.dart';
 import 'fx_parts.dart';
+import 'stage_browser.dart';
 import 'stage_levels.dart';
 import 'stage_text.dart';
 
 /// What comes into the chain and where it goes: "FLAC 96k/24" with
 /// "2 ch · float", and "→ volume → PipeWire 48k".
+/// The browser docked in the rack: the slot it adds at, the stage before
+/// it, the place shown on the ghost (from 1), the browser itself.
+typedef RackBrowse = ({
+  int index,
+  String? after,
+  int place,
+  StageBrowserModel model,
+  Widget browser,
+  VoidCallback onClose,
+});
+
 @immutable
 class RackPorts {
   const RackPorts({this.input, this.inputDetail, this.output, this.rate});
@@ -54,7 +67,20 @@ class RackColumn extends StatefulWidget {
     required this.onMove,
     required this.onRackMenu,
     this.meterReading,
+    this.gone,
+    this.browse,
+    this.onDropNew,
   });
+
+  /// The stage browser, docked at a slot: the chain shows down to it,
+  /// with the stage focused as a ghost there, and the rest in a line.
+  final RackBrowse? browse;
+
+  /// A stage of the browser dropped on the chain, at an index.
+  final void Function(FilterDescriptor d, int index)? onDropNew;
+
+  /// A stage just removed: a placeholder at its place, with its undo.
+  final ({int index, String text, VoidCallback onUndo})? gone;
 
   final List<RackStage> stages;
   final int? selected;
@@ -83,6 +109,7 @@ class _RackColumnState extends State<RackColumn> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.browse case final b?) return _browsing(b);
     final stages = widget.stages;
     final shown = stages.where((s) => !isMeterStage(s.effect)).length;
     final items = <Widget>[
@@ -93,8 +120,14 @@ class _RackColumnState extends State<RackColumn> {
       ),
     ];
     var n = 0;
+    final gone = widget.gone;
     for (final (i, s) in stages.indexed) {
       items.add(_gap(i));
+      if (gone != null && gone.index == i) {
+        items
+          ..add(_Gone(text: gone.text, onUndo: gone.onUndo))
+          ..add(const SizedBox(height: 6));
+      }
       if (isMeterStage(s.effect)) {
         items.add(
           _draggable(
@@ -126,6 +159,11 @@ class _RackColumnState extends State<RackColumn> {
           ),
         );
       }
+    }
+    if (gone != null && gone.index >= stages.length) {
+      items
+        ..add(const SizedBox(height: 6))
+        ..add(_Gone(text: gone.text, onUndo: gone.onUndo));
     }
     items
       ..add(_gap(stages.length))
@@ -247,6 +285,157 @@ class _RackColumnState extends State<RackColumn> {
     );
   }
 
+  Widget _browsing(RackBrowse b) {
+    final stages = widget.stages;
+    final shown = stages.where((s) => !isMeterStage(s.effect)).length;
+    final items = <Widget>[
+      _Port(
+        label: 'Input',
+        chip: widget.ports.input ?? 'No track',
+        trailing: widget.ports.inputDetail,
+      ),
+    ];
+    var n = 0;
+    for (final s in stages.take(b.index)) {
+      items.add(const SizedBox(height: 6));
+      if (isMeterStage(s.effect)) {
+        items.add(
+          _MeterTap(
+            reading: widget.meterReading,
+            on: s.effect.enabled,
+            onMenu: (at) => widget.onMenu(s.id, at),
+          ),
+        );
+      } else {
+        n++;
+        items.add(
+          _StageTile(
+            index: n,
+            of: shown,
+            effect: s.effect,
+            selected: false,
+            levels: widget.levels[s.id],
+            onTap: () => widget.onSelect(s.id),
+            onPower: () => widget.onPower(s.id),
+            onMenu: (at) => widget.onMenu(s.id, at),
+          ),
+        );
+      }
+    }
+    final rest = stages.skip(b.index).toList();
+    return Container(
+      width: 368,
+      padding: const EdgeInsets.all(12),
+      decoration: ShapeDecoration(
+        color: Tokens.surface,
+        shape: Tokens.shape(Tokens.rMd),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 28,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Row(
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text('Signal chain', style: fxLabel(Tokens.fg)),
+                  ),
+                  const Spacer(),
+                  Semantics(
+                    button: true,
+                    label: 'Close the browser',
+                    excludeSemantics: true,
+                    onTap: b.onClose,
+                    child: InkWell(
+                      onTap: b.onClose,
+                      borderRadius: BorderRadius.circular(6),
+                      child: Row(
+                        spacing: 6,
+                        children: [
+                          const FxKey('Esc'),
+                          Text('close browser', style: fxCap()),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          ListenableBuilder(
+            listenable: b.model,
+            builder: (context, _) {
+              final focus = b.model.focused;
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned(
+                    left: 9,
+                    width: 2,
+                    top: 17,
+                    bottom: focus == null ? 17 : 26,
+                    child: DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: Tokens.lineRef,
+                        shape: Tokens.shape(1),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 28),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ...items,
+                        if (focus != null) ...[
+                          const SizedBox(height: 6),
+                          _Ghost(d: focus, place: b.place, after: b.after),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  left: 20,
+                  top: -8,
+                  width: 2,
+                  height: 8,
+                  child: ColoredBox(color: Tokens.accentDim),
+                ),
+                Positioned.fill(child: b.browser),
+              ],
+            ),
+          ),
+          if (rest.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _MoreBelow(
+              count:
+                  rest.where((s) => !isMeterStage(s.effect)).length +
+                  rest.where((s) => isMeterStage(s.effect)).length,
+              names: [
+                for (final s in rest)
+                  isMeterStage(s.effect) ? '◇' : stageTitle(s.effect),
+              ],
+              onTap: b.onClose,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   /// The gap before the stage at [index]: 6 high, and the insertion
   /// slot while the pointer is over it.
   Widget _gap(int index) {
@@ -265,11 +454,18 @@ class _RackColumnState extends State<RackColumn> {
     );
   }
 
-  Widget _draggable(int id, int index, Widget child) => DragTarget<int>(
-    onWillAcceptWithDetails: (d) => d.data != id,
+  Widget _draggable(int id, int index, Widget child) => DragTarget<Object>(
+    onWillAcceptWithDetails: (d) =>
+        d.data is FilterDescriptor && widget.onDropNew != null ||
+        d.data is int && d.data != id,
     onAcceptWithDetails: (d) {
-      final from = widget.stages.indexWhere((s) => s.id == d.data);
-      if (from >= 0) widget.onMove(from, index);
+      switch (d.data) {
+        case final FilterDescriptor f:
+          widget.onDropNew?.call(f, index);
+        case final int moved:
+          final from = widget.stages.indexWhere((s) => s.id == moved);
+          if (from >= 0) widget.onMove(from, index);
+      }
     },
     builder: (context, candidates, _) => Draggable<int>(
       data: id,
@@ -513,6 +709,7 @@ class _StageTileState extends State<_StageTile> {
         _MicroMeter(
           levels: on ? levels : null,
           reduction: e is AcompressorEffect,
+          makeup: e is AcompressorEffect ? makeupDb(e) : 0,
         ),
         const SizedBox(width: 8),
         FxIconButton(
@@ -598,10 +795,17 @@ class _StageTileState extends State<_StageTile> {
 /// The tile's meter after the stage: two 3 px bars, 24 high; for a
 /// compressor, the gain it takes off, in amber from the top.
 class _MicroMeter extends StatelessWidget {
-  const _MicroMeter({required this.levels, required this.reduction});
+  const _MicroMeter({
+    required this.levels,
+    required this.reduction,
+    this.makeup = 0,
+  });
 
   final StageLevels? levels;
   final bool reduction;
+
+  /// The compressor's makeup, in dB, taken out of its reduction.
+  final double makeup;
 
   @override
   Widget build(BuildContext context) {
@@ -612,7 +816,7 @@ class _MicroMeter extends StatelessWidget {
       if (l == null) {
         v = const [0, 0];
       } else if (reduction) {
-        final gr = gainReduction(l) ?? 0;
+        final gr = gainReduction(l, makeupDb: makeup) ?? 0;
         final f = (-gr / 12).clamp(0.0, 1.0);
         v = [f, f * 0.9];
       } else {
@@ -884,6 +1088,257 @@ class _AddField extends StatelessWidget {
                   const FxKey('/'),
                 ],
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Where a stage was just removed: a hatched row with its undo, for a
+/// few seconds.
+class _Gone extends StatelessWidget {
+  const _Gone({required this.text, required this.onUndo});
+
+  final String text;
+  final VoidCallback onUndo;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 26,
+    clipBehavior: Clip.antiAlias,
+    decoration: ShapeDecoration(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(
+          color: Tokens.line2,
+          strokeAlign: BorderSide.strokeAlignInside,
+        ),
+      ),
+    ),
+    child: CustomPaint(
+      painter: _Hatch(Tokens.line),
+      child: Padding(
+        padding: const EdgeInsets.only(left: 10, right: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: fxCap(),
+              ),
+            ),
+            Semantics(
+              button: true,
+              label: 'Undo: put it back',
+              excludeSemantics: true,
+              onTap: onUndo,
+              child: InkWell(
+                onTap: onUndo,
+                borderRadius: BorderRadius.circular(6),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  child: Text(
+                    'Undo',
+                    style: Tokens.label.copyWith(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0,
+                      color: Tokens.fg,
+                      decoration: TextDecoration.underline,
+                      decorationColor: Tokens.fg,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Thin lines at 135°, 7 apart: the board's hatching.
+class _Hatch extends CustomPainter {
+  _Hatch(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    final p = Paint()
+      ..color = color
+      ..strokeWidth = 1;
+    for (var x = -size.height; x < size.width + 10; x += 7 * 1.414) {
+      canvas.drawLine(Offset(x, size.height), Offset(x + size.height, 0), p);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_Hatch old) => old.color != color;
+}
+
+/// The stage focused in the browser, where it would go: a ghost tile
+/// with a hollow node on the wire.
+class _Ghost extends StatelessWidget {
+  const _Ghost({required this.d, required this.place, this.after});
+
+  final FilterDescriptor d;
+  final int place;
+  final String? after;
+
+  @override
+  Widget build(BuildContext context) {
+    final at = place.toString().padLeft(2, '0');
+    final e = d.create();
+    return Semantics(
+      container: true,
+      label:
+          'Preview: ${stageTitle(e)} at $at${after == null ? '' : ', after $after'}',
+      excludeSemantics: true,
+      child: SizedBox(
+        height: 52,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            _Node(
+              size: 12,
+              child: _Dot(
+                fill: Tokens.surface,
+                ring: Tokens.accent,
+                ringWidth: 2.5,
+              ),
+            ),
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: Tokens.accentWash,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(Tokens.rSm),
+                    side: BorderSide(
+                      color: Tokens.accentDim,
+                      width: 2,
+                      strokeAlign: BorderSide.strokeAlignInside,
+                    ),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 10, right: 8),
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      SizedBox(
+                        width: 16,
+                        child: Text(at, style: fxCap(mono: true)),
+                      ),
+                      GlyphIcon(stageGlyph(e), size: 20, color: Tokens.fg),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              stageTitle(e),
+                              style: Tokens.body.copyWith(
+                                fontSize: 13.5,
+                                height: 1.35,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              after == null
+                                  ? 'at $at'
+                                  : 'at $at · after $after',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Tokens.numeric.copyWith(
+                                fontSize: 11,
+                                height: 1.35,
+                                color: Tokens.fgDim,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const PreviewTag(),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The chain after the slot, folded into a line while the browser shows.
+class _MoreBelow extends StatelessWidget {
+  const _MoreBelow({
+    required this.count,
+    required this.names,
+    required this.onTap,
+  });
+
+  final int count;
+  final List<String> names;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(10),
+      side: BorderSide(
+        color: Tokens.line,
+        strokeAlign: BorderSide.strokeAlignInside,
+      ),
+    );
+    return Semantics(
+      button: true,
+      label: '$count more below: ${names.join(', ')}. Close the browser.',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
+        type: MaterialType.transparency,
+        shape: shape,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: shape,
+          child: Container(
+            height: 30,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Row(
+              spacing: 8,
+              children: [
+                GlyphIcon(Glyphs.fxDown, size: 16, color: Tokens.fgDim),
+                Text(
+                  '$count more below',
+                  style: Tokens.body.copyWith(
+                    fontSize: 12,
+                    color: Tokens.fgDim,
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    names.join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: fxCap(mono: true),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

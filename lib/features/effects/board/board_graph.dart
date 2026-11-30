@@ -464,3 +464,474 @@ class _VMeterPainter extends CustomPainter {
   @override
   bool shouldRepaint(_VMeterPainter old) => true;
 }
+
+/// The output level of a compressor at input [x] (all dB): threshold
+/// [t], ratio [r], knee width [w], makeup [m], with a soft knee.
+double compressorOut(double x, double t, double r, double w, [double m = 0]) {
+  final double y;
+  if (2 * (x - t) < -w) {
+    y = x;
+  } else if (2 * (x - t).abs() <= w) {
+    y = x + (1 / r - 1) * math.pow(x - t + w / 2, 2) / (2 * w);
+  } else {
+    y = t + (x - t) / r;
+  }
+  return y + m;
+}
+
+/// The board's compressor display: the transfer curve from −60 to 0 dB
+/// with the unity line dashed, the curve without the makeup dotted, the
+/// gain reduction as an amber wedge, the knee as a band, the threshold
+/// as a dashed line with its handle (dragged across) and the ratio as a
+/// diamond on the slope (dragged up and down; the wheel sets the knee),
+/// with their readings, and the input now as an amber dot.
+class BoardCompGraph extends StatelessWidget {
+  const BoardCompGraph({
+    super.key,
+    required this.threshold,
+    required this.ratio,
+    required this.knee,
+    required this.makeup,
+    this.input,
+    this.onThreshold,
+    this.onRatio,
+    this.onKnee,
+    this.onEnd,
+    this.enabled = true,
+  });
+
+  /// In dB, as the curve draws them.
+  final double threshold, ratio, knee, makeup;
+
+  /// The level coming in now, in dBFS.
+  final double? input;
+  final ValueChanged<double>? onThreshold, onRatio;
+
+  /// A wheel turn: up is positive.
+  final ValueChanged<int>? onKnee;
+  final VoidCallback? onEnd;
+  final bool enabled;
+
+  /// Where the ratio's handle sits along the input axis.
+  static const double ratioAt = -6;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) {
+      final size = Size(c.maxWidth, c.maxHeight);
+      final geo = _CompGeometry(size);
+      final painter = _CompPainter(this, geo, Tokens.palette);
+      if (onThreshold == null && onRatio == null) {
+        return CustomPaint(size: size, painter: painter);
+      }
+      var ratioDrag = false;
+      void at(Offset p) {
+        if (ratioDrag) {
+          final y = geo.dbAtY(p.dy) - makeup;
+          final below = y - threshold;
+          if (below > 0.05) {
+            onRatio?.call(((ratioAt - threshold) / below).clamp(1.0, 20.0));
+          } else {
+            onRatio?.call(20);
+          }
+        } else {
+          onThreshold?.call(geo.dbAtX(p.dx).clamp(-60.0, 0.0));
+        }
+      }
+
+      return Listener(
+        onPointerSignal: (e) {
+          if (e is PointerScrollEvent && onKnee != null) {
+            onKnee!(e.scrollDelta.dy < 0 ? 1 : -1);
+          }
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onPanStart: (d) {
+            final p = d.localPosition;
+            final diamond = Offset(
+              geo.x(ratioAt),
+              geo.y(compressorOut(ratioAt, threshold, ratio, knee, makeup)),
+            );
+            ratioDrag =
+                (p - diamond).distance < (p.dx - geo.x(threshold)).abs();
+            at(p);
+          },
+          onPanUpdate: (d) => at(d.localPosition),
+          onPanEnd: (_) => onEnd?.call(),
+          child: MouseRegion(
+            cursor: SystemMouseCursors.precise,
+            child: CustomPaint(size: size, painter: painter),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _CompGeometry {
+  _CompGeometry(this.size);
+
+  final Size size;
+
+  double get left => 34;
+  double get right => size.width - 12;
+  double get top => 12;
+  double get bottom => size.height - 22;
+
+  double x(double db) => left + (right - left) * (db + 60) / 60;
+  double y(double db) => bottom - (bottom - top) * (db + 60) / 60;
+  double dbAtX(double px) => (px - left) / (right - left) * 60 - 60;
+  double dbAtY(double py) => (bottom - py) / (bottom - top) * 60 - 60;
+}
+
+class _CompPainter extends CustomPainter {
+  _CompPainter(this.g, this.geo, this.palette);
+
+  final BoardCompGraph g;
+  final _CompGeometry geo;
+  final Palette palette;
+
+  void _text(
+    Canvas canvas,
+    String s,
+    Offset at, {
+    TextAlign align = TextAlign.center,
+    double size = 10,
+    Color? color,
+    bool sans = false,
+  }) {
+    final style = sans
+        ? Tokens.label.copyWith(
+            fontSize: size,
+            fontWeight: FontWeight.w400,
+            letterSpacing: 0,
+            color: color ?? palette.fgFaint,
+          )
+        : Tokens.numeric.copyWith(
+            fontSize: size,
+            color: color ?? palette.fgFaint,
+          );
+    final tp = TextPainter(
+      text: TextSpan(text: s, style: style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final dx = switch (align) {
+      TextAlign.left || TextAlign.start => at.dx,
+      TextAlign.right || TextAlign.end => at.dx - tp.width,
+      _ => at.dx - tp.width / 2,
+    };
+    final base = tp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+    tp.paint(canvas, Offset(dx, at.dy - base));
+    tp.dispose();
+  }
+
+  void _dashed(
+    Canvas canvas,
+    Offset a,
+    Offset b,
+    Paint p,
+    double on,
+    double off,
+  ) {
+    final d = b - a;
+    final len = d.distance;
+    if (len == 0) return;
+    final u = d / len;
+    for (var t = 0.0; t < len; t += on + off) {
+      canvas.drawLine(a + u * t, a + u * math.min(t + on, len), p);
+    }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (geo.right <= geo.left || geo.bottom <= geo.top) return;
+    final t = g.threshold, r = g.ratio, w = g.knee, m = g.makeup;
+    for (var d = -60; d <= 0; d += 6) {
+      final major = d % 12 == 0;
+      final p = Paint()
+        ..color = palette.line
+        ..strokeWidth = major ? 1.2 : 0.8;
+      canvas
+        ..drawLine(
+          Offset(geo.x(d.toDouble()), geo.top),
+          Offset(geo.x(d.toDouble()), geo.bottom),
+          p,
+        )
+        ..drawLine(
+          Offset(geo.left, geo.y(d.toDouble())),
+          Offset(geo.right, geo.y(d.toDouble())),
+          p,
+        );
+      if (major) {
+        final s = d == 0 ? '0' : '−${-d}';
+        _text(
+          canvas,
+          s,
+          Offset(geo.x(d.toDouble()), size.height - 6),
+          align: d == -60
+              ? TextAlign.left
+              : d == 0
+              ? TextAlign.right
+              : TextAlign.center,
+        );
+        _text(
+          canvas,
+          s,
+          Offset(geo.left - 6, geo.y(d.toDouble()) + 3.5),
+          align: TextAlign.right,
+        );
+      }
+    }
+    _text(
+      canvas,
+      'input dB',
+      Offset(geo.right - 2, geo.bottom - 6),
+      align: TextAlign.right,
+      size: 10.5,
+      sans: true,
+    );
+    _text(
+      canvas,
+      'output dB',
+      Offset(geo.left + 6, geo.top + 12),
+      align: TextAlign.left,
+      size: 10.5,
+      sans: true,
+    );
+    _dashed(
+      canvas,
+      Offset(geo.x(-60), geo.y(-60)),
+      Offset(geo.x(0), geo.y(0)),
+      Paint()
+        ..color = palette.lineRef.withValues(alpha: 0.7)
+        ..strokeWidth = 1,
+      4,
+      4,
+    );
+    canvas.save();
+    canvas.clipRect(Rect.fromLTRB(geo.left, geo.top, geo.right, geo.bottom));
+    final xs = [for (var i = 0; i <= 240; i++) -60 + i * 0.25];
+    // The reduction: between unity and the curve without makeup.
+    final from = t - w / 2;
+    final wedge = Path();
+    var first = true;
+    for (final x in xs.where((x) => x >= from)) {
+      final o = Offset(geo.x(x), geo.y(x));
+      first ? wedge.moveTo(o.dx, o.dy) : wedge.lineTo(o.dx, o.dy);
+      first = false;
+    }
+    for (final x in xs.reversed.where((x) => x >= from)) {
+      wedge.lineTo(geo.x(x), geo.y(compressorOut(x, t, r, w)));
+    }
+    wedge.close();
+    canvas.drawPath(
+      wedge,
+      Paint()..color = palette.amber.withValues(alpha: 0.16),
+    );
+    final dots = Paint()
+      ..color = palette.fgFaint
+      ..strokeWidth = 1.2;
+    Offset? last;
+    var run = 0.0;
+    for (final x in xs) {
+      final o = Offset(geo.x(x), geo.y(compressorOut(x, t, r, w)));
+      if (last != null) {
+        // 2 on, 3 off along the curve.
+        final seg = (o - last).distance;
+        if (run % 5 < 2) canvas.drawLine(last, o, dots);
+        run += seg;
+      }
+      last = o;
+    }
+    final curve = Path();
+    for (final (i, x) in xs.indexed) {
+      final o = Offset(
+        geo.x(x),
+        geo.y(math.min(compressorOut(x, t, r, w, m), 0)),
+      );
+      i == 0 ? curve.moveTo(o.dx, o.dy) : curve.lineTo(o.dx, o.dy);
+    }
+    canvas.drawPath(
+      curve,
+      Paint()
+        ..color = g.enabled ? palette.accent : palette.fgFaint
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4,
+    );
+    canvas.drawRect(
+      Rect.fromLTRB(geo.x(t - w / 2), geo.top, geo.x(t + w / 2), geo.bottom),
+      Paint()..color = palette.fg.withValues(alpha: 0.04),
+    );
+    canvas.restore();
+    final tx = geo.x(t);
+    _dashed(
+      canvas,
+      Offset(tx, geo.top),
+      Offset(tx, geo.bottom),
+      Paint()
+        ..color = palette.accent
+        ..strokeWidth = 1.4,
+      5,
+      3,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(tx - 9, geo.top - 2, 18, 14),
+        const Radius.circular(5),
+      ),
+      Paint()..color = palette.accent,
+    );
+    final tick = Paint()
+      ..color = palette.onAccent
+      ..strokeWidth = 1.6;
+    canvas
+      ..drawLine(Offset(tx - 4, geo.top + 5), Offset(tx - 6, geo.top + 5), tick)
+      ..drawLine(
+        Offset(tx + 4, geo.top + 5),
+        Offset(tx + 6, geo.top + 5),
+        tick,
+      );
+    final knee = Offset(tx, geo.y(compressorOut(t, t, r, w, m)));
+    canvas
+      ..drawCircle(knee, 6.5 + 1.25, Paint()..color = palette.surface2)
+      ..drawCircle(knee, 6.5 - 1.25, Paint()..color = palette.accent);
+    // The ratio's diamond on the slope.
+    const rx = BoardCompGraph.ratioAt;
+    final rp = Offset(geo.x(rx), geo.y(compressorOut(rx, t, r, w, m)));
+    canvas.drawCircle(
+      rp,
+      13,
+      Paint()..color = palette.accent.withValues(alpha: 0.14),
+    );
+    final diamond = Path()
+      ..moveTo(rp.dx, rp.dy - 9.2)
+      ..lineTo(rp.dx + 9.2, rp.dy)
+      ..lineTo(rp.dx, rp.dy + 9.2)
+      ..lineTo(rp.dx - 9.2, rp.dy)
+      ..close();
+    canvas
+      ..drawPath(diamond, Paint()..color = palette.surface2)
+      ..drawPath(
+        Path()
+          ..moveTo(rp.dx, rp.dy - 6.4)
+          ..lineTo(rp.dx + 6.4, rp.dy)
+          ..lineTo(rp.dx, rp.dy + 6.4)
+          ..lineTo(rp.dx - 6.4, rp.dy)
+          ..close(),
+        Paint()..color = palette.accent,
+      );
+    void label(Rect box, String s) {
+      final rr = RRect.fromRectAndRadius(box, const Radius.circular(6));
+      canvas
+        ..drawRRect(rr, Paint()..color = palette.surface2)
+        ..drawRRect(
+          rr.deflate(0.5),
+          Paint()
+            ..color = palette.line2
+            ..style = PaintingStyle.stroke,
+        );
+      _text(
+        canvas,
+        s,
+        Offset(box.center.dx, box.top + 15),
+        size: 11,
+        color: palette.fg,
+      );
+    }
+
+    label(
+      Rect.fromLTWH(rp.dx - 60, rp.dy + 12, 48, 22),
+      '${r.toStringAsFixed(1)}:1',
+    );
+    label(
+      Rect.fromLTWH(tx + 8, geo.top + 16, 74, 22),
+      '${t < 0 ? '−' : ''}${t.abs().toStringAsFixed(1)} dB',
+    );
+    if (g.input case final i? when i > -60) {
+      final ly = compressorOut(i, t, r, w, m);
+      final p = Offset(geo.x(i), geo.y(math.min(ly, 0)));
+      canvas
+        ..drawLine(
+          Offset(p.dx, geo.bottom),
+          p,
+          Paint()
+            ..color = palette.amber.withValues(alpha: 0.6)
+            ..strokeWidth = 1,
+        )
+        ..drawCircle(p, 5, Paint()..color = palette.amber);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CompPainter old) => true;
+}
+
+/// The compressor's gain reduction meter: 0 at the top to −12, amber
+/// from the top, the held reduction as a line, the scale beside it.
+class BoardGrMeter extends StatelessWidget {
+  const BoardGrMeter({super.key, required this.reduction, this.hold});
+
+  /// In dB, 0 or below.
+  final double reduction;
+  final double? hold;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 38,
+    child: CustomPaint(
+      size: Size.infinite,
+      painter: _GrPainter(reduction, hold, Tokens.palette),
+    ),
+  );
+}
+
+class _GrPainter extends CustomPainter {
+  _GrPainter(this.gr, this.hold, this.palette);
+
+  final double gr;
+  final double? hold;
+  final Palette palette;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final h = size.height - 10;
+    double y(double d) => 5 + h * (-d.clamp(-12.0, 0.0) / 12);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(0, 5, 12, h),
+        const Radius.circular(2),
+      ),
+      Paint()..color = palette.surface4.withValues(alpha: 0.55),
+    );
+    if (gr < 0) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTRB(0, 5, 12, y(gr)),
+          const Radius.circular(2),
+        ),
+        Paint()..color = palette.amber,
+      );
+    }
+    if (hold case final hd? when hd < 0) {
+      canvas.drawRect(
+        Rect.fromLTWH(0, y(hd), 12, 2),
+        Paint()..color = palette.amber,
+      );
+    }
+    for (final d in const [0, -3, -6, -9, -12]) {
+      final tp = TextPainter(
+        text: TextSpan(
+          text: d == 0 ? '0' : '−${-d}',
+          style: Tokens.numeric.copyWith(fontSize: 9.5, color: palette.fgFaint),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(16, y(d.toDouble()) - tp.height / 2));
+      tp.dispose();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GrPainter old) => true;
+}

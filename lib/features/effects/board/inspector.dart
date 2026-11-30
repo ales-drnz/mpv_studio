@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
@@ -28,6 +30,11 @@ List<StagePreset> stagePresetsOf(AudioEffect e) {
         (name: 'Deep', apply: _bass(6, 60)),
         (name: 'Thin out', apply: _bass(-4, 150)),
       ],
+      AcompressorEffect() => [
+        (name: 'Gentle glue', apply: _comp(-18, 2, 20, 250)),
+        (name: 'Vocal level', apply: _comp(-24, 3, 10, 150)),
+        (name: 'Peak catcher', apply: _comp(-10, 8, 1, 80)),
+      ],
       TrebleEffect() => [
         (name: 'Air', apply: _treble(3, 10000)),
         (name: 'Presence', apply: _treble(2, 5000)),
@@ -52,6 +59,20 @@ List<StagePreset> stagePresetsOf(AudioEffect e) {
 
 AudioEffect Function(AudioEffect) _bass(double gain, double f) =>
     (e) => (e as BassEffect).copyWith(gain: gain, frequency: f);
+
+AudioEffect Function(AudioEffect) _comp(
+  double thresholdDb,
+  double ratio,
+  double attack,
+  double release,
+) =>
+    (e) => (e as AcompressorEffect).copyWith(
+      threshold: math.pow(10, thresholdDb / 20).toDouble(),
+      ratio: ratio,
+      attack: attack,
+      release: release,
+      makeup: 1,
+    );
 
 AudioEffect Function(AudioEffect) _treble(double gain, double f) =>
     (e) => (e as TrebleEffect).copyWith(gain: gain, frequency: f);
@@ -119,12 +140,9 @@ class _StageInspectorState extends State<StageInspector> {
   @override
   Widget build(BuildContext context) {
     final d = descriptorOf(e.filter);
-    final params = [
-      for (final p in d?.params ?? const <ParamSpec>[])
-        if (p is! StringParam || !d!.fileBacked) p,
-    ];
-    final main = params.take(6).toList();
-    final rest = params.skip(6).toList();
+    final (main, rest) = d == null
+        ? (const <ParamSpec>[], const <ParamSpec>[])
+        : boardParams(d);
     final display = _display();
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
@@ -135,7 +153,7 @@ class _StageInspectorState extends State<StageInspector> {
       child: LayoutBuilder(
         builder: (context, c) {
           final below = <Widget>[
-            if (display != null && _isTone) ...[
+            if (display != null && (_isTone || e is AcompressorEffect)) ...[
               const SizedBox(height: 10),
               _tools(),
             ],
@@ -187,7 +205,7 @@ class _StageInspectorState extends State<StageInspector> {
         .toLowerCase();
     final sub = [
       d?.wire ?? e.filterName,
-      if (kind.isNotEmpty) kind,
+      if (kind.isNotEmpty && _isTone) kind,
       '${widget.index.toString().padLeft(2, '0')} / '
           '${widget.count.toString().padLeft(2, '0')}',
     ].join(' · ');
@@ -293,6 +311,8 @@ class _StageInspectorState extends State<StageInspector> {
           (w) => t.copyWith(width: (t.width + w * 0.05).clamp(0.1, 10.0)),
           t.enabled,
         );
+      case AcompressorEffect c:
+        graphic = _compGraph(c);
       default:
         final featured = FeaturedEditor.of(
           e,
@@ -332,11 +352,42 @@ class _StageInspectorState extends State<StageInspector> {
         ),
       ],
     );
+    final comp = e is AcompressorEffect;
     Widget meters() => Padding(
-      padding: const EdgeInsets.only(top: 6),
+      padding: EdgeInsets.only(top: comp ? 12 : 6),
       child: Row(
-        spacing: 8,
-        children: [bars('IN', l?.pre), bars('OUT', l?.post)],
+        spacing: comp ? 12 : 8,
+        children: [
+          if (e case final AcompressorEffect c)
+            Padding(
+              padding: EdgeInsets.zero,
+              child: Column(
+                spacing: 4,
+                children: [
+                  Expanded(
+                    child: BoardGrMeter(
+                      reduction: gainReduction(l, makeupDb: makeupDb(c)) ?? 0,
+                      hold: l == null
+                          ? null
+                          : math.min(0, l.drop - makeupDb(c)),
+                    ),
+                  ),
+                  Text(
+                    'GR',
+                    style: Tokens.label.copyWith(
+                      fontSize: 9.5,
+                      height: 1.35,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0,
+                      color: Tokens.fgFaint,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          bars('IN', l?.pre),
+          bars('OUT', l?.post),
+        ],
       ),
     );
     return Container(
@@ -412,7 +463,111 @@ class _StageInspectorState extends State<StageInspector> {
         : ListenableBuilder(listenable: l, builder: (context, _) => graph());
   }
 
-  Widget _tools() => SizedBox(
+  Widget _compGraph(AcompressorEffect c) {
+    final l = widget.levels;
+    double db(double v) => 20 * math.log(v) / math.ln10;
+    double lin(double v) => math.pow(10, v / 20).toDouble();
+    Widget graph() => Semantics(
+      label: 'Transfer curve',
+      value:
+          '${signed(db(c.threshold), 1, plus: false)} dB threshold, '
+          '${c.ratio.toStringAsFixed(1)} to 1',
+      child: BoardCompGraph(
+        threshold: db(c.threshold),
+        ratio: c.ratio,
+        knee: db(c.knee),
+        makeup: makeupDb(c),
+        input: c.enabled ? l?.pre.level : null,
+        enabled: c.enabled,
+        onThreshold: (t) => widget.onChange(
+          c.copyWith(
+            threshold: lin((t * 10).round() / 10).clamp(
+              AcompressorEffect.thresholdMin,
+              AcompressorEffect.thresholdMax,
+            ),
+          ),
+          live: true,
+        ),
+        onRatio: (r) => widget.onChange(
+          c.copyWith(ratio: (r * 10).round() / 10),
+          live: true,
+        ),
+        onKnee: (w) {
+          widget.onChange(
+            c.copyWith(
+              knee: lin(
+                db(c.knee) + w * 0.5,
+              ).clamp(AcompressorEffect.kneeMin, AcompressorEffect.kneeMax),
+            ),
+          );
+          widget.onEnd();
+        },
+        onEnd: widget.onEnd,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(left: 0),
+      child: l == null
+          ? graph()
+          : ListenableBuilder(listenable: l, builder: (context, _) => graph()),
+    );
+  }
+
+  Widget _compTools(AcompressorEffect c) {
+    final l = widget.levels;
+    Widget reading() {
+      final gr = gainReduction(l, makeupDb: makeupDb(c));
+      return Text(
+        gr == null ? '${Tokens.noValue} GR' : '${signed(gr, 1)} dB GR',
+        style: Tokens.numeric.copyWith(fontSize: 12.5, color: Tokens.amber),
+      );
+    }
+
+    return SizedBox(
+      height: 28,
+      child: Row(
+        children: [
+          _Legend(
+            label: 'transfer',
+            mark: Container(width: 14, height: 2, color: Tokens.accent),
+          ),
+          _Legend(
+            label: 'without makeup',
+            mark: SizedBox(
+              width: 14,
+              height: 2,
+              child: CustomPaint(painter: _DashLine(Tokens.fgFaint)),
+            ),
+          ),
+          _Legend(
+            label: 'input now',
+            mark: Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: Tokens.amber,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+          const Spacer(),
+          if (l == null)
+            reading()
+          else
+            ListenableBuilder(
+              listenable: l,
+              builder: (context, _) => reading(),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tools() => e is AcompressorEffect
+      ? _compTools(e as AcompressorEffect)
+      : _toneTools();
+
+  Widget _toneTools() => SizedBox(
     height: 28,
     child: Row(
       children: [
@@ -517,7 +672,9 @@ class _StageInspectorState extends State<StageInspector> {
                   Text('Advanced', style: fxLabel(Tokens.fg)),
                   Expanded(
                     child: Text(
-                      rest.map((p) => p.name).join(' · '),
+                      rest
+                          .map((p) => paramLabel(p.name).toLowerCase())
+                          .join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: fxCap(),
@@ -611,35 +768,35 @@ class _ParamCell extends StatelessWidget {
     Widget? below;
     switch (p) {
       case DoubleParam d:
-        final at = paramAt(d, d.get(e));
-        final bipolar = d.min < 0 && d.max > 0;
-        final (lo, hi, log) = paramRange(d);
-        final scale = p.name == 'mix' ? 100.0 : 1.0;
+        final at = paramAt(d, e, d.get(e));
+        final shownZero = paramView(d, e).show(d.def);
+        final (lo, hi, _) = paramRange(d, e);
+        final bipolar = lo < 0 && hi > 0 && p.name == 'gain';
         value = EditableValue(
           text: paramText(p, e),
           unit: paramUnit(p, e),
           label: label,
           onEditing: onEditing,
           onSubmit: (t) {
-            final v = double.tryParse(t.replaceAll('−', '-'));
+            final v = paramParse(d, e, t);
             if (v == null) return false;
-            onChange(d.set(e, (v / scale).clamp(lo, hi)));
+            onChange(d.set(e, v));
             onEnd();
             return true;
           },
           onStep: (dir, {fine = false}) {
             final t = (at + dir * (fine ? 0.001 : 0.01)).clamp(0.0, 1.0);
-            onChange(d.set(e, paramFrom(d, t)));
+            onChange(d.set(e, paramFrom(d, e, t)));
             onEnd();
           },
         );
+        assert(shownZero.isFinite);
         below = FxTrack(
           label: label,
           value: at,
-          center: bipolar ? paramAt(d, 0) : null,
-          defaultAt: bipolar ? null : paramAt(d, d.def),
-          onChanged: (t) =>
-              onChange(d.set(e, _round(paramFrom(d, t), log)), live: true),
+          center: bipolar ? paramAt(d, e, 0) : null,
+          defaultAt: bipolar ? null : paramAt(d, e, d.def),
+          onChanged: (t) => onChange(d.set(e, paramFrom(d, e, t)), live: true),
           onEnd: onEnd,
         );
       case IntParam i when i.max - i.min <= 5:
@@ -693,7 +850,7 @@ class _ParamCell extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           child: FxSegments<Object>(
             label: label,
-            mono: true,
+            mono: monoOptions(p),
             options: [
               for (final o in en.options) (o.value, optionLabel(p, o.label)),
             ],
@@ -768,14 +925,6 @@ class _ParamCell extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  static double _round(double v, bool log) {
-    if (log) return v.roundToDouble();
-    final a = v.abs();
-    if (a >= 100) return v.roundToDouble();
-    if (a >= 10) return (v * 10).round() / 10;
-    return (v * 100).round() / 100;
   }
 }
 

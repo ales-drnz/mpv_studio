@@ -28,7 +28,16 @@ Glyph stageGlyph(AudioEffect e) {
     AudioFilter.loudnorm => Glyphs.loud,
     AudioFilter.superequalizer || AudioFilter.anequalizer => Glyphs.eq,
     null => Glyphs.prompt,
-    _ => Glyphs.tune,
+    _ => switch (descriptorOf(e.filter)?.category) {
+      'dynamics' => Glyphs.compressor,
+      'eq' => Glyphs.eq,
+      'cut_pass' => Glyphs.filter,
+      'pitch_time' => Glyphs.clock,
+      'stereo' => Glyphs.stereoWidth,
+      'modulation' => Glyphs.wave,
+      'denoise' => Glyphs.sparkle,
+      _ => Glyphs.tune,
+    },
   };
 }
 
@@ -43,12 +52,15 @@ String hz(double f) {
 
 /// The gain the compressor takes off now, in dB (negative), from its
 /// levels before and after; null without both.
-double? gainReduction(StageLevels? l) {
+double? gainReduction(StageLevels? l, {double makeupDb = 0}) {
   if (l == null) return null;
   final pre = l.pre.level, post = l.post.level;
   if (pre <= SideLevels.floor || post <= SideLevels.floor) return null;
-  return math.min(0, post - pre);
+  return math.min(0, post - makeupDb - pre);
 }
+
+/// The compressor's makeup, in dB.
+double makeupDb(AcompressorEffect c) => _toDb(c.makeup);
 
 /// A stage's line under its title: its values, live where they move
 /// (the compressor's gain reduction).
@@ -61,7 +73,9 @@ String stageLine(AudioEffect e, {StageLevels? levels}) {
       return '$off${signed(t.gain, 1)} dB · ${hz(t.frequency)}';
     case AcompressorEffect c:
       final ratio = '${_trim(c.ratio)}:1';
-      final gr = e.enabled ? gainReduction(levels) : null;
+      final gr = e.enabled
+          ? gainReduction(levels, makeupDb: makeupDb(c))
+          : null;
       if (gr != null) return '${signed(gr, 1, plus: false)} GR · $ratio';
       return '$off$ratio · ${signed(amplitudeToDb(c.threshold), 1)} dB';
     case CrossfeedEffect x:
@@ -82,20 +96,140 @@ String stageLine(AudioEffect e, {StageLevels? levels}) {
 String _trim(double v) =>
     v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);
 
+/// The parameters the board shows as cells before "Advanced", in
+/// order, for the filters whose catalog order is not the board's.
+const Map<AudioFilter, List<String>> kBoardMain = {
+  AudioFilter.acompressor: [
+    'threshold',
+    'ratio',
+    'knee',
+    'attack',
+    'release',
+    'makeup',
+    'detection',
+    'link',
+    'mix',
+  ],
+};
+
+/// The parameters of [d] split as the board shows them: the cells, then
+/// the rest under "Advanced".
+(List<ParamSpec>, List<ParamSpec>) boardParams(FilterDescriptor d) {
+  final params = [
+    for (final p in d.params)
+      if (p is! StringParam || !d.fileBacked) p,
+  ];
+  final order = kBoardMain[d.filter];
+  if (order == null) {
+    return (params.take(6).toList(), params.skip(6).toList());
+  }
+  final byName = {for (final p in params) p.name: p};
+  final main = [for (final n in order) ?byName[n]];
+  final rest = [
+    for (final p in params)
+      if (!order.contains(p.name)) p,
+  ];
+  // Choices before levels, as the board lists them.
+  return (
+    main,
+    [...rest.whereType<EnumParam>(), ...rest.where((p) => p is! EnumParam)],
+  );
+}
+
+const _labels = {'level_sc': 'Sidechain level', 'level_in': 'Level in'};
+
 /// A parameter's name as a label: "width_type" as "Width type".
 String paramLabel(String name) {
+  if (_labels[name] case final l?) return l;
   final s = name.replaceAll('_', ' ');
   return s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 }
 
+/// How a number parameter shows on the board: in its musical unit
+/// (decibels for the compressor's linear levels, milliseconds, percent),
+/// with its track over that unit.
+class ParamView {
+  const ParamView({
+    this.unit,
+    this.show = _same,
+    this.store = _same,
+    this.digits = 2,
+    this.log = false,
+    this.plus = false,
+  });
+
+  final String? unit;
+
+  /// The stored value as shown, and back.
+  final double Function(double) show, store;
+  final int digits;
+
+  /// A log track.
+  final bool log;
+
+  /// "+" before a positive value.
+  final bool plus;
+
+  static double _same(double v) => v;
+
+  String text(double stored) {
+    final v = show(stored);
+    if (digits == 0) return signed(v, 0, plus: plus);
+    return signed(v, digits, plus: plus);
+  }
+}
+
+double _toDb(double v) => 20 * math.log(v) / math.ln10;
+double _fromDb(double v) => math.pow(10, v / 20).toDouble();
+double _toPct(double v) => v * 100;
+double _fromPct(double v) => v / 100;
+
+/// The view of [p] on [e].
+ParamView paramView(DoubleParam p, AudioEffect e) {
+  final compressor = e.filter == AudioFilter.acompressor;
+  switch (p.name) {
+    case 'gain':
+      return const ParamView(unit: 'dB', digits: 1, plus: true);
+    case 'frequency':
+      return const ParamView(unit: 'Hz', digits: 0, log: true);
+    case 'width':
+      return ParamView(unit: _widthUnit(e), digits: 2);
+    case 'mix':
+      return const ParamView(
+        unit: '%',
+        show: _toPct,
+        store: _fromPct,
+        digits: 0,
+      );
+    case 'threshold' || 'knee' || 'level_in' || 'level_sc' when compressor:
+      return const ParamView(
+        unit: 'dB',
+        show: _toDb,
+        store: _fromDb,
+        digits: 1,
+      );
+    case 'makeup' when compressor:
+      return const ParamView(
+        unit: 'dB',
+        show: _toDb,
+        store: _fromDb,
+        digits: 1,
+        plus: true,
+      );
+    case 'ratio':
+      return const ParamView(unit: ':1', digits: 1);
+    case 'attack' || 'release':
+      return const ParamView(unit: 'ms', digits: 0, log: true);
+    default:
+      final log = logScaled(p.name, p.min);
+      final a = math.max(p.min.abs(), p.max.abs());
+      return ParamView(digits: a >= 1000 ? 0 : (a >= 100 ? 1 : 2), log: log);
+  }
+}
+
 /// The unit of [p] on [e], when it has one.
-String? paramUnit(ParamSpec p, AudioEffect e) => switch (p.name) {
-  'gain' => 'dB',
-  'frequency' => 'Hz',
-  'mix' => '%',
-  'width' => _widthUnit(e),
-  _ => null,
-};
+String? paramUnit(ParamSpec p, AudioEffect e) =>
+    p is DoubleParam ? paramView(p, e).unit : null;
 
 String? _widthUnit(AudioEffect e) {
   final d = descriptorOf(e.filter);
@@ -118,7 +252,12 @@ String? _widthUnit(AudioEffect e) {
   };
 }
 
-/// An option of an enumerated parameter as the board writes it.
+/// Whether [p]'s options read as figures (mono): the width's units.
+bool monoOptions(ParamSpec p) => p.name == 'width_type';
+
+/// An option of an enumerated parameter as the board writes it: the
+/// width's units by their signs, short words in capitals (RMS), others
+/// capitalised.
 String optionLabel(ParamSpec p, String label) {
   if (p.name == 'width_type') {
     return switch (label) {
@@ -130,21 +269,16 @@ String optionLabel(ParamSpec p, String label) {
       _ => label,
     };
   }
-  return label;
+  if (label.isEmpty) return label;
+  if (label.length <= 3) return label.toUpperCase();
+  return label[0].toUpperCase() + label.substring(1);
 }
 
 /// [p]'s value on [e] as the board shows it, without the unit.
 String paramText(ParamSpec p, AudioEffect e) {
   switch (p) {
     case DoubleParam d:
-      final v = d.get(e);
-      if (p.name == 'mix') return '${(v * 100).round()}';
-      if (p.name == 'gain') return signed(v, 1);
-      if (p.name == 'frequency') return v.round().toString();
-      final a = v.abs();
-      if (a >= 1000) return v.toStringAsFixed(0);
-      if (a >= 100) return v.toStringAsFixed(1);
-      return v.toStringAsFixed(2).replaceAll('-', '−');
+      return paramView(d, e).text(d.get(e));
     case IntParam i:
       return i.get(e).toString();
     case BoolParam b:
@@ -178,26 +312,42 @@ bool paramChanged(ParamSpec p, AudioEffect e) {
   };
 }
 
-/// [p]'s range on its track: log for frequencies.
-(double, double, bool) paramRange(DoubleParam p) {
-  final log = logScaled(p.name, p.min);
-  final (lo, hi) = log ? logRange(p.name, p.min, p.max) : (p.min, p.max);
-  return (lo, hi, log);
+/// [p]'s track in its shown unit: low end, high end, and whether log.
+(double, double, bool) paramRange(DoubleParam p, AudioEffect e) {
+  final view = paramView(p, e);
+  var (lo, hi) = (p.min, p.max);
+  if (view.log && p.name == 'frequency' || logScaled(p.name, p.min)) {
+    (lo, hi) = logRange(p.name, p.min, p.max);
+  }
+  final a = view.show(lo), b = view.show(hi);
+  return (math.min(a, b), math.max(a, b), view.log && a > 0);
 }
 
-/// Where [v] sits on [p]'s track, 0 to 1.
-double paramAt(DoubleParam p, double v) {
-  final (lo, hi, log) = paramRange(p);
-  final c = v.clamp(lo, hi);
+/// Where stored value [v] sits on [p]'s track, 0 to 1.
+double paramAt(DoubleParam p, AudioEffect e, double v) {
+  final (lo, hi, log) = paramRange(p, e);
+  final c = paramView(p, e).show(v).clamp(lo, hi);
   if (log) return math.log(c / lo) / math.log(hi / lo);
   return hi == lo ? 0 : (c - lo) / (hi - lo);
 }
 
-/// The value at [t] (0 to 1) along [p]'s track.
-double paramFrom(DoubleParam p, double t) {
-  final (lo, hi, log) = paramRange(p);
-  if (log) return lo * math.pow(hi / lo, t).toDouble();
-  return lo + (hi - lo) * t;
+/// The stored value at [t] (0 to 1) along [p]'s track, rounded to what
+/// the cell shows.
+double paramFrom(DoubleParam p, AudioEffect e, double t) {
+  final (lo, hi, log) = paramRange(p, e);
+  final view = paramView(p, e);
+  final shown = log ? lo * math.pow(hi / lo, t).toDouble() : lo + (hi - lo) * t;
+  final k = math.pow(10, view.digits).toDouble();
+  final rounded = (shown * k).round() / k;
+  return view.store(rounded).clamp(p.min, p.max);
+}
+
+/// The stored value of [text] typed in [p]'s shown unit; null when it is
+/// not a number.
+double? paramParse(DoubleParam p, AudioEffect e, String text) {
+  final v = double.tryParse(text.replaceAll('−', '-').replaceAll('+', ''));
+  if (v == null) return null;
+  return paramView(p, e).store(v).clamp(p.min, p.max);
 }
 
 /// The magnitude a tone stage draws, in dB at a frequency; null for one

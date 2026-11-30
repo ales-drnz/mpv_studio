@@ -584,6 +584,8 @@ abstract final class Glyphs {
     GlyphPath('M16.5 16.5L21 21'),
   ]);
   static const fxPlus = Glyph([GlyphPath('M12 5v14M5 12h14')]);
+  static const swipe = Glyph([GlyphPath('M8 12h12M16 8l4 4-4 4M4 8v8')]);
+  static const shiftKey = Glyph([GlyphPath('M12 4l8 8h-4v7H8v-7H4z')]);
 }
 
 /// Parses SVG path data (M L H V C S Q T A Z, absolute and relative).

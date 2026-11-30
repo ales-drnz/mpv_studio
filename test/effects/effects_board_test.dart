@@ -1,12 +1,16 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/audio/biquad.dart';
 import 'package:mpv_studio/features/effects/board/effects_board.dart';
+import 'package:mpv_studio/features/effects/board/board_graph.dart';
 import 'package:mpv_studio/features/effects/board/fx_parts.dart';
+import 'package:mpv_studio/features/effects/board/stage_browser.dart';
 import 'package:mpv_studio/features/effects/board/stage_levels.dart';
 import 'package:mpv_studio/features/effects/board/stage_text.dart';
 import 'package:mpv_studio/features/effects/effects_page.dart';
@@ -185,6 +189,7 @@ void main() {
     await tester.tap(find.text('Crossfeed').first);
     await tester.pump();
     expect(rack.chain.effects[2], isA<CrossfeedEffect>());
+    await tester.pump(const Duration(seconds: 9));
   });
 
   testWidgets('Bypass is a toggle of the whole chain', (tester) async {
@@ -229,6 +234,145 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
     expect(find.textContaining(RegExp(r'^−3\.\d GR · 4:1$')), findsOneWidget);
+  });
+
+  testWidgets('the compressor shows decibels and takes them typed', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.text('Compressor'));
+    await tester.pump();
+    expect(find.text('−18.1'), findsOneWidget);
+    await type(tester, 'Threshold', '-24');
+    final c = rack.chain.effects[1] as AcompressorEffect;
+    expect(20 * math.log(c.threshold) / math.ln10, closeTo(-24, 0.01));
+    await type(tester, 'Makeup', '3');
+    expect(
+      20 *
+          math.log((rack.chain.effects[1] as AcompressorEffect).makeup) /
+          math.ln10,
+      closeTo(3, 0.01),
+    );
+  });
+
+  testWidgets('the threshold drags on the transfer curve', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Compressor'));
+    await tester.pump();
+    final graph = tester.getRect(find.byType(BoardCompGraph));
+    // From the threshold's line to the middle of the input axis (−30).
+    final x18 = graph.left + 34 + (graph.width - 46) * 42 / 60;
+    final x30 = graph.left + 34 + (graph.width - 46) * 30 / 60;
+    await tester.dragFrom(Offset(x18, graph.top + 30), Offset(x30 - x18, 0));
+    await tester.pump();
+    final c = rack.chain.effects[1] as AcompressorEffect;
+    expect(20 * math.log(c.threshold) / math.ln10, closeTo(-30, 1));
+  });
+
+  testWidgets('a removed stage leaves its place, with an undo', (tester) async {
+    await pump(tester);
+    final g = await tester.startGesture(
+      tester.getCenter(find.text('Compressor')),
+      buttons: kSecondaryMouseButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await g.up();
+    await tester.pump(const Duration(seconds: 1));
+    // The menu's item, picked as a tap on it would.
+    Navigator.of(tester.element(find.text('Remove').last)).pop(
+      tester
+          .widget<PopupMenuItem<Object?>>(
+            find.ancestor(
+              of: find.text('Remove').last,
+              matching: find.byWidgetPredicate((w) => w is PopupMenuItem),
+            ),
+          )
+          .value,
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(rack.chain.effects.length, 2);
+    expect(find.text('Compressor removed'), findsOneWidget);
+    expect(notes.note?.message, 'Removed Compressor from Night');
+    await tester.tap(find.bySemanticsLabel('Undo: put it back'));
+    await tester.pump();
+    expect(rack.chain.effects[1], isA<AcompressorEffect>());
+    expect(find.text('Compressor removed'), findsNothing);
+    await tester.pump(const Duration(seconds: 9));
+  });
+
+  testWidgets('Shift+Enter renames the saved chain instead', (tester) async {
+    await pump(tester);
+    await tester.tap(find.bySemanticsLabel('Save as a new chain'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.enterText(find.byType(TextField).last, 'Evening');
+    await tester.pump();
+    expect(find.textContaining('Name is free'), findsOneWidget);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    expect(chains.chains.keys, ['Evening']);
+    expect(find.bySemanticsLabel('Chain: Evening'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 9));
+  });
+
+  group('the stage browser', () {
+    Future<void> open(WidgetTester tester) async {
+      await tester.tap(find.bySemanticsLabel('Add stage'));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    testWidgets('searches, previews at the slot, Enter inserts', (
+      tester,
+    ) async {
+      addTearDown(() => recentStages.value = const []);
+      await pump(tester);
+      await open(tester);
+      await tester.enterText(find.byType(TextField).last, 'crossf');
+      await tester.pump();
+      expect(
+        find.bySemanticsLabel(
+          RegExp('^Preview: Crossfeed at 04, after Treble'),
+        ),
+        findsOne,
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(rack.chain.effects.last, isA<CrossfeedEffect>());
+      expect(find.byType(StageBrowser), findsNothing);
+      expect(recentStages.value.first, 'crossfeed');
+      await tester.pump(const Duration(seconds: 9));
+    });
+
+    testWidgets('the arrows move the focus; Esc closes', (tester) async {
+      await pump(tester);
+      await open(tester);
+      await tester.enterText(find.byType(TextField).last, 'comp');
+      await tester.pump();
+      final first = tester.widget<StagePreview>(find.byType(StagePreview)).d;
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      final second = tester.widget<StagePreview>(find.byType(StagePreview)).d;
+      expect(second, isNot(first));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(find.byType(StageBrowser), findsNothing);
+      expect(rack.chain.effects.length, 3);
+      await tester.pump(const Duration(seconds: 9));
+    });
+
+    testWidgets('Replace swaps the stage before the slot', (tester) async {
+      addTearDown(() => recentStages.value = const []);
+      await pump(tester);
+      await open(tester);
+      await tester.enterText(find.byType(TextField).last, 'crossf');
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel('Replace Treble'));
+      await tester.pump();
+      expect(rack.chain.effects.length, 3);
+      expect(rack.chain.effects.last, isA<CrossfeedEffect>());
+      await tester.pump(const Duration(seconds: 9));
+    });
   });
 
   group('the text', () {

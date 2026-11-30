@@ -48,6 +48,10 @@ class StageLevels extends ChangeNotifier {
       _subs.add(
         taps(filter, instance, side).listen((f) {
           levels._push(f, processor);
+          if (pre.level > SideLevels.floor && post.level > SideLevels.floor) {
+            final d = post.level - pre.level;
+            if (d < drop) drop = d;
+          }
           notifyListeners();
         }),
       );
@@ -62,6 +66,10 @@ class StageLevels extends ChangeNotifier {
 
   final pre = SideLevels();
   final post = SideLevels();
+
+  /// The deepest the level fell through the stage since the holds last
+  /// started over, in dB: after minus before, 0 or below.
+  double drop = 0;
   final _subs = <StreamSubscription<PcmFrame>>[];
 
   /// The held peaks start over.
@@ -70,6 +78,7 @@ class StageLevels extends ChangeNotifier {
       s.holdLeft = s.left;
       s.holdRight = s.right;
     }
+    drop = 0;
     notifyListeners();
   }
 

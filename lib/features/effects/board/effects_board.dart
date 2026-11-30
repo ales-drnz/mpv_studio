@@ -6,11 +6,14 @@ import 'package:flutter/services.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../shell/status_notes.dart';
+import '../../../ui/glyphs.dart';
 import '../../../ui/layout/adaptive_menu.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/undo.dart';
 import '../../../ui/widgets/studio_popover.dart';
+import '../../../generated/filter_catalog.dart';
 import '../rack_catalog.dart';
+import '../rack_chain.dart';
 import '../rack_controller.dart';
 import '../rack_environment.dart';
 import '../saved_chains.dart';
@@ -22,6 +25,7 @@ import 'fx_toolbar.dart';
 import 'inspector.dart';
 import 'meter_bridge.dart';
 import 'rack_column.dart';
+import 'stage_browser.dart';
 import 'stage_levels.dart';
 
 export 'rack_column.dart' show RackPorts;
@@ -56,7 +60,8 @@ class EffectsBoard extends StatefulWidget {
     required this.history,
     required this.onAdd,
     required this.onAction,
-    this.adding,
+    this.addingAt,
+    this.onCloseAdd,
     this.chains,
     this.signal = const BoardSignal(),
   });
@@ -72,8 +77,12 @@ class EffectsBoard extends StatefulWidget {
   /// A stage menu's action, the page's to carry out.
   final void Function(int id, StageAction action) onAction;
 
-  /// The stage browser, in the inspector's place while it shows.
-  final Widget? adding;
+  /// Where the stage browser adds, while it shows: an index of the
+  /// chain, or -1 for its end.
+  final int? addingAt;
+
+  /// Closes the browser.
+  final VoidCallback? onCloseAdd;
 
   @override
   State<EffectsBoard> createState() => _EffectsBoardState();
@@ -111,14 +120,73 @@ class _EffectsBoardState extends State<EffectsBoard> {
     super.initState();
     _name = _matching() ?? widget.chains?.chains.keys.lastOrNull;
     widget.chains?.addListener(_onLibrary);
+    if (widget.addingAt != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(_syncBrowser);
+      });
+    }
     _nameFocus.addListener(() {
       if (!_nameFocus.hasFocus && _naming) setState(() => _naming = false);
     });
   }
 
+  /// The browser's search and focus, while it shows.
+  StageBrowserModel? _browser;
+
+  void _syncBrowser() {
+    final open = widget.addingAt != null;
+    if (open && _browser == null) {
+      _browser = StageBrowserModel();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _say(
+            'Browsing ${StageBrowserModel.total} stages'
+            ' · / search · Esc close',
+          );
+        }
+      });
+    } else if (!open && _browser != null) {
+      final b = _browser!;
+      _browser = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) => b.dispose());
+    }
+  }
+
+  /// The browser's slot: the index it adds at.
+  int _browseSlot() {
+    final at = widget.addingAt ?? -1;
+    final stages = rack.chain.stages;
+    if (at >= 0) return at.clamp(0, stages.length);
+    final endsWithMeter = stages.isNotEmpty && isMeterStage(stages.last.effect);
+    return endsWithMeter ? stages.length - 1 : stages.length;
+  }
+
+  /// The last stage before the slot, the one Replace swaps.
+  RackStage? _beforeSlot(int index) => rack.chain.stages
+      .take(index)
+      .where((s) => !isMeterStage(s.effect))
+      .lastOrNull;
+
+  void _insert(AudioEffect e, int index, {String? recent}) {
+    final id = rack.add(e, index: index);
+    if (recent != null) {
+      final d = descriptorNamed(recent);
+      if (d != null) noteRecent(d);
+    }
+    widget.onCloseAdd?.call();
+    rack.open(id, only: true);
+  }
+
+  void _replace(FilterDescriptor d, RackStage old) {
+    final index = rack.chain.indexOf(old.id);
+    rack.remove(old.id);
+    _insert(stageOf(d), index, recent: d.name);
+  }
+
   @override
   void didUpdateWidget(EffectsBoard old) {
     super.didUpdateWidget(old);
+    if (old.addingAt != widget.addingAt) _syncBrowser();
     if (old.chains != widget.chains) {
       old.chains?.removeListener(_onLibrary);
       widget.chains?.addListener(_onLibrary);
@@ -150,6 +218,8 @@ class _EffectsBoardState extends State<EffectsBoard> {
     _in?.dispose();
     _out?.dispose();
     _loudnessSub?.cancel();
+    _goneTimer?.cancel();
+    _browser?.dispose();
     _nameField.dispose();
     _nameFocus.dispose();
     _chains.dispose();
@@ -294,6 +364,56 @@ class _EffectsBoardState extends State<EffectsBoard> {
     _say('Saved "$name"');
   }
 
+  /// Gives the saved chain [_name] the name typed, keeping what it holds.
+  void _rename(String text) {
+    final library = widget.chains;
+    final old = _name;
+    final name = text.trim();
+    if (library == null || old == null || name.isEmpty || name == old) {
+      return;
+    }
+    final saved = library.chains[old];
+    if (saved == null) return;
+    library
+      ..delete(old)
+      ..save(name, saved);
+    setState(() {
+      _name = name;
+      _naming = false;
+    });
+    _say('Renamed "$old" to "$name"');
+  }
+
+  /// The stage just removed, held on the wire for a while with its undo.
+  ({int index, String title, VoidCallback undo})? _gone;
+  Timer? _goneTimer;
+
+  void _remove(int id) {
+    final stage = rack.chain.stage(id);
+    if (stage == null) return;
+    final index = rack.chain.indexOf(id);
+    final title = stageTitle(stage.effect);
+    rack.remove(id);
+    final after = rack.chain.effects;
+    void undo() {
+      _goneTimer?.cancel();
+      if (mounted) setState(() => _gone = null);
+      if (listEquals(rack.chain.effects, after)) {
+        rack.putBack(stage.effect, index);
+      }
+    }
+
+    _goneTimer?.cancel();
+    setState(() => _gone = (index: index, title: title, undo: undo));
+    _goneTimer = Timer(const Duration(seconds: 6), () {
+      if (mounted) setState(() => _gone = null);
+    });
+    _say(
+      _name == null ? 'Removed $title' : 'Removed $title from $_name',
+      onUndo: undo,
+    );
+  }
+
   void _say(String message, {VoidCallback? onUndo}) {
     final notes = StatusNotesScope.read(context);
     notes?.show(message, onUndo: onUndo);
@@ -350,7 +470,11 @@ class _EffectsBoardState extends State<EffectsBoard> {
 
   Future<void> _menu(int id, Offset at) async {
     final picked = await showStageMenu(context, rack, id, position: at);
-    if (picked != null) widget.onAction(id, picked);
+    if (picked == StageAction.remove) {
+      _remove(id);
+    } else if (picked != null) {
+      widget.onAction(id, picked);
+    }
   }
 
   void _move(int from, int to) {
@@ -432,24 +556,14 @@ class _EffectsBoardState extends State<EffectsBoard> {
                   child: bar,
                 ),
           naming: _naming
-              ? CallbackShortcuts(
-                  bindings: {
-                    const SingleActivator(LogicalKeyboardKey.escape): () =>
-                        setState(() => _naming = false),
-                  },
-                  child: TextField(
-                    controller: _nameField,
-                    focusNode: _nameFocus,
-                    onSubmitted: _named,
-                    style: Tokens.body.copyWith(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    cursorColor: Tokens.accent,
-                    decoration: fxBareField.copyWith(
-                      hintText: 'Name the chain',
-                    ),
-                  ),
+              ? _NamingField(
+                  controller: _nameField,
+                  focus: _nameFocus,
+                  current: _name,
+                  saved: library?.chains.keys.toList() ?? const [],
+                  onSave: _named,
+                  onRename: _rename,
+                  onCancel: () => setState(() => _naming = false),
                 )
               : null,
           onSave: _save,
@@ -467,13 +581,24 @@ class _EffectsBoardState extends State<EffectsBoard> {
         );
         final stage = selected == null ? null : rack.chain.stage(selected);
         final Widget middle;
-        if (widget.adding case final adding?) {
-          middle = Container(
-            decoration: ShapeDecoration(
-              color: Tokens.surface,
-              shape: Tokens.shape(Tokens.rMd),
-            ),
-            child: adding,
+        final browser = _browser;
+        final slot = _browseSlot();
+        final before = _beforeSlot(slot);
+        final place =
+            stages.take(slot).where((s) => !isMeterStage(s.effect)).length + 1;
+        if (browser != null) {
+          middle = ListenableBuilder(
+            listenable: browser,
+            builder: (context, _) => switch (browser.focused) {
+              final d? => StagePreview(
+                d: d,
+                place: place,
+                replacing: before == null ? null : stageTitle(before.effect),
+                onInsert: () => _insert(stageOf(d), slot, recent: d.name),
+                onReplace: before == null ? null : () => _replace(d, before),
+              ),
+              null => const _Empty(onAdd: null),
+            },
           );
         } else if (stage == null) {
           middle = _Empty(onAdd: () => widget.onAdd(null));
@@ -515,6 +640,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
             onReset: widget.signal.onResetIntegrated,
             onSettings: widget.signal.onLoudnessSettings ?? () {},
             onAddMeter: () => rack.setMeter(true),
+            thisFile: browser == null,
           ),
         );
         return CallbackShortcuts(
@@ -552,7 +678,40 @@ class _EffectsBoardState extends State<EffectsBoard> {
                         onInsert: (i) => widget.onAdd(i),
                         onAdd: () => widget.onAdd(null),
                         onMove: _move,
+                        gone: _gone == null
+                            ? null
+                            : (
+                                index: _gone!.index,
+                                text: '${_gone!.title} removed',
+                                onUndo: _gone!.undo,
+                              ),
                         onRackMenu: _rackMenu,
+                        onDropNew: (d, i) =>
+                            _insert(stageOf(d), i, recent: d.name),
+                        browse: browser == null
+                            ? null
+                            : (
+                                index: slot,
+                                after: before == null
+                                    ? null
+                                    : stageTitle(before.effect),
+                                place: place,
+                                model: browser,
+                                browser: StageBrowser(
+                                  model: browser,
+                                  onInsert: (d) =>
+                                      _insert(stageOf(d), slot, recent: d.name),
+                                  onReplace: before == null
+                                      ? null
+                                      : (d) => _replace(d, before),
+                                  onRaw: () => _insert(
+                                    const RawAudioEffect('', enabled: false),
+                                    slot,
+                                  ),
+                                  onClose: () => widget.onCloseAdd?.call(),
+                                ),
+                                onClose: () => widget.onCloseAdd?.call(),
+                              ),
                       ),
                       Expanded(child: middle),
                       bridge,
@@ -571,7 +730,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
 class _Empty extends StatelessWidget {
   const _Empty({required this.onAdd});
 
-  final VoidCallback onAdd;
+  final VoidCallback? onAdd;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -585,11 +744,156 @@ class _Empty extends StatelessWidget {
       spacing: 12,
       children: [
         Text(
-          'The chain is empty: the audio plays as it is.',
+          onAdd == null
+              ? 'No stage matches the search.'
+              : 'The chain is empty: the audio plays as it is.',
           style: Tokens.body.copyWith(color: Tokens.fgDim),
         ),
-        FilledButton(onPressed: onAdd, child: const Text('Add stage…')),
+        if (onAdd != null)
+          FilledButton(onPressed: onAdd, child: const Text('Add stage…')),
       ],
+    ),
+  );
+}
+
+/// The chain's name as a field, with what Enter and Shift+Enter do and
+/// whether the name is free, in a panel under it that leaves the page
+/// live.
+class _NamingField extends StatefulWidget {
+  const _NamingField({
+    required this.controller,
+    required this.focus,
+    required this.current,
+    required this.saved,
+    required this.onSave,
+    required this.onRename,
+    required this.onCancel,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focus;
+  final String? current;
+  final List<String> saved;
+  final ValueChanged<String> onSave, onRename;
+  final VoidCallback onCancel;
+
+  @override
+  State<_NamingField> createState() => _NamingFieldState();
+}
+
+class _NamingFieldState extends State<_NamingField> {
+  final _link = LayerLink();
+  final _hint = OverlayPortalController();
+
+  @override
+  void initState() {
+    super.initState();
+    _hint.show();
+    widget.controller.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() => setState(() {});
+
+  Widget _row(List<Widget> children, {Color? color}) => DefaultTextStyle(
+    style: Tokens.body.copyWith(fontSize: 12, color: color ?? Tokens.fgDim),
+    child: Row(spacing: 8, children: children),
+  );
+
+  Widget _panel() {
+    final name = widget.controller.text.trim();
+    final taken = widget.saved.contains(name);
+    final n = widget.saved.length;
+    final Widget check;
+    if (name.isEmpty) {
+      check = _row([const Text('Type a name')]);
+    } else if (taken) {
+      check = _row([
+        GlyphIcon(Glyphs.warn, size: 14, color: Tokens.amber),
+        Flexible(child: Text('Enter replaces the saved "$name"')),
+      ], color: Tokens.amber);
+    } else {
+      check = _row([
+        GlyphIcon(Glyphs.check, size: 14, color: Tokens.green),
+        Text('Name is free · $n saved ${n == 1 ? 'chain' : 'chains'}'),
+      ], color: Tokens.green);
+    }
+    return Container(
+      width: 300,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: ShapeDecoration(
+        color: Tokens.surface2,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Tokens.rSm),
+          side: BorderSide(color: Tokens.line2),
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 6,
+        children: [
+          _row([
+            const FxKey('Enter'),
+            const Text('Save as new chain'),
+            const Spacer(),
+            const FxKey('Esc'),
+            const Text('cancel'),
+          ]),
+          if (widget.current != null)
+            _row([
+              const FxKey('⇧ Enter'),
+              Flexible(
+                child: Text(
+                  'Rename "${widget.current}" instead',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ]),
+          Semantics(liveRegion: true, child: check),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => CompositedTransformTarget(
+    link: _link,
+    child: OverlayPortal(
+      controller: _hint,
+      overlayChildBuilder: (context) => Positioned(
+        left: 0,
+        top: 0,
+        child: CompositedTransformFollower(
+          link: _link,
+          offset: const Offset(-14, 44),
+          child: Material(type: MaterialType.transparency, child: _panel()),
+        ),
+      ),
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): widget.onCancel,
+          const SingleActivator(LogicalKeyboardKey.enter, shift: true): () =>
+              widget.onRename(widget.controller.text),
+        },
+        child: TextField(
+          controller: widget.controller,
+          focusNode: widget.focus,
+          onSubmitted: widget.onSave,
+          style: Tokens.body.copyWith(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+          cursorColor: Tokens.accent,
+          decoration: fxBareField.copyWith(hintText: 'Name the chain'),
+        ),
+      ),
     ),
   );
 }
