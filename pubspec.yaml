@@ -29,7 +29,9 @@ dependencies:
 
   # Other dependencies
   file_selector: ^1.1.0
-  desktop_drop: ^0.8.4
+  # 0.8.4 with the Linux portal fix of 0.9.0: see third_party/desktop_drop/VENDORED.md.
+  desktop_drop:
+    path: third_party/desktop_drop
   shared_preferences: ^2.5.5
   flutter_secure_storage: ^11.2.0
   go_router: ^18.1.2
