@@ -8,6 +8,10 @@ import 'settings_catalog.dart';
 /// scroll itself into view and flash. Cleared once revealed.
 class SettingsFocus extends ValueNotifier<String?> {
   SettingsFocus() : super(null);
+
+  /// A setting to reveal asked for from elsewhere (the command palette):
+  /// Settings opens its group and flashes it as soon as it shows.
+  static final requested = ValueNotifier<String?>(null);
 }
 
 /// Hands a [SettingsFocus] to the anchors below.

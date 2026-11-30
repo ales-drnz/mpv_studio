@@ -178,7 +178,11 @@ class ServerAlbum {
     required this.artist,
     this.year,
     this.artUrl,
+    this.trackCount,
   });
+
+  /// How many tracks it holds, when the server says.
+  final int? trackCount;
 }
 
 /// An artist of a library.

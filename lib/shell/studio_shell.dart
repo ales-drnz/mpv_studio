@@ -34,6 +34,7 @@ class StudioShell extends StatefulWidget {
     required this.navigationShell,
     this.miniPlayer,
     this.commands,
+    this.paletteSources,
     this.statusBar,
     this.dock,
     this.sidebarTrailing,
@@ -50,6 +51,10 @@ class StudioShell extends StatefulWidget {
 
   /// More commands for the registry, built once the shell is in the tree.
   final List<StudioCommand> Function(BuildContext context)? commands;
+
+  /// What the palette searches beside the commands (the library, the
+  /// settings, mpv), built once the shell is in the tree.
+  final List<PaletteSource> Function(BuildContext context)? paletteSources;
 
   /// Builds the status bar of the sidebar layout.
   final WidgetBuilder? statusBar;
@@ -184,6 +189,10 @@ class _StudioShellState extends State<StudioShell> {
     }
     for (final c in widget.commands?.call(context) ?? const <StudioCommand>[]) {
       _removers.add(_registry.register(c));
+    }
+    for (final source
+        in widget.paletteSources?.call(context) ?? const <PaletteSource>[]) {
+      _removers.add(_registry.registerSource(source));
     }
   }
 

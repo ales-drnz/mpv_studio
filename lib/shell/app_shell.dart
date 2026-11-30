@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../features/now_playing/transport_actions.dart';
+import '../features/now_playing/now_playing_page.dart' show NowPlayingRequests;
 import '../features/queue/queue_controller.dart';
 import '../studio/player_scope.dart';
 import '../util/memory_in_use.dart';
@@ -10,6 +11,7 @@ import '../util/reactive.dart';
 import 'desktop_shell.dart';
 import 'file_drop_host.dart';
 import 'mini_player.dart';
+import 'palette_wiring.dart';
 import 'playback_notice_host.dart';
 import 'playback_shortcuts.dart';
 import 'sections.dart';
@@ -110,13 +112,30 @@ class AppShell extends StatelessWidget {
               onShowLog: () => navigationShell.goBranch(Section.console.index),
               memoryBytes: memoryInUse,
             ),
-            commands: (context) => playbackCommands(
-              player: player,
-              guard: guard,
-              rack: rack,
-              notify: feedbackFor(context),
-              showShortcuts: () => showShortcutHelp(context),
-            ),
+            commands: (context) {
+              final normalizer = PlayerScope.normalizerOf(context);
+              return [
+                ...playbackCommands(
+                  player: player,
+                  guard: guard,
+                  rack: rack,
+                  notify: feedbackFor(context),
+                  showShortcuts: () => showShortcutHelp(context),
+                ),
+                ...loudnessCommands(
+                  player: player,
+                  guard: guard,
+                  normalizing: () => normalizer.enabled,
+                  setNormalizing: normalizer.setEnabled,
+                  toggleMeters: () {
+                    navigationShell.goBranch(Section.nowPlaying.index);
+                    NowPlayingRequests.toggleMeters.value++;
+                  },
+                ),
+              ];
+            },
+            paletteSources: (context) =>
+                appPaletteSources(context, player, guard, navigationShell),
             miniPlayer: (context, variant) => MiniPlayer(
               player: player,
               rack: rack,

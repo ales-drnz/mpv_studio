@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -6,6 +7,7 @@ import '../features/effects/rack_controller.dart';
 import '../features/now_playing/transport_actions.dart';
 import '../studio/playback_issues.dart';
 import '../ui/commands.dart';
+import '../ui/glyphs.dart';
 import 'playback_shortcuts.dart';
 
 /// The playback commands for the palette: what the playback keys do,
@@ -196,5 +198,82 @@ List<StudioCommand> playbackCommands({
         keywords: ['keys', 'help'],
         run: showShortcuts,
       ),
+  ];
+}
+
+/// The loudness commands of the palette: the volume normalization on and
+/// off (Ctrl+L), the Now Playing meters shown or hidden (Ctrl+M), the
+/// ReplayGain mode with its choices in place.
+List<StudioCommand> loudnessCommands({
+  required PlayerApi player,
+  required CallGuard guard,
+  required bool Function() normalizing,
+  required void Function(bool on) setNormalizing,
+  required VoidCallback toggleMeters,
+}) {
+  final apple =
+      defaultTargetPlatform == TargetPlatform.macOS ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+  String mode(ReplayGain m) => switch (m) {
+    ReplayGain.track => 'track',
+    ReplayGain.album => 'album',
+    ReplayGain.no => 'off',
+  };
+  return [
+    StudioCommand(
+      id: 'loudness.normalize',
+      label: 'Toggle loudness normalization',
+      group: 'Loudness',
+      glyph: Glyphs.effects,
+      shortcut: SingleActivator(
+        LogicalKeyboardKey.keyL,
+        control: !apple,
+        meta: apple,
+      ),
+      keywords: const ['loudness', 'lufs', 'level', 'normalize'],
+      detail: () =>
+          'Listening › Normalize volume · ${normalizing() ? 'on' : 'off'}',
+      run: () => setNormalizing(!normalizing()),
+    ),
+    StudioCommand(
+      id: 'view.meters',
+      label: 'Show loudness meters',
+      group: 'Loudness',
+      glyph: Glyphs.wave,
+      shortcut: SingleActivator(
+        LogicalKeyboardKey.keyM,
+        control: !apple,
+        meta: apple,
+      ),
+      keywords: const ['loudness', 'spectrum', 'ppm', 'meters'],
+      detail: () => 'Now Playing › Meters',
+      run: toggleMeters,
+    ),
+    StudioCommand(
+      id: 'loudness.replayGain',
+      label: 'ReplayGain mode',
+      group: 'Loudness',
+      glyph: Glyphs.tune,
+      keywords: const ['loudness', 'tags', 'track', 'album'],
+      detail: () => 'track · album · off — matches “loudness”',
+      value: () => mode(player.state.settings.replayGain.mode),
+      choices: () => [
+        for (final m in const [
+          ReplayGain.track,
+          ReplayGain.album,
+          ReplayGain.no,
+        ])
+          PaletteChoice(
+            mode(m),
+            selected: player.state.settings.replayGain.mode == m,
+            run: () => guard(
+              () => player.setReplayGain(
+                player.state.settings.replayGain.copyWith(mode: m),
+              ),
+            ),
+          ),
+      ],
+      run: () {},
+    ),
   ];
 }

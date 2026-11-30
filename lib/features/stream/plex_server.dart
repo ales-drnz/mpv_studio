@@ -517,6 +517,7 @@ class PlexServer extends MediaServer {
     artist: m.parentTitle ?? '',
     year: m.year,
     artUrl: _imageUrl(m.thumb),
+    trackCount: m.leafCount,
   );
 
   @override

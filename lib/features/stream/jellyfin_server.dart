@@ -265,6 +265,7 @@ class JellyfinServer extends MediaServer {
       descending: sort == AlbumSort.year || sort == AlbumSort.recentlyAdded,
       startIndex: startIndex,
       limit: pageSize,
+      fields: const [JellyfinItemField.childCount],
       isFavorite: filter.favourites ? true : null,
       genres: [?filter.genre?.name],
       years: [?filter.year],
@@ -491,6 +492,7 @@ class JellyfinServer extends MediaServer {
     artist: it.albumArtist ?? it.artists.join(', '),
     year: it.productionYear,
     artUrl: _imageUrl(it.id),
+    trackCount: it.childCount,
   );
 
   @override

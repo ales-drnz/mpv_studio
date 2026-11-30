@@ -588,40 +588,53 @@ class PaletteSearchField extends StatelessWidget {
         ),
       );
     }
-    return Semantics(
-      button: true,
-      label: 'Search or run a command',
-      hint: keys,
-      excludeSemantics: true,
-      onTap: open,
-      child: FocusRing(
-        child: Material(
-          color: Tokens.surface3,
-          shape: Tokens.pill,
-          child: InkWell(
-            onTap: open,
-            customBorder: Tokens.pill,
-            child: SizedBox(
-              height: Tokens.controlH,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Row(
-                  children: [
-                    GlyphIcon(Glyphs.search, size: 18, color: Tokens.fgFaint),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Search or run…',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Tokens.body.copyWith(
-                          fontSize: 13.5,
-                          color: Tokens.fgFaint,
+    return ValueListenableBuilder<bool>(
+      valueListenable: CommandPaletteHost.showing,
+      builder: (context, showing, _) => Semantics(
+        button: true,
+        label: 'Search or run a command',
+        hint: keys,
+        excludeSemantics: true,
+        onTap: open,
+        child: FocusRing(
+          child: Material(
+            key: CommandPaletteHost.anchor,
+            color: Tokens.surface3,
+            // While the palette shows it grows out of here: outlined.
+            shape: showing
+                ? StadiumBorder(
+                    side: BorderSide(color: Tokens.accent, width: 2),
+                  )
+                : Tokens.pill,
+            child: InkWell(
+              onTap: open,
+              customBorder: Tokens.pill,
+              child: SizedBox(
+                height: Tokens.controlH,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    children: [
+                      GlyphIcon(
+                        Glyphs.search,
+                        size: 18,
+                        color: showing ? Tokens.fg : Tokens.fgFaint,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Search or run…',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Tokens.body.copyWith(
+                            fontSize: 13.5,
+                            color: showing ? Tokens.fg : Tokens.fgFaint,
+                          ),
                         ),
                       ),
-                    ),
-                    KeyCap(keys.replaceAll('+', ' ')),
-                  ],
+                      KeyCap(keys.replaceAll('+', ' ')),
+                    ],
+                  ),
                 ),
               ),
             ),

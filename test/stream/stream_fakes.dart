@@ -205,7 +205,7 @@ class FakeServer extends MediaServer {
     final e = fetchError;
     if (e != null) throw e;
     final hits = tracks
-        .where((t) => t.title.contains(query))
+        .where((t) => t.title.toLowerCase().contains(query.toLowerCase()))
         .where((t) => !favourites || t.isFavorite)
         .toList();
     return LibraryPage(

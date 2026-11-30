@@ -245,12 +245,23 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
   /// What the board shows, as the user left it.
   late bool _showWave = UiMemory.recall<bool>(context, 'boardWave') ?? true;
   late bool _showMeters = UiMemory.recall<bool>(context, 'boardMeters') ?? true;
+
+  void _onToggleMeters() =>
+      _flip('boardMeters', !_showMeters, (v) => _showMeters = v);
+
+  @override
+  void initState() {
+    super.initState();
+    NowPlayingRequests.toggleMeters.addListener(_onToggleMeters);
+  }
+
   late bool _showChapters =
       UiMemory.recall<bool>(context, 'boardChapters') ?? true;
   final _wave = WaveformController();
 
   @override
   void dispose() {
+    NowPlayingRequests.toggleMeters.removeListener(_onToggleMeters);
     _wave.dispose();
     super.dispose();
   }
@@ -771,4 +782,10 @@ class _WideClip extends CustomClipper<Rect> {
 
   @override
   bool shouldReclip(_WideClip old) => old.side != side;
+}
+
+/// Asks the Now Playing page for a change from elsewhere (the palette):
+/// each tick shows or hides the meters.
+abstract final class NowPlayingRequests {
+  static final toggleMeters = ValueNotifier<int>(0);
 }

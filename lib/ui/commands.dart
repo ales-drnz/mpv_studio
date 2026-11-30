@@ -3,7 +3,11 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'glyphs.dart';
+import 'palette_model.dart';
 import 'undo.dart';
+
+export 'palette_model.dart';
 
 /// One thing the app can do, named once: the same entry feeds the menus,
 /// the keyboard shortcuts, the toolbars' tooltips and the command palette
@@ -20,7 +24,24 @@ class StudioCommand {
     this.bindShortcut = true,
     this.keywords = const [],
     this.isEnabled,
+    this.detail,
+    this.value,
+    this.choices,
+    this.glyph,
   });
+
+  /// Where it acts and how things stand, beside its label in the palette
+  /// ("Effects › loudnorm · off").
+  final String Function()? detail;
+
+  /// Its current value, on the right in the palette ("track").
+  final String Function()? value;
+
+  /// Its choices, shown in place in the palette; null for none.
+  final List<PaletteChoice> Function()? choices;
+
+  /// The board's line icon, in place of [icon].
+  final Glyph? glyph;
 
   /// A stable id ("playback.toggle", "queue.clear").
   final String id;
@@ -88,6 +109,20 @@ class CommandRegistry extends ChangeNotifier {
 
   /// Every command, in the order registered.
   Iterable<StudioCommand> get all => _commands.values;
+
+  final List<PaletteSource> _sources = [];
+
+  /// What the palette searches beside the commands.
+  Iterable<PaletteSource> get sources => _sources;
+
+  /// Adds [source]; returns the function that takes it away.
+  VoidCallback registerSource(PaletteSource source) {
+    _sources.add(source);
+    _changed();
+    return () {
+      if (_sources.remove(source) && !_disposed) _changed();
+    };
+  }
 
   StudioCommand? operator [](String id) => _commands[id];
 

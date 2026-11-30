@@ -115,10 +115,22 @@ class _ConsoleViewState extends State<ConsoleView>
   /// A popup from a click or a recalled line leaves them to the history.
   bool _typed = false;
 
+  void _takeRequest() {
+    final line = ConsoleRequest.pending.value;
+    if (line == null) return;
+    ConsoleRequest.pending.value = null;
+    _run(line);
+  }
+
   @override
   void onSubscribe() {
     _completion = CompletionEngine(widget.player)..warmUp();
     _runner = ConsoleRunner(widget.player);
+    ConsoleRequest.pending.removeListener(_takeRequest);
+    ConsoleRequest.pending.addListener(_takeRequest);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _takeRequest();
+    });
     for (final e in widget.log.backlog) {
       _lines.addLast(ConsoleLine.log(e));
     }
@@ -152,6 +164,7 @@ class _ConsoleViewState extends State<ConsoleView>
 
   @override
   void dispose() {
+    ConsoleRequest.pending.removeListener(_takeRequest);
     _scroll.dispose();
     _input.dispose();
     _search.dispose();
@@ -684,4 +697,11 @@ class _HelpButtonState extends State<_HelpButton> {
       ),
     ),
   );
+}
+
+/// A line for the Console to run, from elsewhere (the command palette's
+/// ">" commands): the Console runs it, in its history and its log, as
+/// soon as it shows.
+abstract final class ConsoleRequest {
+  static final pending = ValueNotifier<String?>(null);
 }

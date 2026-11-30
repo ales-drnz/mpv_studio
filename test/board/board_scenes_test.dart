@@ -15,7 +15,10 @@ import 'package:mpv_studio/features/stream/library/library_board.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/features/stream/stream_actions.dart';
 import 'package:mpv_studio/features/queue/queue_page.dart';
+import 'package:mpv_studio/shell/palette_sources.dart';
+import 'package:mpv_studio/shell/shell_commands.dart';
 import 'package:mpv_studio/shell/status_notes.dart';
+import 'package:mpv_studio/ui/commands.dart';
 import 'package:mpv_studio/studio/playback_issues.dart';
 import 'package:mpv_studio/util/home_folder.dart';
 import 'package:mpv_studio/features/stream/favorites_controller.dart';
@@ -107,6 +110,7 @@ void main() {
           volume: 79.4,
           volumeMax: 130,
           spectrum: spectrumSettings,
+          replayGain: ReplayGainSettings(mode: ReplayGain.track),
         ),
         file: const FileState(
           metadata: {
@@ -183,6 +187,8 @@ void main() {
     QueueDetails? details,
     Widget? Function(Section s)? pageFor,
     Map<String, Object> memory = const {},
+    List<StudioCommand> Function(PlaybackFake player)? commands,
+    List<PaletteSource> Function(PlaybackFake player)? sources,
   }) async {
     setStudioView(tester, size);
     usePalette(palette);
@@ -201,6 +207,8 @@ void main() {
         player: player,
         child: StudioShell(
           navigationShell: navigationShell,
+          commands: commands == null ? null : (_) => commands(player),
+          paletteSources: sources == null ? null : (_) => sources(player),
           miniPlayer: (context, variant) =>
               MiniPlayer(player: player, rack: rack, variant: variant),
           dock: (context, controller) => InspectorDock(
@@ -548,6 +556,75 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
     }
     await shot('library-desktop-dark');
+  });
+
+  testWidgets('command palette dark, "loud"', (tester) async {
+    final server = FakeServer(
+      connected: true,
+      host: 'http://jellyfin.home.lan:8096',
+      info: const ServerInfo(serverName: 'home-server'),
+      albums: const [
+        ServerAlbum(
+          id: 'ls',
+          title: 'Loud Silence',
+          artist: 'Halvorsen Trio',
+          year: 2017,
+          trackCount: 9,
+        ),
+      ],
+      tracks: const [
+        ServerTrack(
+          id: 't1',
+          title: 'Loudly, Softly',
+          artist: 'Ines Calder',
+          album: 'Quiet Rooms',
+          duration: Duration(minutes: 3, seconds: 12),
+        ),
+      ],
+      formats: const {
+        'ls': ServerFormat(codec: 'flac', sampleRate: 96000, bitDepth: 24),
+      },
+    );
+    await pumpBoard(
+      tester,
+      section: Section.nowPlaying,
+      palette: Palette.dark,
+      commands: (player) => loudnessCommands(
+        player: player,
+        guard: unguarded,
+        normalizing: () => false,
+        setNormalizing: (_) {},
+        toggleMeters: () {},
+      ),
+      sources: (player) => [
+        LibraryPaletteSource(
+          servers: [server],
+          playAlbum: (_, _) {},
+          queueAlbum: (_, _) {},
+          playTrack: (_, _) {},
+          queueTrack: (_, _) {},
+        ),
+        SettingsPaletteSource(
+          open: (_) {},
+          valueOf: (id) => switch (id) {
+            'normalizeTarget' => '−14 LUFS',
+            'replayGainMode' => 'track',
+            _ => null,
+          },
+        ),
+        MpvPaletteSource(run: (_) {}),
+      ],
+    );
+    await tester.tap(find.text('Search or run…'));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.enterText(find.byType(TextField).last, 'loud');
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await shot('command-palette-dark');
+    // Close it, so its listeners go before the tree.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
   });
 
   testWidgets('now playing light, panel on Info', (tester) async {

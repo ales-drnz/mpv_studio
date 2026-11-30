@@ -256,6 +256,13 @@ abstract final class Glyphs {
       'M12 20s-7.5-4.4-7.5-10A4.2 4.2 0 0 1 12 7.3 4.2 4.2 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10z',
     ),
   ]);
+
+  /// The keys of a key cap: up, down, Enter.
+  static const arrowUpKey = Glyph([GlyphPath('M12 20V4M5 11l7-7 7 7')]);
+  static const arrowDownKey = Glyph([GlyphPath('M12 4v16M5 13l7 7 7-7')]);
+  static const enterKey = Glyph([
+    GlyphPath('M20 5v6a4 4 0 0 1-4 4H5M10 10l-5 5 5 5'),
+  ]);
   static const dock = Glyph([
     GlyphRect(3.0, 4.0, 18.0, 16.0, r: 3.0),
     GlyphPath('M15 4v16'),

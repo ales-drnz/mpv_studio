@@ -44,10 +44,24 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
     _query.addListener(() => setState(() {}));
+    SettingsFocus.requested.addListener(_takeRequest);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _takeRequest();
+    });
+  }
+
+  /// Reveals the setting the palette asked for.
+  void _takeRequest() {
+    final id = SettingsFocus.requested.value;
+    if (id == null) return;
+    SettingsFocus.requested.value = null;
+    final entry = SettingsCatalog.all.where((e) => e.id == id).firstOrNull;
+    if (entry != null) _reveal(entry);
   }
 
   @override
   void dispose() {
+    SettingsFocus.requested.removeListener(_takeRequest);
     _focus.dispose();
     _query.dispose();
     _searchField.dispose();
