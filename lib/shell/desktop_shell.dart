@@ -234,8 +234,9 @@ class _Sidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Items 4 apart: a selected one never touches a hovered neighbour.
     Widget item(Section s) => Padding(
-      padding: const EdgeInsets.only(bottom: 2),
+      padding: const EdgeInsets.only(bottom: 4),
       child: SidebarItem(
         section: s,
         active: s == section,
@@ -245,10 +246,10 @@ class _Sidebar extends StatelessWidget {
       ),
     );
     final brand = narrow
-        ? const Center(child: SidebarLogo())
+        ? const Center(child: StudioMark(size: 32))
         : Row(
             children: [
-              const SidebarLogo(),
+              const StudioMark(size: 32),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -267,8 +268,9 @@ class _Sidebar extends StatelessWidget {
                   ),
                 ),
               ),
+              // The whole version, every figure.
               Text(
-                appVersionShort,
+                appVersion,
                 style: Tokens.numeric.copyWith(
                   fontSize: 11,
                   color: Tokens.fgFaint,
@@ -374,26 +376,6 @@ class _Sidebar extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The mark at the head of the sidebar: a 28 square in its 10 corner, in
-/// the accent, with the play triangle.
-class SidebarLogo extends StatelessWidget {
-  const SidebarLogo({super.key});
-
-  @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: Container(
-      width: 28,
-      height: 28,
-      alignment: Alignment.center,
-      decoration: ShapeDecoration(
-        color: Tokens.accent,
-        shape: Tokens.shape(10),
-      ),
-      child: GlyphIcon(Glyphs.play, size: 16, color: Tokens.onAccent),
-    ),
-  );
 }
 
 /// What a sidebar item shows on its right (a count, a dot, a badge), or

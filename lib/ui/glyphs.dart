@@ -660,10 +660,6 @@ abstract final class Glyphs {
     GlyphPath('M5 15V6a2 2 0 0 1 2-2h8'),
   ]);
   // The first run.
-  static const sparkleStar = Glyph([
-    GlyphPath('M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z'),
-    GlyphPath('M19 15.5l.8 1.7 1.7.8-1.7.8-.8 1.7-.8-1.7-1.7-.8 1.7-.8z'),
-  ]);
   static const audioFile = Glyph([
     GlyphPath('M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'),
     GlyphPath('M14 3v5h5'),

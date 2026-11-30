@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../shell/command_palette.dart' show KeyCap;
+import '../../shell/nav_parts.dart' show StudioMark;
 import '../../ui/glyphs.dart';
 import '../../ui/tokens.dart';
 import '../../ui/widgets/focus_ring.dart';
@@ -35,6 +36,13 @@ class WelcomeStage extends StatelessWidget {
   /// Leaves the welcome for the player; null while there is nothing to go
   /// back to (an empty queue).
   final VoidCallback? onClose;
+
+  /// The narrowest page that shows the shapes beside the title.
+  static const double heroWidth = 1000;
+
+  /// The narrowest page whose drop zone lists the formats beside its
+  /// text.
+  static const double formatsWidth = 920;
 
   static const formats = [
     'FLAC',
@@ -75,135 +83,163 @@ class WelcomeStage extends StatelessWidget {
         child: Semantics(
           container: true,
           label: 'Welcome',
-          child: Stack(
-            children: [
-              const Positioned(
-                right: 40,
-                top: 28,
-                child: ExcludeSemantics(child: WelcomeHero()),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(64, 56, 56, 40),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      spacing: 10,
-                      children: [
-                        GlyphIcon(
-                          Glyphs.sparkleStar,
-                          size: 18,
-                          color: Tokens.fgDim,
+          // At the board's size it fills the page; a shorter window
+          // scrolls it, the drop zone kept at 120, and a narrower one
+          // leaves the shapes out rather than put them over the title.
+          child: LayoutBuilder(
+            builder: (context, c) => SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: c.maxHeight),
+                child: IntrinsicHeight(
+                  child: Stack(
+                    children: [
+                      if (c.maxWidth >= WelcomeStage.heroWidth)
+                        const Positioned(
+                          right: 40,
+                          top: 28,
+                          child: ExcludeSemantics(child: WelcomeHero()),
                         ),
-                        Text(
-                          'Welcome to MPV Studio',
-                          style: Tokens.body.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: Tokens.fgDim,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        'Start with\nsome music.',
-                        style: Tokens.display.copyWith(
-                          fontSize: 64,
-                          height: 1.02,
-                          letterSpacing: -1.2,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: ConstrainedBox(
-                        // The board breaks this text after "or" at 560;
-                        // Flutter sets the line about 4% wider, so the
-                        // same break needs 600.
-                        constraints: const BoxConstraints(maxWidth: 600),
-                        child: Text(
-                          'A player and a lab for the mpv engine. Drop files '
-                          'anywhere in this window, or pick a way in below.',
-                          style: Tokens.body.copyWith(
-                            fontSize: 16.5,
-                            height: 1.5,
-                            color: Tokens.fgDim,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 44),
-                    SizedBox(
-                      height: 148,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 12,
-                        children: [
-                          Expanded(
-                            flex: 115,
-                            child: _Way(
-                              primary: true,
-                              glyph: Glyphs.audioFile,
-                              title: 'Open audio files',
-                              line: 'Fill the queue from this computer',
-                              keys: '$mod O',
-                              onTap: onOpenFiles,
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(64, 56, 56, 40),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'Welcome to MPV Studio',
+                              style: Tokens.body.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: Tokens.fgDim,
+                              ),
                             ),
-                          ),
-                          Expanded(
-                            flex: 100,
-                            child: _Way(
-                              glyph: Glyphs.folder,
-                              title: 'Open a folder',
-                              line: 'Albums and playlists inside',
-                              keys: '$mod Shift O',
-                              onTap: onOpenFolder,
+                            const SizedBox(height: 14),
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                'Start with\nsome music.',
+                                style: Tokens.display.copyWith(
+                                  fontSize: 64,
+                                  height: 1.02,
+                                  letterSpacing: -1.2,
+                                ),
+                              ),
                             ),
-                          ),
-                          Expanded(
-                            flex: 115,
-                            child: _Way(
-                              glyph: Glyphs.server,
-                              title: 'Connect a server',
-                              onTap: () => onServer(null),
-                              below: Row(
-                                spacing: 6,
+                            const SizedBox(height: 18),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: ConstrainedBox(
+                                // The board breaks this text after "or" at 560;
+                                // Flutter sets the line about 4% wider, so the
+                                // same break needs 600.
+                                constraints: const BoxConstraints(
+                                  maxWidth: 600,
+                                ),
+                                child: Text(
+                                  'A player and a lab for the mpv engine. Drop files '
+                                  'anywhere in this window, or pick a way in below.',
+                                  style: Tokens.body.copyWith(
+                                    fontSize: 16.5,
+                                    height: 1.5,
+                                    color: Tokens.fgDim,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 44),
+                            SizedBox(
+                              height: 148,
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                spacing: 12,
                                 children: [
-                                  for (final s in ServerChoice.values)
-                                    _ServerChip(
-                                      label: s.label,
-                                      onTap: () => onServer(s),
+                                  Expanded(
+                                    flex: 115,
+                                    child: _Way(
+                                      primary: true,
+                                      glyph: Glyphs.audioFile,
+                                      title: 'Open audio files',
+                                      line: 'Fill the queue from this computer',
+                                      keys: '$mod O',
+                                      onTap: onOpenFiles,
                                     ),
+                                  ),
+                                  Expanded(
+                                    flex: 100,
+                                    child: _Way(
+                                      glyph: Glyphs.folder,
+                                      title: 'Open a folder',
+                                      line: 'Albums and playlists inside',
+                                      keys: '$mod Shift O',
+                                      onTap: onOpenFolder,
+                                    ),
+                                  ),
+                                  Expanded(
+                                    flex: 115,
+                                    child: _Way(
+                                      glyph: Glyphs.server,
+                                      title: 'Connect a server',
+                                      onTap: () => onServer(null),
+                                      below: FittedBox(
+                                        // One line: a narrow card shrinks the chips.
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Row(
+                                          spacing: 6,
+                                          children: [
+                                            for (final s in ServerChoice.values)
+                                              _ServerChip(
+                                                label: s.label,
+                                                onTap: () => onServer(s),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    flex: 100,
+                                    child: _Way(
+                                      glyph: Glyphs.radio,
+                                      title: 'Try a demo stream',
+                                      line: 'Radiomast reference · MP3 128k',
+                                      onTap: onDemo,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
-                          ),
-                          Expanded(
-                            flex: 100,
-                            child: _Way(
-                              glyph: Glyphs.radio,
-                              title: 'Try a demo stream',
-                              line: 'Radiomast reference · MP3 128k',
-                              onTap: onDemo,
+                            const SizedBox(height: 16),
+                            // The drop zone takes the height left, 120 to 196, and
+                            // the foot follows it.
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Flexible(
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        minHeight: 120,
+                                        maxHeight: 196,
+                                      ),
+                                      child: _DropZone(
+                                        formats:
+                                            c.maxWidth >=
+                                            WelcomeStage.formatsWidth,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 18),
+                                  _Foot(onClose: close),
+                                ],
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    // 196 high, less when the window is short.
-                    const Flexible(
-                      child: SizedBox(height: 196, child: _DropZone()),
-                    ),
-                    const SizedBox(height: 18),
-                    _Foot(onClose: close),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -368,83 +404,90 @@ class _ServerChip extends StatelessWidget {
 /// The drop zone: the hint that the whole window takes a drop, with the
 /// formats it reads.
 class _DropZone extends StatelessWidget {
-  const _DropZone();
+  const _DropZone({required this.formats});
+
+  /// Room for the formats beside the text.
+  final bool formats;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
-    size: Size.infinite,
     painter: _DashedRoundRect(Tokens.line2, radius: 32, width: 2),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 36),
-      child: Row(
-        spacing: 24,
-        children: [
-          Container(
-            width: 72,
-            height: 72,
-            alignment: Alignment.center,
-            decoration: ShapeDecoration(
-              color: Tokens.surface,
-              shape: Tokens.shape(Tokens.rLg),
+    // Fills the height it is given, its content in the middle.
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 36),
+        child: Row(
+          spacing: 24,
+          children: [
+            Container(
+              width: 72,
+              height: 72,
+              alignment: Alignment.center,
+              decoration: ShapeDecoration(
+                color: Tokens.surface,
+                shape: Tokens.shape(Tokens.rLg),
+              ),
+              child: GlyphIcon(Glyphs.upload, size: 30, color: Tokens.fg),
             ),
-            child: GlyphIcon(Glyphs.upload, size: 30, color: Tokens.fg),
-          ),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Drop music here',
-                  style: Tokens.body.copyWith(
-                    fontSize: 18,
-                    height: 24 / 18,
-                    fontWeight: FontWeight.w600,
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Drop music here',
+                    style: Tokens.body.copyWith(
+                      fontSize: 18,
+                      height: 24 / 18,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Files, folders, playlists and cue sheets. Dropping on the '
-                  'queue later works the same way.',
-                  style: Tokens.body.copyWith(
-                    fontSize: 13.5,
-                    height: 20 / 13.5,
-                    color: Tokens.fgDim,
+                  const SizedBox(height: 4),
+                  Text(
+                    'Files, folders, playlists and cue sheets. Dropping on the '
+                    'queue later works the same way.',
+                    style: Tokens.body.copyWith(
+                      fontSize: 13.5,
+                      height: 20 / 13.5,
+                      color: Tokens.fgDim,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 330),
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final f in WelcomeStage.formats)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: ShapeDecoration(
-                      color: Tokens.surface,
-                      shape: Tokens.shape(6),
-                    ),
-                    child: Text(
-                      f,
-                      style: Tokens.numeric.copyWith(
-                        fontSize: 11.5,
-                        height: 16 / 11.5,
-                        color: Tokens.fgDim,
+            if (formats)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 330),
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final f in WelcomeStage.formats)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: ShapeDecoration(
+                          color: Tokens.surface,
+                          shape: Tokens.shape(6),
+                        ),
+                        child: Text(
+                          f,
+                          style: Tokens.numeric.copyWith(
+                            fontSize: 11.5,
+                            height: 16 / 11.5,
+                            color: Tokens.fgDim,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
+                  ],
+                ),
+              ),
+          ],
+        ),
       ),
     ),
   );
@@ -516,14 +559,25 @@ class _Foot extends StatelessWidget {
 
 /// The board's shapes, 440 by 330: a twelve-lobed cookie holding the
 /// rounded-square play, a sunny, a tilted pill, a ring, and the seek
-/// line's wave beside a rail. Flat, in the tokens' tones.
+/// line's wave beside a rail, flat in the tokens' tones, with the app's
+/// mark in the cookie.
 class WelcomeHero extends StatelessWidget {
   const WelcomeHero({super.key});
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    size: const Size(440, 330),
-    painter: _HeroPainter(Tokens.palette),
+  Widget build(BuildContext context) => SizedBox(
+    width: 440,
+    height: 330,
+    child: Stack(
+      children: [
+        Positioned.fill(
+          child: CustomPaint(painter: _HeroPainter(Tokens.palette)),
+        ),
+        // The app's own mark, large, in the middle of the cookie, where
+        // the board drew a play square.
+        const Positioned(left: 150, top: 60, child: StudioMark(size: 200)),
+      ],
+    ),
   );
 }
 
@@ -553,10 +607,6 @@ class _HeroPainter extends CustomPainter {
   _HeroPainter(this.palette);
 
   final Palette palette;
-
-  static final _play = parseSvgPath(
-    'M236 136v48a3 3 0 0 0 4.5 2.6l38-24a3 3 0 0 0 0-5.2l-38-24A3 3 0 0 0 236 136z',
-  );
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -590,14 +640,6 @@ class _HeroPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2,
     );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(196, 106, 108, 108),
-        const Radius.circular(40),
-      ),
-      fill(palette.accent),
-    );
-    canvas.drawPath(_play, fill(palette.onAccent));
     // The wave: 200 wide, 7 deep, four periods, as the board's WAVE.
     const w = 200.0, amp = 7.0, per = 4.0, y0 = 10.0;
     const n = 100;

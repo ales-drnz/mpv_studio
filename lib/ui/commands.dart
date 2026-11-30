@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -84,9 +86,23 @@ class CommandRegistry extends ChangeNotifier {
 
   /// Tells the listeners, after the frame when a widget registers or
   /// removes commands while the tree builds (its initState, its dispose).
+  /// A build outside a frame (runApp attaching the tree, with the
+  /// scheduler idle) is told once that build ends, not in the middle of
+  /// it. In release builds the framework builds a scope marked dirty
+  /// mid-build anyway; the check is the debug one.
   void _changed() {
     final binding = SchedulerBinding.instance;
     final phase = binding.schedulerPhase;
+    final building = WidgetsBinding.instance.buildOwner?.debugBuilding ?? false;
+    if (phase == SchedulerPhase.idle && building) {
+      if (_notifyPending) return;
+      _notifyPending = true;
+      scheduleMicrotask(() {
+        _notifyPending = false;
+        if (!_disposed) notifyListeners();
+      });
+      return;
+    }
     if (phase == SchedulerPhase.idle ||
         phase == SchedulerPhase.postFrameCallbacks) {
       notifyListeners();

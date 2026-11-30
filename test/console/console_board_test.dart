@@ -280,6 +280,62 @@ void main() {
     await end(tester);
   });
 
+  testWidgets('a long line scrolls sideways on a bar at the foot', (
+    tester,
+  ) async {
+    await pump(tester);
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is SingleChildScrollView && w.scrollDirection == Axis.horizontal,
+      ),
+      findsNothing,
+    );
+    player.log.add(
+      MpvLogEntry(prefix: 'demux', level: LogLevel.info, text: 'long ' * 80),
+    );
+    // The log hands it over a microtask later, then a frame shows it.
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('long long'), findsOneWidget);
+    final across = find.byWidgetPredicate(
+      (w) => w is SingleChildScrollView && w.scrollDirection == Axis.horizontal,
+    );
+    expect(across, findsOneWidget);
+    expect(
+      find.ancestor(of: across, matching: find.byType(Scrollbar)),
+      findsOneWidget,
+    );
+    await end(tester);
+  });
+
+  testWidgets('Time and Module resize from the header, as a spreadsheet', (
+    tester,
+  ) async {
+    await pump(tester);
+    final before = tester.getTopLeft(find.text('Module')).dx;
+    final handle = find.bySemanticsLabel('Time column width');
+    await tester.drag(handle, const Offset(40, 0));
+    await tester.pump();
+    expect(tester.getTopLeft(find.text('Module')).dx, before + 40);
+    // A row follows the header.
+    final message = tester.getTopLeft(find.text('Audio device: pipewire')).dx;
+    final module = find.bySemanticsLabel('Module column width');
+    await tester.drag(module, const Offset(-30, 0));
+    await tester.pump();
+    expect(
+      tester.getTopLeft(find.text('Audio device: pipewire')).dx,
+      message - 30,
+    );
+    // A double click puts Time back.
+    await tester.tap(handle);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(handle);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.getTopLeft(find.text('Module')).dx, before);
+    await end(tester);
+  });
+
   testWidgets('a log line keeps the time it came', (tester) async {
     final log = ConsoleLog(clock: () => DateTime(2026, 11, 30, 16, 42, 7, 112));
     addTearDown(log.dispose);

@@ -191,7 +191,11 @@ class _LibraryBoardState extends State<LibraryBoard> {
       );
     }
     return switch (_source) {
-      LibrarySource.samba => widget.samba,
+      // The share's browser inset as the URL page is, off the divider.
+      LibrarySource.samba => Padding(
+        padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+        child: widget.samba,
+      ),
       _ => SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
         child: Column(

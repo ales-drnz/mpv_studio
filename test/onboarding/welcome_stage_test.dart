@@ -5,6 +5,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
 import 'package:mpv_studio/features/onboarding/onboarding.dart';
 import 'package:mpv_studio/features/onboarding/welcome_stage.dart';
+import 'package:mpv_studio/shell/nav_parts.dart';
 import 'package:mpv_studio/shell/status_bar.dart';
 import 'package:mpv_studio/shell/transport_bar.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
@@ -133,6 +134,41 @@ void main() {
     await tester.tap(find.text('Try a demo stream'));
     await tester.pump();
     expect(player.calls, contains('open ${demoStream.uri} play true'));
+  });
+
+  for (final size in const [
+    Size(1024, 700),
+    Size(1180, 620),
+    Size(900, 900),
+    Size(720, 640),
+  ]) {
+    testWidgets(
+      'it fits a ${size.width.round()}x${size.height.round()} window',
+      (tester) async {
+        await pumpStudio(
+          tester,
+          Scaffold(
+            body: TransportPresence(
+              barShown: true,
+              child: NowPlayingPage(player: emptyPlayer()),
+            ),
+          ),
+          size: size,
+        );
+        await tester.pump();
+        expectNoOverflow(tester);
+        expect(find.text('Drop music here'), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets('the shapes hold the app mark', (tester) async {
+    await pumpStudio(
+      tester,
+      const Scaffold(body: WelcomeHero()),
+      size: const Size(1440, 900),
+    );
+    expect(find.byType(StudioMark), findsOneWidget);
   });
 
   testWidgets('a server chip names its server', (tester) async {

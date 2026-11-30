@@ -99,9 +99,7 @@ void main() {
       );
     });
 
-    testWidgets('idle, it says no file and hides no-error', (
-      tester,
-    ) async {
+    testWidgets('idle, it says no file and hides no-error', (tester) async {
       await pumpStatus(tester, const PlayerState());
       expect(find.text('No file'), findsOneWidget);
       expect(find.text('Engine ready'), findsOneWidget);

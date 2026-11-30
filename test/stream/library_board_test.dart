@@ -174,4 +174,18 @@ void main() {
     );
     expect(decodeStreamOptions('nonsense'), isNull);
   });
+
+  testWidgets('the share sits inset in its pane, off the divider', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.text('Samba share'));
+    await tester.pumpAndSettle();
+    final page = find.text('share page');
+    final pad = find.ancestor(of: page, matching: find.byType(Padding)).first;
+    expect(
+      tester.widget<Padding>(pad).padding,
+      const EdgeInsets.fromLTRB(24, 12, 24, 0),
+    );
+  });
 }

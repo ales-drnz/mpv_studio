@@ -409,7 +409,8 @@ class _SambaTabState extends State<SambaTab> {
             ListView.separated(
               padding: PageEnd.padding(context),
               itemCount: entries.length,
-              separatorBuilder: (_, _) => const SizedBox(height: StreamRow.gap),
+              // Rows 8 apart: a folder list reads as separate places.
+              separatorBuilder: (_, _) => const SizedBox(height: Tokens.s8),
               itemBuilder: (context, i) {
                 final e = entries[i];
                 if (e.isDirectory) {

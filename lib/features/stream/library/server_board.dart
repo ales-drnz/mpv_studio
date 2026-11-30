@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -619,9 +621,7 @@ class _ServerBoardState extends State<ServerBoard> {
       if (albums == null) return const StreamLoading(label: 'Loading albums');
       return SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-        child: Wrap(
-          spacing: 16,
-          runSpacing: 20,
+        child: FillingGrid(
           children: [
             for (final a in albums)
               AlbumTile(
@@ -727,6 +727,10 @@ class BoardToolbar extends StatelessWidget {
       fontWeight: FontWeight.w500,
       color: Tokens.fgDim,
     );
+    return LayoutBuilder(builder: (context, c) => _bar(c.maxWidth, up));
+  }
+
+  Widget _bar(double width, TextStyle up) {
     return SizedBox(
       height: 64,
       child: Padding(
@@ -745,14 +749,28 @@ class BoardToolbar extends StatelessWidget {
                         size: 16,
                         color: Tokens.fgFaint,
                       ),
+                    // Every crumb gives way on a narrow pane, the last
+                    // one too, each with an ellipsis.
                     if (i < crumbs.length - 1)
-                      i == crumbs.length - 2 && onBack != null
-                          ? InkWell(
-                              onTap: onBack,
-                              customBorder: Tokens.shape(Tokens.rXs),
-                              child: Text(c, style: up),
-                            )
-                          : Text(c, style: up)
+                      Flexible(
+                        child: i == crumbs.length - 2 && onBack != null
+                            ? InkWell(
+                                onTap: onBack,
+                                customBorder: Tokens.shape(Tokens.rXs),
+                                child: Text(
+                                  c,
+                                  style: up,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              )
+                            : Text(
+                                c,
+                                style: up,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                      )
                     else
                       Flexible(
                         child: Semantics(
@@ -774,6 +792,7 @@ class BoardToolbar extends StatelessWidget {
                       padding: const EdgeInsets.only(left: 8),
                       child: Text(
                         '$count',
+                        maxLines: 1,
                         style: Tokens.numeric.copyWith(
                           fontSize: 12,
                           color: Tokens.fgFaint,
@@ -784,7 +803,8 @@ class BoardToolbar extends StatelessWidget {
               ),
             ),
             Container(
-              width: 208,
+              // 208 as the board draws it, narrower on a tight pane.
+              width: math.min(208, math.max(120, width * 0.3)),
               height: 36,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: ShapeDecoration(
@@ -865,14 +885,7 @@ class BoardGrid<T> extends StatelessWidget {
             context,
             top: 12,
           ).copyWith(left: 24, right: 24),
-          child: Align(
-            alignment: Alignment.topLeft,
-            child: Wrap(
-              spacing: 16,
-              runSpacing: 20,
-              children: [for (final i in items) tile(i)],
-            ),
-          ),
+          child: FillingGrid(children: [for (final i in items) tile(i)]),
         ),
       );
     },
@@ -936,6 +949,11 @@ class AlbumTile extends StatefulWidget {
 
   static const double size = 168;
 
+  /// The tile's width where it is: the grid's, which fills its row, or
+  /// [size].
+  static double widthOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<TileWidth>()?.width ?? size;
+
   @override
   State<AlbumTile> createState() => _AlbumTileState();
 }
@@ -954,7 +972,7 @@ class _AlbumTileState extends State<AlbumTile> {
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: SizedBox(
-        width: AlbumTile.size,
+        width: AlbumTile.widthOf(context),
         child: Semantics(
           button: true,
           selected: widget.selected,
@@ -984,7 +1002,7 @@ class _AlbumTileState extends State<AlbumTile> {
                               )
                             : null,
                         child: SizedBox.square(
-                          dimension: AlbumTile.size,
+                          dimension: AlbumTile.widthOf(context),
                           child: ServerCover(
                             url: a.artUrl,
                             radius: Tokens.rMd,
@@ -1153,7 +1171,7 @@ class NamedTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: AlbumTile.size,
+    width: AlbumTile.widthOf(context),
     child: Semantics(
       button: true,
       label: subtitle.isEmpty ? title : '$title, $subtitle',
@@ -1171,10 +1189,10 @@ class NamedTile extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: SizedBox.square(
-                dimension: AlbumTile.size,
+                dimension: AlbumTile.widthOf(context),
                 child: ServerCover(
                   url: artUrl,
-                  radius: round ? AlbumTile.size / 2 : Tokens.rMd,
+                  radius: round ? AlbumTile.widthOf(context) / 2 : Tokens.rMd,
                   seed: seed,
                 ),
               ),
@@ -1305,4 +1323,45 @@ class AlbumRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The width the tiles of a [FillingGrid] take.
+class TileWidth extends InheritedWidget {
+  const TileWidth({super.key, required this.width, required super.child});
+
+  final double width;
+
+  @override
+  bool updateShouldNotify(TileWidth old) => old.width != width;
+}
+
+/// The tiles in as many columns of at least [AlbumTile.size] as the
+/// width holds, 16 apart, each stretched so the row fills the width: no
+/// gap left on the right.
+class FillingGrid extends StatelessWidget {
+  const FillingGrid({super.key, required this.children});
+
+  final List<Widget> children;
+
+  static const double gap = 16;
+
+  /// The width of a tile in a grid [width] wide.
+  static double tileFor(double width) {
+    final columns = ((width + gap) / (AlbumTile.size + gap)).floor().clamp(
+      1,
+      1 << 20,
+    );
+    return (width - gap * (columns - 1)) / columns;
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) => TileWidth(
+      width: tileFor(c.maxWidth).floorToDouble(),
+      child: SizedBox(
+        width: c.maxWidth,
+        child: Wrap(spacing: gap, runSpacing: 20, children: children),
+      ),
+    ),
+  );
 }

@@ -1,14 +1,19 @@
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../../shell/ui_memory.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/empty_state.dart';
 import '../log_search.dart';
 import '../widgets/console_log_view.dart';
 import 'console_toolbar.dart';
 
-/// The columns of the log: time, level, module, then the message.
-const double _timeW = 100, _levelW = 26, _moduleW = 104;
+/// The columns of the log: time, level, module, then the message. Time
+/// and Module start at the board's widths and the user can drag them.
+const double _levelW = 26;
+const double kTimeWidth = 100, kModuleWidth = 104;
+const double _minColumn = 48, _maxColumn = 480;
 const _rowPadding = EdgeInsets.only(left: 20, right: 16);
 
 /// A row of the log, without wrapping.
@@ -23,9 +28,24 @@ TextStyle get _mono => TextStyle(
   fontFeatures: const [FontFeature.tabularFigures()],
 );
 
-/// The head of the log's columns.
+/// The head of the log's columns, with a handle at the right edge of
+/// Time and Module to drag them wider or narrower, as in a spreadsheet;
+/// a double click puts a column back to its width.
 class LogHeader extends StatelessWidget {
-  const LogHeader({super.key});
+  const LogHeader({
+    super.key,
+    required this.time,
+    required this.module,
+    required this.onTime,
+    required this.onModule,
+    required this.onDone,
+  });
+
+  final double time, module;
+  final ValueChanged<double> onTime, onModule;
+
+  /// A drag or a reset ended: the widths to keep.
+  final VoidCallback onDone;
 
   @override
   Widget build(BuildContext context) {
@@ -34,34 +54,152 @@ class LogHeader extends StatelessWidget {
       fontWeight: FontWeight.w600,
       color: Tokens.fgFaint,
     );
-    return ExcludeSemantics(
-      child: Container(
-        height: 30,
-        padding: _rowPadding,
-        child: Row(
-          children: [
-            SizedBox(
-              width: _timeW,
-              child: Text('Time', style: style),
+    return Container(
+      height: 30,
+      padding: _rowPadding,
+      child: Row(
+        children: [
+          SizedBox(
+            width: time,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: ExcludeSemantics(child: Text('Time', style: style)),
+                ),
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  bottom: 0,
+                  child: _ResizeHandle(
+                    label: 'Time column width',
+                    width: time,
+                    initial: kTimeWidth,
+                    onChanged: onTime,
+                    onDone: onDone,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: _levelW),
-            SizedBox(
-              width: _moduleW,
-              child: Text('Module', style: style),
+          ),
+          const SizedBox(width: _levelW),
+          SizedBox(
+            width: module,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: ExcludeSemantics(child: Text('Module', style: style)),
+                ),
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  bottom: 0,
+                  child: _ResizeHandle(
+                    label: 'Module column width',
+                    width: module,
+                    initial: kModuleWidth,
+                    onChanged: onModule,
+                    onDone: onDone,
+                  ),
+                ),
+              ],
             ),
-            Text('Message', style: style),
-          ],
-        ),
+          ),
+          ExcludeSemantics(child: Text('Message', style: style)),
+        ],
       ),
     );
   }
 }
 
-/// The log as the board's table: fixed columns in mono, a light stripe,
-/// errors with a red bar, the search hits in amber and the current one
-/// filled. A click selects a row, Shift extends; a click on a module
-/// shows that module only.
-class LogTable extends StatelessWidget {
+/// The edge of a column in the header: a resize cursor, a hairline while
+/// hovered or dragged, drag to resize, double click to reset.
+class _ResizeHandle extends StatefulWidget {
+  const _ResizeHandle({
+    required this.label,
+    required this.width,
+    required this.initial,
+    required this.onChanged,
+    required this.onDone,
+  });
+
+  final String label;
+  final double width, initial;
+  final ValueChanged<double> onChanged;
+  final VoidCallback onDone;
+
+  @override
+  State<_ResizeHandle> createState() => _ResizeHandleState();
+}
+
+class _ResizeHandleState extends State<_ResizeHandle> {
+  bool _hover = false, _drag = false;
+  late double _from;
+  double _dx = 0;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: widget.label,
+    value: '${widget.width.round()}',
+    increasedValue: '${(widget.width + 8).round()}',
+    decreasedValue: '${(widget.width - 8).round()}',
+    onIncrease: () {
+      widget.onChanged((widget.width + 8).clamp(_minColumn, _maxColumn));
+      widget.onDone();
+    },
+    onDecrease: () {
+      widget.onChanged((widget.width - 8).clamp(_minColumn, _maxColumn));
+      widget.onDone();
+    },
+    child: MouseRegion(
+      cursor: SystemMouseCursors.resizeColumn,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        // From where the press began: the edge follows the pointer.
+        dragStartBehavior: DragStartBehavior.down,
+        onHorizontalDragStart: (_) => setState(() {
+          _drag = true;
+          _from = widget.width;
+          _dx = 0;
+        }),
+        onHorizontalDragUpdate: (d) {
+          _dx += d.delta.dx;
+          widget.onChanged((_from + _dx).clamp(_minColumn, _maxColumn));
+        },
+        onHorizontalDragEnd: (_) {
+          setState(() => _drag = false);
+          widget.onDone();
+        },
+        onDoubleTap: () {
+          widget.onChanged(widget.initial);
+          widget.onDone();
+        },
+        child: SizedBox(
+          width: 8,
+          child: Center(
+            child: Container(
+              width: 1,
+              height: 16,
+              color: _hover || _drag ? Tokens.line2 : Colors.transparent,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The log as the board's table: columns in mono, a light stripe, errors
+/// with a red bar, the search hits in amber and the current one filled.
+/// A click selects a row, Shift extends; a click on a module shows that
+/// module only. Long lines scroll sideways, with the header, on a bar at
+/// the foot; Time and Module are resized from the header.
+class LogTable extends StatefulWidget {
   const LogTable({
     super.key,
     required this.lines,
@@ -88,35 +226,114 @@ class LogTable extends StatelessWidget {
   final ValueChanged<int> onTapRow;
   final ValueChanged<String> onTapModule;
 
-  /// Long messages wrap instead of ending in an ellipsis.
+  /// Long messages wrap instead of scrolling sideways.
   final bool wrap;
   final String emptyTitle;
   final String? emptyMessage;
 
   @override
-  Widget build(BuildContext context) {
+  State<LogTable> createState() => _LogTableState();
+}
+
+class _LogTableState extends State<LogTable> {
+  final _across = ScrollController();
+  late double _time =
+      UiMemory.recall<double>(context, 'consoleTimeWidth') ?? kTimeWidth;
+  late double _module =
+      UiMemory.recall<double>(context, 'consoleModuleWidth') ?? kModuleWidth;
+
+  @override
+  void dispose() {
+    _across.dispose();
+    super.dispose();
+  }
+
+  void _keep() {
+    UiMemory.keep(context, 'consoleTimeWidth', _time);
+    UiMemory.keep(context, 'consoleModuleWidth', _module);
+  }
+
+  /// The width of the longest message, in the log's mono.
+  double _longest() {
+    var most = 0;
+    for (final l in widget.lines) {
+      if (l.text.length > most) most = l.text.length;
+    }
+    final p = TextPainter(
+      text: TextSpan(text: '0' * 10, style: _mono),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = p.width / 10 * most;
+    p.dispose();
+    return width;
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) {
+      final fixed = _rowPadding.horizontal + _time + _levelW + _module;
+      final width = widget.wrap
+          ? c.maxWidth
+          : (fixed + _longest() + 8).clamp(c.maxWidth, double.infinity);
+      final table = SizedBox(
+        width: width,
+        height: c.maxHeight,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LogHeader(
+              time: _time,
+              module: _module,
+              onTime: (w) => setState(() => _time = w),
+              onModule: (w) => setState(() => _module = w),
+              onDone: _keep,
+            ),
+            Container(height: 1, color: Tokens.line),
+            Expanded(child: _rows()),
+          ],
+        ),
+      );
+      if (width <= c.maxWidth) return table;
+      return Scrollbar(
+        controller: _across,
+        thumbVisibility: true,
+        child: SingleChildScrollView(
+          controller: _across,
+          scrollDirection: Axis.horizontal,
+          child: table,
+        ),
+      );
+    },
+  );
+
+  Widget _rows() {
+    final lines = widget.lines;
     if (lines.isEmpty) {
       return EmptyState(
         compact: true,
         icon: Icons.terminal_rounded,
-        title: emptyTitle,
-        message: emptyMessage,
+        title: widget.emptyTitle,
+        message: widget.emptyMessage,
       );
     }
     return ListView.builder(
-      controller: controller,
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      itemExtent: wrap ? null : kLogRowHeight,
+      controller: widget.controller,
+      // Room at the foot for the sideways bar.
+      padding: const EdgeInsets.only(top: 4, bottom: 12),
+      itemExtent: widget.wrap ? null : kLogRowHeight,
       itemCount: lines.length,
       itemBuilder: (context, i) => _LogRow(
         line: lines[i],
+        time: _time,
+        module: _module,
         stripe: i.isOdd,
-        selected: selected(i),
-        matches: matches[i] ?? const [],
-        current: current?.line == i ? current : null,
-        wrap: wrap,
-        onTap: () => onTapRow(i),
-        onTapModule: () => onTapModule(lines[i].module),
+        selected: widget.selected(i),
+        matches: widget.matches[i] ?? const [],
+        current: widget.current?.line == i ? widget.current : null,
+        wrap: widget.wrap,
+        onTap: () => widget.onTapRow(i),
+        onTapModule: () => widget.onTapModule(lines[i].module),
       ),
     );
   }
@@ -125,6 +342,8 @@ class LogTable extends StatelessWidget {
 class _LogRow extends StatelessWidget {
   const _LogRow({
     required this.line,
+    required this.time,
+    required this.module,
     required this.stripe,
     required this.selected,
     required this.matches,
@@ -135,6 +354,7 @@ class _LogRow extends StatelessWidget {
   });
 
   final ConsoleLine line;
+  final double time, module;
   final bool stripe, selected, wrap;
   final List<LogMatch> matches;
   final LogMatch? current;
@@ -234,7 +454,7 @@ class _LogRow extends StatelessWidget {
                         : CrossAxisAlignment.center,
                     children: [
                       SizedBox(
-                        width: _timeW,
+                        width: time,
                         child: Text(
                           at == null ? '' : consoleTime(at),
                           maxLines: 1,
@@ -250,7 +470,7 @@ class _LogRow extends StatelessWidget {
                         ),
                       ),
                       SizedBox(
-                        width: _moduleW,
+                        width: this.module,
                         child: MouseRegion(
                           cursor: SystemMouseCursors.click,
                           child: GestureDetector(

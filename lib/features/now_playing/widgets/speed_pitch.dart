@@ -45,6 +45,11 @@ class SpeedPitchPanel extends StatelessWidget {
             Center(
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
+                // Room for a focused preset's ring, which the scroll view
+                // would clip down to its corners.
+                padding: const EdgeInsets.all(
+                  FocusRing.gap + FocusRing.width,
+                ),
                 child: ConnectedButtonGroup(
                   items: [
                     for (final p in presets)
@@ -57,7 +62,7 @@ class SpeedPitchPanel extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: Tokens.s8),
+            const SizedBox(height: Tokens.s4),
             SliderRow(
               label: 'Speed',
               value: rate,

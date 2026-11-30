@@ -523,32 +523,40 @@ class _SettingsBoardState extends State<SettingsBoard> {
               padding: EdgeInsets.zero,
               children: [
                 for (final g in SettingsGroupId.values) ...[
-                  _GroupItem(
-                    group: g,
-                    current: !_filtering && g == widget.group,
-                    changed: SettingsCatalog.all
-                        .where((e) => e.group == g && _modified(e.id))
-                        .length,
-                    onTap: () {
-                      widget.query.clear();
-                      setState(() {
-                        _modifiedOnly = false;
-                        _restartOnly = false;
-                      });
-                      widget.onGroup(g);
-                    },
-                  ),
-                  if (!_filtering && g == widget.group)
-                    for (final s in g.sections)
-                      _SectionItem(
-                        label: s,
-                        current: s == current,
-                        changed: SettingsCatalog.all.any(
-                          (e) => e.section == s && _modified(e.id),
-                        ),
-                        onTap: () => _goTo(s),
+                  _OpenGroup(
+                    open: !_filtering && g == widget.group,
+                    children: [
+                      _GroupItem(
+                        group: g,
+                        current: !_filtering && g == widget.group,
+                        changed: SettingsCatalog.all
+                            .where((e) => e.group == g && _modified(e.id))
+                            .length,
+                        onTap: () {
+                          widget.query.clear();
+                          setState(() {
+                            _modifiedOnly = false;
+                            _restartOnly = false;
+                          });
+                          widget.onGroup(g);
+                        },
                       ),
-                  const SizedBox(height: 2),
+                      if (!_filtering && g == widget.group)
+                        for (final s in g.sections) ...[
+                          const SizedBox(height: 2),
+                          _SectionItem(
+                            label: s,
+                            current: s == current,
+                            changed: SettingsCatalog.all.any(
+                              (e) => e.section == s && _modified(e.id),
+                            ),
+                            onTap: () => _goTo(s),
+                          ),
+                        ],
+                    ],
+                  ),
+                  // Groups 4 apart, as the sidebar's items.
+                  const SizedBox(height: 4),
                 ],
               ],
             ),
@@ -997,6 +1005,39 @@ class _GroupItem extends StatelessWidget {
   }
 }
 
+/// The open group in the outline: its row and its sections held in a
+/// light box, so they read as one place; a closed group is its row.
+class _OpenGroup extends StatelessWidget {
+  const _OpenGroup({required this.open, required this.children});
+
+  final bool open;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final column = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+    if (!open) return column;
+    return Container(
+      key: const ValueKey('open-group'),
+      padding: const EdgeInsets.all(4),
+      decoration: ShapeDecoration(
+        color: Tokens.fg.withValues(alpha: 0.04),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: Tokens.line,
+            strokeAlign: BorderSide.strokeAlignInside,
+          ),
+        ),
+      ),
+      child: column,
+    );
+  }
+}
+
 class _SectionItem extends StatelessWidget {
   const _SectionItem({
     required this.label,
@@ -1044,26 +1085,29 @@ class _SectionItem extends StatelessWidget {
                         ),
                       ),
                     ),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 42, right: 12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Tokens.body.copyWith(
-                              fontSize: 13,
-                              fontWeight: current
-                                  ? FontWeight.w600
-                                  : FontWeight.w400,
-                              color: current ? Tokens.fg : Tokens.fgFaint,
+                  // The label centred in the row, on the bar's middle.
+                  Positioned.fill(
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 42, right: 12),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Tokens.body.copyWith(
+                                fontSize: 13,
+                                fontWeight: current
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                                color: current ? Tokens.fg : Tokens.fgFaint,
+                              ),
                             ),
                           ),
-                        ),
-                        if (changed) const _AmberDot(6),
-                      ],
+                          if (changed) const _AmberDot(6),
+                        ],
+                      ),
                     ),
                   ),
                 ],

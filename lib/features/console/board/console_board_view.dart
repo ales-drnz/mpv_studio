@@ -766,8 +766,6 @@ extension _Board on _ConsoleViewState {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const LogHeader(),
-        Container(height: 1, color: Tokens.line),
         Expanded(
           child: LayoutBuilder(
             builder: (context, c) => Stack(
