@@ -608,17 +608,13 @@ final Map<String, SettingValue> kSettingValues = {
     s.player.setLogLevel(v);
     s.settings.recordLogLevel(v);
   }, format: (v) => v.name),
-  // Written as the Apply button does: recorded, then each option set on
-  // its own. Options no longer listed keep their value until a restart.
+  // Written as Apply on restart does: recorded, set when the player
+  // starts again.
   'rawOptions': SettingValue(
     read: (s) => s.settings.rawOptions,
     fallback: (_) => const <(String, String)>[],
     write: (s, v) async {
-      final options = v! as List<(String, String)>;
-      s.settings.recordRawOptions(options);
-      for (final (name, value) in options) {
-        await s.guard(() => s.player.setRawProperty(name, value));
-      }
+      s.settings.recordRawOptions(v! as List<(String, String)>);
     },
     format: (v) {
       final options = v! as List<(String, String)>;

@@ -284,6 +284,20 @@ class PlaybackIssues {
   void notify(String message, {bool isError = false}) =>
       _add(PlaybackNotice(message, isError: isError));
 
+  /// Shows [message] with a way to act on it ([actionLabel]).
+  void offer(
+    String message, {
+    required String actionLabel,
+    required VoidCallback onAction,
+  }) => _add(
+    PlaybackNotice(
+      message,
+      isError: false,
+      actionLabel: actionLabel,
+      onAction: onAction,
+    ),
+  );
+
   void dispose() {
     for (final s in _subs) {
       s.cancel();

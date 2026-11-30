@@ -38,7 +38,12 @@ class StudioShell extends StatefulWidget {
     this.statusBar,
     this.dock,
     this.sidebarTrailing,
+    this.onStart,
   });
+
+  /// Called once the shell is on screen, with the status bar's notes (null
+  /// where there is no status bar): what a restart left to say.
+  final void Function(BuildContext context, StatusNotes? notes)? onStart;
 
   /// What each sidebar item shows on its right (the queue's length, a
   /// dot on Effects, the Console's new errors).
@@ -135,6 +140,12 @@ class _StudioShellState extends State<StudioShell> {
     super.didChangeDependencies();
     if (_extras) return;
     _extras = true;
+    final start = widget.onStart;
+    if (start != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) start(context, widget.statusBar == null ? null : _notes);
+      });
+    }
     if (widget.dock != null) {
       for (final c in [
         StudioCommand(

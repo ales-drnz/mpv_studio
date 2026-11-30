@@ -97,10 +97,8 @@ void main() {
   }
 
   /// [text] among the results, not in the field or the footer.
-  Finder result(String text) => find.descendant(
-    of: find.byType(ListView),
-    matching: find.text(text),
-  );
+  Finder result(String text) =>
+      find.descendant(of: find.byType(ListView), matching: find.text(text));
 
   Future<void> type(WidgetTester tester, String text) async {
     registry.invoke(paletteCommandId);

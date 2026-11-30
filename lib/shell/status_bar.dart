@@ -396,7 +396,7 @@ class _NoteView extends StatelessWidget {
           if (undo != null) ...[
             Semantics(
               button: true,
-              label: 'Undo',
+              label: note.undoLabel ?? 'Undo',
               excludeSemantics: true,
               onTap: () => StatusNotesScope.read(context)?.undo(),
               child: FocusRing(
@@ -404,7 +404,7 @@ class _NoteView extends StatelessWidget {
                   onTap: () => StatusNotesScope.read(context)?.undo(),
                   customBorder: Tokens.shape(Tokens.rXs),
                   child: Text(
-                    'Undo',
+                    note.undoLabel ?? 'Undo',
                     style: style.copyWith(
                       color: Tokens.fg,
                       fontWeight: FontWeight.w600,

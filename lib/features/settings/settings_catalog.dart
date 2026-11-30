@@ -754,8 +754,7 @@ abstract final class SettingsCatalog {
     'rawOptions',
     SettingsSections.engineOptions,
     'Raw engine options',
-    'mpv options set on every launch, one name=value per line. '
-        'Experimental: a wrong value can stop playback.',
+    'One name=value per line, checked as you type',
     keywords: ['mpv', 'property', 'experimental', 'conf'],
   );
   static const restartPlayer = SettingEntry(
@@ -769,8 +768,8 @@ abstract final class SettingsCatalog {
   static const welcome = SettingEntry(
     'welcome',
     SettingsSections.player,
-    'Welcome screen',
-    'Show the first launch choices again',
+    'Getting started',
+    'Show the first-run choices again in Now Playing',
     keywords: ['onboarding', 'intro', 'getting started', 'demo'],
   );
   static const reset = SettingEntry(
@@ -778,7 +777,7 @@ abstract final class SettingsCatalog {
     SettingsSections.player,
     'Reset all settings',
     'Restore every engine, effect and network setting to its default. '
-        'The theme is kept.',
+        'The theme is kept',
     keywords: ['defaults', 'factory', 'clear'],
   );
   static const about = SettingEntry(

@@ -160,6 +160,7 @@ extension AppSettingsSync on AppSettings {
     await step('Cover art', () => p.setCoverArtAuto(coverArtAuto));
     await step('Visualizer', () => p.setSpectrum(spectrumSettings));
     await step('Log level', () => p.setLogLevel(logLevel));
+    _launchedRawOptions = rawOptions;
     for (final (name, value) in rawOptions) {
       await step('Engine option $name', () => p.setRawProperty(name, value));
     }

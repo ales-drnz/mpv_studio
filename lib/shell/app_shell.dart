@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -6,6 +8,7 @@ import '../features/now_playing/transport_actions.dart';
 import '../features/now_playing/now_playing_page.dart' show NowPlayingRequests;
 import '../features/queue/queue_controller.dart';
 import '../studio/player_scope.dart';
+import '../studio/settings_restore.dart';
 import '../util/memory_in_use.dart';
 import '../util/reactive.dart';
 import 'desktop_shell.dart';
@@ -18,6 +21,7 @@ import 'sections.dart';
 import 'shell_commands.dart';
 import 'inspector_dock.dart';
 import 'status_bar.dart';
+import 'status_notes.dart';
 import 'studio_shell.dart';
 import 'ui_memory.dart';
 
@@ -33,6 +37,34 @@ class AppShell extends StatelessWidget {
   final StatefulNavigationShell navigationShell;
 
   const AppShell({super.key, required this.navigationShell});
+
+  /// After "Reset all settings": the settings before it, to put back.
+  static void _offerRestore(BuildContext context, StatusNotes? notes) {
+    final held = SettingsRestore.take();
+    if (held == null) return;
+    final settings = PlayerScope.settingsOf(context);
+    final restart = PlayerScope.restartOf(context);
+    Future<void> restore() async {
+      await settings.restore(held);
+      await restart?.call();
+    }
+
+    const label = 'Restore previous settings';
+    if (notes != null) {
+      notes.show(
+        'Settings reset',
+        undoLabel: label,
+        sticky: true,
+        onUndo: () => unawaited(restore()),
+      );
+    } else {
+      PlayerScope.issuesOf(context).offer(
+        'Settings reset',
+        actionLabel: label,
+        onAction: () => unawaited(restore()),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -72,6 +104,7 @@ class AppShell extends StatelessWidget {
           },
           child: StudioShell(
             navigationShell: navigationShell,
+            onStart: _offerRestore,
             sidebarTrailing: (context, section) => switch (section) {
               Section.queue => Live<Playlist>(
                 stream: player.stream.playlist,

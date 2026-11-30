@@ -13,6 +13,7 @@ import '../../ui/tokens.dart';
 import '../../ui/undo.dart';
 import '../../ui/widgets/controls/board_rows.dart';
 import '../../ui/widgets/focus_ring.dart';
+import 'licenses_panel.dart';
 import 'setting_anchor.dart';
 import 'setting_values.dart';
 import 'settings_catalog.dart';
@@ -68,6 +69,24 @@ class _SettingsBoardState extends State<SettingsBoard> {
   int _revision = 0;
   bool _modifiedOnly = false, _restartOnly = false;
   String? _current;
+
+  /// The licenses page is open in place of the group's sections.
+  bool _licenses = false;
+
+  final _licensesFocus = FocusNode(debugLabel: 'licenses');
+
+  /// Opens the licenses, the focus in them, so Escape comes back.
+  void _openLicenses() {
+    setState(() => _licenses = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _licenses) _licensesFocus.requestFocus();
+    });
+  }
+
+  void _closeLicenses() {
+    if (_licenses) setState(() => _licenses = false);
+  }
+
   late SettingsScope _scope;
 
   @override
@@ -94,6 +113,7 @@ class _SettingsBoardState extends State<SettingsBoard> {
     super.didUpdateWidget(old);
     if (old.group != widget.group) {
       _current = null;
+      _licenses = false;
       if (_scroll.hasClients) _scroll.jumpTo(0);
     }
   }
@@ -103,6 +123,7 @@ class _SettingsBoardState extends State<SettingsBoard> {
     _poll?.cancel();
     _seal?.cancel();
     _scroll.dispose();
+    _licensesFocus.dispose();
     _history.dispose();
     widget.query.removeListener(_refresh);
     super.dispose();
@@ -172,6 +193,7 @@ class _SettingsBoardState extends State<SettingsBoard> {
       _scope.player.configuration,
     ))
       ?kRestartEntries[s],
+    if (_scope.settings.rawOptionsPending) 'rawOptions',
   ];
 
   String get _q => widget.query.text.trim();
@@ -223,6 +245,13 @@ class _SettingsBoardState extends State<SettingsBoard> {
   }
 
   void _goTo(String section) {
+    if (_licenses) {
+      setState(() => _licenses = false);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _goTo(section);
+      });
+      return;
+    }
     final ctx = _keys[section]?.currentContext;
     if (ctx == null) return;
     Scrollable.ensureVisible(
@@ -236,7 +265,9 @@ class _SettingsBoardState extends State<SettingsBoard> {
   @override
   Widget build(BuildContext context) {
     final sections = _shownSections;
-    final current = _current ?? sections.firstOrNull;
+    final current = _licenses
+        ? SettingsSections.about
+        : _current ?? sections.firstOrNull;
     final pending = _pending;
     return UndoShortcuts(
       stack: _history,
@@ -271,7 +302,14 @@ class _SettingsBoardState extends State<SettingsBoard> {
                 children: [
                   SizedBox(width: 264, child: _outline(current, pending)),
                   Container(width: 1, color: Tokens.line),
-                  Expanded(child: _content(sections, current, pending)),
+                  Expanded(
+                    child: _licenses
+                        ? _licensesPage()
+                        : OpenLicenses(
+                            open: _openLicenses,
+                            child: _content(sections, current, pending),
+                          ),
+                  ),
                 ],
               ),
             ),
@@ -350,7 +388,58 @@ class _SettingsBoardState extends State<SettingsBoard> {
     if (picked == null || !mounted) return;
     widget.query.clear();
     widget.onGroup(SettingsGroupId.advanced);
+    if (picked == 'licenses') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openLicenses();
+      });
+      return;
+    }
     SettingsFocus.requested.value = picked;
+  }
+
+  /// The licenses as a page in the panel: the outline, the transport and
+  /// the status bar stay; back or Escape returns to Advanced.
+  Widget _licensesPage() {
+    final versions = _scope.player.state.versions;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): _closeLicenses,
+      },
+      child: Focus(
+        focusNode: _licensesFocus,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              height: 47,
+              padding: const EdgeInsets.symmetric(horizontal: 32),
+              alignment: Alignment.centerLeft,
+              child: LicensesCrumb(onBack: _closeLicenses),
+            ),
+            Container(height: 1, color: Tokens.line),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 12, 32, 16),
+                child: LicensesPanel(
+                  versions: {
+                    if (versions.mpvVersion.isNotEmpty)
+                      'mpv': _bare(versions.mpvVersion),
+                    if (versions.ffmpegVersion.isNotEmpty)
+                      'FFmpeg': _bare(versions.ffmpegVersion),
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// "0.42.0" of "mpv 0.42.0-dirty", "8.0" of "n8.0".
+  static String _bare(String v) {
+    final m = RegExp(r'\d+(?:\.\d+)+').firstMatch(v);
+    return m?.group(0) ?? v;
   }
 
   Widget _outline(String? current, List<String> pending) {
@@ -432,26 +521,28 @@ class _SettingsBoardState extends State<SettingsBoard> {
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  const TextSpan(text: 'Changes apply as you make them.\n'),
-                  WidgetSpan(
-                    alignment: PlaceholderAlignment.middle,
-                    child: KeyCap(_apple(context) ? 'Cmd Z' : 'Ctrl Z'),
-                  ),
-                  const TextSpan(text: ' undoes the last one.'),
-                ],
-              ),
-              style: Tokens.body.copyWith(
-                fontSize: 12,
-                height: 1.5,
-                color: Tokens.fgFaint,
+          // The licenses change nothing: no word on undo under them.
+          if (!_licenses)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    const TextSpan(text: 'Changes apply as you make them.\n'),
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: KeyCap(_apple(context) ? 'Cmd Z' : 'Ctrl Z'),
+                    ),
+                    const TextSpan(text: ' undoes the last one.'),
+                  ],
+                ),
+                style: Tokens.body.copyWith(
+                  fontSize: 12,
+                  height: 1.5,
+                  color: Tokens.fgFaint,
+                ),
               ),
             ),
-          ),
         ],
       ),
     );

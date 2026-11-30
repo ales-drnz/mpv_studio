@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -1214,6 +1214,141 @@ void main() {
     await tester.pump(const Duration(seconds: 9));
   });
 
+  testWidgets('settings light: Advanced, the options checked, reset armed', (
+    tester,
+  ) async {
+    // The two options the player started with: what the editor adds
+    // is not applied yet.
+    final h = await SettingsHarness.create(
+      live: true,
+      stored: {
+        'rawOptions': [
+          ['audio-pitch-correction', 'yes'],
+          ['demuxer-max-bytes', '256MiB'],
+        ],
+      },
+    );
+    h.settings.recordThemeMode(ThemeMode.system);
+    await h.player.setPrefetchPlaylist(true);
+    await h.player.setAudioBuffer(const Duration(milliseconds: 300));
+    await h.player.setNetworkTimeout(const Duration(seconds: 30));
+    await h.player.setHlsBitrate(HlsBitrate.min);
+    await pumpBoard(
+      tester,
+      section: Section.settings,
+      palette: Palette.light,
+      dock: false,
+      pageFor: (s, player, rack) =>
+          s != Section.settings ? null : h.wrap(const SettingsPage()),
+    );
+    await tester.tap(find.bySemanticsLabel(RegExp('^Advanced')).first);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.enterText(
+      find.byType(EditableText).last,
+      '# Applied on every launch, before the queue opens\n'
+      'audio-pitch-correction=yes\n'
+      'demuxer-max-bytes=256MiB\n'
+      'volume-max 150\n'
+      'audio-buffer=0.25\n'
+      'replaygain-clip=maybe\n',
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    // Armed, three seconds of six gone, the caret still on line 7.
+    await tester.tap(find.bySemanticsLabel('Reset'));
+    for (var i = 0; i < 7; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    await shot('settings-desktop-light');
+    await tester.pump(const Duration(seconds: 9));
+  });
+
+  testWidgets('settings light: the licenses inside the panel', (tester) async {
+    addTearDown(LicenseRegistry.reset);
+    LicenseRegistry.reset();
+    const lgpl =
+        'GNU LESSER GENERAL PUBLIC LICENSE\nVersion 2.1, February 1999\n\n'
+        'Copyright (C) 1991, 1999 Free Software Foundation, Inc.\n'
+        '51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA\n'
+        'Everyone is permitted to copy and distribute verbatim copies of '
+        'this license document, but changing it is not allowed.\n\n'
+        '[This is the first released version of the Lesser GPL. It also '
+        'counts as the successor of the GNU Library Public License, '
+        'version 2, hence the version number 2.1.]';
+    const bsd =
+        'Redistribution and use in source and binary forms, with or without '
+        'modification, are permitted provided that the following conditions '
+        'are met: ... Neither the name of the copyright holder nor the '
+        'names of its contributors may be used to endorse or promote '
+        'products derived from this software without specific prior '
+        'written permission.';
+    const mit =
+        'Permission is hereby granted, free of charge, to any person '
+        'obtaining a copy of this software...';
+    LicenseRegistry.addLicense(
+      () => Stream.fromIterable([
+        const LicenseEntryWithLineBreaks([
+          'mpv',
+        ], 'mpv: LGPL-2.1-or-later\n\n$lgpl'),
+        const LicenseEntryWithLineBreaks(
+          ['FFmpeg'],
+          'This build of FFmpeg is licensed under the GNU Lesser General '
+          'Public License, version 2.1 or later. It is configured without '
+          'GPL or nonfree components; the configure line is in Engine › '
+          'Versions.\n\n$lgpl',
+        ),
+        const LicenseEntryWithLineBreaks(['libsmb2'], lgpl),
+        const LicenseEntryWithLineBreaks([
+          'OpenSSL',
+        ], 'Apache License\nVersion 2.0, January 2004'),
+        const LicenseEntryWithLineBreaks(
+          ['zlib'],
+          "This software is provided 'as-is', without any express or "
+          'implied warranty.',
+        ),
+        const LicenseEntryWithLineBreaks(['PipeWire'], mit),
+        for (final p in boardDartPackages)
+          LicenseEntryWithLineBreaks([p], p == 'desktop_drop' ? mit : bsd),
+      ]),
+    );
+    final h = await SettingsHarness.create(
+      live: true,
+      stored: {
+        'rawOptions': [
+          ['demuxer-max-bytes', '256MiB'],
+        ],
+      },
+      initial: const PlayerState(
+        versions: LibraryVersions(
+          mpvVersion: 'mpv 0.42.0',
+          ffmpegVersion: 'n8.0',
+        ),
+      ),
+    );
+    h.settings.recordThemeMode(ThemeMode.system);
+    await h.player.setAudioBuffer(const Duration(milliseconds: 300));
+    await h.player.setPrefetchPlaylist(true);
+    await h.player.setNetworkTimeout(const Duration(seconds: 30));
+    await h.player.setHlsBitrate(HlsBitrate.min);
+    await pumpBoard(
+      tester,
+      section: Section.settings,
+      palette: Palette.light,
+      dock: false,
+      pageFor: (s, player, rack) =>
+          s != Section.settings ? null : h.wrap(const SettingsPage()),
+    );
+    await tester.tap(find.bySemanticsLabel(RegExp('^Advanced')).first);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.ensureVisible(find.text('View'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('View'));
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await shot('settings-desktop-light-licenses');
+  });
+
   testWidgets('now playing light, panel on Info', (tester) async {
     await pumpBoard(
       tester,
@@ -1281,3 +1416,63 @@ PcmFrame stereoFrame(double leftDb, double rightDb) {
     channels: 2,
   );
 }
+
+/// The Dart packages of the app's lock file, for the licenses scene.
+const boardDartPackages = [
+  'archive',
+  'args',
+  'async',
+  'boolean_selector',
+  'characters',
+  'checked_yaml',
+  'cli_util',
+  'clock',
+  'collection',
+  'cross_file',
+  'crypto',
+  'cryptography',
+  'dart_jellyfin',
+  'dart_plex',
+  'dart_smb2',
+  'dbus',
+  'desktop_drop',
+  'device_info_plus',
+  'fake_async',
+  'ffi',
+  'fftea',
+  'file',
+  'file_selector',
+  'fixnum',
+  'flutter',
+  'flutter_secure_storage',
+  'flutter_staggered_grid_view',
+  'go_router',
+  'http',
+  'http_parser',
+  'image',
+  'infinite_scroll_pagination',
+  'intl',
+  'json_annotation',
+  'logging',
+  'material_color_utilities',
+  'meta',
+  'mpv_audio_kit',
+  'path',
+  'path_provider',
+  'petitparser',
+  'platform',
+  'plugin_platform_interface',
+  'shared_preferences',
+  'sliver_tools',
+  'source_span',
+  'string_scanner',
+  'typed_data',
+  'universal_platform',
+  'uuid',
+  'vector_math',
+  'web',
+  'win32',
+  'xdg_directories',
+  'xml',
+  'yaml',
+];

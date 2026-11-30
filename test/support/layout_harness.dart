@@ -11,6 +11,7 @@ import 'package:mpv_studio/shell/mini_player.dart';
 import 'package:mpv_studio/shell/playback_shortcuts.dart';
 import 'package:mpv_studio/shell/router.dart';
 import 'package:mpv_studio/shell/sections.dart';
+import 'package:mpv_studio/shell/status_notes.dart';
 import 'package:mpv_studio/shell/studio_shell.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/palette.dart';
@@ -238,6 +239,8 @@ Future<ShellHarness> pumpShell(
   RackController? rack,
   Widget Function(Section section)? page,
   bool dock = false,
+  WidgetBuilder? statusBar,
+  void Function(BuildContext context, StatusNotes? notes)? onStart,
 }) async {
   setStudioView(tester, size, padding: padding);
   addTearDown(() => Palette.activate(Palette.dark));
@@ -253,6 +256,8 @@ Future<ShellHarness> pumpShell(
       rack: rack,
       child: StudioShell(
         navigationShell: navigationShell,
+        statusBar: statusBar,
+        onStart: onStart,
         miniPlayer: (context, variant) => MiniPlayer(
           player: fake,
           rack: rack,

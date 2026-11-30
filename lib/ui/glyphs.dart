@@ -636,6 +636,34 @@ abstract final class Glyphs {
     GlyphPath('M5 19.5A2.5 2.5 0 0 0 7.5 22H19v-5'),
   ]);
   static const shiftKey = Glyph([GlyphPath('M12 4l8 8h-4v7H8v-7H4z')]);
+
+  // The tools-sys boards (Settings, Console, first launch).
+  static const lineError = Glyph([
+    GlyphCircle(12.0, 12.0, 9.0),
+    GlyphPath('M12 7.5v5.5M12 16.5v.01'),
+  ]);
+  static const lineWarn = Glyph([
+    GlyphPath('M12 3.5L2.5 20h19z'),
+    GlyphPath('M12 10v4.5M12 17.5v.01'),
+  ]);
+  static const notice = Glyph([
+    GlyphCircle(12.0, 12.0, 9.0),
+    GlyphPath('M12 16v-4.5M12 8v.01'),
+  ]);
+  static const resetAll = Glyph([
+    GlyphPath('M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5'),
+    GlyphPath('M3.5 3.5v5h5'),
+  ]);
+  static const backSys = Glyph([GlyphPath('M19 12H5M11 6l-6 6 6 6')]);
+  static const copySys = Glyph([
+    GlyphRect(9.0, 9.0, 11.0, 11.0, r: 2.0),
+    GlyphPath('M5 15V6a2 2 0 0 1 2-2h8'),
+  ]);
+  static const external = Glyph([
+    GlyphPath(
+      'M14 4h6v6M10 14L20 4M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4',
+    ),
+  ]);
 }
 
 /// Parses SVG path data (M L H V C S Q T A Z, absolute and relative).

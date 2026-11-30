@@ -129,7 +129,18 @@ class BoardSettingRow extends StatefulWidget {
     this.onTap,
     this.toggled,
     this.below,
+    this.wash,
+    this.titleColor,
+    this.footer,
   });
+
+  /// The row's ground while it asks for something (red for an armed
+  /// reset): it takes the hover's place.
+  final Color? wash;
+  final Color? titleColor;
+
+  /// Under the row, from the title to the right edge (a notice).
+  final Widget? footer;
 
   final String title;
   final String? description;
@@ -160,9 +171,11 @@ class _BoardSettingRowState extends State<BoardSettingRow> {
         SettingFirstRow.of(context) ||
         (row != null && board.firstVisible(row.section) == id);
     final reset = id == null || !modified ? null : board.reset(id);
-    final lit = _hover;
+    final lit = _hover || widget.wash != null;
     final description = row?.description ?? widget.description;
-    final fg = widget.enabled ? Tokens.fg : Tokens.fgFaint;
+    final fg = !widget.enabled
+        ? Tokens.fgFaint
+        : widget.titleColor ?? Tokens.fg;
     final titleStyle = Tokens.body.copyWith(
       fontSize: 14,
       fontWeight: FontWeight.w500,
@@ -272,12 +285,26 @@ class _BoardSettingRowState extends State<BoardSettingRow> {
             ],
           ],
         );
+        final footer = widget.footer;
         return Container(
           constraints: BoxConstraints(
             minHeight: widget.below == null ? 56 : 76,
           ),
-          padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
-          child: narrow
+          padding: footer == null
+              ? const EdgeInsets.fromLTRB(8, 8, 16, 8)
+              : const EdgeInsets.fromLTRB(8, 8, 16, 10),
+          child: footer != null
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    head,
+                    Padding(
+                      padding: const EdgeInsets.only(left: 28, top: 10),
+                      child: footer,
+                    ),
+                  ],
+                )
+              : narrow
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 8,
@@ -306,7 +333,7 @@ class _BoardSettingRowState extends State<BoardSettingRow> {
             right: 4,
             child: DecoratedBox(
               decoration: ShapeDecoration(
-                color: Tokens.accentWash,
+                color: widget.wash ?? Tokens.accentWash,
                 shape: Tokens.shape(Tokens.rSm),
               ),
             ),
@@ -1047,16 +1074,27 @@ class BoardTextButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = tonal ? Tokens.onTonal : Tokens.fg;
+    // Off, a tonal button goes grey and a text button faint.
+    final off = onTap == null;
+    final fg = off
+        ? Tokens.fgFaint
+        : tonal
+        ? Tokens.onTonal
+        : Tokens.fg;
     return Semantics(
       container: true,
       button: true,
+      enabled: !off,
       label: label,
       excludeSemantics: true,
       onTap: onTap,
       child: FocusRing(
         child: Material(
-          color: tonal ? Tokens.tonal : Colors.transparent,
+          color: !tonal
+              ? Colors.transparent
+              : off
+              ? Tokens.surface3
+              : Tokens.tonal,
           shape: Tokens.pill,
           child: InkWell(
             onTap: onTap,

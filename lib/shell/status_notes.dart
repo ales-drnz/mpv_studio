@@ -11,10 +11,14 @@ import '../ui/undo.dart';
 /// from the queue"), with an Undo when the change can be taken back.
 @immutable
 class StatusNote {
-  const StatusNote(this.message, {this.onUndo, this.onGone});
+  const StatusNote(this.message, {this.onUndo, this.onGone, this.undoLabel});
 
   final String message;
   final VoidCallback? onUndo;
+
+  /// What the undo button says when not "Undo" ("Restore previous
+  /// settings").
+  final String? undoLabel;
 
   /// Called when the note goes without its undo (replaced, timed out).
   final VoidCallback? onGone;
@@ -32,11 +36,23 @@ class StatusNotes extends ChangeNotifier {
 
   StatusNote? get note => _note;
 
-  void show(String message, {VoidCallback? onUndo, VoidCallback? onGone}) {
+  /// Shows [message]; a [sticky] note stays until another replaces it.
+  void show(
+    String message, {
+    VoidCallback? onUndo,
+    VoidCallback? onGone,
+    String? undoLabel,
+    bool sticky = false,
+  }) {
     _timer?.cancel();
     _note?.onGone?.call();
-    _note = StatusNote(message, onUndo: onUndo, onGone: onGone);
-    _timer = Timer(lasts, clear);
+    _note = StatusNote(
+      message,
+      onUndo: onUndo,
+      onGone: onGone,
+      undoLabel: undoLabel,
+    );
+    _timer = sticky ? null : Timer(lasts, clear);
     notifyListeners();
   }
 

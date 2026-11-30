@@ -177,11 +177,12 @@ class SettingsHarness {
     Map<String, Object?>? stored,
     PlayerConfiguration configuration = const PlayerConfiguration(),
     bool live = false,
+    PlayerState? initial,
   }) async {
     final settings = await loadSettings(stored);
     final player = live
-        ? LiveStudioPlayer(configuration: configuration)
-        : StudioFakePlayer(configuration: configuration);
+        ? LiveStudioPlayer(configuration: configuration, initial: initial)
+        : StudioFakePlayer(configuration: configuration, initial: initial);
     if (live) await settings.applyTo(player);
     final normalizer = LoudnessNormalizer(player, settings)..restore();
     final h = SettingsHarness._(player, settings, normalizer);
