@@ -1,0 +1,191 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
+import 'package:mpv_studio/features/onboarding/onboarding.dart';
+import 'package:mpv_studio/features/onboarding/welcome_stage.dart';
+import 'package:mpv_studio/shell/status_bar.dart';
+import 'package:mpv_studio/shell/transport_bar.dart';
+import 'package:mpv_studio/ui/layout/layout.dart';
+
+import '../now_playing/playback_fake.dart';
+import '../support/layout_harness.dart';
+
+/// The first run on a desktop, as the design board draws it: the welcome
+/// is Now Playing's empty state, goes once the queue has something, comes
+/// back from Settings with a way back, and the transport and the status
+/// bar stay in view, quiet.
+void main() {
+  setUpAll(loadStudioFonts);
+  tearDown(() => WelcomeRequest.shown.value = false);
+
+  const title = 'Start with\nsome music.';
+
+  PlaybackFake emptyPlayer() => PlaybackFake(
+    const PlayerState(
+      output: OutputState(
+        audioOutParams: AudioParams(
+          format: Format.float32,
+          sampleRate: 48000,
+          hrChannels: 'stereo',
+        ),
+        currentAo: 'pipewire',
+      ),
+      versions: LibraryVersions(mpvVersion: 'mpv 0.42.0'),
+    ),
+  );
+
+  Future<void> pumpPage(
+    WidgetTester tester,
+    PlaybackFake player, {
+    VoidCallback? onOpenFiles,
+    Future<List<String>> Function()? pickFolder,
+  }) async {
+    await pumpStudio(
+      tester,
+      Scaffold(
+        body: TransportPresence(
+          barShown: true,
+          child: NowPlayingPage(
+            player: player,
+            onOpenFiles: onOpenFiles,
+            pickFolder: pickFolder,
+          ),
+        ),
+      ),
+      size: const Size(1440, 900),
+    );
+    await tester.pump();
+  }
+
+  testWidgets('an empty queue shows the welcome; a queued file ends it', (
+    tester,
+  ) async {
+    final player = emptyPlayer();
+    await pumpPage(tester, player);
+    expect(find.text(title), findsOneWidget);
+    // Nothing to go back to.
+    expect(find.text('Back to the player'), findsNothing);
+    player.emit(
+      (s) => s.copyWith(playlist: Playlist([const Media('/m/a.flac')])),
+    );
+    await tester.pump();
+    expect(find.text(title), findsNothing);
+  });
+
+  testWidgets('asked for again, it shows over the queue and Back leaves', (
+    tester,
+  ) async {
+    final player = emptyPlayer()
+      ..emit((s) => s.copyWith(playlist: Playlist([const Media('/m/a.flac')])));
+    await pumpPage(tester, player);
+    expect(find.text(title), findsNothing);
+    WelcomeRequest.shown.value = true;
+    await tester.pump();
+    expect(find.text(title), findsOneWidget);
+    await tester.tap(find.text('Back to the player'));
+    await tester.pump();
+    expect(find.text(title), findsNothing);
+    expect(WelcomeRequest.shown.value, isFalse);
+  });
+
+  testWidgets('Escape leaves it when there is a queue', (tester) async {
+    final player = emptyPlayer()
+      ..emit((s) => s.copyWith(playlist: Playlist([const Media('/m/a.flac')])));
+    WelcomeRequest.shown.value = true;
+    await pumpPage(tester, player);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(find.text(title), findsNothing);
+  });
+
+  testWidgets('Open audio files, by the card and by Ctrl+O', (tester) async {
+    var opened = 0;
+    await pumpPage(tester, emptyPlayer(), onOpenFiles: () => opened++);
+    await tester.tap(find.text('Open audio files'));
+    await tester.pump();
+    expect(opened, 1);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyO);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(opened, 2);
+  });
+
+  testWidgets('a folder queues its audio and plays it', (tester) async {
+    final player = emptyPlayer();
+    await pumpPage(
+      tester,
+      player,
+      pickFolder: () async => ['/m/a.flac', '/m/b.flac'],
+    );
+    await tester.tap(find.text('Open a folder'));
+    await tester.pump();
+    await tester.pump();
+    expect(player.calls, contains('openAll 2 play true'));
+    expect(find.text(title), findsNothing);
+  });
+
+  testWidgets('the demo stream plays at once', (tester) async {
+    final player = emptyPlayer();
+    await pumpPage(tester, player);
+    await tester.tap(find.text('Try a demo stream'));
+    await tester.pump();
+    expect(player.calls, contains('open ${demoStream.uri} play true'));
+  });
+
+  testWidgets('a server chip names its server', (tester) async {
+    final picked = <ServerChoice?>[];
+    await pumpStudio(
+      tester,
+      Scaffold(
+        body: WelcomeStage(
+          onOpenFiles: () {},
+          onOpenFolder: () {},
+          onServer: picked.add,
+          onDemo: () {},
+        ),
+      ),
+      size: const Size(1200, 800),
+    );
+    await tester.tap(find.text('Plex'));
+    await tester.tap(find.text('Connect a server'));
+    expect(picked, [ServerChoice.plex, null]);
+  });
+
+  testWidgets('the transport stays, quiet, with nothing queued', (
+    tester,
+  ) async {
+    await pumpStudio(
+      tester,
+      Scaffold(body: TransportBar(player: emptyPlayer())),
+      size: const Size(1440, 900),
+    );
+    expect(find.text('Open something to start'), findsOneWidget);
+    expect(find.text('-:--'), findsNWidgets(2));
+    expect(find.text('A-B'), findsNothing);
+    final dim = tester.widgetList<Opacity>(find.byType(Opacity));
+    expect(dim.map((o) => o.opacity), containsAll([0.38, 0.55]));
+  });
+
+  testWidgets('the status bar says the engine is ready, and the first run', (
+    tester,
+  ) async {
+    await pumpStudio(
+      tester,
+      Scaffold(
+        body: StudioStatusBar(
+          player: emptyPlayer(),
+          unseenErrors: ValueNotifier(0),
+          firstRun: true,
+        ),
+      ),
+      size: const Size(1440, 900),
+    );
+    expect(find.text('No file'), findsOneWidget);
+    expect(find.text('Engine ready · mpv 0.42.0'), findsOneWidget);
+    expect(find.text('PipeWire 48k float'), findsOneWidget);
+    expect(find.text('First run · nothing is saved yet'), findsOneWidget);
+  });
+}

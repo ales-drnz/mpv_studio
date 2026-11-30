@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -9,6 +10,8 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../shell/sections.dart';
 import '../../shell/ui_memory.dart';
+import '../onboarding/onboarding.dart';
+import '../onboarding/welcome_stage.dart';
 import '../queue/queue_controller.dart';
 import '../../studio/playback_issues.dart';
 import '../../ui/layout/layout.dart';
@@ -62,8 +65,12 @@ class NowPlayingPage extends StatelessWidget {
     this.onOpenFiles,
     this.onOpenStream,
     this.pickFiles,
+    this.pickFolder,
     this.favorites,
   });
+
+  /// Replaces the folder picker of the welcome (tests).
+  final PathPicker? pickFolder;
 
   /// The favourites of server tracks, instead of the app's.
   final FavoritesController? favorites;
@@ -89,6 +96,7 @@ class NowPlayingPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final body = _PlaybackBody(
+      pickFolder: pickFolder,
       onOpenFiles: onOpenFiles,
       onOpenStream: onOpenStream,
       pickFiles: pickFiles,
@@ -126,6 +134,7 @@ _Shape _shapeFor(Size size) {
 
 class _PlaybackBody extends StatefulWidget {
   const _PlaybackBody({
+    this.pickFolder,
     this.onOpenFiles,
     this.onOpenStream,
     this.pickFiles,
@@ -136,6 +145,7 @@ class _PlaybackBody extends StatefulWidget {
   final VoidCallback? onOpenFiles;
   final VoidCallback? onOpenStream;
   final PathPicker? pickFiles;
+  final PathPicker? pickFolder;
 
   @override
   State<_PlaybackBody> createState() => _PlaybackBodyState();
@@ -180,6 +190,57 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
     }
   }
 
+  /// Adds the audio of a picked folder to the queue.
+  Future<void> _openFolder() async {
+    final scope = PlaybackScope.of(context);
+    final notify = feedbackFor(context);
+    final List<String> paths;
+    try {
+      paths = await (widget.pickFolder ?? OnboardingActions.pickFolderFiles)();
+    } on PlatformException catch (e) {
+      notify('Could not open the folder picker: ${e.message ?? e.code}');
+      return;
+    }
+    if (paths.isEmpty) return;
+    final queue = QueueController(player: scope.player, guard: scope.guard);
+    try {
+      await queue.enqueue(paths);
+    } finally {
+      queue.dispose();
+    }
+  }
+
+  /// The welcome, in place of the player: on an empty queue, or asked for
+  /// again from Settings.
+  Widget _welcome(BuildContext context, Playlist pl) {
+    final scope = PlaybackScope.of(context);
+    void done() => WelcomeRequest.shown.value = false;
+    return WelcomeStage(
+      onOpenFiles: () {
+        done();
+        unawaited(_openFiles());
+      },
+      onOpenFolder: () {
+        done();
+        unawaited(_openFolder());
+      },
+      onServer: (s) {
+        done();
+        final router = GoRouter.maybeOf(context);
+        if (s != null && router != null) {
+          router.go(s.location);
+        } else {
+          _openStream();
+        }
+      },
+      onDemo: () {
+        done();
+        unawaited(scope.guard(() => scope.player.open(demoStream, play: true)));
+      },
+      onClose: pl.items.isEmpty ? null : done,
+    );
+  }
+
   void _openStream() {
     final open = widget.onOpenStream;
     if (open != null) return open();
@@ -190,55 +251,63 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
   Widget build(BuildContext context) {
     final scope = PlaybackScope.of(context);
     final player = scope.player;
-    return Live<Playlist>(
-      stream: player.stream.playlist,
-      initial: player.state.playback.playlist,
-      builder: (context, pl) {
-        if (pl.current == null) {
-          // The header sits where it will once a track plays, so it does
-          // not jump when the first one starts.
+    return ValueListenableBuilder<bool>(
+      valueListenable: WelcomeRequest.shown,
+      builder: (context, asked, _) => Live<Playlist>(
+        stream: player.stream.playlist,
+        initial: player.state.playback.playlist,
+        builder: (context, pl) {
+          // A desktop window: the design board's first run is the empty
+          // state of this page, and Settings can ask for it again.
+          if (_transportBar && (pl.items.isEmpty || asked)) {
+            return _welcome(context, pl);
+          }
+          if (pl.current == null) {
+            // The header sits where it will once a track plays, so it does
+            // not jump when the first one starts.
+            return LayoutBuilder(
+              builder: (context, c) {
+                final shape = _shapeFor(c.biggest);
+                return PageFrame(
+                  title: _hasHeader(shape, c.maxWidth) ? 'Now Playing' : null,
+                  scrollable: false,
+                  maxWidth: _maxWidthOf(shape),
+                  body: EmptyPlayback(
+                    onOpenFiles: _openFiles,
+                    onOpenStream: _openStream,
+                    onPlayQueue: pl.items.isEmpty
+                        ? null
+                        : () => scope.guard(() => player.jump(0)),
+                  ),
+                );
+              },
+            );
+          }
+          // A desktop window: the design board's layout, under the shell's
+          // transport bar.
+          if (_transportBar) return _boardLayout(context);
           return LayoutBuilder(
             builder: (context, c) {
               final shape = _shapeFor(c.biggest);
+              final page = c.maxWidth;
+              // Phones keep the height for the player: the tab bar already
+              // says where they are. The info button lives in the transport
+              // on every shape, so the header has no actions.
               return PageFrame(
-                title: _hasHeader(shape, c.maxWidth) ? 'Now Playing' : null,
+                title: _hasHeader(shape, page) ? 'Now Playing' : null,
                 scrollable: false,
                 maxWidth: _maxWidthOf(shape),
-                body: EmptyPlayback(
-                  onOpenFiles: _openFiles,
-                  onOpenStream: _openStream,
-                  onPlayQueue: pl.items.isEmpty
-                      ? null
-                      : () => scope.guard(() => player.jump(0)),
-                ),
+                body: switch (shape) {
+                  _Shape.column => _columnLayout(context, page),
+                  _Shape.side => _sideLayout(context),
+                  _Shape.stage => _stageLayout(context, page),
+                  _Shape.split => _splitLayout(context, page),
+                },
               );
             },
           );
-        }
-        // A desktop window: the design board's layout, under the shell's
-        // transport bar.
-        if (_transportBar) return _boardLayout(context);
-        return LayoutBuilder(
-          builder: (context, c) {
-            final shape = _shapeFor(c.biggest);
-            final page = c.maxWidth;
-            // Phones keep the height for the player: the tab bar already
-            // says where they are. The info button lives in the transport
-            // on every shape, so the header has no actions.
-            return PageFrame(
-              title: _hasHeader(shape, page) ? 'Now Playing' : null,
-              scrollable: false,
-              maxWidth: _maxWidthOf(shape),
-              body: switch (shape) {
-                _Shape.column => _columnLayout(context, page),
-                _Shape.side => _sideLayout(context),
-                _Shape.stage => _stageLayout(context, page),
-                _Shape.split => _splitLayout(context, page),
-              },
-            );
-          },
-        );
-      },
+        },
+      ),
     );
   }
 

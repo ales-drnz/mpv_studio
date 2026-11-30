@@ -136,15 +136,23 @@ class AppShell extends StatelessWidget {
               details: PlayerScope.queueDetailsOf(context).details,
               onOpenQueue: () => navigationShell.goBranch(Section.queue.index),
             ),
-            statusBar: (context) => StudioStatusBar(
-              player: player,
-              activeFilters: () => rack.bypass
-                  ? 0
-                  : rack.chain.stages.where((s) => s.effect.enabled).length,
-              unseenErrors: issues.unseenLogErrors,
-              onShowLog: () => navigationShell.goBranch(Section.console.index),
-              memoryBytes: memoryInUse,
-            ),
+            statusBar: (context) {
+              final settings = PlayerScope.settingsOf(context);
+              return ListenableBuilder(
+                listenable: settings.changes,
+                builder: (context, _) => StudioStatusBar(
+                  player: player,
+                  activeFilters: () => rack.bypass
+                      ? 0
+                      : rack.chain.stages.where((s) => s.effect.enabled).length,
+                  unseenErrors: issues.unseenLogErrors,
+                  onShowLog: () =>
+                      navigationShell.goBranch(Section.console.index),
+                  memoryBytes: memoryInUse,
+                  firstRun: !settings.onboarded,
+                ),
+              );
+            },
             commands: (context) {
               final normalizer = PlayerScope.normalizerOf(context);
               return [

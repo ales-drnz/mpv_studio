@@ -78,7 +78,7 @@ void main() {
   });
 
   testWidgets('a tap beside the card leaves it open', (tester) async {
-    final app = await pumpWelcome(tester, size: '1440x900');
+    final app = await pumpWelcome(tester, size: '800x1280');
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
     expect(find.text('Welcome to MPV Studio'), findsOneWidget);
@@ -86,7 +86,7 @@ void main() {
   });
 
   testWidgets('the server card asks which server', (tester) async {
-    await pumpWelcome(tester, size: '1440x900');
+    await pumpWelcome(tester, size: '800x1280');
     await tester.tap(find.text('Connect a server'));
     await tester.pumpAndSettle();
     // Still open: the buttons below name the server.
@@ -96,7 +96,7 @@ void main() {
   testWidgets('a picker that fails says so', (tester) async {
     await pumpWelcome(
       tester,
-      size: '1440x900',
+      size: '800x1280',
       pick: () async =>
           throw PlatformException(code: 'busy', message: 'Picker busy'),
     );
@@ -123,7 +123,7 @@ void main() {
     expect(app.settings.onboarded, isTrue);
     await tester.pump(const Duration(seconds: 1));
 
-    final desktop = await pumpWelcome(tester, size: '1440x900');
+    final desktop = await pumpWelcome(tester, size: '800x1280');
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.text('Welcome to MPV Studio'), findsNothing);
@@ -170,7 +170,7 @@ void main() {
   });
 
   testWidgets('a server choice opens its Stream tab', (tester) async {
-    final app = await pumpWelcome(tester, size: '1440x900');
+    final app = await pumpWelcome(tester, size: '800x1280');
     await tester.tap(find.text('Plex'));
     await tester.pumpAndSettle();
     expect(
@@ -183,11 +183,8 @@ void main() {
   for (final (size, palette) in [
     ('360x780', Palette.dark),
     ('915x412', Palette.dark),
-    ('1440x900', Palette.dark),
-    ('1024x700', Palette.dark),
     ('360x780', Palette.light),
     ('412x915', Palette.light),
-    ('1440x900', Palette.light),
   ]) {
     final theme = palette.isDark ? 'dark' : 'light';
     testWidgets('golden $theme $size', (tester) async {
@@ -199,6 +196,27 @@ void main() {
       );
     }, skip: skipGoldens);
   }
+
+  testWidgets('on a desktop the first launch opens no route', (tester) async {
+    final app = await pumpWelcome(tester, size: '1440x900');
+    expect(find.text('Welcome to MPV Studio'), findsNothing);
+    expect(find.text('page nowPlaying'), findsOneWidget);
+    expect(app.settings.onboarded, isFalse);
+  });
+
+  testWidgets('on a desktop Getting started asks Now Playing for it', (
+    tester,
+  ) async {
+    final app = await pumpWelcome(tester, size: '1440x900');
+    addTearDown(() => WelcomeRequest.shown.value = false);
+    app.router.go(Section.settings.path);
+    await tester.pumpAndSettle();
+    unawaited(showOnboarding(tester.element(find.text('page settings'))));
+    await tester.pumpAndSettle();
+    expect(WelcomeRequest.shown.value, isTrue);
+    expect(find.text('page nowPlaying'), findsOneWidget);
+    expect(find.text('Welcome to MPV Studio'), findsNothing);
+  });
 
   testWidgets('no overflow at text scale 1.3 on 360x780', (tester) async {
     await pumpWelcome(tester);

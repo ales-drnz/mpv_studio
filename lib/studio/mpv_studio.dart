@@ -154,6 +154,7 @@ class MpvStudio {
         engineSession: engineSession,
       );
       studio._reportSettingFailures([...engine.failures, ...media.failures]);
+      studio._endFirstRun();
       if (restoreQueue && settings.resumePlayback) {
         unawaited(
           settings.restoreQueue(engine.player).catchError(issues.report),
@@ -177,6 +178,20 @@ class MpvStudio {
         debugPrint('Cleanup after a failed launch: ${redactSecrets('$e')}');
       }
     }
+  }
+
+  StreamSubscription<Playlist>? _firstRun;
+
+  /// The first run lasts until something is queued: the welcome, and the
+  /// status bar's "First run", end there.
+  void _endFirstRun() {
+    if (settings.onboarded) return;
+    _firstRun = player.stream.playlist.listen((pl) {
+      if (pl.items.isEmpty) return;
+      settings.recordOnboarded(true);
+      unawaited(_firstRun?.cancel());
+      _firstRun = null;
+    });
   }
 
   void _reportSettingFailures(List<SettingFailure> failures) {
@@ -224,6 +239,7 @@ class MpvStudio {
   Future<void> shutdown() => _shutdown ??= _teardown();
 
   Future<void> _teardown() async {
+    await _firstRun?.cancel();
     normalizer.dispose();
     _disposeServers();
     issues.dispose();

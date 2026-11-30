@@ -110,6 +110,18 @@ class PlaybackFake extends FakePlayer {
     );
   }
 
+  @override
+  Future<void> open(Media media, {bool? play}) async {
+    calls.add('open ${media.uri} play $play');
+    emit((s) => s.copyWith(playlist: Playlist([media])));
+  }
+
+  @override
+  Future<void> openAll(List<Media> medias, {bool? play, int index = 0}) async {
+    calls.add('openAll ${medias.length} play $play');
+    emit((s) => s.copyWith(playlist: Playlist(medias, index: index)));
+  }
+
   /// Records the command; refuses `af` as the engine does.
   @override
   Future<void> sendRawCommand(List<String> args) async {

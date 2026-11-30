@@ -60,30 +60,105 @@ class TransportBar extends StatelessWidget {
       child: PlaybackScope(
         player: player,
         guard: guard,
-        child: SizedBox(
-          height: height,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Tokens.s12),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: leftWidth,
-                  child: _Track(player: player, onOpen: onOpen),
-                ),
-                Expanded(
-                  child: _Centre(player: player, guard: guard),
-                ),
-                _Right(player: player, guard: guard, rack: rack, dock: dock),
-              ],
-            ),
-          ),
+        // An empty queue: the bar stays, quiet, as the first run draws
+        // it.
+        child: Live<Playlist>(
+          stream: player.stream.playlist,
+          initial: player.state.playback.playlist,
+          builder: (context, pl) => _bar(pl.items.isEmpty, dock),
         ),
       ),
     );
   }
+
+  Widget _bar(bool empty, DockController? dock) => SizedBox(
+    height: height,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Tokens.s12),
+      child: Row(
+        children: [
+          SizedBox(
+            width: leftWidth,
+            child: empty
+                ? const _NoTrack()
+                : _Track(player: player, onOpen: onOpen),
+          ),
+          Expanded(
+            child: Opacity(
+              opacity: empty ? 0.38 : 1,
+              child: _Centre(player: player, guard: guard, empty: empty),
+            ),
+          ),
+          Opacity(
+            opacity: empty ? 0.55 : 1,
+            child: _Right(
+              player: player,
+              guard: guard,
+              rack: rack,
+              dock: dock,
+              empty: empty,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 // ---------------------------------------------------------------- left
+
+/// The left of the bar with nothing queued.
+class _NoTrack extends StatelessWidget {
+  const _NoTrack();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Nothing playing',
+    excludeSemantics: true,
+    child: Row(
+      children: [
+        Container(
+          width: 48,
+          height: 48,
+          alignment: Alignment.center,
+          decoration: ShapeDecoration(
+            color: Tokens.surface3,
+            shape: Tokens.shape(Tokens.rSm),
+          ),
+          child: GlyphIcon(Glyphs.discPlain, size: 20, color: Tokens.fgFaint),
+        ),
+        const SizedBox(width: Tokens.s12),
+        Flexible(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Nothing playing',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Tokens.body.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: Tokens.fgDim,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Open something to start',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Tokens.body.copyWith(
+                  fontSize: 12.5,
+                  color: Tokens.fgFaint,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
 
 class _Track extends StatelessWidget {
   const _Track({required this.player, this.onOpen});
@@ -189,10 +264,15 @@ class _FormatChip extends StatelessWidget {
 // ---------------------------------------------------------------- centre
 
 class _Centre extends StatelessWidget {
-  const _Centre({required this.player, required this.guard});
+  const _Centre({
+    required this.player,
+    required this.guard,
+    this.empty = false,
+  });
 
   final PlayerApi player;
   final CallGuard guard;
+  final bool empty;
 
   @override
   Widget build(BuildContext context) {
@@ -230,7 +310,7 @@ class _Centre extends StatelessWidget {
                       skipTrack(player, guard, forward: false, notify: notify),
                 ),
                 const SizedBox(width: 6 + Tokens.s4),
-                _Play(player: player, guard: guard),
+                _Play(player: player, guard: guard, empty: empty),
                 const SizedBox(width: 6 + Tokens.s4),
                 _BarIcon(
                   icon: Glyphs.next,
@@ -275,7 +355,7 @@ class _Centre extends StatelessWidget {
           const SizedBox(height: 2),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 620),
-            child: _SeekRow(player: player, guard: guard),
+            child: _SeekRow(player: player, guard: guard, empty: empty),
           ),
         ],
       ),
@@ -348,10 +428,13 @@ class _BarIcon extends StatelessWidget {
 }
 
 class _Play extends StatelessWidget {
-  const _Play({required this.player, required this.guard});
+  const _Play({required this.player, required this.guard, this.empty = false});
 
   final PlayerApi player;
   final CallGuard guard;
+
+  /// Nothing queued: the button in the quiet tone.
+  final bool empty;
 
   @override
   Widget build(BuildContext context) => Live<bool>(
@@ -370,7 +453,7 @@ class _Play extends StatelessWidget {
           child: FocusRing(
             shape: shape,
             child: Material(
-              color: Tokens.accent,
+              color: empty ? Tokens.surface4 : Tokens.accent,
               shape: shape,
               child: InkWell(
                 onTap: () => togglePlay(player, guard),
@@ -380,9 +463,9 @@ class _Play extends StatelessWidget {
                   height: 40,
                   child: Center(
                     child: GlyphIcon(
-                      playing ? Glyphs.pause : Glyphs.play,
+                      playing && !empty ? Glyphs.pause : Glyphs.play,
                       size: 22,
-                      color: Tokens.onAccent,
+                      color: empty ? Tokens.fg : Tokens.onAccent,
                     ),
                   ),
                 ),
@@ -397,10 +480,17 @@ class _Play extends StatelessWidget {
 
 /// The time played, the seek line and the time left.
 class _SeekRow extends StatefulWidget {
-  const _SeekRow({required this.player, required this.guard});
+  const _SeekRow({
+    required this.player,
+    required this.guard,
+    this.empty = false,
+  });
 
   final PlayerApi player;
   final CallGuard guard;
+
+  /// Nothing queued: dashes for the times, a bare rail.
+  final bool empty;
 
   @override
   State<_SeekRow> createState() => _SeekRowState();
@@ -450,7 +540,7 @@ class _SeekRowState extends State<_SeekRow> {
                       SizedBox(
                         width: 52,
                         child: Text(
-                          formatDuration(shown),
+                          widget.empty ? '-:--' : formatDuration(shown),
                           textAlign: TextAlign.end,
                           style: time,
                         ),
@@ -493,6 +583,7 @@ class _SeekRowState extends State<_SeekRow> {
                                   child: CustomPaint(
                                     size: Size(c.maxWidth, 18),
                                     painter: SeekLinePainter(
+                                      bare: widget.empty,
                                       played: played,
                                       chapters: [
                                         for (final ch in chapters.skip(1))
@@ -513,7 +604,11 @@ class _SeekRowState extends State<_SeekRow> {
                       SizedBox(
                         width: 52,
                         child: Text(
-                          ms <= 0 ? '' : '−${formatDuration(left)}',
+                          widget.empty
+                              ? '-:--'
+                              : ms <= 0
+                              ? ''
+                              : '−${formatDuration(left)}',
                           style: time,
                         ),
                       ),
@@ -535,6 +630,7 @@ class _SeekRowState extends State<_SeekRow> {
 @visibleForTesting
 class SeekLinePainter extends CustomPainter {
   SeekLinePainter({
+    this.bare = false,
     required this.played,
     required this.chapters,
     required this.palette,
@@ -542,6 +638,8 @@ class SeekLinePainter extends CustomPainter {
     this.b,
   });
 
+  /// The rail alone, no thumb: nothing queued.
+  final bool bare;
   final double played;
   final List<double> chapters;
   final double? a;
@@ -556,6 +654,7 @@ class SeekLinePainter extends CustomPainter {
       const Radius.circular(2),
     );
     canvas.drawRRect(rail, Paint()..color = palette.surface4);
+    if (bare) return;
     if (a != null) {
       final end = b ?? played;
       final region = RRect.fromRectAndRadius(
@@ -593,6 +692,7 @@ class SeekLinePainter extends CustomPainter {
   @override
   bool shouldRepaint(SeekLinePainter old) =>
       played != old.played ||
+      bare != old.bare ||
       a != old.a ||
       b != old.b ||
       palette != old.palette ||
@@ -607,7 +707,11 @@ class _Right extends StatelessWidget {
     required this.guard,
     this.rack,
     this.dock,
+    this.empty = false,
   });
+
+  /// Nothing queued: no A-B, no meter.
+  final bool empty;
 
   final PlayerApi player;
   final CallGuard guard;
@@ -623,22 +727,24 @@ class _Right extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         _SpeedChip(player: player, guard: guard),
-        const SizedBox(width: 6),
-        Live<Duration?>(
-          stream: player.stream.abLoopA,
-          initial: player.state.playback.abLoopA,
-          builder: (context, a) => BarChip(
-            icon: Glyphs.loop,
-            label: 'A-B',
-            tooltip: switch (nextAbLoopStep(player.state)) {
-              AbLoopStep.setA => 'A-B loop: set A here',
-              AbLoopStep.setB => 'A-B loop: set B here',
-              AbLoopStep.clear => 'A-B loop: clear it',
-            },
-            on: a != null,
-            onTap: () => cycleAbLoop(player, guard, notify: notify),
+        if (!empty) ...[
+          const SizedBox(width: 6),
+          Live<Duration?>(
+            stream: player.stream.abLoopA,
+            initial: player.state.playback.abLoopA,
+            builder: (context, a) => BarChip(
+              icon: Glyphs.loop,
+              label: 'A-B',
+              tooltip: switch (nextAbLoopStep(player.state)) {
+                AbLoopStep.setA => 'A-B loop: set A here',
+                AbLoopStep.setB => 'A-B loop: set B here',
+                AbLoopStep.clear => 'A-B loop: clear it',
+              },
+              on: a != null,
+              onTap: () => cycleAbLoop(player, guard, notify: notify),
+            ),
           ),
-        ),
+        ],
         if (rack != null) ...[
           const SizedBox(width: 6),
           ListenableBuilder(
@@ -649,7 +755,11 @@ class _Right extends StatelessWidget {
                   .length;
               return BarChip(
                 icon: Glyphs.effects,
-                label: rack.bypass ? 'FX off' : 'FX $on',
+                label: rack.bypass
+                    ? 'FX off'
+                    : rack.chain.stages.isEmpty
+                    ? 'FX'
+                    : 'FX $on',
                 tooltip: rack.bypass
                     ? 'Play the effects again'
                     : 'Bypass the effects',
@@ -663,8 +773,10 @@ class _Right extends StatelessWidget {
         ],
         const SizedBox(width: 12),
         _Volume(player: player, guard: guard),
-        const SizedBox(width: 6),
-        const SizedBox(width: 10, height: 28, child: MiniPpm()),
+        if (!empty) ...[
+          const SizedBox(width: 6),
+          const SizedBox(width: 10, height: 28, child: MiniPpm()),
+        ],
         Container(
           width: 1,
           height: 24,

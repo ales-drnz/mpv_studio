@@ -209,6 +209,8 @@ void main() {
     List<PaletteSource> Function(PlaybackFake player)? sources,
     InputMode input = InputMode.pointer,
     EdgeInsets padding = EdgeInsets.zero,
+    int errors = 2,
+    bool firstRun = false,
   }) async {
     setStudioView(tester, size, padding: padding);
     usePalette(palette);
@@ -242,17 +244,24 @@ void main() {
           ),
           statusBar: (context) => StudioStatusBar(
             player: player,
-            unseenErrors: ValueNotifier(2),
+            firstRun: firstRun,
+            unseenErrors: ValueNotifier(errors),
             activeFilters: () => 3,
             onShowLog: () {},
             memoryBytes: () => 96 << 20,
           ),
+          // As the app's: no count for an empty queue, no dot without
+          // effects, no badge without errors.
           sidebarTrailing: (context, s) => switch (s) {
+            Section.queue when player.state.playback.playlist.items.isEmpty =>
+              null,
             Section.queue => SidebarCount(
               player.state.playback.playlist.items.length,
             ),
+            Section.effects when rack.chain.stages.isEmpty => null,
             Section.effects => const SidebarDot(),
-            Section.console => const SidebarBadge(2),
+            Section.console when errors == 0 => null,
+            Section.console => SidebarBadge(errors),
             _ => null,
           },
         ),
@@ -1618,6 +1627,39 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await shot('console-desktop-dark-watches');
     await tester.tap(find.bySemanticsLabel(RegExp('^Reference')));
+    await tester.pump(const Duration(seconds: 9));
+  });
+
+  /// The first run: nothing queued, the engine ready on PipeWire.
+  PlaybackFake emptyPlayer() => PlaybackFake(
+    const PlayerState(
+      settings: PlayerSettings(volume: 79.4, volumeMax: 130),
+      output: OutputState(
+        audioOutParams: AudioParams(
+          format: Format.float32,
+          sampleRate: 48000,
+          channelCount: 2,
+          hrChannels: 'stereo',
+        ),
+        audioOutputState: AudioOutputState.closed,
+        currentAo: 'pipewire',
+      ),
+      versions: LibraryVersions(mpvVersion: 'mpv 0.42.0'),
+    ),
+  );
+
+  testWidgets('first run dark: the welcome in Now Playing', (tester) async {
+    await pumpBoard(
+      tester,
+      section: Section.nowPlaying,
+      palette: Palette.dark,
+      dock: false,
+      given: emptyPlayer(),
+      stages: const [],
+      errors: 0,
+      firstRun: true,
+    );
+    await shot('onboarding-desktop-dark');
     await tester.pump(const Duration(seconds: 9));
   });
 

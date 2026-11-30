@@ -45,7 +45,14 @@ class OnboardingActions {
     required this.player,
     required this.guard,
     this.pickFiles = pickAudioFiles,
+    this.pickFolder = pickFolderFiles,
   });
+
+  /// Asks for a folder and gives the audio in it.
+  static Future<List<String>> pickFolderFiles() async {
+    final folder = await pickFolderPath();
+    return folder == null ? const [] : scanAudioFolder(folder);
+  }
 
   /// The actions on the app's player ([PlayerScope]).
   factory OnboardingActions.of(BuildContext context) => OnboardingActions(
@@ -58,6 +65,10 @@ class OnboardingActions {
 
   /// Asks for audio files, as the Queue's Add files does.
   final Future<List<String>> Function() pickFiles;
+
+  /// Asks for a folder and gives its audio files, as the Queue's Add
+  /// folder does.
+  final Future<List<String>> Function() pickFolder;
 
   /// Queues [paths] as the Queue does: they become the queue and play when
   /// it is empty, and are appended otherwise.
@@ -77,9 +88,34 @@ class OnboardingActions {
   Future<void> playDemo() => guard(() => player.open(demoStream, play: true));
 }
 
+/// The welcome asked for again (Settings › Getting started): Now Playing
+/// shows it over the player until a choice, Escape or "Back to the
+/// player".
+abstract final class WelcomeRequest {
+  static final shown = ValueNotifier<bool>(false);
+}
+
+/// Whether the welcome is the design board's: the empty state of Now
+/// Playing on a wide window with a pointer, not a route of its own.
+bool welcomeInPlace(BuildContext context) {
+  final layout = context.layout;
+  return layout.isPointer && !layout.width.below(WidthClass.expanded);
+}
+
 /// Opens the welcome screen on the app's player and records it as seen
-/// in the settings. Settings uses it to show the screen again.
-Future<void> showOnboarding(BuildContext context) {
+/// in the settings. Settings uses it to show the screen again: on a
+/// desktop it is Now Playing's own, so it goes there.
+Future<void> showOnboarding(BuildContext context) async {
+  if (welcomeInPlace(context)) {
+    WelcomeRequest.shown.value = true;
+    final shell = StatefulNavigationShell.maybeOf(context);
+    if (shell != null) {
+      shell.goBranch(Section.nowPlaying.index);
+    } else {
+      GoRouter.maybeOf(context)?.go(Section.nowPlaying.path);
+    }
+    return;
+  }
   final settings = PlayerScope.settingsOf(context);
   return presentOnboarding(
     context,
@@ -95,6 +131,8 @@ Future<void> welcomeOnFirstLaunch(
   OnboardingActions actions,
 ) async {
   if (settings.onboarded) return;
+  // On a desktop the welcome is Now Playing's empty state: nothing opens.
+  if (welcomeInPlace(context)) return;
   await presentOnboarding(
     context,
     actions: actions,

@@ -659,6 +659,28 @@ abstract final class Glyphs {
     GlyphRect(9.0, 9.0, 11.0, 11.0, r: 2.0),
     GlyphPath('M5 15V6a2 2 0 0 1 2-2h8'),
   ]);
+  // The first run.
+  static const sparkleStar = Glyph([
+    GlyphPath('M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z'),
+    GlyphPath('M19 15.5l.8 1.7 1.7.8-1.7.8-.8 1.7-.8-1.7-1.7-.8 1.7-.8z'),
+  ]);
+  static const audioFile = Glyph([
+    GlyphPath('M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'),
+    GlyphPath('M14 3v5h5'),
+    GlyphCircle(10.5, 16.0, 1.8),
+    GlyphPath('M12.3 16v-5l2.7.8'),
+  ]);
+  static const radio = Glyph([
+    GlyphCircle(12.0, 12.0, 2.0),
+    GlyphPath(
+      'M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2',
+    ),
+  ]);
+  static const upload = Glyph([GlyphPath('M12 15V4M7 9l5-5 5 5M5 20h14')]);
+  static const discPlain = Glyph([
+    GlyphCircle(12.0, 12.0, 9.0),
+    GlyphCircle(12.0, 12.0, 2.5),
+  ]);
   static const pushpin = Glyph([
     GlyphPath('M12 16v5M8.5 3h7l-1 6 3.5 4h-12L9.5 9z'),
   ]);

@@ -29,7 +29,12 @@ class StudioStatusBar extends StatefulWidget {
     this.activeFilters,
     this.message,
     this.memoryBytes,
+    this.firstRun = false,
   });
+
+  /// The first run, until something is queued: the right end says that
+  /// nothing is kept yet.
+  final bool firstRun;
 
   /// The memory the app holds, in bytes, read every 2 s and shown at the
   /// right end when there is no message; null for none (the web).
@@ -185,6 +190,9 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
           _rateK(out.sampleRate),
         ].where((e) => e.isNotEmpty).join(' '),
     ];
+    // No file: the engine's own state instead of a signal path.
+    final noFile = codec == null && (src.sampleRate ?? 0) <= 0;
+    final mpv = state.versions.mpvVersion;
     final cache = _cacheAhead(state);
     final style = Tokens.numeric.copyWith(fontSize: 11.5, color: Tokens.fgDim);
     // Segments split by hairlines, as the board draws them.
@@ -239,46 +247,70 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
                     Expanded(
                       child: Row(
                         children: [
-                          Flexible(
-                            child: seg(
-                              Semantics(
-                                label: path.isEmpty
-                                    ? 'Nothing playing'
-                                    : 'Signal path: ${path.join(', then ')}',
-                                excludeSemantics: true,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    dotOf(
-                                      dot,
-                                      'Output ${EngineFormat.outputState(output).toLowerCase()}',
-                                    ),
-                                    const SizedBox(width: 6),
-                                    if (path.isEmpty)
-                                      const Text('Nothing playing')
-                                    else
-                                      for (final (i, stage)
-                                          in path.indexed) ...[
-                                        if (i > 0)
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 6,
-                                            ),
-                                            child: GlyphIcon(
-                                              Glyphs.arrowRight,
-                                              size: 12,
-                                              strokeWidth: 1.6,
-                                              color: Tokens.fgFaint,
-                                            ),
-                                          ),
-                                        Flexible(child: Text(stage)),
-                                      ],
-                                  ],
+                          if (noFile) ...[
+                            seg(const Text('No file'), first: true),
+                            seg(
+                              Text(
+                                [
+                                  'Engine ready',
+                                  if (mpv.isNotEmpty) mpv,
+                                ].join(' · '),
+                              ),
+                            ),
+                            if (driver.isNotEmpty)
+                              seg(
+                                Text(
+                                  [
+                                    _driver(driver),
+                                    _rateK(out.sampleRate),
+                                    if (out.format case final f?
+                                        when f != Format.auto)
+                                      f.mpvValue,
+                                  ].where((e) => e.isNotEmpty).join(' '),
                                 ),
                               ),
-                              first: true,
+                          ] else
+                            Flexible(
+                              child: seg(
+                                Semantics(
+                                  label: path.isEmpty
+                                      ? 'Nothing playing'
+                                      : 'Signal path: ${path.join(', then ')}',
+                                  excludeSemantics: true,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      dotOf(
+                                        dot,
+                                        'Output ${EngineFormat.outputState(output).toLowerCase()}',
+                                      ),
+                                      const SizedBox(width: 6),
+                                      if (path.isEmpty)
+                                        const Text('Nothing playing')
+                                      else
+                                        for (final (i, stage)
+                                            in path.indexed) ...[
+                                          if (i > 0)
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 6,
+                                                  ),
+                                              child: GlyphIcon(
+                                                Glyphs.arrowRight,
+                                                size: 12,
+                                                strokeWidth: 1.6,
+                                                color: Tokens.fgFaint,
+                                              ),
+                                            ),
+                                          Flexible(child: Text(stage)),
+                                        ],
+                                    ],
+                                  ),
+                                ),
+                                first: true,
+                              ),
                             ),
-                          ),
                           if (cache != null) seg(Text(cache)),
                           ValueListenableBuilder<int>(
                             valueListenable: widget.unseenErrors,
@@ -302,6 +334,8 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
                       seg(_NoteView(note: n, style: style))
                     else if (widget.message case final m?)
                       seg(m)
+                    else if (widget.firstRun)
+                      seg(const Text('First run · nothing is saved yet'))
                     else if (widget.memoryBytes case final mem?)
                       seg(
                         Tooltip(
