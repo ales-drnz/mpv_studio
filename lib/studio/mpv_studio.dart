@@ -5,6 +5,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../features/console/console_log.dart';
 import '../features/effects/rack_controller.dart';
+import '../features/engine/engine_session.dart';
 import '../features/queue/queue_details.dart';
 import '../features/stream/favorites_controller.dart';
 import '../features/stream/media_server.dart';
@@ -63,6 +64,9 @@ class MpvStudio {
   /// Engine panel.
   final RackController rack;
 
+  /// What the engine did since the start, for the Engine page.
+  final EngineSession engineSession;
+
   MpvStudio._({
     required this.player,
     required this.settings,
@@ -73,6 +77,7 @@ class MpvStudio {
     required this.issues,
     required this.queueDetails,
     required this.rack,
+    required this.engineSession,
     required void Function() disposeServers,
   }) : _disposeServers = disposeServers;
 
@@ -116,6 +121,8 @@ class MpvStudio {
       undo.add(issues.dispose);
       final queueDetails = QueueDetails.of(engine.player);
       undo.add(queueDetails.dispose);
+      final engineSession = EngineSession(engine.player);
+      undo.add(engineSession.dispose);
 
       final media = await connectMediaServers(engine.player);
       undo.add(media.dispose);
@@ -144,6 +151,7 @@ class MpvStudio {
         queueDetails: queueDetails,
         disposeServers: media.dispose,
         rack: rack,
+        engineSession: engineSession,
       );
       studio._reportSettingFailures([...engine.failures, ...media.failures]);
       if (restoreQueue && settings.resumePlayback) {
@@ -220,6 +228,7 @@ class MpvStudio {
     _disposeServers();
     issues.dispose();
     queueDetails.dispose();
+    engineSession.dispose();
     rack.dispose();
     await settings.dispose();
     StudioLog.detach(consoleLog);

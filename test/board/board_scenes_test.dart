@@ -14,6 +14,8 @@ import 'package:mpv_studio/features/effects/board/effects_board.dart';
 import 'package:mpv_studio/features/effects/board/fx_parts.dart';
 import 'package:mpv_studio/features/effects/board/stage_browser.dart';
 import 'package:mpv_studio/features/effects/effects_page.dart';
+import 'package:mpv_studio/features/engine/engine_board.dart';
+import 'package:mpv_studio/features/engine/engine_session.dart';
 import 'package:mpv_studio/features/effects/rack_environment.dart';
 import 'package:mpv_studio/features/effects/saved_chains.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
@@ -46,6 +48,7 @@ import '../now_playing/playback_fake.dart';
 import '../stream/stream_fakes.dart';
 import 'board_data.dart';
 import 'board_signal.dart';
+import '../../tool/showcase/still_stopwatch.dart' show ClockStopwatch;
 import '../support/demo_page.dart';
 import '../support/fake_engine.dart';
 import '../support/layout_harness.dart';
@@ -1012,6 +1015,148 @@ void main() {
     await shot('effects-add-stage-dark');
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump(const Duration(seconds: 9));
+  });
+
+  testWidgets('engine dark: figures, signal path, buffers', (tester) async {
+    final base = boardPlayer();
+    final st = base.state;
+    final pos = st.playback.position;
+    final player = PlaybackFake(
+      st.copyWith(
+        settings: st.settings.copyWith(
+          replayGain: const ReplayGainSettings(),
+          audioBuffer: const Duration(milliseconds: 42),
+          cache: const CacheSettings(secs: Duration(seconds: 120)),
+          demuxer: const DemuxerSettings(
+            maxBytes: 64 << 20,
+            readahead: Duration(seconds: 10),
+          ),
+          prefetchPlaylist: true,
+          audioEffects: const [
+            BassEffect(gain: 4.5, frequency: 120, width: 0.71),
+            AcompressorEffect(ratio: 4),
+            CrossfeedEffect(enabled: false, strength: 0.2),
+            TrebleEffect(gain: -1.5, frequency: 8000),
+          ],
+        ),
+        file: st.file.copyWith(
+          fileSize: 41200000,
+          audioBitrate: 2900000.0,
+          audioParams: const AudioParams(
+            codec: 'flac',
+            format: Format.s32,
+            sampleRate: 96000,
+            channelCount: 2,
+            hrChannels: 'stereo',
+          ),
+        ),
+        output: st.output.copyWith(
+          audioOutParams: const AudioParams(
+            format: Format.s32,
+            sampleRate: 48000,
+            channelCount: 2,
+            hrChannels: 'stereo',
+          ),
+          audioDevice: const Device(
+            name: 'pipewire',
+            description: 'Built-in Analog Stereo',
+          ),
+        ),
+        network: NetworkState(
+          bufferDuration: const Duration(milliseconds: 12400),
+          cacheSpeed: 2.4e6,
+          demuxerCacheState: DemuxerCacheState(
+            seekableRanges: [
+              CacheRange(
+                pos - const Duration(seconds: 64),
+                const Duration(minutes: 3, seconds: 12, milliseconds: 400),
+              ),
+            ],
+            rawInputRate: 2.4e6,
+          ),
+        ),
+        versions: const LibraryVersions(
+          mpvVersion: 'mpv 0.41.0',
+          ffmpegVersion: 'n7.1.1',
+        ),
+      ),
+    );
+    player
+      ..playbackState = MpvPlaybackState.playing
+      ..prefetchState = PrefetchState.ready
+      ..waveform = base.waveform
+      ..loudnessScan = LoudnessScan(
+        state: LoudnessScanState.ready,
+        integrated: -11.2,
+        range: 7.4,
+        truePeak: math.pow(10, 0.4 / 20).toDouble(),
+        samplePeak: math.pow(10, -0.1 / 20).toDouble(),
+      );
+    var ticks = 0;
+    final session = EngineSession(
+      player,
+      clock: () => ClockStopwatch(() => tester.binding.clock.now()),
+      cpu: () => (used: Duration(milliseconds: (ticks += 31) * 16), cores: 16),
+    );
+    final rnd = math.Random(7);
+    session.debugSeed(
+      age: const Duration(hours: 2, minutes: 14),
+      cores: 16,
+      stalls: 1,
+      stalledFor: 1.6,
+      tracksPlayed: 23,
+      changes: (now) => [now - 104],
+      marks: (now) => [
+        (t: now - 130, state: PrefetchState.ready),
+        (t: now - 104, state: PrefetchState.idle),
+        (t: now - 44, state: PrefetchState.loading),
+        (t: now - 31, state: PrefetchState.ready),
+      ],
+      samples: (now) => [
+        for (var t = -120.0; t <= 0; t += 0.5)
+          (
+            t: now + t,
+            ahead: t < -96
+                ? 11.5 + rnd.nextDouble() * 0.8 - 0.4
+                : t < -92
+                ? math.max(0.2, 11.5 - (t + 96) * 3.2)
+                : t < -88
+                ? 0.3 + (t + 92) * 0.4
+                : t < -60
+                ? math.min(12.8, 1.9 + (t + 88) * 0.42)
+                : 12.4 + rnd.nextDouble() * 0.9 - 0.5,
+            paused: t >= -93 && t < -89,
+            speed:
+                (t >= -93 && t < -70
+                    ? 5.2 + rnd.nextDouble() - 0.5
+                    : t >= -44 && t < -31
+                    ? 3.8 + rnd.nextDouble() - 0.5
+                    : rnd.nextBool()
+                    ? 0.4 + rnd.nextDouble() * 0.5
+                    : 0.15) *
+                1e6,
+            cpu: 2.6 + rnd.nextDouble() * 1.4 - 0.5,
+          ),
+      ],
+    );
+    await pumpBoard(
+      tester,
+      section: Section.engine,
+      palette: Palette.dark,
+      dock: false,
+      given: player,
+      pageFor: (s, p, rack) =>
+          s != Section.engine ? null : EngineBoard(player: p, session: session),
+    );
+    StatusNotesScope.read(
+      tester.element(find.byType(EngineBoard)),
+    )!.show('Diagnostics copied · Markdown · 3.2 KB');
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await shot('engine-desktop-dark');
+    await tester.pump(const Duration(seconds: 9));
+    session.dispose();
   });
 
   testWidgets('now playing light, panel on Info', (tester) async {

@@ -2,11 +2,16 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../effects/rack_controller.dart';
 import '../../studio/player_scope.dart';
 import '../../ui/layout/layout.dart';
+import '../../shell/sections.dart';
+import '../../shell/status_notes.dart';
+import '../settings/setting_anchor.dart';
+import 'engine_board.dart';
 import 'engine_snapshot.dart';
 import 'widgets/analysis_view.dart';
 import 'widgets/cache_view.dart';
@@ -25,10 +30,32 @@ class EnginePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!Visibility.of(context)) return const SizedBox.shrink();
-    return EnginePanel(
-      player: PlayerScope.of(context),
-      rack: PlayerScope.rackOf(context),
-    );
+    final player = PlayerScope.of(context);
+    final rack = PlayerScope.rackOf(context);
+    final layout = context.layout;
+    // The design board's page on a desktop: wide and with a pointer.
+    if (TransportPresence.of(context) &&
+        layout.isPointer &&
+        !layout.width.below(WidthClass.expanded)) {
+      void go(Section s) =>
+          StatefulNavigationShell.maybeOf(context)?.goBranch(s.index);
+      return EngineBoard(
+        player: player,
+        session: PlayerScope.engineSessionOf(context),
+        chain: () => rack.chain.effects,
+        onSetting: (id) {
+          SettingsFocus.requested.value = id;
+          go(Section.settings);
+        },
+        onLink: (l) => go(switch (l) {
+          EngineLink.library => Section.stream,
+          EngineLink.effects => Section.effects,
+          EngineLink.console => Section.console,
+        }),
+        onSay: (m) => StatusNotesScope.read(context)?.show(m),
+      );
+    }
+    return EnginePanel(player: player, rack: rack);
   }
 }
 

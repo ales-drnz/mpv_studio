@@ -3,6 +3,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../features/console/console_log.dart';
 import '../features/effects/rack_controller.dart';
+import '../features/engine/engine_session.dart';
 import '../features/queue/queue_details.dart';
 import '../features/stream/favorites_controller.dart';
 import '../features/stream/media_server.dart';
@@ -69,6 +70,10 @@ class PlayerScope extends InheritedWidget {
   /// What the engine read from the queue entries that have played.
   static QueueDetails queueDetailsOf(BuildContext context) =>
       _scope(context).queueDetails;
+
+  /// What the engine did since the start.
+  static EngineSession engineSessionOf(BuildContext context) =>
+      _scope(context).engineSession;
 
   /// The shared favourites store.
   static FavoritesController favoritesOf(BuildContext context) =>

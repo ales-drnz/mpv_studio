@@ -1,0 +1,205 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/engine/engine_board.dart';
+import 'package:mpv_studio/features/engine/engine_session.dart';
+
+import '../../tool/showcase/still_stopwatch.dart' show ClockStopwatch;
+import '../support/fake_player.dart';
+import '../support/layout_harness.dart';
+
+/// The Engine page of the design board: the signal path and its verdict,
+/// the session's counts, Freeze, Copy diagnostics and the links.
+void main() {
+  setUpAll(loadStudioFonts);
+
+  const playing = PlayerState(
+    playback: PlaybackState(
+      playlist: Playlist([Media('/music/a.flac'), Media('/music/b.flac')]),
+    ),
+    settings: PlayerSettings(volume: 100),
+    file: FileState(
+      audioParams: AudioParams(
+        codec: 'flac',
+        format: Format.s32,
+        sampleRate: 48000,
+        channelCount: 2,
+      ),
+    ),
+    output: OutputState(
+      audioOutParams: AudioParams(format: Format.s32, sampleRate: 48000),
+      audioOutputState: AudioOutputState.active,
+      currentAo: 'pipewire',
+    ),
+  );
+
+  group('the signal path', () {
+    test('bit-perfect: lossless, no DSP, unity, same rate', () {
+      final p = SignalPath.of(playing, chain: const []);
+      expect(p.verdict, 'Bit-perfect');
+      expect(p.nodes.map((n) => n.grade).toSet(), {Quality.exact});
+    });
+
+    test('says why not: DSP, gain (cubic), resampling', () {
+      final s = playing.copyWith(
+        settings: const PlayerSettings(volume: 79.4),
+        output: playing.output.copyWith(
+          audioOutParams: const AudioParams(
+            format: Format.s32,
+            sampleRate: 44100,
+          ),
+        ),
+      );
+      final p = SignalPath.of(s, chain: const [BassEffect(gain: 3)]);
+      expect(p.verdict, 'Not bit-perfect: DSP, gain, resampling');
+      expect(p.nodes[3].main, '−6.0 dB');
+      expect(p.nodes[4].main, '48 → 44.1 kHz');
+    });
+
+    test('a lossy source is red', () {
+      final s = playing.copyWith(
+        file: const FileState(
+          audioParams: AudioParams(codec: 'mp3', sampleRate: 48000),
+        ),
+      );
+      final p = SignalPath.of(s, chain: const []);
+      expect(p.verdict, 'Lossy source');
+      expect(p.nodes.first.grade, Quality.lossy);
+    });
+  });
+
+  group('the session', () {
+    testWidgets('counts pauses, underruns, tracks; reads the CPU', (
+      tester,
+    ) async {
+      final player = FakePlayer(playing);
+      var used = 0;
+      final session = EngineSession(
+        player,
+        clock: () => ClockStopwatch(() => tester.binding.clock.now()),
+        cpu: () => (used: Duration(milliseconds: used += 250), cores: 2),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(session.tracksPlayed, 1);
+      expect(session.cpu, closeTo(25, 0.5));
+      player.emit(
+        (_) => playing.copyWith(
+          network: const NetworkState(
+            pausedForCache: true,
+            demuxerCacheState: DemuxerCacheState(underrun: true),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 1000));
+      player.emit(
+        (_) => playing.copyWith(
+          playback: playing.playback.copyWith(
+            playlist: Playlist(playing.playback.playlist.items, index: 1),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(session.stalls, 1);
+      expect(session.underruns, 1);
+      expect(session.stalledFor, greaterThan(0.4));
+      expect(session.tracksPlayed, 2);
+      expect(session.changes, hasLength(1));
+      session.dispose();
+    });
+  });
+
+  group('the board', () {
+    late FakePlayer player;
+    late EngineSession session;
+    late List<String> said, opened;
+
+    Future<void> pump(WidgetTester tester) async {
+      player = FakePlayer(playing);
+      session = EngineSession(
+        player,
+        clock: () => ClockStopwatch(() => tester.binding.clock.now()),
+        cpu: () => null,
+      );
+      said = [];
+      opened = [];
+      await pumpStudio(
+        tester,
+        Scaffold(
+          body: EngineBoard(
+            player: player,
+            session: session,
+            onSay: said.add,
+            onSetting: opened.add,
+            onLink: (l) => opened.add(l.name),
+          ),
+        ),
+        size: const Size(1440, 900),
+      );
+    }
+
+    Future<void> end(WidgetTester tester) async {
+      session.dispose();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    testWidgets('F freezes the figures; F again follows', (tester) async {
+      await pump(tester);
+      expect(find.text('48'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tester.pump();
+      player.emit(
+        (_) => playing.copyWith(
+          output: playing.output.copyWith(
+            audioOutParams: const AudioParams(
+              format: Format.s32,
+              sampleRate: 96000,
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('48'), findsOneWidget);
+      expect(find.text('Frozen'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('96'), findsOneWidget);
+      await end(tester);
+    });
+
+    testWidgets('Copy diagnostics copies Markdown and says so', (tester) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await pump(tester);
+      await tester.tap(find.bySemanticsLabel('Copy diagnostics'));
+      await tester.pump();
+      expect(copied, startsWith('# MPV Studio diagnostics'));
+      expect(copied, contains('Bit-perfect'));
+      expect(said.single, startsWith('Diagnostics copied · Markdown · '));
+      await end(tester);
+    });
+
+    testWidgets('a step opens its setting', (tester) async {
+      await pump(tester);
+      await tester.tap(find.bySemanticsLabel('Output settings'));
+      await tester.tap(find.bySemanticsLabel('Prefetch settings'));
+      await tester.tap(find.bySemanticsLabel('Open Effects'));
+      expect(opened, ['device', 'prefetch', 'effects']);
+      await end(tester);
+    });
+  });
+}

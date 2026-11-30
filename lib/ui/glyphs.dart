@@ -585,6 +585,26 @@ abstract final class Glyphs {
   ]);
   static const fxPlus = Glyph([GlyphPath('M12 5v14M5 12h14')]);
   static const swipe = Glyph([GlyphPath('M8 12h12M16 8l4 4-4 4M4 8v8')]);
+  static const cloud = Glyph([
+    GlyphPath('M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19.5 10 4 4 0 0 1 18 18z'),
+  ]);
+  static const chip = Glyph([
+    GlyphRect(6.0, 6.0, 12.0, 12.0, r: 2.0),
+    GlyphPath('M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4'),
+  ]);
+  static const speaker = Glyph([
+    GlyphRect(5.0, 2.0, 14.0, 20.0, r: 3.0),
+    GlyphCircle(12.0, 14.0, 4.0),
+    GlyphPath('M12 6v.5'),
+  ]);
+  static const buffer = Glyph([
+    GlyphRect(3.0, 7.0, 18.0, 10.0, r: 3.0),
+    GlyphPath('M7 7v10M11 7v10'),
+  ]);
+  static const pulse = Glyph([GlyphPath('M2 12h4l3-8 4 16 3-8h6')]);
+  static const freeze = Glyph([
+    GlyphPath('M12 2v20M4.2 7l15.6 10M4.2 17L19.8 7M9 4l3 2 3-2M9 20l3-2 3 2'),
+  ]);
   static const shiftKey = Glyph([GlyphPath('M12 4l8 8h-4v7H8v-7H4z')]);
 }
 
