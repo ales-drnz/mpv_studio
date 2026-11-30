@@ -6,6 +6,10 @@ import 'package:mpv_studio/features/now_playing/widgets/board_parts.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/console/console_page.dart';
 import 'package:mpv_studio/features/console/widgets/console_log_view.dart';
+import 'package:mpv_studio/features/effects/board/effects_board.dart';
+import 'package:mpv_studio/features/effects/board/inspector.dart';
+import 'package:mpv_studio/features/effects/board/meter_bridge.dart';
+import 'package:mpv_studio/features/effects/board/rack_column.dart';
 import 'package:mpv_studio/features/effects/effects_page.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
 import 'package:mpv_studio/features/effects/rack_environment.dart';
@@ -488,8 +492,25 @@ void main() {
         return rack;
       }
 
+      /// On a desktop, the design board: the rack, the inspector and the
+      /// meter bridge end 8 above the stage panel's edge, as its padding
+      /// does. Whether it did.
+      bool boardEnds(WidgetTester tester) {
+        if (find.byType(EffectsBoard).evaluate().isEmpty) return false;
+        final edge = edgeOf(tester);
+        for (final panel in [RackColumn, StageInspector, MeterBridge]) {
+          expect(
+            tester.getRect(find.byType(panel)).bottom,
+            moreOrLessEquals(edge - 8, epsilon: 1),
+            reason: '$panel ends 8 above the edge',
+          );
+        }
+        return true;
+      }
+
       testWidgets('chain', (tester) async {
         await rack(tester);
+        if (boardEnds(tester)) return;
         await expectScrollEnds(tester, 'chain');
       });
 
@@ -497,6 +518,7 @@ void main() {
         final r = await rack(tester);
         r.open(r.chain.stages.last.id);
         await tester.pumpAndSettle();
+        if (boardEnds(tester)) return;
         await expectScrollEnds(tester, 'stage editor');
       });
     });

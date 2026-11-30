@@ -9,6 +9,12 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+import 'package:mpv_studio/audio/biquad.dart';
+import 'package:mpv_studio/features/effects/board/effects_board.dart';
+import 'package:mpv_studio/features/effects/board/fx_parts.dart';
+import 'package:mpv_studio/features/effects/effects_page.dart';
+import 'package:mpv_studio/features/effects/rack_environment.dart';
+import 'package:mpv_studio/features/effects/saved_chains.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
 import 'package:mpv_studio/features/queue/queue_details.dart';
 import 'package:mpv_studio/features/stream/library/library_board.dart';
@@ -38,6 +44,7 @@ import 'package:mpv_studio/ui/theme.dart';
 import '../now_playing/playback_fake.dart';
 import '../stream/stream_fakes.dart';
 import 'board_data.dart';
+import 'board_signal.dart';
 import '../support/demo_page.dart';
 import '../support/fake_engine.dart';
 import '../support/layout_harness.dart';
@@ -185,7 +192,9 @@ void main() {
     Size size = const Size(1440, 900),
     PlaybackFake? given,
     QueueDetails? details,
-    Widget? Function(Section s)? pageFor,
+    Widget? Function(Section s, PlaybackFake player, RackController rack)?
+    pageFor,
+    List<AudioEffect>? stages,
     Map<String, Object> memory = const {},
     List<StudioCommand> Function(PlaybackFake player)? commands,
     List<PaletteSource> Function(PlaybackFake player)? sources,
@@ -194,11 +203,14 @@ void main() {
     usePalette(palette);
     final player = given ?? boardPlayer();
     final rack = RackController(
-      FakeEngine(const [
-        BassEffect(gain: 4.5, frequency: 120),
-        AcompressorEffect(ratio: 4),
-        TrebleEffect(gain: -1.5, frequency: 8000),
-      ]),
+      FakeEngine(
+        stages ??
+            const [
+              BassEffect(gain: 4.5, frequency: 120),
+              AcompressorEffect(ratio: 4),
+              TrebleEffect(gain: -1.5, frequency: 8000),
+            ],
+      ),
     );
     addTearDown(rack.dispose);
     final router = createAppRouter(
@@ -235,7 +247,7 @@ void main() {
         ),
       ),
       page: (s) =>
-          pageFor?.call(s) ??
+          pageFor?.call(s, player, rack) ??
           (s == Section.nowPlaying
               ? NowPlayingPage(
                   player: player,
@@ -526,7 +538,7 @@ void main() {
       palette: Palette.dark,
       dock: false,
       given: player,
-      pageFor: (s) => s != Section.stream
+      pageFor: (s, _, _) => s != Section.stream
           ? null
           : LibraryBoard(
               jellyfin: jellyfin,
@@ -625,6 +637,144 @@ void main() {
     // Close it, so its listeners go before the tree.
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
+  });
+
+  testWidgets('effects dark: the chain, Bass open', (tester) async {
+    final shelf = BiquadResponse.lowShelf(120, 4.5);
+    Stream<PcmFrame> taps(AudioFilter f, int i, TapSide side) =>
+        switch ((f, side)) {
+          (AudioFilter.bass, TapSide.pre) => boardTap(
+            level: (-9, -10),
+            hold: (-4.1, -4.6),
+          ),
+          (AudioFilter.bass, TapSide.post) => boardTap(
+            level: (-7.5, -8.2),
+            hold: (-3.2, -3.6),
+            eq: shelf,
+          ),
+          (AudioFilter.acompressor, TapSide.pre) => boardTap(
+            level: (-7.5, -8.2),
+            hold: (-3.2, -3.6),
+          ),
+          (AudioFilter.acompressor, TapSide.post) => boardTap(
+            level: (-10.7, -11.4),
+            hold: (-6.4, -6.8),
+          ),
+          (AudioFilter.treble, _) => boardTap(
+            level: (-11, -12.2),
+            hold: (-6.6, -7),
+          ),
+          _ => const Stream.empty(),
+        };
+    await pumpBoard(
+      tester,
+      section: Section.effects,
+      palette: Palette.dark,
+      dock: false,
+      stages: const [
+        BassEffect(gain: 4.5, frequency: 120, width: 0.71),
+        AcompressorEffect(ratio: 4),
+        CrossfeedEffect(enabled: false, strength: 0.2),
+        Ebur128Effect(metadata: true),
+        TrebleEffect(gain: -1.5, frequency: 8000),
+      ],
+      pageFor: (s, player, rack) => s != Section.effects
+          ? null
+          : RackEnvironment(
+              taps: taps,
+              pcm: boardTap(level: (-7.5, -8.2), hold: (-3.2, -3.6), eq: shelf),
+              spectrum: const SpectrumSettings(),
+              loudness: Stream.value(
+                const Loudness(
+                  momentary: -15.8,
+                  shortTerm: -16.4,
+                  integrated: -16.9,
+                  range: 6.2,
+                ),
+              ),
+              child: SignalChainView(
+                rack: rack,
+                chains: MemoryChainLibrary(
+                  initial: {
+                    'Night listening': const [
+                      BassEffect(gain: 3, frequency: 120, width: 0.71),
+                      AcompressorEffect(ratio: 4),
+                      CrossfeedEffect(enabled: false, strength: 0.2),
+                      Ebur128Effect(metadata: true),
+                      TrebleEffect(gain: -1.5, frequency: 8000),
+                    ],
+                  },
+                ),
+                signal: BoardSignal(
+                  ports: const RackPorts(
+                    input: 'FLAC 96k/24',
+                    inputDetail: '2 ch · float',
+                    output: '→ volume → PipeWire 48k',
+                    rate: 96000,
+                  ),
+                  target: -16,
+                  scan: LoudnessScan(
+                    state: LoudnessScanState.ready,
+                    integrated: -11.2,
+                    range: 7.4,
+                    truePeak: math.pow(10, 0.4 / 20).toDouble(),
+                  ),
+                  onResetIntegrated: () {},
+                ),
+              ),
+            ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    // Warm lift, then the gain raised: the preset shows changed.
+    await tester.tap(find.bySemanticsLabel(RegExp('^Stage preset')));
+    await tester.pump(const Duration(seconds: 1));
+    Navigator.of(tester.element(find.text('Warm lift').last)).pop(
+      tester
+          .widget<PopupMenuItem<Object?>>(
+            find.ancestor(
+              of: find.text('Warm lift').last,
+              matching: find.byWidgetPredicate((w) => w is PopupMenuItem),
+            ),
+          )
+          .value,
+    );
+    await tester.pump(const Duration(seconds: 1));
+    Future<void> type(String label, String text, {bool apply = true}) async {
+      final value = find.byWidgetPredicate(
+        (w) => w is EditableValue && w.label == label,
+      );
+      await tester.tap(value);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(value);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.enterText(find.byType(TextField).last, text);
+      if (apply) await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    await type('Gain', '4.5');
+    await type('Frequency', '150', apply: false);
+    // The pointer between Compressor and Crossfeed: the insertion slot.
+    final crossfeed = tester.getRect(
+      find.ancestor(
+        of: find.text('Crossfeed'),
+        matching: find.byWidgetPredicate(
+          (w) => w is SizedBox && w.height == 52,
+        ),
+      ),
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    final at = Offset(crossfeed.center.dx, crossfeed.top - 3);
+    await mouse.addPointer(location: at);
+    await mouse.moveTo(at);
+    StatusNotesScope.read(
+      tester.element(find.byType(SignalChainView)),
+    )!.show('Moved Treble to 04', onUndo: () {});
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await shot('effects-desktop-dark');
   });
 
   testWidgets('now playing light, panel on Info', (tester) async {

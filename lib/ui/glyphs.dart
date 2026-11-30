@@ -487,6 +487,103 @@ abstract final class Glyphs {
   static const addToQueue = Glyph([
     GlyphPath('M3 6h12M3 12h12M3 18h7M18 14v7M14.5 17.5h7'),
   ]);
+
+  // The Effects board's own set.
+  static const power = Glyph([GlyphPath('M18.4 6.6a9 9 0 1 1-12.8 0M12 2v10')]);
+  static const redo = Glyph([
+    GlyphPath('M15 14l5-5-5-5'),
+    GlyphPath('M20 9H9.5a5.5 5.5 0 0 0 0 11H13'),
+  ]);
+  static const undoFx = Glyph([
+    GlyphPath('M9 14L4 9l5-5'),
+    GlyphPath('M4 9h10.5a5.5 5.5 0 0 1 0 11H11'),
+  ]);
+  static const save = Glyph([
+    GlyphPath(
+      'M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z',
+    ),
+    GlyphPath('M17 21v-7H7v7M7 3v4h8'),
+  ]);
+
+  /// Around the chain: the dashes of the board's dashed line, drawn.
+  static const bypass = Glyph([
+    GlyphPath('M2 15h5l3-6h4l3 6h5'),
+    GlyphPath('M7 15h2M12 15h2'),
+  ]);
+  static const edit = Glyph([
+    GlyphPath('M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'),
+  ]);
+  static const reset = Glyph([
+    GlyphPath('M3 12a9 9 0 1 0 3-6.7L3 8'),
+    GlyphPath('M3 3v5h5'),
+  ]);
+  static const bass = Glyph([
+    GlyphPath('M4 10v4M8 6v12M12 9v6M16 11v2M20 11.5v1'),
+  ]);
+  static const treble = Glyph([
+    GlyphPath('M4 11.5v1M8 11v2M12 9v6M16 6v12M20 10v4'),
+  ]);
+  static const compressor = Glyph([
+    GlyphPath('M12 2v7M9 6l3 3 3-3M12 22v-7M9 18l3-3 3 3M4 12h16'),
+  ]);
+  static const headphones = Glyph([
+    GlyphPath('M3 18v-6a9 9 0 0 1 18 0v6'),
+    GlyphPath('M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z'),
+  ]);
+  static const sub = Glyph([
+    GlyphRect(5.0, 3.0, 14.0, 18.0, r: 3.0),
+    GlyphCircle(12.0, 14.0, 3.5),
+    GlyphCircle(12.0, 7.0, 1.0),
+  ]);
+  static const stereoWidth = Glyph([
+    GlyphPath('M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4M12 5v14'),
+  ]);
+  static const sparkle = Glyph([
+    GlyphPath(
+      'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6',
+    ),
+  ]);
+  static const loud = Glyph([
+    GlyphPath('M3 12h2M7 8v8M11 5v14M15 8v8M19 10v4'),
+  ]);
+  static const diamond = Glyph([GlyphPath('M12 3L21 12 12 21 3 12z')]);
+  static const gear = Glyph([
+    GlyphCircle(12.0, 12.0, 3.0),
+    GlyphPath(
+      'M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z',
+    ),
+  ]);
+  static const moreH = Glyph([
+    GlyphCircle(5.0, 12.0, 1.4, fill: true),
+    GlyphCircle(12.0, 12.0, 1.4, fill: true),
+    GlyphCircle(19.0, 12.0, 1.4, fill: true),
+  ]);
+  static const moreV = Glyph([
+    GlyphCircle(12.0, 5.0, 1.4, fill: true),
+    GlyphCircle(12.0, 12.0, 1.4, fill: true),
+    GlyphCircle(12.0, 19.0, 1.4, fill: true),
+  ]);
+  static const dragDots = Glyph([
+    GlyphCircle(9.0, 6.0, 1.3, fill: true),
+    GlyphCircle(15.0, 6.0, 1.3, fill: true),
+    GlyphCircle(9.0, 12.0, 1.3, fill: true),
+    GlyphCircle(15.0, 12.0, 1.3, fill: true),
+    GlyphCircle(9.0, 18.0, 1.3, fill: true),
+    GlyphCircle(15.0, 18.0, 1.3, fill: true),
+  ]);
+  static const starFx = Glyph([
+    GlyphPath(
+      'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
+    ),
+  ]);
+  static const fxLeft = Glyph([GlyphPath('M15 18l-6-6 6-6')]);
+  static const fxRight = Glyph([GlyphPath('M9 18l6-6-6-6')]);
+  static const fxDown = Glyph([GlyphPath('M6 9l6 6 6-6')]);
+  static const fxSearch = Glyph([
+    GlyphCircle(11.0, 11.0, 7.0),
+    GlyphPath('M16.5 16.5L21 21'),
+  ]);
+  static const fxPlus = Glyph([GlyphPath('M12 5v14M5 12h14')]);
 }
 
 /// Parses SVG path data (M L H V C S Q T A Z, absolute and relative).

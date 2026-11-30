@@ -1,0 +1,466 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart' show SpectrumSettings;
+
+import '../../../ui/tokens.dart';
+
+/// The frequency axis of the board's graphs: 20 Hz to 20 kHz, log.
+const double _fMin = 20, _fMax = 20000;
+
+double _logT(double f) => math.log(f / _fMin) / math.log(_fMax / _fMin);
+
+double _freqAtT(double t) =>
+    _fMin * math.pow(_fMax / _fMin, t.clamp(0.0, 1.0)).toDouble();
+
+/// The board's EQ display: a grid of Hz and dB, the stage's input spectrum
+/// as a dashed line and its output as a faint fill, the curve in the
+/// accent over a wash from 0 dB, and the stage's node, which drags (across
+/// for the frequency, up and down for the gain; the wheel for the width)
+/// with its reading beside it.
+class BoardEqGraph extends StatelessWidget {
+  const BoardEqGraph({
+    super.key,
+    required this.response,
+    this.dbRange = 12,
+    this.node,
+    this.onNode,
+    this.onNodeEnd,
+    this.onWheel,
+    this.pre,
+    this.post,
+    this.spectrum,
+    this.compact = false,
+    this.enabled = true,
+  });
+
+  final double Function(double hz) response;
+  final double dbRange;
+
+  /// The node: its frequency and gain.
+  final (double, double)? node;
+  final void Function(double hz, double db)? onNode;
+  final VoidCallback? onNodeEnd;
+
+  /// A wheel turn over the node: up is positive.
+  final ValueChanged<int>? onWheel;
+
+  /// The spectra before and after the stage, and how their bands map.
+  final Float32List? pre, post;
+  final SpectrumSettings? spectrum;
+
+  /// The small graph of the rack's foot: tighter margins, smaller labels.
+  final bool compact;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) {
+      final size = Size(c.maxWidth, c.maxHeight);
+      final geo = _EqGeometry(size, dbRange: dbRange, compact: compact);
+      final painter = _EqPainter(
+        geo: geo,
+        response: response,
+        node: node,
+        pre: pre,
+        post: post,
+        spectrum: spectrum,
+        palette: Tokens.palette,
+        enabled: enabled,
+      );
+      final drag = onNode;
+      if (drag == null) {
+        return CustomPaint(size: size, painter: painter);
+      }
+      void at(Offset p) => drag(geo.hzAt(p.dx), geo.dbAt(p.dy));
+      return Listener(
+        onPointerSignal: (e) {
+          if (e is PointerScrollEvent && onWheel != null) {
+            onWheel!(e.scrollDelta.dy < 0 ? 1 : -1);
+          }
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onPanStart: (d) => at(d.localPosition),
+          onPanUpdate: (d) => at(d.localPosition),
+          onPanEnd: (_) => onNodeEnd?.call(),
+          onTapUp: (d) {
+            at(d.localPosition);
+            onNodeEnd?.call();
+          },
+          child: MouseRegion(
+            cursor: SystemMouseCursors.precise,
+            child: CustomPaint(size: size, painter: painter),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _EqGeometry {
+  _EqGeometry(this.size, {required this.dbRange, required this.compact});
+
+  final Size size;
+  final double dbRange;
+  final bool compact;
+
+  double get left => compact ? 26 : 34;
+  double get right => size.width - (compact ? 6 : 8);
+  double get top => compact ? 8 : 10;
+  double get bottom => size.height - (compact ? 18 : 20);
+  double get w => right - left;
+  double get h => bottom - top;
+
+  double x(double hz) => left + w * _logT(hz);
+  double y(double db) => top + h * (0.5 - db / (2 * dbRange));
+
+  /// A spectrum level (dBFS, -100 to +4) down the plot.
+  double ys(double dbfs) => bottom - h * ((dbfs + 100) / 104);
+
+  double hzAt(double px) => _freqAtT((px - left) / w);
+  double dbAt(double py) =>
+      ((0.5 - (py - top) / h) * 2 * dbRange).clamp(-dbRange, dbRange);
+}
+
+class _EqPainter extends CustomPainter {
+  _EqPainter({
+    required this.geo,
+    required this.response,
+    required this.palette,
+    required this.enabled,
+    this.node,
+    this.pre,
+    this.post,
+    this.spectrum,
+  });
+
+  final _EqGeometry geo;
+  final double Function(double) response;
+  final (double, double)? node;
+  final Float32List? pre, post;
+  final SpectrumSettings? spectrum;
+  final Palette palette;
+  final bool enabled;
+
+  static const _hz = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
+
+  void _text(
+    Canvas canvas,
+    String s,
+    Offset at, {
+    TextAlign align = TextAlign.center,
+    double size = 10,
+    Color? color,
+  }) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: s,
+        style: Tokens.numeric.copyWith(
+          fontSize: size,
+          color: color ?? palette.fgFaint,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final dx = switch (align) {
+      TextAlign.left || TextAlign.start => at.dx,
+      TextAlign.right || TextAlign.end => at.dx - tp.width,
+      _ => at.dx - tp.width / 2,
+    };
+    final baseline = tp.computeDistanceToActualBaseline(
+      TextBaseline.alphabetic,
+    );
+    tp.paint(canvas, Offset(dx, at.dy - baseline));
+    tp.dispose();
+  }
+
+  Path _line(List<Offset> pts) {
+    final p = Path()..moveTo(pts.first.dx, pts.first.dy);
+    for (final o in pts.skip(1)) {
+      p.lineTo(o.dx, o.dy);
+    }
+    return p;
+  }
+
+  List<Offset>? _spectrumPoints(Float32List? bands) {
+    final spec = spectrum;
+    if (bands == null || bands.length < 2 || spec == null) return null;
+    final n = bands.length;
+    final lo = spec.bandLowHz, hi = spec.bandHighHz;
+    return [
+      for (var i = 0; i < n; i++)
+        Offset(
+          geo.x(lo * math.pow(hi / lo, (i + 0.5) / n).toDouble()),
+          geo
+              .ys(
+                spec.minDb +
+                    bands[i].clamp(0.0, 1.0) * (spec.maxDb - spec.minDb),
+              )
+              .clamp(geo.top, geo.bottom),
+        ),
+    ];
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (geo.w <= 0 || geo.h <= 0) return;
+    final grid = Paint()..color = palette.line;
+    final labels = !geo.compact || size.height > 60;
+    final labelSize = geo.compact ? 9.0 : 10.0;
+    for (final f in _hz) {
+      final x = geo.x(f.toDouble());
+      grid.strokeWidth = (f == 100 || f == 1000 || f == 10000) ? 1.2 : 1;
+      canvas.drawLine(Offset(x, geo.top), Offset(x, geo.bottom), grid);
+      if (labels) {
+        _text(
+          canvas,
+          f >= 1000 ? '${f ~/ 1000}k' : '$f',
+          Offset(x, size.height - 5),
+          align: f == 20
+              ? TextAlign.left
+              : f == 20000
+              ? TextAlign.right
+              : TextAlign.center,
+          size: labelSize,
+        );
+      }
+    }
+    final step = geo.dbRange <= 12 ? 6 : 12;
+    for (var d = -geo.dbRange; d <= geo.dbRange; d += step) {
+      final y = geo.y(d);
+      canvas.drawLine(
+        Offset(geo.left, y),
+        Offset(geo.right, y),
+        Paint()
+          ..color = d == 0
+              ? palette.lineRef.withValues(alpha: 0.55)
+              : palette.line
+          ..strokeWidth = 1,
+      );
+      if (labels) {
+        _text(
+          canvas,
+          d > 0
+              ? '+${d.round()}'
+              : d == 0
+              ? '0'
+              : '−${(-d).round()}',
+          Offset(geo.left - 6, y + 3.5),
+          align: TextAlign.right,
+          size: labelSize,
+        );
+      }
+    }
+    canvas.save();
+    canvas.clipRect(Rect.fromLTRB(geo.left, geo.top, geo.right, geo.bottom));
+    // The output as a faint fill, the input as a dashed line.
+    if (_spectrumPoints(post) case final pts?) {
+      final line = _line(pts);
+      canvas.drawPath(
+        Path.from(line)
+          ..lineTo(geo.right, geo.bottom)
+          ..lineTo(geo.left, geo.bottom)
+          ..close(),
+        Paint()..color = palette.fg.withValues(alpha: 0.06),
+      );
+      canvas.drawPath(
+        line,
+        Paint()
+          ..color = palette.fg.withValues(alpha: 0.22)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1,
+      );
+    }
+    if (_spectrumPoints(pre) case final pts?) {
+      final dash = Paint()
+        ..color = palette.fgFaint.withValues(alpha: 0.5)
+        ..strokeWidth = 1;
+      for (var i = 0; i < pts.length - 1; i += 2) {
+        canvas.drawLine(pts[i], pts[i + 1], dash);
+      }
+    }
+    // The curve over a wash from 0 dB.
+    const n = 160;
+    final curve = [
+      for (var i = 0; i < n; i++)
+        Offset(
+          geo.left + geo.w * i / (n - 1),
+          geo.y(
+            response(
+              _freqAtT(i / (n - 1)),
+            ).clamp(-geo.dbRange * 2, geo.dbRange * 2),
+          ),
+        ),
+    ];
+    final line = _line(curve);
+    final zero = geo.y(0);
+    canvas.drawPath(
+      Path.from(line)
+        ..lineTo(geo.right, zero)
+        ..lineTo(geo.left, zero)
+        ..close(),
+      Paint()..color = palette.accent.withValues(alpha: enabled ? 0.12 : 0.05),
+    );
+    canvas.drawPath(
+      line,
+      Paint()
+        ..color = enabled ? palette.accent : palette.fgFaint
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = geo.compact ? 1.8 : 2.2,
+    );
+    canvas.restore();
+    final nd = node;
+    if (nd == null) return;
+    final (hz, db) = nd;
+    final p = Offset(geo.x(hz), geo.y(db));
+    final dash = Paint()
+      ..color = palette.accent.withValues(alpha: 0.35)
+      ..strokeWidth = 1;
+    for (var y = geo.top; y < geo.bottom; y += 6) {
+      canvas.drawLine(
+        Offset(p.dx, y),
+        Offset(p.dx, math.min(y + 3, geo.bottom)),
+        dash,
+      );
+    }
+    canvas.drawCircle(
+      p,
+      14,
+      Paint()..color = palette.accent.withValues(alpha: 0.14),
+    );
+    canvas.drawCircle(p, 7 + 1.25, Paint()..color = palette.surface);
+    canvas.drawCircle(p, 7 - 1.25, Paint()..color = palette.accent);
+    final label =
+        '${hz >= 1000 ? '${(hz / 1000).toStringAsFixed(hz >= 10000 ? 0 : 1)} kHz' : '${hz.round()} Hz'}'
+        ' · ${db > 0
+            ? '+'
+            : db < 0
+            ? '−'
+            : ''}${db.abs().toStringAsFixed(1)} dB';
+    final lw = 9 + 6.6 * label.length;
+    final lx = math.min(p.dx + 18, geo.right - lw - 4);
+    final r = RRect.fromRectAndRadius(
+      Rect.fromLTWH(lx, p.dy - 30, lw, 22),
+      const Radius.circular(6),
+    );
+    canvas.drawRRect(r, Paint()..color = palette.surface2);
+    canvas.drawRRect(
+      r.deflate(0.5),
+      Paint()
+        ..color = palette.line2
+        ..style = PaintingStyle.stroke,
+    );
+    _text(
+      canvas,
+      label,
+      Offset(lx + lw / 2, p.dy - 15),
+      size: 11,
+      color: palette.fg,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_EqPainter old) => true;
+}
+
+/// The board's vertical meter: bars from −60 to 0 dBFS on a dim track,
+/// the held peak as a line, a red cap once clipped; the scale beside the
+/// last bar when [labels].
+class BoardVMeter extends StatelessWidget {
+  const BoardVMeter({
+    super.key,
+    required this.levels,
+    this.peaks,
+    this.clips,
+    this.labels = true,
+    this.barWidth = 10,
+    this.gap = 3,
+  });
+
+  final List<double> levels;
+  final List<double>? peaks;
+  final List<bool>? clips;
+  final bool labels;
+  final double barWidth, gap;
+
+  double get width =>
+      levels.length * barWidth + (levels.length - 1) * gap + (labels ? 26 : 0);
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    child: CustomPaint(
+      size: Size.infinite,
+      painter: _VMeterPainter(this, Tokens.palette),
+    ),
+  );
+}
+
+class _VMeterPainter extends CustomPainter {
+  _VMeterPainter(this.m, this.palette);
+
+  final BoardVMeter m;
+  final Palette palette;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // 5 above and below for the clip cap and the labels.
+    final h = size.height - 10;
+    double y(double db) => 5 + h * (db.clamp(-60.0, 0.0) / -60);
+    for (final (i, lv) in m.levels.indexed) {
+      final x = i * (m.barWidth + m.gap);
+      final track = RRect.fromRectAndRadius(
+        Rect.fromLTWH(x, 5, m.barWidth, h),
+        const Radius.circular(2),
+      );
+      canvas.drawRRect(
+        track,
+        Paint()..color = palette.surface4.withValues(alpha: 0.55),
+      );
+      final top = y(lv);
+      if (lv > -60) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTRB(x, top, x + m.barWidth, 5 + h),
+            const Radius.circular(2),
+          ),
+          Paint()..color = palette.fg.withValues(alpha: 0.86),
+        );
+      }
+      if (m.peaks case final p? when i < p.length && p[i] > -60) {
+        canvas.drawRect(
+          Rect.fromLTWH(x, y(p[i]), m.barWidth, 2),
+          Paint()..color = palette.fg,
+        );
+      }
+      if (m.clips case final c? when i < c.length && c[i]) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(x, 0, m.barWidth, 3),
+            const Radius.circular(1.5),
+          ),
+          Paint()..color = palette.red,
+        );
+      }
+    }
+    if (!m.labels) return;
+    final lx = m.levels.length * m.barWidth + (m.levels.length - 1) * m.gap + 4;
+    for (final db in const [0, -6, -12, -24, -36, -60]) {
+      final tp = TextPainter(
+        text: TextSpan(
+          text: db == 0 ? '0' : '−${-db}',
+          style: Tokens.numeric.copyWith(fontSize: 9.5, color: palette.fgFaint),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(lx, y(db.toDouble()) - tp.height / 2));
+      tp.dispose();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_VMeterPainter old) => true;
+}

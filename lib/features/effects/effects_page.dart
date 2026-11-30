@@ -15,6 +15,8 @@ import '../../ui/widgets/reorder_proxy.dart';
 import '../../ui/widgets/section_header.dart';
 import '../../ui/widgets/section_switcher.dart';
 import '../../util/reactive.dart';
+import '../../shell/status_notes.dart';
+import 'board/effects_board.dart';
 import 'rack_catalog.dart';
 import 'rack_controller.dart';
 import 'rack_environment.dart';
@@ -92,11 +94,15 @@ class SignalChainView extends StatefulWidget {
   /// The named chains of the header's Chains menu; none without.
   final ChainLibrary? chains;
 
+  /// The signal around the chain, for the desktop board.
+  final BoardSignal signal;
+
   const SignalChainView({
     super.key,
     required this.rack,
     this.footer,
     this.chains,
+    this.signal = const BoardSignal(),
   });
 
   @override
@@ -109,6 +115,9 @@ class _SignalChainViewState extends State<SignalChainView> {
 
   /// The mode of the last build, for the callbacks.
   RackMode _mode = RackMode.inline;
+
+  /// Whether the last build was the desktop board.
+  bool _board = false;
 
   RackController get rack => widget.rack;
 
@@ -289,7 +298,14 @@ class _SignalChainViewState extends State<SignalChainView> {
       case StageAction.addAfter:
         _add(index: i + 1);
       case StageAction.remove:
-        removeStage(context, rack, id);
+        if (_board) {
+          rack.remove(id);
+          StatusNotesScope.read(
+            context,
+          )?.show('Removed ${stageTitle(stage.effect)}', onUndo: _history.undo);
+        } else {
+          removeStage(context, rack, id);
+        }
     }
   }
 
@@ -458,6 +474,37 @@ class _SignalChainViewState extends State<SignalChainView> {
             final gutter = layout.gutter;
             final width = math.min(c.maxWidth - 2 * gutter, Breakpoints.wide);
             final mode = _mode = RackMode.of(layout, width, c.maxHeight);
+            final board = _board =
+                mode == RackMode.split &&
+                layout.isPointer &&
+                TransportPresence.of(context);
+            if (board) {
+              _tiles.clear();
+              return UndoShortcuts(
+                stack: _history,
+                child: Focus(
+                  autofocus: true,
+                  debugLabel: 'rack page',
+                  child: PopScope(
+                    canPop: _adding == null,
+                    onPopInvokedWithResult: (didPop, _) {
+                      if (!didPop) _stopAdding();
+                    },
+                    child: EffectsBoard(
+                      rack: rack,
+                      history: _history,
+                      chains: widget.chains,
+                      signal: widget.signal,
+                      adding: _adding == null
+                          ? null
+                          : _catalog(const EdgeInsets.all(Tokens.s16)),
+                      onAdd: (i) => _add(index: i),
+                      onAction: _action,
+                    ),
+                  ),
+                ),
+              );
+            }
             // With room for three columns the loudness panel stands beside
             // the editor, where it waited under the chain.
             final three =
