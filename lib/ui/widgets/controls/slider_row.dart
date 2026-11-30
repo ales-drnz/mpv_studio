@@ -7,6 +7,7 @@ import '../../layout/layout_scope.dart';
 import '../../tokens.dart';
 import 'setting_tile.dart';
 import 'value_badge.dart';
+import 'board_rows.dart';
 
 /// Title (+ description) with a full-width custom [AppSlider] beneath and a
 /// numeric readout in the header. Double-tap the slider to reset to
@@ -52,8 +53,71 @@ class SliderRow extends StatelessWidget {
 
   String _fmt(double v) => format?.call(v) ?? v.toStringAsFixed(1);
 
+  /// Where [v] sits along the track, 0 to 1.
+  double _at(double v) {
+    final c = v.clamp(min, max).toDouble();
+    if (max == min) return 0;
+    if (scale == SliderScale.log && min > 0) {
+      return math.log(c / min) / math.log(max / min);
+    }
+    return (c - min) / (max - min);
+  }
+
+  double _from(double t) {
+    final double v;
+    if (scale == SliderScale.log && min > 0) {
+      v = min * math.pow(max / min, t).toDouble();
+    } else {
+      v = min + (max - min) * t;
+    }
+    final s = step ?? (divisions != null ? (max - min) / divisions! : null);
+    if (s == null || s <= 0) return v;
+    return (min + ((v - min) / s).round() * s).clamp(min, max).toDouble();
+  }
+
+  Widget _board(BuildContext context) {
+    final clamped = value.clamp(min, max).toDouble();
+    final shown = _fmt(clamped);
+    final m = RegExp(r'^([−+\-]?[\d.,:]+)\s*(.*)$').firstMatch(shown.trim());
+    final number = m?.group(1) ?? shown;
+    final unit = (m?.group(2) ?? '').isEmpty ? null : m!.group(2);
+    final s =
+        step ??
+        (divisions != null ? (max - min) / divisions! : (max - min) / 100);
+    return SettingTile(
+      title: label,
+      description: description,
+      enabled: enabled,
+      trailing: BoardNumber(
+        label: label,
+        at: _at(clamped),
+        text: number,
+        unit: unit,
+        enabled: enabled,
+        onAt: (t) => onChanged(_from(t)),
+        onEnd: onChangeEnd == null ? null : () => onChangeEnd!(value),
+        onStep: (dir, {fine = false}) {
+          final next = scale == SliderScale.log && min > 0
+              ? _from(_at(clamped) + dir * (fine ? 0.002 : 0.02))
+              : (clamped + dir * s * (fine ? 0.1 : 1)).clamp(min, max);
+          onChanged(next.toDouble());
+        },
+        onTyped: (text) {
+          final v = double.tryParse(
+            text.replaceAll('−', '-').replaceAll(RegExp(r'[^0-9.\-]'), ''),
+          );
+          if (v == null) return false;
+          onChanged(v.clamp(min, max).toDouble());
+          onChangeEnd?.call(v.clamp(min, max).toDouble());
+          return true;
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (boardRows(context)) return _board(context);
     final clamped = value.clamp(min, max).toDouble();
     Widget slider = AppSlider(
       value: clamped,

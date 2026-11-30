@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app_text_field.dart';
 import 'setting_tile.dart';
+import 'board_rows.dart';
 
 /// Title (+ description) with a full-width single-line text field beneath,
 /// in the same flat pill language as the other controls. Seeds its
@@ -68,6 +69,22 @@ class _TextRowState extends State<TextRow> {
 
   @override
   Widget build(BuildContext context) {
+    if (boardRows(context)) {
+      return SettingTile(
+        title: widget.label,
+        description: widget.description,
+        enabled: widget.enabled,
+        trailing: BoardTextField(
+          value: widget.value,
+          label: widget.label,
+          hint: widget.hint,
+          monospace: widget.monospace,
+          enabled: widget.enabled,
+          onSubmitted: widget.onSubmitted,
+          onChanged: widget.onSubmitted == null ? widget.onChanged : null,
+        ),
+      );
+    }
     final field = AppTextField(
       controller: _controller,
       focusNode: _focus,

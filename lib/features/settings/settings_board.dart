@@ -1,0 +1,1100 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../shell/command_palette.dart' show KeyCap;
+import '../../shell/status_notes.dart';
+import '../../studio/app_settings.dart';
+import '../../ui/glyphs.dart';
+import '../../ui/layout/layout.dart';
+import '../../ui/theme_host.dart';
+import '../../ui/tokens.dart';
+import '../../ui/undo.dart';
+import '../../ui/widgets/controls/board_rows.dart';
+import '../../ui/widgets/focus_ring.dart';
+import 'setting_anchor.dart';
+import 'setting_values.dart';
+import 'settings_catalog.dart';
+import 'settings_groups.dart';
+import 'settings_scope.dart';
+
+/// The settings read only when the player starts, by entry id.
+const Map<RestartSetting, String> kRestartEntries = {
+  RestartSetting.resumePlayback: 'resume',
+  RestartSetting.watchLaterDir: 'resumeFolder',
+  RestartSetting.normalizeDownmix: 'normalizeDownmix',
+  RestartSetting.demuxerCacheDir: 'diskCacheFolder',
+  RestartSetting.forceSeekable: 'forceSeeking',
+};
+
+/// The entries tagged "Restart": the ones above and the engine options.
+final Set<String> kRestartIds = {...kRestartEntries.values, 'rawOptions'};
+
+/// Settings on a desktop, as the design board draws them: the toolbar
+/// with undo and redo; the outline of the seven groups with the search,
+/// the Modified and Needs restart filters, the sections of the group open
+/// (the one in view marked as the page scrolls) and the changed counts;
+/// the sections as cards of rows, a sticky heading over them; and the
+/// restart bar while something waits for one.
+class SettingsBoard extends StatefulWidget {
+  const SettingsBoard({
+    super.key,
+    required this.group,
+    required this.onGroup,
+    required this.query,
+    required this.searchFocus,
+    this.poll = const Duration(milliseconds: 250),
+  });
+
+  final SettingsGroupId group;
+  final ValueChanged<SettingsGroupId> onGroup;
+  final TextEditingController query;
+  final FocusNode searchFocus;
+
+  /// How often the values are read for "changed", the undo and the note.
+  final Duration poll;
+
+  @override
+  State<SettingsBoard> createState() => _SettingsBoardState();
+}
+
+class _SettingsBoardState extends State<SettingsBoard> {
+  final _history = UndoStack(limit: 200);
+  final _scroll = ScrollController();
+  final _keys = <String, GlobalKey>{};
+  final _snap = <String, Object?>{};
+  Timer? _poll, _seal;
+  int _revision = 0;
+  bool _modifiedOnly = false, _restartOnly = false;
+  String? _current;
+  late SettingsScope _scope;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scope = SettingsScope.of(context);
+    if (_snap.isEmpty) {
+      for (final MapEntry(:key, :value) in kSettingValues.entries) {
+        _snap[key] = value.read(_scope);
+      }
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _poll = Timer.periodic(widget.poll, (_) => _check());
+    _scroll.addListener(_spy);
+    widget.query.addListener(_refresh);
+  }
+
+  @override
+  void didUpdateWidget(SettingsBoard old) {
+    super.didUpdateWidget(old);
+    if (old.group != widget.group) {
+      _current = null;
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    _seal?.cancel();
+    _scroll.dispose();
+    _history.dispose();
+    widget.query.removeListener(_refresh);
+    super.dispose();
+  }
+
+  void _refresh() {
+    if (mounted) setState(() => _revision++);
+  }
+
+  /// Reads every value: a change is recorded for undo and said in the
+  /// status bar.
+  void _check() {
+    if (!mounted) return;
+    var changed = false;
+    for (final MapEntry(:key, :value) in kSettingValues.entries) {
+      final now = value.read(_scope);
+      final before = _snap[key];
+      if (sameSettingValue(now, before)) continue;
+      _snap[key] = now;
+      changed = true;
+      final entry = SettingsCatalog.all.firstWhere((e) => e.id == key);
+      void put(Object? v) {
+        _snap[key] = v;
+        _write(key, value, v);
+      }
+
+      final change = _change(value.show(before), value.show(now));
+      _history.push(
+        UndoEntry(
+          label: '${entry.title} $change',
+          undo: () => put(before),
+          redo: () => put(now),
+          coalesceKey: key,
+        ),
+      );
+      _seal?.cancel();
+      _seal = Timer(const Duration(milliseconds: 700), _history.seal);
+      StatusNotesScope.read(
+        context,
+      )?.show('${entry.title} $change', onUndo: _history.undo);
+    }
+    if (changed) _refresh();
+  }
+
+  /// "60 → 30 s": the unit once when both share it.
+  static String _change(String a, String b) {
+    final ua = RegExp(r'\s(\S+)$').firstMatch(a)?.group(1);
+    final ub = RegExp(r'\s(\S+)$').firstMatch(b)?.group(1);
+    if (ua != null && ua == ub) {
+      return '${a.substring(0, a.length - ua.length - 1)} → $b';
+    }
+    return '$a → $b';
+  }
+
+  void _write(String id, SettingValue value, Object? v) {
+    if (id == 'theme' && v is ThemeMode) {
+      ThemeController.maybeOf(context)?.mode = v;
+    }
+    unawaited(_scope.guard(() => value.write(_scope, v)));
+  }
+
+  bool _modified(String id) => kSettingValues[id]?.modified(_scope) ?? false;
+
+  List<String> get _pending => [
+    for (final s in RestartSetting.pending(
+      _scope.settings,
+      _scope.player.configuration,
+    ))
+      ?kRestartEntries[s],
+  ];
+
+  String get _q => widget.query.text.trim();
+
+  bool get _filtering => _q.isNotEmpty || _modifiedOnly || _restartOnly;
+
+  bool _visible(String id) {
+    final e = SettingsCatalog.all.where((e) => e.id == id).firstOrNull;
+    if (e == null) return true;
+    if (_q.isNotEmpty && e.score(_q) == 0) return false;
+    if (_modifiedOnly && !_modified(id)) return false;
+    if (_restartOnly && !_pending.contains(id)) return false;
+    return true;
+  }
+
+  /// The sections that show: the group's, or every group's while the
+  /// search or a filter is on.
+  List<String> get _sections => _filtering
+      ? [for (final g in SettingsGroupId.values) ...g.sections]
+      : widget.group.sections;
+
+  String? _firstVisible(String section) => SettingsCatalog.all
+      .where((e) => e.section == section && _visible(e.id))
+      .map((e) => e.id)
+      .firstOrNull;
+
+  List<String> get _shownSections => [
+    for (final s in _sections)
+      if (!_filtering || _firstVisible(s) != null) s,
+  ];
+
+  GlobalKey _key(String section) => _keys.putIfAbsent(section, GlobalKey.new);
+
+  /// The section at the top of the view.
+  void _spy() {
+    final sections = _shownSections;
+    String? best = sections.firstOrNull;
+    for (final s in sections) {
+      final ctx = _keys[s]?.currentContext;
+      final box = ctx?.findRenderObject() as RenderBox?;
+      final view =
+          _scroll.position.context.notificationContext?.findRenderObject()
+              as RenderBox?;
+      if (box == null || view == null || !box.attached) continue;
+      final top = box.localToGlobal(Offset.zero, ancestor: view).dy;
+      if (top <= 24) best = s;
+    }
+    if (best != _current) setState(() => _current = best);
+  }
+
+  void _goTo(String section) {
+    final ctx = _keys[section]?.currentContext;
+    if (ctx == null) return;
+    Scrollable.ensureVisible(
+      ctx,
+      duration: Tokens.motion(context, Tokens.motionMedium),
+      curve: Curves.easeOutCubic,
+    );
+    setState(() => _current = section);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sections = _shownSections;
+    final current = _current ?? sections.firstOrNull;
+    final pending = _pending;
+    return UndoShortcuts(
+      stack: _history,
+      child: SettingsBoardRows(
+        revision: _revision,
+        query: _q,
+        hidesEmpty: _filtering,
+        reservedBottom: pending.isEmpty ? 0 : 92,
+        modified: _modified,
+        needsRestart: kRestartIds.contains,
+        visible: _visible,
+        firstVisible: _firstVisible,
+        isFirstSection: (s) => s == sections.firstOrNull,
+        sectionKey: _key,
+        defaultText: (id) {
+          final v = kSettingValues[id];
+          return v?.show(v.fallback(_scope));
+        },
+        reset: (id) {
+          final v = kSettingValues[id];
+          if (v == null) return null;
+          return () => _write(id, v, v.fallback(_scope));
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _toolbar(),
+            Container(height: 1, color: Tokens.line),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(width: 264, child: _outline(current, pending)),
+                  Container(width: 1, color: Tokens.line),
+                  Expanded(child: _content(sections, current, pending)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _toolbar() => ListenableBuilder(
+    listenable: _history,
+    builder: (context, _) => SizedBox(
+      height: 56,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 24, right: 12),
+        child: Row(
+          spacing: 4,
+          children: [
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  'Settings',
+                  style: Tokens.heading.copyWith(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+            _IconButton(
+              glyph: Glyphs.undoFx,
+              tooltip: _history.latest == null
+                  ? 'Undo'
+                  : 'Undo: ${_history.latest!.label}',
+              onTap: _history.canUndo ? _history.undo : null,
+            ),
+            _IconButton(
+              glyph: Glyphs.redo,
+              tooltip: _history.nextRedo == null
+                  ? 'Redo'
+                  : 'Redo: ${_history.nextRedo!.label}',
+              onTap: _history.canRedo ? _history.redo : null,
+            ),
+            Builder(
+              builder: (context) => _IconButton(
+                glyph: Glyphs.moreV,
+                tooltip: 'More',
+                onTap: () => _more(context),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Future<void> _more(BuildContext button) async {
+    final box = button.findRenderObject() as RenderBox?;
+    final picked = await showStudioMenu<String>(
+      context,
+      position: box?.localToGlobal(box.size.bottomCenter(Offset.zero)),
+      items: const [
+        StudioMenuItem(
+          value: 'reset',
+          label: 'Reset all settings…',
+          icon: Icons.restart_alt_rounded,
+        ),
+        StudioMenuItem(
+          value: 'licenses',
+          label: 'Open source licenses',
+          icon: Icons.description_outlined,
+        ),
+      ],
+    );
+    if (picked == null || !mounted) return;
+    widget.query.clear();
+    widget.onGroup(SettingsGroupId.advanced);
+    SettingsFocus.requested.value = picked;
+  }
+
+  Widget _outline(String? current, List<String> pending) {
+    final modifiedCount = kSettingValues.keys.where(_modified).length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SearchField(
+            controller: widget.query,
+            focus: widget.searchFocus,
+            count: SettingsCatalog.all.length,
+          ),
+          const SizedBox(height: 10),
+          Row(
+            spacing: 6,
+            children: [
+              _FilterChip(
+                label: 'Modified',
+                count: modifiedCount,
+                on: _modifiedOnly,
+                lead: const _AmberDot(7),
+                onTap: () => setState(() {
+                  _modifiedOnly = !_modifiedOnly;
+                  _revision++;
+                }),
+              ),
+              _FilterChip(
+                label: 'Needs restart',
+                count: pending.length,
+                on: _restartOnly,
+                lead: GlyphIcon(
+                  Glyphs.restart,
+                  size: 14,
+                  color: _restartOnly ? Tokens.onAccentContainer : Tokens.fgDim,
+                ),
+                onTap: () => setState(() {
+                  _restartOnly = !_restartOnly;
+                  _revision++;
+                }),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Expanded(
+            child: ListView(
+              key: const ValueKey('settings-outline'),
+              padding: EdgeInsets.zero,
+              children: [
+                for (final g in SettingsGroupId.values) ...[
+                  _GroupItem(
+                    group: g,
+                    current: !_filtering && g == widget.group,
+                    changed: SettingsCatalog.all
+                        .where((e) => e.group == g && _modified(e.id))
+                        .length,
+                    onTap: () {
+                      widget.query.clear();
+                      setState(() {
+                        _modifiedOnly = false;
+                        _restartOnly = false;
+                      });
+                      widget.onGroup(g);
+                    },
+                  ),
+                  if (!_filtering && g == widget.group)
+                    for (final s in g.sections)
+                      _SectionItem(
+                        label: s,
+                        current: s == current,
+                        changed: SettingsCatalog.all.any(
+                          (e) => e.section == s && _modified(e.id),
+                        ),
+                        onTap: () => _goTo(s),
+                      ),
+                  const SizedBox(height: 2),
+                ],
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  const TextSpan(text: 'Changes apply as you make them.\n'),
+                  WidgetSpan(
+                    alignment: PlaceholderAlignment.middle,
+                    child: KeyCap(_apple(context) ? 'Cmd Z' : 'Ctrl Z'),
+                  ),
+                  const TextSpan(text: ' undoes the last one.'),
+                ],
+              ),
+              style: Tokens.body.copyWith(
+                fontSize: 12,
+                height: 1.5,
+                color: Tokens.fgFaint,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static bool _apple(BuildContext context) {
+    final p = Theme.of(context).platform;
+    return p == TargetPlatform.macOS || p == TargetPlatform.iOS;
+  }
+
+  Widget _content(
+    List<String> sections,
+    String? current,
+    List<String> pending,
+  ) {
+    final count = SettingsCatalog.all.where((e) => _visible(e.id)).length;
+    final inGroup = SettingsCatalog.all
+        .where((e) => e.group == widget.group)
+        .length;
+    final heading = _filtering
+        ? Row(
+            spacing: 10,
+            children: [
+              Text('Results', style: Tokens.heading.copyWith(fontSize: 18)),
+              const Spacer(),
+              Text(
+                count == 1 ? '1 setting' : '$count settings',
+                style: Tokens.body.copyWith(
+                  fontSize: 12.5,
+                  color: Tokens.fgFaint,
+                ),
+              ),
+            ],
+          )
+        : Row(
+            spacing: 10,
+            children: [
+              Text(
+                widget.group.title,
+                style: Tokens.heading.copyWith(fontSize: 18),
+              ),
+              GlyphIcon(Glyphs.chevronRight, size: 16, color: Tokens.fgFaint),
+              if (current != null)
+                Text(
+                  current,
+                  style: Tokens.body.copyWith(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: Tokens.fgDim,
+                  ),
+                ),
+              const Spacer(),
+              Text(
+                '${widget.group.sections.length} sections · $inGroup settings',
+                style: Tokens.body.copyWith(
+                  fontSize: 12.5,
+                  color: Tokens.fgFaint,
+                ),
+              ),
+            ],
+          );
+    final body = _filtering
+        ? [for (final g in SettingsGroupId.values) ...settingsSections(g)]
+        : settingsSections(widget.group);
+    final names = [
+      for (final id in pending)
+        SettingsCatalog.all.firstWhere((e) => e.id == id).title,
+    ];
+    return Stack(
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              height: 47,
+              padding: const EdgeInsets.symmetric(horizontal: 32),
+              alignment: Alignment.centerLeft,
+              child: Semantics(header: true, child: heading),
+            ),
+            Container(height: 1, color: Tokens.line),
+            Expanded(
+              child: FocusTraversalGroup(
+                child: SingleChildScrollView(
+                  controller: _scroll,
+                  padding: EdgeInsets.fromLTRB(
+                    24,
+                    0,
+                    32,
+                    pending.isEmpty ? PageEnd.of(context) : 104,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ...body,
+                      if (_filtering && count == 0)
+                        Padding(
+                          padding: const EdgeInsets.all(32),
+                          child: Text(
+                            'No setting matches.',
+                            style: Tokens.body.copyWith(color: Tokens.fgDim),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (pending.isNotEmpty) ...[
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 96,
+            child: IgnorePointer(child: CustomPaint(painter: _Fade(Tokens.bg))),
+          ),
+          Positioned(
+            left: 24,
+            right: 32,
+            bottom: 16,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 880),
+                child: _RestartBar(
+                  names: names,
+                  onReview: () => setState(() {
+                    _restartOnly = true;
+                    _revision++;
+                  }),
+                  onRestart: _scope.restart,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _IconButton extends StatelessWidget {
+  const _IconButton({
+    required this.glyph,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final Glyph glyph;
+  final String tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    button: true,
+    enabled: onTap != null,
+    label: tooltip,
+    excludeSemantics: true,
+    onTap: onTap,
+    child: Tooltip(
+      message: tooltip,
+      child: Opacity(
+        opacity: onTap == null ? 0.4 : 1,
+        child: FocusRing(
+          shape: const CircleBorder(),
+          child: Material(
+            type: MaterialType.transparency,
+            shape: const CircleBorder(),
+            child: InkWell(
+              onTap: onTap,
+              customBorder: const CircleBorder(),
+              child: SizedBox.square(
+                dimension: 36,
+                child: Center(
+                  child: GlyphIcon(glyph, size: 18, color: Tokens.fgDim),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _AmberDot extends StatelessWidget {
+  const _AmberDot(this.size);
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(color: Tokens.amber, shape: BoxShape.circle),
+  );
+}
+
+class _SearchField extends StatelessWidget {
+  const _SearchField({
+    required this.controller,
+    required this.focus,
+    required this.count,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focus;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final apple =
+        Theme.of(context).platform == TargetPlatform.macOS ||
+        Theme.of(context).platform == TargetPlatform.iOS;
+    final style = Tokens.body.copyWith(fontSize: 13.5);
+    return Container(
+      height: 40,
+      padding: const EdgeInsets.only(left: 12, right: 8),
+      decoration: ShapeDecoration(
+        color: Tokens.surface3,
+        shape: Tokens.shape(Tokens.rSm),
+      ),
+      child: Row(
+        spacing: 8,
+        children: [
+          GlyphIcon(Glyphs.search, size: 18, color: Tokens.fgFaint),
+          Expanded(
+            child: CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.escape): () {
+                  controller.clear();
+                  focus.unfocus();
+                },
+              },
+              child: TextField(
+                controller: controller,
+                focusNode: focus,
+                style: style,
+                cursorColor: Tokens.accent,
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: EdgeInsets.zero,
+                  hintText: 'Search $count settings',
+                  hintStyle: style.copyWith(color: Tokens.fgFaint),
+                ),
+              ),
+            ),
+          ),
+          ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) => controller.text.isEmpty
+                ? ExcludeSemantics(child: KeyCap(apple ? 'Cmd F' : 'Ctrl F'))
+                : _IconButton(
+                    glyph: Glyphs.close,
+                    tooltip: 'Clear the search',
+                    onTap: controller.clear,
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
+    required this.label,
+    required this.count,
+    required this.on,
+    required this.lead,
+    required this.onTap,
+  });
+
+  final String label;
+  final int count;
+  final bool on;
+  final Widget lead;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(Tokens.rXs),
+      side: on
+          ? BorderSide.none
+          : BorderSide(
+              color: Tokens.line2,
+              strokeAlign: BorderSide.strokeAlignInside,
+            ),
+    );
+    final fg = on ? Tokens.onAccentContainer : Tokens.fgDim;
+    return Semantics(
+      container: true,
+      button: true,
+      toggled: on,
+      label: '$label, $count',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: FocusRing(
+        shape: shape,
+        child: Material(
+          color: on ? Tokens.accentContainer : Colors.transparent,
+          shape: shape,
+          child: InkWell(
+            onTap: onTap,
+            customBorder: shape,
+            child: Container(
+              height: 30,
+              padding: const EdgeInsets.only(left: 10, right: 9),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: [
+                  lead,
+                  Text(
+                    label,
+                    style: Tokens.body.copyWith(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: fg,
+                    ),
+                  ),
+                  Text(
+                    '$count',
+                    style: Tokens.numeric.copyWith(
+                      fontSize: 11.5,
+                      color: on ? Tokens.onAccentContainer : Tokens.fg,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Glyph _glyphOf(SettingsGroupId g) => switch (g) {
+  SettingsGroupId.general => Glyphs.toggle,
+  SettingsGroupId.playback => Glyphs.playCircle,
+  SettingsGroupId.loudness => Glyphs.loudBars,
+  SettingsGroupId.output => Glyphs.speaker,
+  SettingsGroupId.network => Glyphs.cloud,
+  SettingsGroupId.visuals => Glyphs.visuals,
+  SettingsGroupId.advanced => Glyphs.wrench,
+};
+
+class _GroupItem extends StatelessWidget {
+  const _GroupItem({
+    required this.group,
+    required this.current,
+    required this.changed,
+    required this.onTap,
+  });
+
+  final SettingsGroupId group;
+  final bool current;
+  final int changed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = Tokens.shape(Tokens.rSm);
+    final fg = current ? Tokens.fg : Tokens.fgDim;
+    return Semantics(
+      container: true,
+      button: true,
+      selected: current,
+      label: changed == 0 ? group.title : '${group.title}, $changed changed',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: FocusRing(
+        shape: shape,
+        child: Material(
+          type: MaterialType.transparency,
+          shape: shape,
+          child: InkWell(
+            onTap: onTap,
+            customBorder: shape,
+            child: Container(
+              height: 40,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                spacing: 12,
+                children: [
+                  GlyphIcon(_glyphOf(group), size: 18, color: fg),
+                  Expanded(
+                    child: Text(
+                      group.title,
+                      style: Tokens.body.copyWith(
+                        fontWeight: current ? FontWeight.w600 : FontWeight.w500,
+                        color: fg,
+                      ),
+                    ),
+                  ),
+                  if (changed > 0) ...[
+                    const _AmberDot(6),
+                    Text(
+                      '$changed',
+                      style: Tokens.numeric.copyWith(
+                        fontSize: 11.5,
+                        color: Tokens.fgFaint,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionItem extends StatelessWidget {
+  const _SectionItem({
+    required this.label,
+    required this.current,
+    required this.changed,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool current, changed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = Tokens.shape(10);
+    return Semantics(
+      container: true,
+      button: true,
+      selected: current,
+      label: label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: FocusRing(
+        shape: shape,
+        child: Material(
+          color: current ? Tokens.accentWash : Colors.transparent,
+          shape: shape,
+          child: InkWell(
+            onTap: onTap,
+            customBorder: shape,
+            child: SizedBox(
+              height: 32,
+              child: Stack(
+                children: [
+                  if (current)
+                    Positioned(
+                      left: 30,
+                      top: 9,
+                      bottom: 9,
+                      width: 3,
+                      child: DecoratedBox(
+                        decoration: ShapeDecoration(
+                          color: Tokens.accent,
+                          shape: Tokens.shape(1.5),
+                        ),
+                      ),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 42, right: 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Tokens.body.copyWith(
+                              fontSize: 13,
+                              fontWeight: current
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                              color: current ? Tokens.fg : Tokens.fgFaint,
+                            ),
+                          ),
+                        ),
+                        if (changed) const _AmberDot(6),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RestartBar extends StatelessWidget {
+  const _RestartBar({
+    required this.names,
+    required this.onReview,
+    required this.onRestart,
+  });
+
+  final List<String> names;
+  final VoidCallback onReview;
+  final Future<void> Function()? onRestart;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = names.length;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Container(
+        height: 60,
+        padding: const EdgeInsets.only(left: 12, right: 10),
+        decoration: ShapeDecoration(
+          color: Tokens.surface3,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: Tokens.line2),
+          ),
+        ),
+        child: Row(
+          spacing: 12,
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: ShapeDecoration(
+                color: Tokens.amber.withValues(alpha: 0.16),
+                shape: Tokens.shape(Tokens.rSm),
+              ),
+              alignment: Alignment.center,
+              child: GlyphIcon(Glyphs.restart, size: 20, color: Tokens.amber),
+            ),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    n == 1
+                        ? '1 change applies after a player restart'
+                        : '$n changes apply after a player restart',
+                    style: Tokens.body.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    '${names.join(' · ')} · the queue and position are kept',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Tokens.body.copyWith(
+                      fontSize: 12.5,
+                      color: Tokens.fgDim,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            BoardTextButton(label: 'Review', onTap: onReview),
+            _FilledButton(
+              label: 'Restart player',
+              onTap: onRestart == null ? null : () => onRestart!(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FilledButton extends StatelessWidget {
+  const _FilledButton({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    button: true,
+    enabled: onTap != null,
+    label: label,
+    excludeSemantics: true,
+    onTap: onTap,
+    child: FocusRing(
+      child: Material(
+        color: Tokens.accent,
+        shape: Tokens.pill,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: Tokens.pill,
+          child: Container(
+            height: 32,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [
+                GlyphIcon(Glyphs.restart, size: 16, color: Tokens.onAccent),
+                Text(
+                  label,
+                  style: Tokens.body.copyWith(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Tokens.onAccent,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The page fading into the panel under the restart bar.
+class _Fade extends CustomPainter {
+  _Fade(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [color.withValues(alpha: 0), color],
+          stops: const [0, 0.7],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Fade old) => old.color != color;
+}

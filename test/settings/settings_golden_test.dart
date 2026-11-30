@@ -31,6 +31,24 @@ void main() {
       padding: input == InputMode.touch ? phoneInsets(s.size) : EdgeInsets.zero,
     );
     if (network) {
+      // Seven groups run past a low window: scrolled to, as a hand would.
+      final list = tester
+          .state<ScrollableState>(
+            find
+                .ancestor(
+                  of: find.text('General').first,
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
+      while (find.text('Network').evaluate().isEmpty &&
+          list.pixels < list.maxScrollExtent) {
+        list.jumpTo(list.pixels + 120);
+        await tester.pump();
+      }
+      await tester.ensureVisible(find.text('Network').first);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Network').first);
       await tester.pumpAndSettle();
     }

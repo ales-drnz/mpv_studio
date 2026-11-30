@@ -49,12 +49,12 @@ Future<void> drain(WidgetTester tester) =>
 void main() {
   setUpAll(loadStudioFonts);
 
-  testWidgets('wide windows show the groups beside Listening', (tester) async {
+  testWidgets('wide windows show the groups beside General', (tester) async {
     await pumpSettings(tester);
     for (final g in SettingsGroupId.values) {
       expect(find.text(g.title), findsWidgets);
     }
-    expect(find.text(SettingsCatalog.speed.title), findsOneWidget);
+    expect(find.text(SettingsCatalog.theme.title), findsOneWidget);
   });
 
   testWidgets('search finds a setting in another group and jumps there', (
@@ -113,6 +113,8 @@ void main() {
     tester,
   ) async {
     final h = await pumpSettings(tester);
+    await tester.tap(find.text('Playback').first);
+    await tester.pumpAndSettle();
     h.player.refuse.add('setShuffle');
     await tapVisible(tester, find.text(SettingsCatalog.shuffle.title).first);
     expect(h.player.calls, contains('setShuffle true'));
@@ -147,7 +149,7 @@ void main() {
 
   testWidgets('Ctrl+F focuses the search field', (tester) async {
     await pumpSettings(tester);
-    await tester.tap(find.text(SettingsCatalog.speed.title));
+    await tester.tap(find.text(SettingsCatalog.theme.title));
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
@@ -170,6 +172,12 @@ void main() {
     await pumpSettings(tester, size: '360x780', textScale: 1.3);
     expectNoOverflow(tester, reason: 'group list');
     for (final g in SettingsGroupId.values) {
+      // Seven groups run past a phone's height at this scale.
+      await tester.scrollUntilVisible(
+        find.text(g.title),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.text(g.title));
       await tester.pumpAndSettle();
       // Walk the whole group: every row is laid out on the way.
@@ -220,7 +228,7 @@ void main() {
     );
     expect(find.text('cache-secs=99'), findsOneWidget);
 
-    await tester.tap(find.text('Listening').first);
+    await tester.tap(find.text('General').first);
     await tester.pumpAndSettle();
     final publish = find.text(SettingsCatalog.sessionPublish.title);
     await tester.ensureVisible(publish);

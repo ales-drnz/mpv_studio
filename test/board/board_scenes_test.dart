@@ -15,6 +15,8 @@ import 'package:mpv_studio/features/effects/board/fx_parts.dart';
 import 'package:mpv_studio/features/effects/board/stage_browser.dart';
 import 'package:mpv_studio/features/effects/effects_page.dart';
 import 'package:mpv_studio/features/engine/engine_board.dart';
+import 'package:mpv_studio/features/settings/settings_page.dart';
+import 'package:mpv_studio/ui/widgets/controls/board_rows.dart';
 import 'package:mpv_studio/features/engine/engine_session.dart';
 import 'package:mpv_studio/features/effects/rack_environment.dart';
 import 'package:mpv_studio/features/effects/saved_chains.dart';
@@ -48,6 +50,7 @@ import '../now_playing/playback_fake.dart';
 import '../stream/stream_fakes.dart';
 import 'board_data.dart';
 import 'board_signal.dart';
+import '../settings/studio_fakes.dart';
 import '../../tool/showcase/still_stopwatch.dart' show ClockStopwatch;
 import '../support/demo_page.dart';
 import '../support/fake_engine.dart';
@@ -1157,6 +1160,58 @@ void main() {
     await shot('engine-desktop-dark');
     await tester.pump(const Duration(seconds: 9));
     session.dispose();
+  });
+
+  testWidgets('settings dark: Network, a field dirty, the HLS menu', (
+    tester,
+  ) async {
+    final h = await SettingsHarness.create(live: true);
+    h.settings
+      ..recordForceSeekable(true)
+      ..recordDemuxerCacheDir('/home/user/.cache/mpv-studio')
+      ..recordThemeMode(ThemeMode.system);
+    await h.player.setPrefetchPlaylist(true);
+    await h.player.setAudioBuffer(const Duration(milliseconds: 250));
+    await pumpBoard(
+      tester,
+      section: Section.settings,
+      palette: Palette.dark,
+      dock: false,
+      pageFor: (s, player, rack) =>
+          s != Section.settings ? null : h.wrap(const SettingsPage()),
+    );
+    await tester.tap(find.bySemanticsLabel(RegExp('^Network')).first);
+    await tester.pump(const Duration(milliseconds: 400));
+    // The timeout changed: the note says so, with its undo.
+    await h.player.setNetworkTimeout(const Duration(seconds: 30));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.enterText(
+      find
+          .descendant(
+            of: find.byType(BoardTextField),
+            matching: find.byType(TextField),
+          )
+          .at(1),
+      'http://10.0.0.2:3128',
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    final timeout = tester.getRect(
+      find.ancestor(
+        of: find.text('Network timeout'),
+        matching: find.byType(BoardSettingRow),
+      ),
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(Offset(timeout.left + 200, timeout.center.dy));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.byWidgetPredicate((w) => w is BoardDropdown));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await shot('settings-desktop-dark');
+    await tester.pump(const Duration(seconds: 9));
   });
 
   testWidgets('now playing light, panel on Info', (tester) async {

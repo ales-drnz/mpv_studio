@@ -9,6 +9,7 @@ import '../../ui/widgets/lead_tile.dart';
 import '../onboarding/onboarding.dart';
 import 'restart_banner.dart';
 import 'setting_anchor.dart';
+import 'settings_board.dart';
 import 'settings_catalog.dart';
 import 'settings_groups.dart';
 import 'settings_scope.dart';
@@ -110,6 +111,17 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _layout(BuildContext context, BoxConstraints c) {
     final layout = context.layout;
+    // The design board's page on a desktop: wide, with a pointer.
+    if (TransportPresence.of(context) &&
+        layout.isPointer &&
+        !layout.width.below(WidthClass.expanded)) {
+      return SettingsBoard(
+        group: _open ?? SettingsGroupId.general,
+        onGroup: _openGroup,
+        query: _query,
+        searchFocus: _searchField,
+      );
+    }
     final body = c.maxWidth - layout.pagePadding.horizontal;
     final split = TwoPane.splitsAt(body.clamp(0, Breakpoints.wide));
     // With room for three columns the page grows, and the group's cards
@@ -117,7 +129,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final three = split && body >= Breakpoints.threeColumns;
     // Side by side, a group is always open; one at a time, the list shows
     // until the user picks one.
-    final open = _open ?? (split ? SettingsGroupId.listening : null);
+    final open = _open ?? (split ? SettingsGroupId.general : null);
     final pushed = !split && open != null;
     final query = _query.text.trim();
 

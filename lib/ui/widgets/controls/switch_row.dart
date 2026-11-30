@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../tokens.dart';
 import 'setting_tile.dart';
+import 'board_rows.dart';
 
 /// Title (+ description) on the left, a custom [AppSwitch] on the right.
 /// Tapping anywhere on the row toggles, and so do Space and Enter when the
@@ -45,6 +46,7 @@ class AppSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (boardRows(context)) return BoardSwitch(value: value, enabled: enabled);
     final track = enabled
         ? (value ? Tokens.accent : Tokens.surface3)
         : Tokens.surface3;

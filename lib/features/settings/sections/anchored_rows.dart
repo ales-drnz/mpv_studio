@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../ui/glyphs.dart';
 import '../../../ui/widgets/controls.dart';
+import '../../../ui/widgets/controls/board_rows.dart';
 import '../setting_anchor.dart';
 import '../settings_catalog.dart';
 import '../settings_scope.dart';
@@ -116,31 +118,57 @@ Widget anchoredPath(
   required String unset,
   required Future<String?> Function() pick,
   required ValueChanged<String> onChanged,
+  String? placeholder,
 }) => SettingAnchor(
   entry: entry,
-  child: SettingTile(
-    title: entry.title,
-    description: path.isEmpty ? '${entry.description}. $unset' : path,
-    trailing: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (path.isNotEmpty)
-          TileButton(
-            label: 'Default',
-            tooltip: 'Use the default for ${entry.title}',
-            onPressed: () => onChanged(''),
+  child: Builder(
+    builder: (context) {
+      Future<void> choose() async {
+        final picked = await pick();
+        if (picked != null) onChanged(picked);
+      }
+
+      if (boardRows(context)) {
+        // The path is a field, written or picked; choosing is the rare
+        // way, so a text button.
+        return SettingTile(
+          title: entry.title,
+          description: entry.description,
+          trailing: BoardTextField(
+            value: path,
+            label: entry.title,
+            hint: placeholder ?? 'Default',
+            onSubmitted: (v) => onChanged(v.trim()),
+            trailing: BoardTextButton(
+              label: 'Choose…',
+              glyph: Glyphs.folder,
+              onTap: choose,
+            ),
           ),
-        TileButton(
-          label: 'Choose',
-          accent: true,
-          tooltip: 'Choose the ${entry.title.toLowerCase()}',
-          onPressed: () async {
-            final picked = await pick();
-            if (picked != null) onChanged(picked);
-          },
+        );
+      }
+      return SettingTile(
+        title: entry.title,
+        description: path.isEmpty ? '${entry.description}. $unset' : path,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (path.isNotEmpty)
+              TileButton(
+                label: 'Default',
+                tooltip: 'Use the default for ${entry.title}',
+                onPressed: () => onChanged(''),
+              ),
+            TileButton(
+              label: 'Choose',
+              accent: true,
+              tooltip: 'Choose the ${entry.title.toLowerCase()}',
+              onPressed: choose,
+            ),
+          ],
         ),
-      ],
-    ),
+      );
+    },
   ),
 );
 

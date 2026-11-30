@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../layout/layout_scope.dart';
 import '../../tokens.dart';
 import '../focus_ring.dart';
+import 'board_rows.dart';
 
 /// The uniform settings row: a title, an optional description, and then the
 /// interaction. Compact controls (switch, value readout, button) sit at the
@@ -43,6 +44,21 @@ class SettingTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (boardRows(context)) {
+      return BoardSettingRow(
+        title: title,
+        description: description,
+        enabled: enabled,
+        onTap: onTap,
+        toggled: toggled,
+        controls: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          spacing: 8,
+          children: [?trailing, ?below],
+        ),
+      );
+    }
     final header = Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [

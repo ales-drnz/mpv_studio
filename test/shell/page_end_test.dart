@@ -18,6 +18,7 @@ import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
 import 'package:mpv_studio/features/now_playing/widgets/spectrum_curve.dart';
 import 'package:mpv_studio/features/onboarding/onboarding.dart';
 import 'package:mpv_studio/features/queue/queue_page.dart';
+import 'package:mpv_studio/features/settings/settings_board.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/features/stream/samba/samba_share.dart';
@@ -119,10 +120,30 @@ void main() {
   /// toolbar and no frame (the design board's).
   Finder pageOf() => find.byType(PageFrame).evaluate().isNotEmpty
       ? find.byType(PageFrame)
+      : find.byType(SettingsBoard).evaluate().isNotEmpty
+      ? find.byType(SettingsBoard)
       : find.byType(QueueView);
 
   double gutterOf(WidgetTester tester) =>
       tester.element(pageOf()).layout.gutter;
+
+  /// Scrolls the list of groups to [group]: seven run past a low window.
+  Future<void> revealGroup(WidgetTester tester, String group) async {
+    final list = find.ancestor(
+      of: find.text('General').first,
+      matching: find.byType(Scrollable),
+    );
+    if (list.evaluate().isNotEmpty) {
+      final p = tester.state<ScrollableState>(list.first).position;
+      while (find.text(group).evaluate().isEmpty &&
+          p.pixels < p.maxScrollExtent) {
+        p.jumpTo(p.pixels + 120);
+        await tester.pump();
+      }
+    }
+    await tester.ensureVisible(find.text(group).first);
+    await tester.pumpAndSettle();
+  }
 
   /// Scroll chrome, painted over the whole view: not an item.
   bool chrome(CustomPainter? p) =>
@@ -189,12 +210,20 @@ void main() {
     final edge = edgeOf(tester);
     final viewEdge = viewEdgeOf(tester);
     final gutter = gutterOf(tester);
-    final skip = except == null
-        ? const <Element>{}
-        : find
-              .descendant(of: except, matching: find.byType(Scrollable))
-              .evaluate()
-              .toSet();
+    final skip = {
+      if (except != null)
+        ...find
+            .descendant(of: except, matching: find.byType(Scrollable))
+            .evaluate(),
+      // The Settings outline ends above its note, by design.
+      ...find
+          .descendant(
+            of: find.byKey(const ValueKey('settings-outline')),
+            matching: find.byType(Scrollable),
+            matchRoot: true,
+          )
+          .evaluate(),
+    };
     final scrollables = find
         .descendant(of: pageOf(), matching: find.byType(Scrollable))
         .evaluate()
@@ -565,12 +594,22 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
       });
 
-      for (final group in ['Listening', 'Output', 'Network', 'Advanced']) {
+      for (final group in [
+        'General',
+        'Playback',
+        'Loudness',
+        'Output',
+        'Network',
+        'Visuals',
+        'Advanced',
+      ]) {
         testWidgets(group, (tester) async {
           await settings(tester);
+          await revealGroup(tester, group);
           await tester.tap(find.text(group).first);
           await tester.pumpAndSettle();
-          await expectScrollEnds(tester, group);
+          // Visuals is short: nothing to scroll.
+          await expectScrollEnds(tester, group, mustScroll: group != 'Visuals');
           await tester.pump(const Duration(seconds: 1));
         });
       }
@@ -605,6 +644,7 @@ void main() {
 
       testWidgets('Advanced', (tester) async {
         await settings(tester);
+        await revealGroup(tester, 'Advanced');
         await tester.tap(find.text('Advanced').first);
         await tester.pumpAndSettle();
         await expectScrollEnds(tester, 'Advanced');

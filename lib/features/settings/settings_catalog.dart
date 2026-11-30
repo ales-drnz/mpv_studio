@@ -1,12 +1,23 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
-/// The four groups Settings is organised in, by purpose.
+/// The seven groups Settings is organised in, as the design board
+/// draws them, each with at most five sections.
 enum SettingsGroupId {
-  listening(
-    'Listening',
-    Icons.headphones_rounded,
-    'Playback, volume, normalization, tracks, visuals and theme',
+  general(
+    'General',
+    Icons.toggle_on_outlined,
+    'Theme, lock screen and media keys, resume',
+  ),
+  playback(
+    'Playback',
+    Icons.play_circle_outline_rounded,
+    'Playback, volume and audio tracks',
+  ),
+  loudness(
+    'Loudness',
+    Icons.graphic_eq_rounded,
+    'Normalization, ReplayGain and downmix',
   ),
   output(
     'Output',
@@ -16,12 +27,13 @@ enum SettingsGroupId {
   network(
     'Network',
     Icons.cloud_outlined,
-    'Cache, streaming, proxy and certificates',
+    'Connection, streaming, cache and demuxer',
   ),
+  visuals('Visuals', Icons.bar_chart_rounded, 'Visualizer and cover art'),
   advanced(
     'Advanced',
     Icons.build_outlined,
-    'Logging, engine options, restart, reset and about',
+    'Logging, engine options, the player, about and licenses',
   );
 
   const SettingsGroupId(this.title, this.icon, this.summary);
@@ -31,6 +43,47 @@ enum SettingsGroupId {
 
   /// One line naming what the group holds, under its title in the list.
   final String summary;
+
+  /// The sections of the group, in page order.
+  List<String> get sections => switch (this) {
+    general => const [
+      SettingsSections.appearance,
+      SettingsSections.session,
+      SettingsSections.resume,
+    ],
+    playback => const [
+      SettingsSections.playback,
+      SettingsSections.volume,
+      SettingsSections.audioTrack,
+    ],
+    loudness => const [
+      SettingsSections.loudness,
+      SettingsSections.replayGain,
+      SettingsSections.downmix,
+    ],
+    output => const [
+      SettingsSections.device,
+      SettingsSections.driver,
+      SettingsSections.passthrough,
+    ],
+    network => const [
+      SettingsSections.connection,
+      SettingsSections.streaming,
+      SettingsSections.cache,
+      SettingsSections.demuxer,
+    ],
+    visuals => const [SettingsSections.visualizer, SettingsSections.coverArt],
+    advanced => const [
+      SettingsSections.logging,
+      SettingsSections.engineOptions,
+      SettingsSections.player,
+      SettingsSections.about,
+    ],
+  };
+
+  /// The group [section] is in.
+  static SettingsGroupId of(String section) =>
+      values.firstWhere((g) => g.sections.contains(section));
 }
 
 /// One searchable setting: where it lives ([group], [section]), what it is
@@ -41,7 +94,6 @@ enum SettingsGroupId {
 class SettingEntry {
   const SettingEntry(
     this.id,
-    this.group,
     this.section,
     this.title,
     this.description, {
@@ -50,7 +102,9 @@ class SettingEntry {
 
   /// Unique, stable: the anchor search jumps to.
   final String id;
-  final SettingsGroupId group;
+
+  /// The group its section is in.
+  SettingsGroupId get group => SettingsGroupId.of(section);
 
   /// The card the row sits in.
   final String section;
@@ -200,20 +254,14 @@ abstract final class SettingsSections {
   static const logging = 'Logging';
   static const engineOptions = 'Engine options';
   static const player = 'Player';
-  static const about = 'About';
+  static const about = 'About and licenses';
 }
 
 /// Every searchable setting, in page order.
 abstract final class SettingsCatalog {
-  static const _l = SettingsGroupId.listening;
-  static const _o = SettingsGroupId.output;
-  static const _n = SettingsGroupId.network;
-  static const _a = SettingsGroupId.advanced;
-
   // ---- Listening ------------------------------------------------------
   static const speed = SettingEntry(
     'speed',
-    _l,
     SettingsSections.playback,
     'Speed',
     'Playback rate without changing pitch',
@@ -221,7 +269,6 @@ abstract final class SettingsCatalog {
   );
   static const pitch = SettingEntry(
     'pitch',
-    _l,
     SettingsSections.playback,
     'Pitch',
     'Shift pitch without changing speed',
@@ -229,7 +276,6 @@ abstract final class SettingsCatalog {
   );
   static const pitchCorrection = SettingEntry(
     'pitchCorrection',
-    _l,
     SettingsSections.playback,
     'Pitch correction',
     'Keep pitch constant when changing speed',
@@ -237,7 +283,6 @@ abstract final class SettingsCatalog {
   );
   static const repeat = SettingEntry(
     'repeat',
-    _l,
     SettingsSections.playback,
     'Repeat',
     'Loop the current track or the whole queue',
@@ -245,7 +290,6 @@ abstract final class SettingsCatalog {
   );
   static const shuffle = SettingEntry(
     'shuffle',
-    _l,
     SettingsSections.playback,
     'Shuffle',
     'Play the queue in random order',
@@ -253,7 +297,6 @@ abstract final class SettingsCatalog {
   );
   static const gapless = SettingEntry(
     'gapless',
-    _l,
     SettingsSections.playback,
     'Gapless',
     'Remove the silence between consecutive tracks',
@@ -261,7 +304,6 @@ abstract final class SettingsCatalog {
   );
   static const volumeLimit = SettingEntry(
     'volumeLimit',
-    _l,
     SettingsSections.volume,
     'Volume limit',
     'Ceiling for the soft volume control',
@@ -269,7 +311,6 @@ abstract final class SettingsCatalog {
   );
   static const volumeGain = SettingEntry(
     'volumeGain',
-    _l,
     SettingsSections.volume,
     'Volume gain',
     'Decoder-side gain applied before output',
@@ -277,7 +318,6 @@ abstract final class SettingsCatalog {
   );
   static const gainFloor = SettingEntry(
     'gainFloor',
-    _l,
     SettingsSections.volume,
     'Lowest gain',
     'Floor for the applied volume gain',
@@ -285,7 +325,6 @@ abstract final class SettingsCatalog {
   );
   static const gainCeiling = SettingEntry(
     'gainCeiling',
-    _l,
     SettingsSections.volume,
     'Highest gain',
     'Ceiling for the applied volume gain',
@@ -293,7 +332,6 @@ abstract final class SettingsCatalog {
   );
   static const systemVolume = SettingEntry(
     'systemVolume',
-    _l,
     SettingsSections.volume,
     'System volume',
     'The OS mixer level of this app, separate from the player volume',
@@ -301,7 +339,6 @@ abstract final class SettingsCatalog {
   );
   static const systemMute = SettingEntry(
     'systemMute',
-    _l,
     SettingsSections.volume,
     'System mute',
     'The OS mixer mute of this app',
@@ -309,7 +346,6 @@ abstract final class SettingsCatalog {
   );
   static const resume = SettingEntry(
     'resume',
-    _l,
     SettingsSections.resume,
     'Resume from last position',
     'Restore position, speed, volume and track on reopen, ideal for '
@@ -318,7 +354,6 @@ abstract final class SettingsCatalog {
   );
   static const resumeFolder = SettingEntry(
     'resumeFolder',
-    _l,
     SettingsSections.resume,
     'Resume folder',
     'Where resume points are stored',
@@ -326,7 +361,6 @@ abstract final class SettingsCatalog {
   );
   static const saveResume = SettingEntry(
     'saveResume',
-    _l,
     SettingsSections.resume,
     'Save resume point now',
     'Write the position of the current file',
@@ -334,7 +368,6 @@ abstract final class SettingsCatalog {
   );
   static const clearResume = SettingEntry(
     'clearResume',
-    _l,
     SettingsSections.resume,
     'Clear resume point',
     'Delete the saved position of the current file',
@@ -342,7 +375,6 @@ abstract final class SettingsCatalog {
   );
   static const normalize = SettingEntry(
     'normalize',
-    _l,
     SettingsSections.loudness,
     'Normalize volume',
     'Measure each track on load and steer it to the target loudness. '
@@ -351,7 +383,6 @@ abstract final class SettingsCatalog {
   );
   static const normalizeTarget = SettingEntry(
     'normalizeTarget',
-    _l,
     SettingsSections.loudness,
     'Target loudness',
     'Integrated loudness target. -18 LUFS is the ReplayGain 2.0 '
@@ -360,7 +391,6 @@ abstract final class SettingsCatalog {
   );
   static const replayGainMode = SettingEntry(
     'replayGainMode',
-    _l,
     SettingsSections.replayGain,
     'ReplayGain mode',
     'Match loudness per track or per album',
@@ -368,7 +398,6 @@ abstract final class SettingsCatalog {
   );
   static const replayGainPreamp = SettingEntry(
     'replayGainPreamp',
-    _l,
     SettingsSections.replayGain,
     'ReplayGain pre-amp',
     'Extra gain applied on top of ReplayGain',
@@ -376,7 +405,6 @@ abstract final class SettingsCatalog {
   );
   static const replayGainFallback = SettingEntry(
     'replayGainFallback',
-    _l,
     SettingsSections.replayGain,
     'Fallback gain',
     'Gain used when a track has no ReplayGain tags',
@@ -384,7 +412,6 @@ abstract final class SettingsCatalog {
   );
   static const replayGainClip = SettingEntry(
     'replayGainClip',
-    _l,
     SettingsSections.replayGain,
     'Allow clipping',
     'Permit output clipping on loud tracks',
@@ -392,7 +419,6 @@ abstract final class SettingsCatalog {
   );
   static const normalizeDownmix = SettingEntry(
     'normalizeDownmix',
-    _l,
     SettingsSections.downmix,
     'Normalize downmix',
     'Scale surround down when it is mixed to fewer channels, so 5.1 '
@@ -401,7 +427,6 @@ abstract final class SettingsCatalog {
   );
   static const audioTrack = SettingEntry(
     'audioTrack',
-    _l,
     SettingsSections.audioTrack,
     'Audio track',
     'Which audio track of the file plays',
@@ -409,7 +434,6 @@ abstract final class SettingsCatalog {
   );
   static const addExternal = SettingEntry(
     'addExternal',
-    _l,
     SettingsSections.audioTrack,
     'Add external audio file',
     'Load a separate dub or commentary as a selectable track',
@@ -417,7 +441,6 @@ abstract final class SettingsCatalog {
   );
   static const rescanExternal = SettingEntry(
     'rescanExternal',
-    _l,
     SettingsSections.audioTrack,
     'Rescan external files',
     'Look again for audio files next to the current file',
@@ -425,7 +448,6 @@ abstract final class SettingsCatalog {
   );
   static const fftWindow = SettingEntry(
     'fftWindow',
-    _l,
     SettingsSections.visualizer,
     'FFT window',
     'Window function applied before the transform',
@@ -433,7 +455,6 @@ abstract final class SettingsCatalog {
   );
   static const fftSize = SettingEntry(
     'fftSize',
-    _l,
     SettingsSections.visualizer,
     'FFT size',
     'Samples per frame; higher resolves finer detail',
@@ -441,7 +462,6 @@ abstract final class SettingsCatalog {
   );
   static const spectrumBands = SettingEntry(
     'spectrumBands',
-    _l,
     SettingsSections.visualizer,
     'Spectrum bands',
     'Number of bars drawn in the spectrum',
@@ -449,7 +469,6 @@ abstract final class SettingsCatalog {
   );
   static const coverArt = SettingEntry(
     'coverArt',
-    _l,
     SettingsSections.coverArt,
     'Load external art',
     'Look for cover images next to the audio file',
@@ -457,7 +476,6 @@ abstract final class SettingsCatalog {
   );
   static const sessionPublish = SettingEntry(
     'sessionPublish',
-    _l,
     SettingsSections.session,
     'Publish to the OS',
     'Lock screen, Control Center, Bluetooth, headset and MPRIS',
@@ -465,7 +483,6 @@ abstract final class SettingsCatalog {
   );
   static const sessionInterruption = SettingEntry(
     'sessionInterruption',
-    _l,
     SettingsSections.session,
     'When interrupted',
     'How playback reacts to a call, Siri or an alarm',
@@ -473,7 +490,6 @@ abstract final class SettingsCatalog {
   );
   static const sessionControls = SettingEntry(
     'sessionControls',
-    _l,
     SettingsSections.session,
     'Shown controls',
     'The buttons advertised to the system, in order',
@@ -481,7 +497,6 @@ abstract final class SettingsCatalog {
   );
   static const theme = SettingEntry(
     'theme',
-    _l,
     SettingsSections.appearance,
     'Theme',
     'Dark, light, or the same as the system',
@@ -491,7 +506,6 @@ abstract final class SettingsCatalog {
   // ---- Output ---------------------------------------------------------
   static const device = SettingEntry(
     'device',
-    _o,
     SettingsSections.device,
     'Device',
     'Hardware output the audio is sent to',
@@ -499,7 +513,6 @@ abstract final class SettingsCatalog {
   );
   static const exclusive = SettingEntry(
     'exclusive',
-    _o,
     SettingsSections.device,
     'Exclusive mode',
     'Take exclusive control of the output device',
@@ -507,7 +520,6 @@ abstract final class SettingsCatalog {
   );
   static const sampleFormat = SettingEntry(
     'sampleFormat',
-    _o,
     SettingsSections.device,
     'Sample format',
     'Bit depth and number type sent to the device',
@@ -515,7 +527,6 @@ abstract final class SettingsCatalog {
   );
   static const channels = SettingEntry(
     'channels',
-    _o,
     SettingsSections.device,
     'Channels',
     'Speaker layout requested from the output',
@@ -523,7 +534,6 @@ abstract final class SettingsCatalog {
   );
   static const sampleRate = SettingEntry(
     'sampleRate',
-    _o,
     SettingsSections.device,
     'Sample rate',
     'Output sampling frequency',
@@ -531,7 +541,6 @@ abstract final class SettingsCatalog {
   );
   static const outputBuffer = SettingEntry(
     'outputBuffer',
-    _o,
     SettingsSections.device,
     'Output buffer',
     'Audio queued at the device; higher hides dropouts',
@@ -539,7 +548,6 @@ abstract final class SettingsCatalog {
   );
   static const audioDelay = SettingEntry(
     'audioDelay',
-    _o,
     SettingsSections.device,
     'Audio delay',
     'Shift audio earlier or later to fix sync',
@@ -547,7 +555,6 @@ abstract final class SettingsCatalog {
   );
   static const mediaRole = SettingEntry(
     'mediaRole',
-    _o,
     SettingsSections.device,
     'Music media role',
     'Tag the stream as music for the OS audio server',
@@ -555,7 +562,6 @@ abstract final class SettingsCatalog {
   );
   static const driver = SettingEntry(
     'driver',
-    _o,
     SettingsSections.driver,
     'Output driver',
     'Backend mpv uses to reach the audio device',
@@ -563,7 +569,6 @@ abstract final class SettingsCatalog {
   );
   static const nullFallback = SettingEntry(
     'nullFallback',
-    _o,
     SettingsSections.driver,
     'Fallback to null output',
     'Keep playing silently when no output is available',
@@ -571,7 +576,6 @@ abstract final class SettingsCatalog {
   );
   static const streamSilence = SettingEntry(
     'streamSilence',
-    _o,
     SettingsSections.driver,
     'Stream silence',
     'Keep the device open by feeding silence between tracks',
@@ -579,7 +583,6 @@ abstract final class SettingsCatalog {
   );
   static const reloadOutput = SettingEntry(
     'reloadOutput',
-    _o,
     SettingsSections.driver,
     'Reload audio output',
     'Reopen the output driver and device',
@@ -587,7 +590,6 @@ abstract final class SettingsCatalog {
   );
   static const spdif = SettingEntry(
     'spdif',
-    _o,
     SettingsSections.passthrough,
     'S/PDIF passthrough',
     'Send compressed audio untouched to a receiver',
@@ -595,7 +597,6 @@ abstract final class SettingsCatalog {
   );
   static const clientName = SettingEntry(
     'clientName',
-    _o,
     SettingsSections.passthrough,
     'Client name',
     'Name shown for this app in the OS mixer',
@@ -605,7 +606,6 @@ abstract final class SettingsCatalog {
   // ---- Network --------------------------------------------------------
   static const cacheMode = SettingEntry(
     'cacheMode',
-    _n,
     SettingsSections.cache,
     'Cache',
     'Buffer the stream ahead of playback',
@@ -613,7 +613,6 @@ abstract final class SettingsCatalog {
   );
   static const cacheDuration = SettingEntry(
     'cacheDuration',
-    _n,
     SettingsSections.cache,
     'Cache duration',
     'How much audio to keep buffered ahead',
@@ -621,7 +620,6 @@ abstract final class SettingsCatalog {
   );
   static const cacheOnDisk = SettingEntry(
     'cacheOnDisk',
-    _n,
     SettingsSections.cache,
     'Cache on disk',
     'Spill the cache to disk instead of memory',
@@ -629,7 +627,6 @@ abstract final class SettingsCatalog {
   );
   static const pauseOnBuffer = SettingEntry(
     'pauseOnBuffer',
-    _n,
     SettingsSections.cache,
     'Pause on buffer',
     'Pause playback while the cache refills',
@@ -637,7 +634,6 @@ abstract final class SettingsCatalog {
   );
   static const prebuffer = SettingEntry(
     'prebuffer',
-    _n,
     SettingsSections.cache,
     'Pre-buffer on start',
     'Buffer before playback starts, and again after a seek',
@@ -645,7 +641,6 @@ abstract final class SettingsCatalog {
   );
   static const bufferWait = SettingEntry(
     'bufferWait',
-    _n,
     SettingsSections.cache,
     'Buffer wait',
     'How much audio to gather before playing on after a stall',
@@ -653,7 +648,6 @@ abstract final class SettingsCatalog {
   );
   static const readaheadMemory = SettingEntry(
     'readaheadMemory',
-    _n,
     SettingsSections.demuxer,
     'Read-ahead memory',
     'Memory the demuxer may use to read ahead',
@@ -661,7 +655,6 @@ abstract final class SettingsCatalog {
   );
   static const readaheadTime = SettingEntry(
     'readaheadTime',
-    _n,
     SettingsSections.demuxer,
     'Read-ahead time',
     'How far ahead of playback the demuxer reads',
@@ -669,7 +662,6 @@ abstract final class SettingsCatalog {
   );
   static const seekback = SettingEntry(
     'seekback',
-    _n,
     SettingsSections.demuxer,
     'Seekback pool',
     'Recent audio kept so seeking back is instant',
@@ -677,7 +669,6 @@ abstract final class SettingsCatalog {
   );
   static const diskCacheFolder = SettingEntry(
     'diskCacheFolder',
-    _n,
     SettingsSections.demuxer,
     'Disk cache folder',
     'Where the cache goes when it is kept on disk',
@@ -685,7 +676,6 @@ abstract final class SettingsCatalog {
   );
   static const prefetch = SettingEntry(
     'prefetch',
-    _n,
     SettingsSections.streaming,
     'Prefetch next track',
     'Open the next queue entry ahead of time',
@@ -693,7 +683,6 @@ abstract final class SettingsCatalog {
   );
   static const forceSeeking = SettingEntry(
     'forceSeeking',
-    _n,
     SettingsSections.streaming,
     'Force seeking',
     'Allow seeking in the cache on streams mpv reports as not seekable '
@@ -702,7 +691,6 @@ abstract final class SettingsCatalog {
   );
   static const hlsVariant = SettingEntry(
     'hlsVariant',
-    _n,
     SettingsSections.streaming,
     'HLS variant',
     'Which rendition to pick from an adaptive HLS playlist, from the next '
@@ -711,7 +699,6 @@ abstract final class SettingsCatalog {
   );
   static const networkTimeout = SettingEntry(
     'networkTimeout',
-    _n,
     SettingsSections.connection,
     'Network timeout',
     'Give up on a stalled connection after this',
@@ -719,7 +706,6 @@ abstract final class SettingsCatalog {
   );
   static const tlsVerify = SettingEntry(
     'tlsVerify',
-    _n,
     SettingsSections.connection,
     'Verify TLS certificates',
     'Reject servers with an untrusted certificate',
@@ -727,7 +713,6 @@ abstract final class SettingsCatalog {
   );
   static const tlsCaFile = SettingEntry(
     'tlsCaFile',
-    _n,
     SettingsSections.connection,
     'TLS CA file',
     'A certificate bundle to trust, for servers with a private '
@@ -736,7 +721,6 @@ abstract final class SettingsCatalog {
   );
   static const httpProxy = SettingEntry(
     'httpProxy',
-    _n,
     SettingsSections.connection,
     'HTTP proxy',
     'Send stream requests through a proxy, such as http://host:8080',
@@ -744,7 +728,6 @@ abstract final class SettingsCatalog {
   );
   static const cookies = SettingEntry(
     'cookies',
-    _n,
     SettingsSections.connection,
     'Cookies',
     'Keep the cookies servers set while a stream plays',
@@ -752,7 +735,6 @@ abstract final class SettingsCatalog {
   );
   static const userAgent = SettingEntry(
     'userAgent',
-    _n,
     SettingsSections.connection,
     'User agent',
     'The name sent to servers as User-Agent, for every stream without its '
@@ -763,7 +745,6 @@ abstract final class SettingsCatalog {
   // ---- Advanced -------------------------------------------------------
   static const logLevel = SettingEntry(
     'logLevel',
-    _a,
     SettingsSections.logging,
     'Engine log level',
     'How much of the engine log reaches the Console',
@@ -771,7 +752,6 @@ abstract final class SettingsCatalog {
   );
   static const rawOptions = SettingEntry(
     'rawOptions',
-    _a,
     SettingsSections.engineOptions,
     'Raw engine options',
     'mpv options set on every launch, one name=value per line. '
@@ -780,7 +760,6 @@ abstract final class SettingsCatalog {
   );
   static const restartPlayer = SettingEntry(
     'restartPlayer',
-    _a,
     SettingsSections.player,
     'Restart player',
     'Start the audio engine again with the current settings, keeping '
@@ -789,7 +768,6 @@ abstract final class SettingsCatalog {
   );
   static const welcome = SettingEntry(
     'welcome',
-    _a,
     SettingsSections.player,
     'Welcome screen',
     'Show the first launch choices again',
@@ -797,7 +775,6 @@ abstract final class SettingsCatalog {
   );
   static const reset = SettingEntry(
     'reset',
-    _a,
     SettingsSections.player,
     'Reset all settings',
     'Restore every engine, effect and network setting to its default. '
@@ -806,7 +783,6 @@ abstract final class SettingsCatalog {
   );
   static const about = SettingEntry(
     'about',
-    _a,
     SettingsSections.about,
     'Versions',
     'The app, engine and FFmpeg versions',
@@ -814,7 +790,6 @@ abstract final class SettingsCatalog {
   );
   static const licenses = SettingEntry(
     'licenses',
-    _a,
     SettingsSections.about,
     'Open source licenses',
     'The licenses of libmpv, mpv, FFmpeg and the libraries they link, '

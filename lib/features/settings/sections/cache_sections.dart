@@ -4,6 +4,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/controls.dart';
+import '../../../ui/widgets/controls/board_rows.dart';
 import '../../../ui/widgets/section_body.dart';
 import '../../../util/reactive.dart';
 import '../setting_anchor.dart';
@@ -187,6 +188,7 @@ class DemuxerSection extends StatelessWidget {
                     SettingsCatalog.diskCacheFolder,
                     path: settings.demuxerCacheDir,
                     unset: 'The engine default, often not writable on mobile.',
+                    placeholder: 'Engine default',
                     pick: pickFolder,
                     onChanged: settings.recordDemuxerCacheDir,
                   ),
@@ -263,9 +265,66 @@ class StreamingSection extends StatelessWidget {
     final scope = SettingsScope.of(context);
     final p = scope.player;
     final settings = scope.settings;
+    final board = boardRows(context);
+    final hls = Live<HlsBitrate>(
+      stream: p.stream.hlsBitrate,
+      initial: p.state.settings.hlsBitrate,
+      builder: (context, v) => board
+          ? SettingAnchor(
+              entry: SettingsCatalog.hlsVariant,
+              child: SettingTile(
+                title: SettingsCatalog.hlsVariant.title,
+                description: SettingsCatalog.hlsVariant.description,
+                trailing: BoardDropdown<HlsBitrate>(
+                  label: SettingsCatalog.hlsVariant.title,
+                  value: v,
+                  heading: 'Pick a rendition by bitrate',
+                  choices: const [
+                    (
+                      value: HlsBitrate.no,
+                      label: 'Off',
+                      detail: 'The stream decides',
+                      raw: 'no',
+                    ),
+                    (
+                      value: HlsBitrate.min,
+                      label: 'Lowest bitrate',
+                      detail: 'Saves data on metered networks',
+                      raw: 'min',
+                    ),
+                    (
+                      value: HlsBitrate.max,
+                      label: 'Highest bitrate',
+                      detail: 'Best quality the server offers',
+                      raw: 'max',
+                    ),
+                  ],
+                  onPick: (b) => scope.run(() => p.setHlsBitrate(b)),
+                ),
+              ),
+            )
+          : anchoredSegments(
+              scope,
+              SettingsCatalog.hlsVariant,
+              selected: v,
+              set: p.setHlsBitrate,
+              options: const [
+                SegmentOption(
+                  HlsBitrate.no,
+                  'Off',
+                  tooltip: 'Do not pick by bitrate',
+                ),
+                SegmentOption(HlsBitrate.min, 'Lowest'),
+                SegmentOption(HlsBitrate.max, 'Highest'),
+              ],
+            ),
+    );
     return SettingsGroup(
       label: SettingsSections.streaming,
       children: [
+        // On the board the variant leads, and the live prefetch state is
+        // the Engine's to show.
+        if (board) hls,
         Live<bool>(
           stream: p.stream.prefetchPlaylist,
           initial: p.state.settings.prefetchPlaylist,
@@ -276,12 +335,13 @@ class StreamingSection extends StatelessWidget {
             set: p.setPrefetchPlaylist,
           ),
         ),
-        Live<PrefetchState>(
-          stream: p.stream.prefetchState,
-          initial: PrefetchState.idle,
-          builder: (context, v) =>
-              InfoRow(label: 'Prefetch state', value: v.name),
-        ),
+        if (!board)
+          Live<PrefetchState>(
+            stream: p.stream.prefetchState,
+            initial: PrefetchState.idle,
+            builder: (context, v) =>
+                InfoRow(label: 'Prefetch state', value: v.name),
+          ),
         ListenableBuilder(
           listenable: settings.changes,
           builder: (context, _) => SettingAnchor(
@@ -294,25 +354,7 @@ class StreamingSection extends StatelessWidget {
             ),
           ),
         ),
-        Live<HlsBitrate>(
-          stream: p.stream.hlsBitrate,
-          initial: p.state.settings.hlsBitrate,
-          builder: (context, v) => anchoredSegments(
-            scope,
-            SettingsCatalog.hlsVariant,
-            selected: v,
-            set: p.setHlsBitrate,
-            options: const [
-              SegmentOption(
-                HlsBitrate.no,
-                'Off',
-                tooltip: 'Do not pick by bitrate',
-              ),
-              SegmentOption(HlsBitrate.min, 'Lowest'),
-              SegmentOption(HlsBitrate.max, 'Highest'),
-            ],
-          ),
-        ),
+        if (!board) hls,
       ],
     );
   }

@@ -6,6 +6,7 @@ import '../focus_ring.dart';
 import '../pill_menu_item.dart';
 import 'control_metrics.dart';
 import 'setting_tile.dart';
+import 'board_rows.dart';
 
 /// Title (+ description) with a full-width [AppDropdown] beneath.
 class DropdownRow<T> extends StatelessWidget {
@@ -20,12 +21,16 @@ class DropdownRow<T> extends StatelessWidget {
   final String? hint;
 
   /// When false the control is dimmed and won't open.
+  /// Over the choices in the board's menu.
+  final String? heading;
+
   final bool enabled;
 
   const DropdownRow({
     super.key,
     required this.label,
     required this.value,
+    this.heading,
     required this.items,
     required this.onChanged,
     this.description,
@@ -33,8 +38,48 @@ class DropdownRow<T> extends StatelessWidget {
     this.enabled = true,
   });
 
+  /// The text of an item's widget, for the board's menu.
+  static (String, String?) _textOf(Widget w) => switch (w) {
+    DropdownOption o => (o.label, o.caption),
+    Text t => (t.data ?? t.textSpan?.toPlainText() ?? '', null),
+    _ => ('$w', null),
+  };
+
+  static String? _raw(Object? v) {
+    try {
+      return (v as dynamic).mpvValue as String?;
+    } on Object {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (boardRows(context)) {
+      return SettingTile(
+        title: label,
+        description: description,
+        enabled: enabled,
+        trailing: BoardDropdown<T>(
+          label: label,
+          value: value,
+          hint: hint,
+          enabled: enabled,
+          heading: heading,
+          choices: [
+            for (final i in items)
+              if (i.value case final T v)
+                (
+                  value: v,
+                  label: _textOf(i.child).$1,
+                  detail: _textOf(i.child).$2,
+                  raw: _raw(v),
+                ),
+          ],
+          onPick: onChanged,
+        ),
+      );
+    }
     return SettingTile(
       title: label,
       description: description,

@@ -605,6 +605,36 @@ abstract final class Glyphs {
   static const freeze = Glyph([
     GlyphPath('M12 2v20M4.2 7l15.6 10M4.2 17L19.8 7M9 4l3 2 3-2M9 20l3-2 3 2'),
   ]);
+  static const restart = Glyph([
+    GlyphPath('M20.5 12a8.5 8.5 0 1 1-2.6-6.1l2.6 2.6'),
+    GlyphPath('M20.5 3.5v5h-5'),
+  ]);
+  static const scroll = Glyph([
+    GlyphPath('M12 4v16M8.5 7.5L12 4l3.5 3.5M8.5 16.5L12 20l3.5-3.5'),
+  ]);
+  static const toggle = Glyph([
+    GlyphRect(2.5, 7.0, 19.0, 10.0, r: 5.0),
+    GlyphCircle(16.5, 12.0, 2.5),
+  ]);
+  static const playCircle = Glyph([
+    GlyphCircle(12.0, 12.0, 9.0),
+    GlyphPath('M10 8.5l5.5 3.5-5.5 3.5z'),
+  ]);
+  static const loudBars = Glyph([
+    GlyphPath('M3 10v4M7 6v12M11 3v18M15 8v8M19 5v14'),
+  ]);
+  static const visuals = Glyph([
+    GlyphPath('M4 20V11M9.3 20V5M14.6 20v-8M20 20V8M3 20h18'),
+  ]);
+  static const wrench = Glyph([
+    GlyphPath(
+      'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.4-3.4a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z',
+    ),
+  ]);
+  static const book = Glyph([
+    GlyphPath('M5 19.5A2.5 2.5 0 0 1 7.5 17H19V3H7.5A2.5 2.5 0 0 0 5 5.5z'),
+    GlyphPath('M5 19.5A2.5 2.5 0 0 0 7.5 22H19v-5'),
+  ]);
   static const shiftKey = Glyph([GlyphPath('M12 4l8 8h-4v7H8v-7H4z')]);
 }
 

@@ -79,6 +79,7 @@ class ConnectionSection extends StatelessWidget {
               SettingsCatalog.tlsCaFile,
               path: settings.tlsCaFile,
               unset: 'The system certificates are used.',
+              placeholder: 'System certificates',
               pick: pickCertificateFile,
               onChanged: (path) {
                 settings.recordTlsCaFile(path);

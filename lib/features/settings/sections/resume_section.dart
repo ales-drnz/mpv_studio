@@ -53,6 +53,7 @@ class ResumeSection extends StatelessWidget {
               SettingsCatalog.resumeFolder,
               path: settings.watchLaterDir,
               unset: 'The engine default, often not writable on mobile.',
+              placeholder: 'Engine default',
               pick: pickFolder,
               onChanged: settings.recordWatchLaterDir,
             ),

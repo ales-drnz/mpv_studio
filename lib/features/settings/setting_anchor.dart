@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../ui/layout/layout.dart';
 import '../../ui/tokens.dart';
+import '../../ui/widgets/controls/board_rows.dart';
 import 'settings_catalog.dart';
 
 /// The setting search jumped to, for the [SettingAnchor] with its id to
@@ -117,7 +118,15 @@ class _SettingAnchorState extends State<SettingAnchor>
           child: child,
         );
       },
-      child: Focus(focusNode: _node, child: widget.child),
+      child: Focus(
+        focusNode: _node,
+        child: SettingRowId(
+          id: widget.entry.id,
+          section: widget.entry.section,
+          description: widget.entry.description,
+          child: widget.child,
+        ),
+      ),
     );
   }
 }
