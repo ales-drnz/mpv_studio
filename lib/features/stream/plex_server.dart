@@ -67,6 +67,12 @@ class PlexServer extends MediaServer {
   static const _kBase = 'plex.base';
   static const _kToken = 'plex.token';
   static const _kSection = 'plex.section';
+  static const _kUserName = 'plex.userName';
+  static const _kSectionName = 'plex.sectionName';
+
+  /// The account signed in and the music library's title.
+  String? _userName;
+  String? _sectionName;
 
   @override
   String get name => 'Plex';
@@ -116,6 +122,10 @@ class PlexServer extends MediaServer {
     await p.setString(_kBase, base);
     await p.setString(_kToken, user.authToken);
     await p.setString(_kSection, music.id);
+    _userName = user.username;
+    _sectionName = music.title;
+    await p.setString(_kUserName, user.username);
+    await p.setString(_kSectionName, music.title);
   }
 
   @override
@@ -124,6 +134,8 @@ class PlexServer extends MediaServer {
     final base = p.getString(_kBase);
     final token = p.getString(_kToken);
     final section = p.getString(_kSection);
+    _userName = p.getString(_kUserName);
+    _sectionName = p.getString(_kSectionName);
     _host = base;
     if (base == null || token == null || section == null) return false;
     final client = PlexClient(credentials: _credentials);
@@ -154,6 +166,9 @@ class PlexServer extends MediaServer {
     await p.remove(_kBase);
     await p.remove(_kToken);
     await p.remove(_kSection);
+    await p.remove(_kUserName);
+    await p.remove(_kSectionName);
+    _formats = null;
   }
 
   /// The player's source resolver for Plex entries: turns a
@@ -199,6 +214,7 @@ class PlexServer extends MediaServer {
     required int startIndex,
     required int pageSize,
     String query = '',
+    bool favourites = false,
   }) async {
     if (query.isNotEmpty) {
       return _trackSearch.page(
@@ -214,6 +230,8 @@ class PlexServer extends MediaServer {
       start: startIndex,
       size: pageSize,
       sort: PlexSort.titleSort,
+      // A favourite is a full rating: 10 of 10.
+      filters: [if (favourites) PlexFilter.ratingAbove(9)],
     );
     return LibraryPage([for (final m in res.items) _track(m)], res.totalSize);
   }
@@ -262,6 +280,8 @@ class PlexServer extends MediaServer {
     required int startIndex,
     required int pageSize,
     String query = '',
+    AlbumSort sort = AlbumSort.name,
+    AlbumFilter filter = AlbumFilter.none,
   }) async {
     if (query.isNotEmpty) {
       return _albumSearch.page(
@@ -276,9 +296,200 @@ class PlexServer extends MediaServer {
       type: PlexMetadataType.album,
       start: startIndex,
       size: pageSize,
-      sort: PlexSort.titleSort,
+      sort: switch (sort) {
+        AlbumSort.name => PlexSort.titleSort,
+        AlbumSort.artist => const PlexSort(
+          'artist.titleSort',
+        ).then(PlexSort.titleSort),
+        AlbumSort.year => PlexSort.year.desc.then(PlexSort.titleSort),
+        AlbumSort.recentlyAdded => PlexSort.addedAt.desc,
+      },
+      filters: [
+        if (filter.favourites) PlexFilter.ratingAbove(9),
+        if (filter.genre case final g?)
+          if (int.tryParse(g.key) case final id?) PlexFilter.genre(id),
+        if (filter.year case final y?) PlexFilter.year(y),
+      ],
     );
     return LibraryPage([for (final m in res.items) _album(m)], res.totalSize);
+  }
+
+  @override
+  Future<LibraryPage<ServerArtist>> fetchArtists({
+    required int startIndex,
+    required int pageSize,
+    String query = '',
+  }) async {
+    final res = await _connected.library.allByType(
+      sectionId: _section,
+      type: PlexMetadataType.artist,
+      start: startIndex,
+      size: pageSize,
+      sort: PlexSort.titleSort,
+      filters: [if (query.isNotEmpty) PlexFilter.titleContains(query)],
+    );
+    return LibraryPage([
+      for (final m in res.items)
+        ServerArtist(
+          id: m.ratingKey,
+          name: m.title,
+          artUrl: _imageUrl(m.thumb),
+        ),
+    ], res.totalSize);
+  }
+
+  @override
+  Future<List<ServerAlbum>> fetchArtistAlbums(ServerArtist artist) async {
+    final children = await _connected.library.children(ratingKey: artist.id);
+    final albums = [
+      for (final m in children)
+        if (m.type == PlexMetadataType.album) _album(m),
+    ];
+    albums.sort((a, b) => (b.year ?? 0).compareTo(a.year ?? 0));
+    return albums;
+  }
+
+  @override
+  Future<LibraryPage<ServerPlaylist>> fetchPlaylists({
+    required int startIndex,
+    required int pageSize,
+  }) async {
+    final c = _connected;
+    final found = await Future.wait([
+      c.playlists.list(
+        type: PlexMediaType.audio,
+        sort: PlexSort.titleSort,
+        start: startIndex,
+        size: pageSize,
+      ),
+      c.playlists.count(type: PlexMediaType.audio),
+    ]);
+    final items = found[0] as List<PlexMetadata>;
+    return LibraryPage([
+      for (final m in items)
+        ServerPlaylist(
+          id: m.ratingKey,
+          name: m.title,
+          trackCount: m.leafCount,
+          duration: m.durationMs == null
+              ? null
+              : Duration(milliseconds: m.durationMs!),
+          artUrl: _imageUrl(m.thumb),
+        ),
+    ], found[1] as int);
+  }
+
+  @override
+  Future<List<ServerTrack>> fetchPlaylistTracks(ServerPlaylist playlist) async {
+    final items = await _connected.playlists.items(playlistId: playlist.id);
+    return [
+      for (final m in items)
+        if (m.type == PlexMetadataType.track) _track(m),
+    ];
+  }
+
+  @override
+  Future<List<ServerGenre>> fetchGenres() async {
+    final tags = await _connected.library.genres(
+      sectionId: _section,
+      type: PlexMetadataType.album,
+    );
+    return [
+      for (final t in tags)
+        if (t.id != null) ServerGenre(t.title, key: '${t.id}'),
+    ];
+  }
+
+  @override
+  Future<List<int>> fetchYears() async {
+    final filters = await _connected.library.filters(sectionId: _section);
+    final year = filters.where((f) => f.field == 'year').firstOrNull;
+    if (year == null) return const [];
+    final tags = await _connected.library.filterValues(
+      filter: year,
+      type: PlexMetadataType.album,
+    );
+    final years = [for (final t in tags) ?int.tryParse(t.title)]
+      ..sort((a, b) => b.compareTo(a));
+    return years;
+  }
+
+  @override
+  Future<LibraryCounts> fetchCounts() async {
+    final c = _connected;
+    Future<int> count(PlexMetadataType type, [List<PlexFilter> f = const []]) =>
+        c.library.countByType(sectionId: _section, type: type, filters: f);
+    final found = await Future.wait([
+      count(PlexMetadataType.track),
+      count(PlexMetadataType.album),
+      count(PlexMetadataType.artist),
+      c.playlists.count(type: PlexMediaType.audio),
+      count(PlexMetadataType.track, [PlexFilter.ratingAbove(9)]),
+    ]);
+    return LibraryCounts(
+      songs: found[0],
+      albums: found[1],
+      artists: found[2],
+      playlists: found[3],
+      favourites: found[4],
+    );
+  }
+
+  @override
+  Future<ServerInfo> fetchInfo() async {
+    final c = _connected;
+    final info = await c.server.info();
+    final tracks = await c.library.countByType(
+      sectionId: _section,
+      type: PlexMetadataType.track,
+    );
+    return ServerInfo(
+      serverName: info.friendlyName,
+      version: info.version,
+      user: _userName,
+      library: _sectionName,
+      tracks: tracks,
+    );
+  }
+
+  @override
+  Future<void> pingOnce() => _connected.server.identity();
+
+  Map<String, ServerFormat>? _formats;
+
+  @override
+  Future<Map<String, ServerFormat>> fetchAlbumFormats() async {
+    final known = _formats;
+    if (known != null) return known;
+    const size = 500;
+    final byAlbum = <String, List<ServerFormat>>{};
+    for (var start = 0; ; start += size) {
+      final res = await _connected.library.allByType(
+        sectionId: _section,
+        type: PlexMetadataType.track,
+        start: start,
+        size: size,
+        sort: PlexSort.titleSort,
+      );
+      for (final m in res.items) {
+        final album = m.parentRatingKey;
+        final media = m.media.firstOrNull;
+        final codec = media?.audioCodec;
+        if (album == null || media == null || codec == null) continue;
+        (byAlbum[album] ??= []).add(
+          ServerFormat(
+            codec: codec,
+            sampleRate: media.sampleRate,
+            bitDepth: media.bitDepth,
+            bitrateKbps: media.bitrate,
+          ),
+        );
+      }
+      if (res.items.length < size || start + size >= res.totalSize) break;
+    }
+    return _formats = {
+      for (final e in byAlbum.entries) e.key: commonFormat(e.value)!,
+    };
   }
 
   // Albums by title, then the albums of the artists whose title matches.

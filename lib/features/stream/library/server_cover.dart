@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../ui/tokens.dart';
+import '../../../ui/widgets/tonal_cover.dart';
 
 /// Cover art of a server album or track, clipped to a circular-arc
 /// rectangle of [radius] (a circle from [Tokens.rPill]), with a glyph on a
@@ -12,7 +13,12 @@ class ServerCover extends StatelessWidget {
     this.size,
     this.radius = Tokens.rLg,
     this.placeholderIcon = Icons.album_rounded,
+    this.seed,
   });
+
+  /// Picks the board's drawn cover where there is no art; the glyph when
+  /// null.
+  final String? seed;
 
   final String? url;
 
@@ -24,23 +30,26 @@ class ServerCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final placeholder = ColoredBox(
-      color: Tokens.surface3,
-      child: LayoutBuilder(
-        builder: (context, c) {
-          // A row glyph on a thumbnail, a quiet mark on a large cover.
-          final side = c.biggest.shortestSide;
-          final small = side < 64;
-          return Center(
-            child: Icon(
-              placeholderIcon,
-              size: small ? 20 : (side * 0.32).clamp(20, 40),
-              color: small ? Tokens.fgDim : Tokens.fgFaint,
+    final seed = this.seed;
+    final Widget placeholder = seed != null
+        ? TonalCover(seed: seed)
+        : ColoredBox(
+            color: Tokens.surface3,
+            child: LayoutBuilder(
+              builder: (context, c) {
+                // A row glyph on a thumbnail, a quiet mark on a large cover.
+                final side = c.biggest.shortestSide;
+                final small = side < 64;
+                return Center(
+                  child: Icon(
+                    placeholderIcon,
+                    size: small ? 20 : (side * 0.32).clamp(20, 40),
+                    color: small ? Tokens.fgDim : Tokens.fgFaint,
+                  ),
+                );
+              },
             ),
           );
-        },
-      ),
-    );
     final url = this.url;
     final Widget image = url == null
         ? placeholder

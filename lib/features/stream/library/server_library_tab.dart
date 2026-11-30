@@ -19,11 +19,20 @@ class ServerLibraryTab extends StatefulWidget {
     required this.server,
     required this.actions,
     required this.favorites,
+    this.browser,
+    this.onSession,
   });
 
   final MediaServer server;
   final StreamActions actions;
   final FavoritesController favorites;
+
+  /// What a signed-in server shows, instead of the [LibraryBrowser]: given
+  /// sign out and what to do when the session expires.
+  final Widget Function(VoidCallback signOut, VoidCallback expired)? browser;
+
+  /// Told when the server signs in (true) or out (false).
+  final ValueChanged<bool>? onSession;
 
   @override
   State<ServerLibraryTab> createState() => _ServerLibraryTabState();
@@ -67,6 +76,7 @@ class _ServerLibraryTabState extends State<ServerLibraryTab> {
         _connecting = false;
         _connected = true;
       });
+      widget.onSession?.call(true);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -93,11 +103,18 @@ class _ServerLibraryTabState extends State<ServerLibraryTab> {
       _connected = false;
       _error = note;
     });
+    widget.onSession?.call(false);
   }
 
   @override
   Widget build(BuildContext context) {
     if (_connected) {
+      if (widget.browser case final b?) {
+        return b(
+          _leave,
+          () => _leave(note: 'The session expired. Sign in again.'),
+        );
+      }
       return LibraryBrowser(
         server: _server,
         actions: widget.actions,

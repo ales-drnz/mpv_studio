@@ -31,6 +31,10 @@ class JellyfinServer extends MediaServer {
   static const _kBase = 'jellyfin.base';
   static const _kToken = 'jellyfin.token';
   static const _kUserId = 'jellyfin.userId';
+  static const _kUserName = 'jellyfin.userName';
+
+  /// The user signed in, as the server names them.
+  String? _userName;
 
   // The PlaySessionId minted for each track's transcode (itemId to
   // session), captured when [streamUrl] builds the URL so the playback
@@ -79,6 +83,8 @@ class JellyfinServer extends MediaServer {
     await p.setString(_kBase, base);
     await p.setString(_kToken, auth.accessToken);
     await p.setString(_kUserId, auth.user.id);
+    _userName = auth.user.name;
+    await p.setString(_kUserName, auth.user.name);
   }
 
   @override
@@ -87,6 +93,7 @@ class JellyfinServer extends MediaServer {
     final base = p.getString(_kBase);
     final token = p.getString(_kToken);
     final userId = p.getString(_kUserId);
+    _userName = p.getString(_kUserName);
     _host = base;
     if (base == null || token == null || userId == null) return false;
     final client = JellyfinClient(baseUrl: base, credentials: _credentials);
@@ -108,6 +115,9 @@ class JellyfinServer extends MediaServer {
     await p.remove(_kBase);
     await p.remove(_kToken);
     await p.remove(_kUserId);
+    await p.remove(_kUserName);
+    _userName = null;
+    _formats = null;
   }
 
   @override
@@ -133,6 +143,7 @@ class JellyfinServer extends MediaServer {
     required int startIndex,
     required int pageSize,
     String query = '',
+    bool favourites = false,
   }) async {
     if (query.isNotEmpty) {
       return _trackSearch.page(
@@ -152,6 +163,7 @@ class JellyfinServer extends MediaServer {
       sortBy: const [JellyfinSortField.sortName],
       startIndex: startIndex,
       limit: pageSize,
+      isFavorite: favourites ? true : null,
     );
     return LibraryPage([
       for (final it in res.items) _track(it),
@@ -224,6 +236,8 @@ class JellyfinServer extends MediaServer {
     required int startIndex,
     required int pageSize,
     String query = '',
+    AlbumSort sort = AlbumSort.name,
+    AlbumFilter filter = AlbumFilter.none,
   }) async {
     if (query.isNotEmpty) {
       return _albumSearch.page(
@@ -236,13 +250,207 @@ class JellyfinServer extends MediaServer {
     final res = await _connected.items.list(
       includeItemTypes: const [JellyfinItemKind.musicAlbum],
       recursive: true,
+      sortBy: switch (sort) {
+        AlbumSort.name => const [JellyfinSortField.sortName],
+        AlbumSort.artist => const [
+          JellyfinSortField.albumArtist,
+          JellyfinSortField.sortName,
+        ],
+        AlbumSort.year => const [
+          JellyfinSortField.productionYear,
+          JellyfinSortField.sortName,
+        ],
+        AlbumSort.recentlyAdded => const [JellyfinSortField.dateCreated],
+      },
+      descending: sort == AlbumSort.year || sort == AlbumSort.recentlyAdded,
+      startIndex: startIndex,
+      limit: pageSize,
+      isFavorite: filter.favourites ? true : null,
+      genres: [?filter.genre?.name],
+      years: [?filter.year],
+    );
+    return LibraryPage([
+      for (final it in res.items) _album(it),
+    ], res.totalRecordCount);
+  }
+
+  @override
+  Future<LibraryPage<ServerArtist>> fetchArtists({
+    required int startIndex,
+    required int pageSize,
+    String query = '',
+  }) async {
+    final res = await _connected.artists.musicAlbumArtists(
+      searchTerm: query.isEmpty ? null : query,
       sortBy: const [JellyfinSortField.sortName],
       startIndex: startIndex,
       limit: pageSize,
     );
     return LibraryPage([
-      for (final it in res.items) _album(it),
+      for (final it in res.items)
+        ServerArtist(id: it.id, name: it.name, artUrl: _imageUrl(it.id)),
     ], res.totalRecordCount);
+  }
+
+  @override
+  Future<List<ServerAlbum>> fetchArtistAlbums(ServerArtist artist) async {
+    final res = await _connected.items.list(
+      includeItemTypes: const [JellyfinItemKind.musicAlbum],
+      recursive: true,
+      albumArtistIds: [artist.id],
+      sortBy: const [
+        JellyfinSortField.productionYear,
+        JellyfinSortField.sortName,
+      ],
+      descending: true,
+    );
+    return [for (final it in res.items) _album(it)];
+  }
+
+  @override
+  Future<LibraryPage<ServerPlaylist>> fetchPlaylists({
+    required int startIndex,
+    required int pageSize,
+  }) async {
+    final res = await _connected.items.list(
+      includeItemTypes: const [JellyfinItemKind.playlist],
+      mediaTypes: const [JellyfinMediaType.audio],
+      recursive: true,
+      sortBy: const [JellyfinSortField.sortName],
+      fields: const [
+        JellyfinItemField.childCount,
+        JellyfinItemField.cumulativeRunTimeTicks,
+      ],
+      startIndex: startIndex,
+      limit: pageSize,
+    );
+    return LibraryPage([
+      for (final it in res.items)
+        ServerPlaylist(
+          id: it.id,
+          name: it.name,
+          trackCount: it.childCount,
+          duration: it.runTimeTicks == null
+              ? null
+              : Duration(microseconds: it.runTimeTicks! ~/ 10),
+          artUrl: _imageUrl(it.id),
+        ),
+    ], res.totalRecordCount);
+  }
+
+  @override
+  Future<List<ServerTrack>> fetchPlaylistTracks(ServerPlaylist playlist) async {
+    final res = await _connected.playlists.items(playlistId: playlist.id);
+    return [for (final it in res.items) _track(it)];
+  }
+
+  @override
+  Future<List<ServerGenre>> fetchGenres() async {
+    final res = await _connected.genres.list(
+      includeItemTypes: const [JellyfinItemKind.musicAlbum],
+      sortBy: const [JellyfinSortField.sortName],
+    );
+    return [for (final it in res.items) ServerGenre(it.name)];
+  }
+
+  @override
+  Future<List<int>> fetchYears() async {
+    final res = await _connected.years.list(
+      includeItemTypes: const [JellyfinItemKind.musicAlbum],
+      sortBy: const [JellyfinSortField.sortName],
+      descending: true,
+    );
+    return [for (final it in res.items) ?int.tryParse(it.name)];
+  }
+
+  @override
+  Future<LibraryCounts> fetchCounts() async {
+    final c = _connected;
+    final found = await Future.wait([
+      c.items.count(includeItemTypes: const [JellyfinItemKind.audio]),
+      c.items.count(includeItemTypes: const [JellyfinItemKind.musicAlbum]),
+      c.artists.musicAlbumArtists(limit: 0).then((r) => r.totalRecordCount),
+      c.items.count(
+        includeItemTypes: const [JellyfinItemKind.playlist],
+        mediaTypes: const [JellyfinMediaType.audio],
+      ),
+      c.items.count(
+        includeItemTypes: const [JellyfinItemKind.audio],
+        isFavorite: true,
+      ),
+    ]);
+    return LibraryCounts(
+      songs: found[0],
+      albums: found[1],
+      artists: found[2],
+      playlists: found[3],
+      favourites: found[4],
+    );
+  }
+
+  @override
+  Future<ServerInfo> fetchInfo() async {
+    final c = _connected;
+    final info = await c.system.publicInfo();
+    final tracks = await c.items.count(
+      includeItemTypes: const [JellyfinItemKind.audio],
+    );
+    return ServerInfo(
+      serverName: info.serverName,
+      version: info.version,
+      user: _userName,
+      library: 'Music',
+      tracks: tracks,
+    );
+  }
+
+  @override
+  Future<void> pingOnce() => _connected.system.publicInfo();
+
+  Map<String, ServerFormat>? _formats;
+
+  @override
+  Future<Map<String, ServerFormat>> fetchAlbumFormats() async {
+    final known = _formats;
+    if (known != null) return known;
+    const size = 500;
+    final byAlbum = <String, List<ServerFormat>>{};
+    for (var start = 0; ; start += size) {
+      final res = await _connected.items.list(
+        includeItemTypes: const [JellyfinItemKind.audio],
+        recursive: true,
+        sortBy: const [JellyfinSortField.sortName],
+        fields: const [JellyfinItemField.mediaStreams],
+        startIndex: start,
+        limit: size,
+        enableImages: false,
+        enableUserData: false,
+      );
+      for (final it in res.items) {
+        final album = it.albumId;
+        final audio = it.mediaStreams
+            .where((m) => m.type == 'Audio')
+            .firstOrNull;
+        final codec = audio?.codec;
+        if (album == null || audio == null || codec == null) continue;
+        (byAlbum[album] ??= []).add(
+          ServerFormat(
+            codec: codec,
+            sampleRate: audio.sampleRate,
+            bitDepth: audio.bitDepth,
+            bitrateKbps: audio.bitRate == null
+                ? null
+                : (audio.bitRate! / 1000).round(),
+          ),
+        );
+      }
+      if (res.items.length < size || start + size >= res.totalRecordCount) {
+        break;
+      }
+    }
+    return _formats = {
+      for (final e in byAlbum.entries) e.key: commonFormat(e.value)!,
+    };
   }
 
   // Albums by title, then the albums of the artists whose name matches.

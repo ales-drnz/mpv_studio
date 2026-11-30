@@ -1,0 +1,1308 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
+
+import '../../../ui/glyphs.dart';
+import '../../../ui/layout/layout.dart';
+import '../../../ui/tokens.dart';
+import '../../../ui/widgets/focus_ring.dart';
+import '../../../ui/widgets/studio_snack.dart';
+import '../../../util/duration_format.dart';
+import '../../../shell/ui_memory.dart';
+import '../favorites_controller.dart';
+import '../media_server.dart';
+import '../stream_actions.dart';
+import '../widgets/reference_list.dart' show PlaylistBuilder;
+import '../widgets/stream_states.dart';
+import 'album_views.dart' show AlbumDetail;
+import 'board_chips.dart';
+import 'server_cover.dart';
+import 'server_playback.dart';
+import 'server_state.dart';
+import 'stream_options.dart';
+import 'track_rows.dart';
+
+/// The views of a signed-in library, as the sources column lists them.
+enum BoardView {
+  songs('Songs'),
+  albums('Albums'),
+  artists('Artists'),
+  playlists('Playlists'),
+  favourites('Favourites'),
+  recent('Recently added');
+
+  final String label;
+  const BoardView(this.label);
+
+  /// Its count in [c], when the view has one.
+  int? countIn(LibraryCounts? c) => switch (this) {
+    songs => c?.songs,
+    albums => c?.albums,
+    artists => c?.artists,
+    playlists => c?.playlists,
+    favourites => c?.favourites,
+    recent => null,
+  };
+}
+
+/// A signed-in library on a desktop, as the design board draws it: a 64
+/// high toolbar (where you are and how many, the search, the order, grid
+/// or rows, the quality, the account), a row of quick filters, then the
+/// albums as a grid of 168 covers or as rows; the songs, the artists, the
+/// playlists and the favourites in their own views.
+class ServerBoard extends StatefulWidget {
+  const ServerBoard({
+    super.key,
+    required this.server,
+    required this.state,
+    required this.actions,
+    required this.favorites,
+    required this.view,
+    required this.onSignOut,
+    required this.onSessionExpired,
+    this.onManage,
+  });
+
+  final MediaServer server;
+  final ServerLibraryState state;
+  final StreamActions actions;
+  final FavoritesController favorites;
+  final BoardView view;
+  final VoidCallback onSignOut;
+  final VoidCallback onSessionExpired;
+
+  /// Opens the server's settings.
+  final VoidCallback? onManage;
+
+  @override
+  State<ServerBoard> createState() => _ServerBoardState();
+}
+
+class _ServerBoardState extends State<ServerBoard> {
+  static const _pageSize = 50;
+
+  final _search = TextEditingController();
+  Timer? _debounce;
+  String _query = '';
+  AlbumSort _sort = AlbumSort.recentlyAdded;
+  bool _grid = true;
+  bool _lossless = false;
+  bool _hiRes = false;
+  bool _favouritesOnly = false;
+  ServerGenre? _genre;
+  int? _year;
+
+  /// The quality the user chose for this server last, else the default.
+  late StreamOptions _options =
+      decodeStreamOptions(
+        UiMemory.recall<String>(
+          context,
+          'libraryQuality.${widget.server.kind.name}',
+        ),
+      ) ??
+      StreamOptions(protocol: widget.server.protocols.first);
+
+  void _setOptions(StreamOptions o) {
+    setState(() => _options = o);
+    UiMemory.keep(
+      context,
+      'libraryQuality.${widget.server.kind.name}',
+      encodeStreamOptions(o),
+    );
+  }
+
+  ServerAlbum? _openAlbum;
+  ServerArtist? _openArtist;
+  ServerPlaylist? _openPlaylist;
+  final _albumTracks = <String, Future<List<ServerTrack>>>{};
+
+  MediaServer get _server => widget.server;
+
+  ServerPlayback get _playback => ServerPlayback(
+    server: _server,
+    actions: widget.actions,
+    favorites: widget.favorites,
+    options: _options,
+    onFailure: _onFailure,
+  );
+
+  void _onFailure(Object error) {
+    if (!mounted) return;
+    final kind = _server.classify(error);
+    if (kind == FailureKind.auth) {
+      widget.onSessionExpired();
+      return;
+    }
+    showStudioSnack(context, describeFailure(kind, error), replace: false);
+  }
+
+  // ---- paging ----
+
+  int? _albumTotal;
+
+  /// All the albums the server keeps for the order and filter, read whole
+  /// when lossless or hi-res keep them on this side.
+  List<ServerAlbum>? _kept;
+
+  bool get _formatFilter => _lossless || _hiRes;
+
+  bool _passes(ServerAlbum a) {
+    final f = widget.state.formats[a.id];
+    if (_lossless && !(f?.lossless ?? false)) return false;
+    if (_hiRes && !(f?.hiRes ?? false)) return false;
+    return true;
+  }
+
+  AlbumFilter get _filter =>
+      AlbumFilter(favourites: _favouritesOnly, genre: _genre, year: _year);
+
+  AlbumSort get _albumSort =>
+      widget.view == BoardView.recent ? AlbumSort.recentlyAdded : _sort;
+
+  late final _albums = PagingController<int, ServerAlbum>(
+    getNextPageKey: (s) {
+      final have = s.items.length;
+      if (s.lastPageIsEmpty) return null;
+      final total = _formatFilter ? _kept?.length : _albumTotal;
+      if (total != null && have >= total) return null;
+      return have;
+    },
+    fetchPage: (start) => _guarded(() async {
+      if (_formatFilter) {
+        final all = _kept ??= await _allAlbums();
+        return all.skip(start).take(_pageSize).toList();
+      }
+      final page = await _server.fetchAlbums(
+        startIndex: start,
+        pageSize: _pageSize,
+        query: _query,
+        sort: _albumSort,
+        filter: _filter,
+      );
+      _albumTotal = page.total;
+      return page.items;
+    }),
+  );
+
+  Future<List<ServerAlbum>> _allAlbums() async {
+    final all = <ServerAlbum>[];
+    for (var start = 0; ; start += 500) {
+      final page = await _server.fetchAlbums(
+        startIndex: start,
+        pageSize: 500,
+        query: _query,
+        sort: _albumSort,
+        filter: _filter,
+      );
+      _albumTotal = page.total;
+      all.addAll(page.items);
+      if (page.items.isEmpty || all.length >= page.total) break;
+    }
+    return [
+      for (final a in all)
+        if (_passes(a)) a,
+    ];
+  }
+
+  int? _songTotal;
+  late final _songs = PagingController<int, ServerTrack>(
+    getNextPageKey: (s) {
+      final have = s.items.length;
+      if (s.lastPageIsEmpty) return null;
+      if (_songTotal != null && have >= _songTotal!) return null;
+      return have;
+    },
+    fetchPage: (start) => _guarded(() async {
+      final page = await _server.fetchTracks(
+        startIndex: start,
+        pageSize: _pageSize,
+        query: _query,
+        favourites: widget.view == BoardView.favourites,
+      );
+      _songTotal = page.total;
+      return page.items;
+    }),
+  );
+
+  int? _artistTotal;
+  late final _artists = PagingController<int, ServerArtist>(
+    getNextPageKey: (s) {
+      final have = s.items.length;
+      if (s.lastPageIsEmpty) return null;
+      if (_artistTotal != null && have >= _artistTotal!) return null;
+      return have;
+    },
+    fetchPage: (start) => _guarded(() async {
+      final page = await _server.fetchArtists(
+        startIndex: start,
+        pageSize: _pageSize,
+        query: _query,
+      );
+      _artistTotal = page.total;
+      return page.items;
+    }),
+  );
+
+  int? _playlistTotal;
+  late final _playlists = PagingController<int, ServerPlaylist>(
+    getNextPageKey: (s) {
+      final have = s.items.length;
+      if (s.lastPageIsEmpty) return null;
+      if (_playlistTotal != null && have >= _playlistTotal!) return null;
+      return have;
+    },
+    fetchPage: (start) => _guarded(() async {
+      final page = await _server.fetchPlaylists(
+        startIndex: start,
+        pageSize: _pageSize,
+      );
+      _playlistTotal = page.total;
+      return page.items;
+    }),
+  );
+
+  Future<T> _guarded<T>(Future<T> Function() load) async {
+    try {
+      return await load();
+    } catch (e) {
+      if (_server.classify(e) == FailureKind.auth && mounted) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => widget.onSessionExpired(),
+        );
+      }
+      rethrow;
+    }
+  }
+
+  void _refresh() {
+    _albumTotal = null;
+    _songTotal = null;
+    _artistTotal = null;
+    _playlistTotal = null;
+    _kept = null;
+    _albums.refresh();
+    _songs.refresh();
+    _artists.refresh();
+    _playlists.refresh();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.state.addListener(_onState);
+  }
+
+  bool _hadFormats = false;
+
+  void _onState() {
+    // The formats index arrives late: a format filter already on reads
+    // again with it, and the tiles learn their formats.
+    if (!_hadFormats && widget.state.formatsReady) {
+      _hadFormats = true;
+      if (_formatFilter) _refresh();
+    }
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(ServerBoard old) {
+    super.didUpdateWidget(old);
+    if (old.state != widget.state) {
+      old.state.removeListener(_onState);
+      widget.state.addListener(_onState);
+    }
+    if (old.view != widget.view) {
+      _openAlbum = null;
+      _openArtist = null;
+      _openPlaylist = null;
+      _refresh();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.state.removeListener(_onState);
+    _debounce?.cancel();
+    _search.dispose();
+    _albums.dispose();
+    _songs.dispose();
+    _artists.dispose();
+    _playlists.dispose();
+    super.dispose();
+  }
+
+  void _onSearch(String text) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), () {
+      if (!mounted || text.trim() == _query) return;
+      setState(() => _query = text.trim());
+      _refresh();
+    });
+  }
+
+  void _set(VoidCallback change) {
+    setState(change);
+    _refresh();
+  }
+
+  Future<List<ServerTrack>> _tracksOf(ServerAlbum album) =>
+      _albumTracks.putIfAbsent(album.id, () async {
+        try {
+          return await _guarded(() => _server.fetchAlbumTracks(album));
+        } catch (_) {
+          _albumTracks.remove(album.id);
+          rethrow;
+        }
+      });
+
+  Future<void> _albumAction(ServerAlbum album, RowAction action) async {
+    try {
+      final tracks = await _tracksOf(album);
+      if (!mounted) return;
+      if (action == RowAction.playNow) {
+        await _playback.playFrom(tracks, 0);
+      } else {
+        await _playback.run(context, action, tracks);
+      }
+    } catch (e) {
+      if (mounted) _onFailure(e);
+    }
+  }
+
+  Widget _errorView(Object error, VoidCallback retry) {
+    final kind = _server.classify(error);
+    return StreamMessage(
+      icon: kind == FailureKind.network
+          ? Icons.wifi_off_rounded
+          : Icons.error_outline_rounded,
+      error: true,
+      title: kind == FailureKind.network
+          ? '${_server.name} is not reachable'
+          : 'Could not load the library',
+      message: describeFailure(kind, error),
+      actionLabel: kind == FailureKind.auth ? 'Sign in again' : 'Retry',
+      onAction: kind == FailureKind.auth ? widget.onSessionExpired : retry,
+    );
+  }
+
+  // ---- what is shown ----
+
+  String get _hostName {
+    final host = _server.host;
+    if (host == null) return _server.name;
+    final uri = Uri.tryParse(host);
+    final h = uri?.host ?? host;
+    return widget.state.info?.serverName ?? (h.isEmpty ? host : h);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final view = widget.view;
+    final albumsView = view == BoardView.albums || view == BoardView.recent;
+    final count = view.countIn(widget.state.counts);
+    final crumbs = [
+      _server.name,
+      if (_openArtist != null) ...[
+        BoardView.artists.label,
+        _openArtist!.name,
+      ] else if (_openPlaylist != null) ...[
+        BoardView.playlists.label,
+        _openPlaylist!.name,
+      ] else
+        view.label,
+    ];
+    final content = switch (view) {
+      BoardView.albums || BoardView.recent => _albumPane(),
+      BoardView.songs || BoardView.favourites => _songList(),
+      BoardView.artists =>
+        _openArtist == null ? _artistGrid() : _artistAlbums(_openArtist!),
+      BoardView.playlists =>
+        _openPlaylist == null
+            ? _playlistGrid()
+            : _playlistTracks(_openPlaylist!),
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        BoardToolbar(
+          crumbs: crumbs,
+          count: _openArtist == null && _openPlaylist == null ? count : null,
+          onBack: _openArtist != null || _openPlaylist != null
+              ? () => setState(() {
+                  _openArtist = null;
+                  _openPlaylist = null;
+                })
+              : null,
+          search: _search,
+          searchHint: 'Search $_hostName',
+          onSearch: _onSearch,
+          trailing: [
+            if (albumsView && view != BoardView.recent)
+              SortDropdown(
+                value: _sort,
+                onChanged: (s) => _set(() => _sort = s),
+              ),
+            if (albumsView)
+              GridRowsToggle(
+                grid: _grid,
+                onChanged: (g) => setState(() => _grid = g),
+              ),
+            QualityChip(
+              server: _server,
+              options: _options,
+              onChanged: _setOptions,
+            ),
+            AccountChip(
+              server: _server,
+              state: widget.state,
+              name: _hostName,
+              quality: describeStreamOptions(_options),
+              onManage: widget.onManage,
+              onSignOut: widget.onSignOut,
+            ),
+          ],
+        ),
+        if (albumsView)
+          // The count the filters keep is known once the albums load.
+          ListenableBuilder(
+            listenable: _albums,
+            builder: (context, _) => FilterRow(
+              lossless: _lossless,
+              hiRes: _hiRes,
+              favourites: _favouritesOnly,
+              genre: _genre,
+              year: _year,
+              server: _server,
+              onLossless: (v) => _set(() => _lossless = v),
+              onHiRes: (v) => _set(() => _hiRes = v),
+              onFavourites: (v) => _set(() => _favouritesOnly = v),
+              onGenre: (g) => _set(() => _genre = g),
+              onYear: (y) => _set(() => _year = y),
+              summary: _summary(),
+            ),
+          ),
+        Expanded(child: content),
+      ],
+    );
+  }
+
+  /// "398 of 412 · lossless" while a filter keeps some albums out.
+  String? _summary() {
+    final on = [
+      if (_lossless) 'lossless',
+      if (_hiRes) 'hi-res',
+      if (_favouritesOnly) 'favourites',
+      ?_genre?.name,
+      if (_year != null) '$_year',
+    ];
+    if (on.isEmpty) return null;
+    final total = widget.state.counts?.albums;
+    final kept = _formatFilter ? _kept?.length : _albumTotal;
+    if (kept == null) return on.join(' · ');
+    return [total == null ? '$kept' : '$kept of $total', ...on].join(' · ');
+  }
+
+  Widget _albumPane() {
+    final album = _openAlbum;
+    final grid = _grid
+        ? BoardGrid<ServerAlbum>(
+            paging: _albums,
+            empty: 'No albums',
+            error: (e) => _errorView(e, _refresh),
+            tile: (a) => AlbumTile(
+              album: a,
+              format: widget.state.formats[a.id],
+              selected: a.id == album?.id,
+              onOpen: () => setState(() => _openAlbum = a),
+              onPlay: () => _albumAction(a, RowAction.playNow),
+              onAction: (act) => _albumAction(a, act),
+            ),
+          )
+        : BoardRows<ServerAlbum>(
+            paging: _albums,
+            empty: 'No albums',
+            error: (e) => _errorView(e, _refresh),
+            row: (a) => AlbumRow(
+              album: a,
+              format: widget.state.formats[a.id],
+              selected: a.id == album?.id,
+              onOpen: () => setState(() => _openAlbum = a),
+              onAction: (act) => _albumAction(a, act),
+            ),
+          );
+    if (album == null) return grid;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: grid),
+        SizedBox(
+          width: 380,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(0, 12, 16, 0),
+            child: AlbumDetail(
+              key: ValueKey(album.id),
+              album: album,
+              load: _tracksOf,
+              playback: _playback,
+              errorView: _errorView,
+              onBack: () => setState(() => _openAlbum = null),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _songList() => PlaylistBuilder(
+    player: widget.actions.player,
+    builder: (context, pl) {
+      final (id, server) = currentServerTrack(pl);
+      return PagingListener<int, ServerTrack>(
+        controller: _songs,
+        builder: (context, state, fetchNextPage) =>
+            PagedListView<int, ServerTrack>(
+              state: state,
+              fetchNextPage: fetchNextPage,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              builderDelegate: PagedChildBuilderDelegate<ServerTrack>(
+                itemBuilder: (context, track, index) => ServerTrackRow(
+                  track: track,
+                  kind: _server.kind,
+                  favorites: widget.favorites,
+                  current: server == _server.kind.name && id == track.id,
+                  onTap: () => _playback.playFrom(state.items, index),
+                  onAction: (a) => _playback.run(context, a, [track]),
+                ),
+                firstPageProgressIndicatorBuilder: (_) =>
+                    const StreamLoading(label: 'Loading songs'),
+                newPageProgressIndicatorBuilder: (_) => const StreamLoading(),
+                firstPageErrorIndicatorBuilder: (_, e) =>
+                    _errorView(e, _refresh),
+                noItemsFoundIndicatorBuilder: (_) => StreamMessage(
+                  icon: Icons.library_music_outlined,
+                  title: widget.view == BoardView.favourites
+                      ? 'No favourites yet'
+                      : 'No songs',
+                  message: widget.view == BoardView.favourites
+                      ? 'Songs you mark as favourites gather here.'
+                      : 'The ${_server.name} library has no music yet.',
+                ),
+              ),
+            ),
+      );
+    },
+  );
+
+  Widget _artistGrid() => BoardGrid<ServerArtist>(
+    paging: _artists,
+    empty: 'No artists',
+    error: (e) => _errorView(e, _refresh),
+    tile: (a) => NamedTile(
+      title: a.name,
+      artUrl: a.artUrl,
+      seed: a.name,
+      round: true,
+      onOpen: () => setState(() => _openArtist = a),
+    ),
+  );
+
+  Widget _artistAlbums(ServerArtist artist) => FutureBuilder(
+    future: _artistFuture[artist.id] ??= _server.fetchArtistAlbums(artist),
+    builder: (context, snap) {
+      if (snap.hasError) {
+        return _errorView(snap.error!, () {
+          setState(() => _artistFuture.remove(artist.id));
+        });
+      }
+      final albums = snap.data;
+      if (albums == null) return const StreamLoading(label: 'Loading albums');
+      return SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+        child: Wrap(
+          spacing: 16,
+          runSpacing: 20,
+          children: [
+            for (final a in albums)
+              AlbumTile(
+                album: a,
+                format: widget.state.formats[a.id],
+                selected: false,
+                onOpen: () => setState(() {
+                  _openArtist = null;
+                  _openAlbum = a;
+                }),
+                onPlay: () => _albumAction(a, RowAction.playNow),
+                onAction: (act) => _albumAction(a, act),
+              ),
+          ],
+        ),
+      );
+    },
+  );
+
+  final _artistFuture = <String, Future<List<ServerAlbum>>>{};
+  final _playlistFuture = <String, Future<List<ServerTrack>>>{};
+
+  Widget _playlistGrid() => BoardGrid<ServerPlaylist>(
+    paging: _playlists,
+    empty: 'No playlists',
+    error: (e) => _errorView(e, _refresh),
+    tile: (p) => NamedTile(
+      title: p.name,
+      artUrl: p.artUrl,
+      seed: p.name,
+      subtitle: [
+        if (p.trackCount case final n?) n == 1 ? '1 track' : '$n tracks',
+        if (p.duration case final d?) formatDuration(d),
+      ].join(' · '),
+      onOpen: () => setState(() => _openPlaylist = p),
+    ),
+  );
+
+  Widget _playlistTracks(ServerPlaylist playlist) => FutureBuilder(
+    future: _playlistFuture[playlist.id] ??= _server.fetchPlaylistTracks(
+      playlist,
+    ),
+    builder: (context, snap) {
+      if (snap.hasError) {
+        return _errorView(snap.error!, () {
+          setState(() => _playlistFuture.remove(playlist.id));
+        });
+      }
+      final tracks = snap.data;
+      if (tracks == null) return const StreamLoading(label: 'Loading tracks');
+      return PlaylistBuilder(
+        player: widget.actions.player,
+        builder: (context, pl) {
+          final (id, server) = currentServerTrack(pl);
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            children: [
+              for (final (i, t) in tracks.indexed)
+                ServerTrackRow(
+                  track: t,
+                  kind: _server.kind,
+                  favorites: widget.favorites,
+                  current: server == _server.kind.name && id == t.id,
+                  onTap: () => _playback.playFrom(tracks, i),
+                  onAction: (a) => _playback.run(context, a, [t]),
+                ),
+            ],
+          );
+        },
+      );
+    },
+  );
+}
+
+/// The toolbar of a library view: 64 high, where it is ("Jellyfin ›
+/// Albums 412"), then the search and [trailing].
+class BoardToolbar extends StatelessWidget {
+  const BoardToolbar({
+    super.key,
+    required this.crumbs,
+    required this.count,
+    required this.search,
+    required this.searchHint,
+    required this.onSearch,
+    required this.trailing,
+    this.onBack,
+  });
+
+  final List<String> crumbs;
+  final int? count;
+  final TextEditingController search;
+  final String searchHint;
+  final ValueChanged<String> onSearch;
+  final List<Widget> trailing;
+
+  /// Goes up a level (an artist's albums back to the artists).
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final up = Tokens.body.copyWith(
+      fontSize: 14,
+      fontWeight: FontWeight.w500,
+      color: Tokens.fgDim,
+    );
+    return SizedBox(
+      height: 64,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 24, right: 16),
+        child: Row(
+          spacing: 8,
+          children: [
+            Expanded(
+              child: Row(
+                spacing: 4,
+                children: [
+                  for (final (i, c) in crumbs.indexed) ...[
+                    if (i > 0)
+                      GlyphIcon(
+                        Glyphs.chevronRight,
+                        size: 16,
+                        color: Tokens.fgFaint,
+                      ),
+                    if (i < crumbs.length - 1)
+                      i == crumbs.length - 2 && onBack != null
+                          ? InkWell(
+                              onTap: onBack,
+                              customBorder: Tokens.shape(Tokens.rXs),
+                              child: Text(c, style: up),
+                            )
+                          : Text(c, style: up)
+                    else
+                      Flexible(
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            c,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Tokens.heading.copyWith(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                  if (count != null)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Text(
+                        '$count',
+                        style: Tokens.numeric.copyWith(
+                          fontSize: 12,
+                          color: Tokens.fgFaint,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Container(
+              width: 208,
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: ShapeDecoration(
+                color: Tokens.surface3,
+                shape: Tokens.pill,
+              ),
+              child: Row(
+                spacing: 8,
+                children: [
+                  GlyphIcon(Glyphs.search, size: 18, color: Tokens.fgFaint),
+                  Expanded(
+                    child: TextField(
+                      controller: search,
+                      onChanged: onSearch,
+                      style: Tokens.body.copyWith(fontSize: 13),
+                      decoration: InputDecoration.collapsed(
+                        hintText: searchHint,
+                        hintStyle: Tokens.body.copyWith(
+                          fontSize: 13,
+                          color: Tokens.fgFaint,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            ...trailing,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A paged grid of 168 wide tiles, 16 apart and 20 between rows, that
+/// asks for the next page as its end comes near.
+class BoardGrid<T> extends StatelessWidget {
+  const BoardGrid({
+    super.key,
+    required this.paging,
+    required this.tile,
+    required this.empty,
+    required this.error,
+  });
+
+  final PagingController<int, T> paging;
+  final Widget Function(T item) tile;
+  final String empty;
+  final Widget Function(Object error) error;
+
+  @override
+  Widget build(BuildContext context) => PagingListener<int, T>(
+    controller: paging,
+    builder: (context, state, fetchNextPage) {
+      final items = state.items;
+      if (state.error != null && items.isEmpty) return error(state.error!);
+      if (items.isEmpty && state.hasNextPage) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!state.isLoading) fetchNextPage();
+        });
+        return const StreamLoading();
+      }
+      if (items.isEmpty) {
+        return StreamMessage(icon: Icons.album_outlined, title: empty);
+      }
+      return NotificationListener<ScrollUpdateNotification>(
+        onNotification: (n) {
+          if (n.metrics.extentAfter < 600 &&
+              state.hasNextPage &&
+              !state.isLoading) {
+            fetchNextPage();
+          }
+          return false;
+        },
+        child: SingleChildScrollView(
+          padding: PageEnd.padding(
+            context,
+            top: 12,
+          ).copyWith(left: 24, right: 24),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: Wrap(
+              spacing: 16,
+              runSpacing: 20,
+              children: [for (final i in items) tile(i)],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// [BoardGrid] as rows.
+class BoardRows<T> extends StatelessWidget {
+  const BoardRows({
+    super.key,
+    required this.paging,
+    required this.row,
+    required this.empty,
+    required this.error,
+  });
+
+  final PagingController<int, T> paging;
+  final Widget Function(T item) row;
+  final String empty;
+  final Widget Function(Object error) error;
+
+  @override
+  Widget build(BuildContext context) => PagingListener<int, T>(
+    controller: paging,
+    builder: (context, state, fetchNextPage) => PagedListView<int, T>(
+      state: state,
+      fetchNextPage: fetchNextPage,
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      builderDelegate: PagedChildBuilderDelegate<T>(
+        itemBuilder: (context, item, _) => row(item),
+        firstPageProgressIndicatorBuilder: (_) => const StreamLoading(),
+        newPageProgressIndicatorBuilder: (_) => const StreamLoading(),
+        firstPageErrorIndicatorBuilder: (_, e) => error(e),
+        noItemsFoundIndicatorBuilder: (_) =>
+            StreamMessage(icon: Icons.album_outlined, title: empty),
+      ),
+    ),
+  );
+}
+
+/// An album as the board draws it: the 168 cover in its 16 corner, the
+/// title, the artist and year, the format in mono; under the pointer a
+/// play square and a menu over the cover.
+class AlbumTile extends StatefulWidget {
+  const AlbumTile({
+    super.key,
+    required this.album,
+    required this.format,
+    required this.selected,
+    required this.onOpen,
+    required this.onPlay,
+    required this.onAction,
+  });
+
+  final ServerAlbum album;
+  final ServerFormat? format;
+  final bool selected;
+  final VoidCallback onOpen;
+  final VoidCallback onPlay;
+  final ValueChanged<RowAction> onAction;
+
+  static const double size = 168;
+
+  @override
+  State<AlbumTile> createState() => _AlbumTileState();
+}
+
+class _AlbumTileState extends State<AlbumTile> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = widget.album;
+    final sub = [
+      if (a.artist.isNotEmpty) a.artist,
+      if (a.year != null) '${a.year}',
+    ].join(' · ');
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: SizedBox(
+        width: AlbumTile.size,
+        child: Semantics(
+          button: true,
+          selected: widget.selected,
+          label: [a.title, sub, ?widget.format?.label].join(', '),
+          onTap: widget.onOpen,
+          child: GestureDetector(
+            onTap: widget.onOpen,
+            onSecondaryTapUp: (d) => _menu(context, d.globalPosition),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Stack(
+                    children: [
+                      Container(
+                        foregroundDecoration: widget.selected
+                            ? ShapeDecoration(
+                                shape: Tokens.shape(
+                                  Tokens.rMd,
+                                  side: BorderSide(
+                                    color: Tokens.accent,
+                                    width: 2,
+                                  ),
+                                ),
+                              )
+                            : null,
+                        child: SizedBox.square(
+                          dimension: AlbumTile.size,
+                          child: ServerCover(
+                            url: a.artUrl,
+                            radius: Tokens.rMd,
+                            seed: a.title,
+                          ),
+                        ),
+                      ),
+                      if (_hover) ...[
+                        Positioned(
+                          right: 10,
+                          bottom: 10,
+                          child: _CoverButton(
+                            size: 48,
+                            radius: 16,
+                            glyph: Glyphs.play,
+                            glyphSize: 22,
+                            tooltip: 'Play',
+                            filled: true,
+                            onTap: widget.onPlay,
+                          ),
+                        ),
+                        Positioned(
+                          right: 10,
+                          top: 10,
+                          child: Builder(
+                            builder: (context) => _CoverButton(
+                              size: 32,
+                              radius: 16,
+                              glyph: Glyphs.more,
+                              glyphSize: 18,
+                              tooltip: 'More',
+                              onTap: () {
+                                final box =
+                                    context.findRenderObject() as RenderBox?;
+                                _menu(
+                                  context,
+                                  box?.localToGlobal(
+                                        box.size.bottomLeft(Offset.zero),
+                                      ) ??
+                                      Offset.zero,
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                Text(
+                  a.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Tokens.body.copyWith(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  sub,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Tokens.body.copyWith(
+                    fontSize: 12.5,
+                    color: Tokens.fgDim,
+                  ),
+                ),
+                Text(
+                  widget.format?.label ?? '',
+                  style: Tokens.numeric.copyWith(
+                    fontSize: 11,
+                    color: Tokens.fgFaint,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _menu(BuildContext context, Offset at) async {
+    final picked = await showStudioMenu<RowAction>(
+      context,
+      position: at,
+      title: widget.album.title,
+      items: [for (final a in RowAction.queueActions) a.item],
+    );
+    if (picked != null) widget.onAction(picked);
+  }
+}
+
+class _CoverButton extends StatelessWidget {
+  const _CoverButton({
+    required this.size,
+    required this.radius,
+    required this.glyph,
+    required this.glyphSize,
+    required this.tooltip,
+    required this.onTap,
+    this.filled = false,
+  });
+
+  final double size, radius, glyphSize;
+  final Glyph glyph;
+  final String tooltip;
+  final VoidCallback onTap;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = Tokens.shape(radius);
+    return Semantics(
+      button: true,
+      label: tooltip,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Tooltip(
+        message: tooltip,
+        child: FocusRing(
+          shape: shape,
+          child: Material(
+            color: filled ? Tokens.accent : Tokens.coverScrim,
+            shape: shape,
+            child: InkWell(
+              onTap: onTap,
+              customBorder: shape,
+              child: SizedBox.square(
+                dimension: size,
+                child: Center(
+                  child: GlyphIcon(
+                    glyph,
+                    size: glyphSize,
+                    color: filled ? Tokens.onAccent : Tokens.onScrim,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// An artist or a playlist tile: the cover (round for an artist), the
+/// name, a line under it.
+class NamedTile extends StatelessWidget {
+  const NamedTile({
+    super.key,
+    required this.title,
+    required this.artUrl,
+    required this.seed,
+    required this.onOpen,
+    this.subtitle = '',
+    this.round = false,
+  });
+
+  final String title;
+  final String? artUrl;
+  final String seed;
+  final String subtitle;
+  final bool round;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: AlbumTile.size,
+    child: Semantics(
+      button: true,
+      label: subtitle.isEmpty ? title : '$title, $subtitle',
+      excludeSemantics: true,
+      onTap: onOpen,
+      child: InkWell(
+        onTap: onOpen,
+        customBorder: Tokens.shape(Tokens.rMd),
+        child: Column(
+          crossAxisAlignment: round
+              ? CrossAxisAlignment.center
+              : CrossAxisAlignment.start,
+          spacing: 2,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: SizedBox.square(
+                dimension: AlbumTile.size,
+                child: ServerCover(
+                  url: artUrl,
+                  radius: round ? AlbumTile.size / 2 : Tokens.rMd,
+                  seed: seed,
+                ),
+              ),
+            ),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Tokens.body.copyWith(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (subtitle.isNotEmpty)
+              Text(
+                subtitle,
+                style: Tokens.numeric.copyWith(
+                  fontSize: 11,
+                  color: Tokens.fgFaint,
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// An album as a row: the cover, the title over the artist, the year,
+/// the format, the menu.
+class AlbumRow extends StatelessWidget {
+  const AlbumRow({
+    super.key,
+    required this.album,
+    required this.format,
+    required this.selected,
+    required this.onOpen,
+    required this.onAction,
+  });
+
+  final ServerAlbum album;
+  final ServerFormat? format;
+  final bool selected;
+  final VoidCallback onOpen;
+  final ValueChanged<RowAction> onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = Tokens.shape(Tokens.rSm);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: [album.title, album.artist, ?format?.label].join(', '),
+      excludeSemantics: true,
+      onTap: onOpen,
+      child: Material(
+        color: selected ? Tokens.accentWash : Colors.transparent,
+        shape: shape,
+        child: InkWell(
+          onTap: onOpen,
+          customBorder: shape,
+          child: SizedBox(
+            height: 56,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                spacing: 12,
+                children: [
+                  SizedBox.square(
+                    dimension: 40,
+                    child: ServerCover(
+                      url: album.artUrl,
+                      radius: Tokens.rXs,
+                      seed: album.title,
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          album.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Tokens.body.copyWith(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          album.artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Tokens.body.copyWith(
+                            fontSize: 12.5,
+                            color: Tokens.fgDim,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    width: 56,
+                    child: Text(
+                      album.year == null ? '' : '${album.year}',
+                      style: Tokens.numeric.copyWith(
+                        fontSize: 12,
+                        color: Tokens.fgDim,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 112,
+                    child: Text(
+                      format?.label ?? '',
+                      style: Tokens.numeric.copyWith(
+                        fontSize: 11.5,
+                        color: Tokens.fgDim,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

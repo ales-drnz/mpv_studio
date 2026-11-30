@@ -22,3 +22,6 @@ class SambaTab extends StatelessWidget {
     );
   }
 }
+
+/// No share opens in a browser.
+Future<String?> savedSambaPlace() async => null;

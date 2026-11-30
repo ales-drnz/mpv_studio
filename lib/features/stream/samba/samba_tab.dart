@@ -467,3 +467,10 @@ String formatFileSize(int bytes) {
   }
   return '${b.toStringAsFixed(b >= 10 || u == 0 ? 0 : 1)} ${units[u]}';
 }
+
+/// The share the user last opened ("smb://nas/music"), or null.
+Future<String?> savedSambaPlace() async {
+  final login = await SambaLoginStore.shared.load();
+  if (login == null || login.host.isEmpty) return null;
+  return 'smb://${login.host}/${login.share}';
+}

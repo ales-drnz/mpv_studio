@@ -17,6 +17,40 @@ String describeStreamOptions(StreamOptions options) {
       '${options.protocol.label} ${options.effectiveTransport.label}';
 }
 
+/// [o] as one line, for [UiMemory].
+String encodeStreamOptions(StreamOptions o) => [
+  o.mode.name,
+  o.codec.name,
+  '${o.bitrateKbps}',
+  o.transport.name,
+  o.protocol.name,
+].join('|');
+
+/// The options [encodeStreamOptions] wrote, or null for anything else.
+StreamOptions? decodeStreamOptions(String? line) {
+  final p = line?.split('|');
+  if (p == null || p.length != 5) return null;
+  final mode = PlaybackMode.values.asNameMap()[p[0]];
+  final codec = TranscodeCodec.values.asNameMap()[p[1]];
+  final rate = int.tryParse(p[2]);
+  final transport = StreamTransport.values.asNameMap()[p[3]];
+  final protocol = StreamProtocol.values.asNameMap()[p[4]];
+  if (mode == null ||
+      codec == null ||
+      rate == null ||
+      transport == null ||
+      protocol == null) {
+    return null;
+  }
+  return StreamOptions(
+    mode: mode,
+    codec: codec,
+    bitrateKbps: rate,
+    transport: transport,
+    protocol: protocol,
+  );
+}
+
 /// The playback options of [server] behind a button that sums them up
 /// ("Direct play", "Opus 128 kbps, HLS"): direct play or a transcode, and
 /// for a transcode its codec, bitrate, protocol and container, in a
@@ -28,11 +62,16 @@ class StreamOptionsButton extends StatefulWidget {
     required this.server,
     required this.options,
     required this.onChanged,
+    this.trigger,
   });
 
   final MediaServer server;
   final StreamOptions options;
   final ValueChanged<StreamOptions> onChanged;
+
+  /// What opens the popover, instead of the outlined button: given
+  /// whether it is open and the toggle.
+  final Widget Function(bool open, VoidCallback toggle)? trigger;
 
   @override
   State<StreamOptionsButton> createState() => _StreamOptionsButtonState();
@@ -68,15 +107,21 @@ class _StreamOptionsButtonState extends State<StreamOptionsButton> {
         ),
       ],
     ),
-    child: OutlinedButton.icon(
-      onPressed: _popover.toggle,
-      icon: const Icon(Icons.tune_rounded, size: 20),
-      label: Text(describeStreamOptions(widget.options)),
-      style: OutlinedButton.styleFrom(
-        minimumSize: Size(0, controlHeightOf(context)),
-        padding: const EdgeInsets.symmetric(horizontal: Tokens.s16),
-      ),
-    ),
+    child: widget.trigger != null
+        ? ListenableBuilder(
+            listenable: _popover,
+            builder: (context, _) =>
+                widget.trigger!(_popover.isOpen, _popover.toggle),
+          )
+        : OutlinedButton.icon(
+            onPressed: _popover.toggle,
+            icon: const Icon(Icons.tune_rounded, size: 20),
+            label: Text(describeStreamOptions(widget.options)),
+            style: OutlinedButton.styleFrom(
+              minimumSize: Size(0, controlHeightOf(context)),
+              padding: const EdgeInsets.symmetric(horizontal: Tokens.s16),
+            ),
+          ),
   );
 }
 

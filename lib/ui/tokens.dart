@@ -64,6 +64,11 @@ class Tokens {
   static Color get onAccentRed =>
       Palette.active.isDark ? const Color(0xFFB3261E) : const Color(0xFFFFB4AB);
 
+  /// A dark veil for a button over a cover (an album's menu), and its
+  /// ink: the same on any cover, in both themes.
+  static Color get coverScrim => const Color(0x99141619);
+  static Color get onScrim => const Color(0xFFFFFFFF);
+
   /// A soft disc on the accent (the selection toolbar's close button).
   static Color get onAccentWash => const Color(0x2E7F7F7F);
   static Color get tonal => Palette.active.tonal;

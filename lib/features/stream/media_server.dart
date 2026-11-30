@@ -181,6 +181,202 @@ class ServerAlbum {
   });
 }
 
+/// An artist of a library.
+@immutable
+class ServerArtist {
+  const ServerArtist({required this.id, required this.name, this.artUrl});
+
+  final String id;
+  final String name;
+  final String? artUrl;
+}
+
+/// A playlist of a library.
+@immutable
+class ServerPlaylist {
+  const ServerPlaylist({
+    required this.id,
+    required this.name,
+    this.trackCount,
+    this.duration,
+    this.artUrl,
+  });
+
+  final String id;
+  final String name;
+  final int? trackCount;
+  final Duration? duration;
+  final String? artUrl;
+}
+
+/// A genre of a library: its name, and the server's own key for it
+/// (Plex filters by a tag id).
+@immutable
+class ServerGenre {
+  const ServerGenre(this.name, {String? key}) : key = key ?? name;
+
+  final String name;
+  final String key;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ServerGenre && other.key == key && other.name == name;
+
+  @override
+  int get hashCode => Object.hash(name, key);
+}
+
+/// How a library's albums are ordered.
+enum AlbumSort {
+  recentlyAdded('Recently added'),
+  name('Name'),
+  artist('Artist'),
+  year('Year');
+
+  final String label;
+  const AlbumSort(this.label);
+}
+
+/// What a library's album listing keeps: the user's favourites, one
+/// genre, one year. Lossless and hi-res are decided from the
+/// [MediaServer.fetchAlbumFormats] index, on the app's side.
+@immutable
+class AlbumFilter {
+  const AlbumFilter({this.favourites = false, this.genre, this.year});
+
+  final bool favourites;
+  final ServerGenre? genre;
+  final int? year;
+
+  static const none = AlbumFilter();
+
+  @override
+  bool operator ==(Object other) =>
+      other is AlbumFilter &&
+      other.favourites == favourites &&
+      other.genre == genre &&
+      other.year == year;
+
+  @override
+  int get hashCode => Object.hash(favourites, genre, year);
+}
+
+/// The audio of a track or an album, as the library knows it before it
+/// plays: its codec, rate, depth or bitrate.
+@immutable
+class ServerFormat {
+  const ServerFormat({
+    required this.codec,
+    this.sampleRate,
+    this.bitDepth,
+    this.bitrateKbps,
+  });
+
+  /// mpv's spelling of the codec ("flac", "mp3", "alac").
+  final String codec;
+  final int? sampleRate;
+  final int? bitDepth;
+  final int? bitrateKbps;
+
+  static const _lossless = {
+    'flac',
+    'alac',
+    'wavpack',
+    'ape',
+    'tta',
+    'wav',
+    'aiff',
+    'pcm',
+    'dsd',
+  };
+
+  bool get lossless =>
+      _lossless.contains(codec.toLowerCase()) ||
+      codec.toLowerCase().startsWith('pcm');
+
+  /// A rate of 88.2 kHz or more.
+  bool get hiRes => lossless && (sampleRate ?? 0) >= 88200;
+
+  /// "FLAC 48/24", "FLAC 44.1", "MP3 320".
+  String get label {
+    final name = switch (codec.toLowerCase()) {
+      'mp3' => 'MP3',
+      'opus' => 'Opus',
+      'vorbis' => 'Vorbis',
+      'aac' => 'AAC',
+      'alac' => 'ALAC',
+      'wavpack' => 'WavPack',
+      final c => c.toUpperCase(),
+    };
+    if (lossless) {
+      final hz = sampleRate;
+      if (hz == null || hz <= 0) return name;
+      final k = hz / 1000;
+      final rate = k == k.roundToDouble() ? '${k.round()}' : '$k';
+      return bitDepth == null ? '$name $rate' : '$name $rate/$bitDepth';
+    }
+    return bitrateKbps == null ? name : '$name $bitrateKbps';
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ServerFormat &&
+      other.codec == codec &&
+      other.sampleRate == sampleRate &&
+      other.bitDepth == bitDepth &&
+      other.bitrateKbps == bitrateKbps;
+
+  @override
+  int get hashCode => Object.hash(codec, sampleRate, bitDepth, bitrateKbps);
+}
+
+/// The most common format of [formats] (an album's tracks), or null.
+ServerFormat? commonFormat(Iterable<ServerFormat> formats) {
+  final counts = <ServerFormat, int>{};
+  for (final f in formats) {
+    counts[f] = (counts[f] ?? 0) + 1;
+  }
+  if (counts.isEmpty) return null;
+  return counts.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+}
+
+/// How many of each a library holds.
+@immutable
+class LibraryCounts {
+  const LibraryCounts({
+    this.songs,
+    this.albums,
+    this.artists,
+    this.playlists,
+    this.favourites,
+  });
+
+  final int? songs;
+  final int? albums;
+  final int? artists;
+  final int? playlists;
+  final int? favourites;
+}
+
+/// Who and where a session is: the server's name and version, the user,
+/// the music library and its size.
+@immutable
+class ServerInfo {
+  const ServerInfo({
+    this.serverName,
+    this.version,
+    this.user,
+    this.library,
+    this.tracks,
+  });
+
+  final String? serverName;
+  final String? version;
+  final String? user;
+  final String? library;
+  final int? tracks;
+}
+
 /// One page of a library listing plus the server's total count.
 class LibraryPage<T> {
   final List<T> items;
@@ -238,19 +434,71 @@ abstract class MediaServer {
   /// A page of the user's songs. [query] empty browses all (sorted by
   /// title); non-empty finds the songs whose title, artist or album
   /// matches.
+  /// With [favourites], only the user's favourite songs.
   Future<LibraryPage<ServerTrack>> fetchTracks({
+    required int startIndex,
+    required int pageSize,
+    String query = '',
+    bool favourites = false,
+  });
+
+  /// A page of the user's albums in [sort] order, kept by [filter].
+  /// [query] non-empty finds the albums whose title or artist matches
+  /// (then by relevance, the order and the filter aside).
+  Future<LibraryPage<ServerAlbum>> fetchAlbums({
+    required int startIndex,
+    required int pageSize,
+    String query = '',
+    AlbumSort sort = AlbumSort.name,
+    AlbumFilter filter = AlbumFilter.none,
+  });
+
+  /// A page of the library's album artists, by name.
+  Future<LibraryPage<ServerArtist>> fetchArtists({
     required int startIndex,
     required int pageSize,
     String query = '',
   });
 
-  /// A page of the user's albums, sorted by title. [query] non-empty
-  /// finds the albums whose title or artist matches.
-  Future<LibraryPage<ServerAlbum>> fetchAlbums({
+  /// The albums of [artist], newest first.
+  Future<List<ServerAlbum>> fetchArtistAlbums(ServerArtist artist);
+
+  /// A page of the user's audio playlists, by name.
+  Future<LibraryPage<ServerPlaylist>> fetchPlaylists({
     required int startIndex,
     required int pageSize,
-    String query = '',
   });
+
+  /// The tracks of [playlist], in its order.
+  Future<List<ServerTrack>> fetchPlaylistTracks(ServerPlaylist playlist);
+
+  /// The genres of the library's albums, by name.
+  Future<List<ServerGenre>> fetchGenres();
+
+  /// The years the library's albums came out, newest first.
+  Future<List<int>> fetchYears();
+
+  /// How many songs, albums, artists, playlists and favourite songs.
+  Future<LibraryCounts> fetchCounts();
+
+  /// The server's name and version, the user, the library.
+  Future<ServerInfo> fetchInfo();
+
+  /// How long the server takes to answer a light request.
+  Future<Duration> ping() async {
+    final watch = Stopwatch()..start();
+    await pingOnce();
+    return watch.elapsed;
+  }
+
+  /// The light request [ping] times.
+  @protected
+  Future<void> pingOnce();
+
+  /// The format of every album the library knows the tracks of, by album
+  /// id: the most common format of its tracks. Read once a session (the
+  /// whole library's tracks, a few large pages) and kept.
+  Future<Map<String, ServerFormat>> fetchAlbumFormats();
 
   /// The tracks of [album], in disc and track order.
   Future<List<ServerTrack>> fetchAlbumTracks(ServerAlbum album);

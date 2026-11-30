@@ -11,6 +11,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
 import 'package:mpv_studio/features/queue/queue_details.dart';
+import 'package:mpv_studio/features/stream/library/library_board.dart';
+import 'package:mpv_studio/features/stream/media_server.dart';
+import 'package:mpv_studio/features/stream/stream_actions.dart';
 import 'package:mpv_studio/features/queue/queue_page.dart';
 import 'package:mpv_studio/shell/status_notes.dart';
 import 'package:mpv_studio/studio/playback_issues.dart';
@@ -30,6 +33,7 @@ import 'package:mpv_studio/ui/palette.dart';
 import 'package:mpv_studio/ui/theme.dart';
 
 import '../now_playing/playback_fake.dart';
+import '../stream/stream_fakes.dart';
 import 'board_data.dart';
 import '../support/demo_page.dart';
 import '../support/fake_engine.dart';
@@ -177,6 +181,8 @@ void main() {
     Size size = const Size(1440, 900),
     PlaybackFake? given,
     QueueDetails? details,
+    Widget? Function(Section s)? pageFor,
+    Map<String, Object> memory = const {},
   }) async {
     setStudioView(tester, size);
     usePalette(palette);
@@ -220,21 +226,23 @@ void main() {
           },
         ),
       ),
-      page: (s) => s == Section.nowPlaying
-          ? NowPlayingPage(
-              player: player,
-              favorites: FavoritesController(const {}),
-              onOpenFiles: () {},
-              onOpenStream: () {},
-            )
-          : s == Section.queue && details != null
-          ? QueueView(player: player, guard: unguarded, details: details)
-          : DemoPage(section: s),
+      page: (s) =>
+          pageFor?.call(s) ??
+          (s == Section.nowPlaying
+              ? NowPlayingPage(
+                  player: player,
+                  favorites: FavoritesController(const {}),
+                  onOpenFiles: () {},
+                  onOpenStream: () {},
+                )
+              : s == Section.queue && details != null
+              ? QueueView(player: player, guard: unguarded, details: details)
+              : DemoPage(section: s)),
     );
     addTearDown(router.dispose);
     await tester.pumpWidget(
       MapUiMemory(
-        values: {'dockOpen': dock, 'dockTab': dockTab},
+        values: {'dockOpen': dock, 'dockTab': dockTab, ...memory},
         child: MaterialApp.router(
           debugShowCheckedModeBanner: false,
           theme: AppTheme.of(palette, input: InputMode.pointer),
@@ -446,6 +454,100 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
     }
     await shot('queue-desktop-dark');
+  });
+
+  testWidgets('library dark: albums, lossless, the account popover', (
+    tester,
+  ) async {
+    const rows = [
+      ('Field Lines', 'Tessellate', 2024, 'flac', 48000, 24, 0),
+      ('Portrait in Jazz', 'Halvorsen Trio', 2019, 'flac', 96000, 24, 0),
+      ('Night Ferry', 'Juniper Avenue', 2022, 'flac', 44100, 16, 0),
+      ('Nordlys', 'Aurora Lind', 2021, 'flac', 44100, 16, 0),
+      ('Quiet Rooms', 'Ines Calder', 2018, 'alac', 44100, 24, 0),
+      ('Glass Harbour', 'Mara Okafor', 2023, 'flac', 96000, 24, 0),
+      ('Salt & Cedar', 'The Lowland Choir', 2020, 'flac', 192000, 24, 0),
+      ('Weather Systems', 'Orla Brennan', 2025, 'flac', 44100, 16, 0),
+      ('Tidal Clocks', 'Juniper Avenue', 2016, 'mp3', 0, 0, 320),
+      ('Mountains, Slowly', 'Kasper Moe', 2024, 'flac', 48000, 24, 0),
+      ('Blue Hour Sessions', 'Halvorsen Trio', 2015, 'flac', 44100, 16, 0),
+      ('Lumen', 'Tessellate', 2021, 'flac', 48000, 24, 0),
+      ('Kitchen Radio', 'Ines Calder', 2014, 'aac', 0, 0, 256),
+      ('Long Exposure', 'Mara Okafor', 2020, 'flac', 44100, 16, 0),
+      ('Fjordlight', 'Aurora Lind', 2019, 'flac', 96000, 24, 0),
+    ];
+    final jellyfin = FakeServer(
+      connected: true,
+      host: 'http://jellyfin.home.lan:8096',
+      albums: [
+        for (final (i, r) in rows.indexed)
+          ServerAlbum(id: 'al$i', title: r.$1, artist: r.$2, year: r.$3),
+      ],
+      formats: {
+        for (final (i, r) in rows.indexed)
+          'al$i': ServerFormat(
+            codec: r.$4,
+            sampleRate: r.$5 == 0 ? null : r.$5,
+            bitDepth: r.$6 == 0 ? null : r.$6,
+            bitrateKbps: r.$7 == 0 ? null : r.$7,
+          ),
+      },
+      counts: const LibraryCounts(
+        songs: 2418,
+        albums: 412,
+        artists: 186,
+        playlists: 23,
+        favourites: 57,
+      ),
+      info: const ServerInfo(
+        serverName: 'home-server',
+        version: '10.11.2',
+        user: 'marta',
+        library: 'Music',
+        tracks: 2418,
+      ),
+    );
+    final plex = FakeServer(
+      kind: ServerKind.plex,
+      host: 'http://studio-mini:32400',
+    );
+    final player = boardPlayer();
+    await pumpBoard(
+      tester,
+      section: Section.stream,
+      palette: Palette.dark,
+      dock: false,
+      given: player,
+      pageFor: (s) => s != Section.stream
+          ? null
+          : LibraryBoard(
+              jellyfin: jellyfin,
+              plex: plex,
+              actions: StreamActions(player: player, guard: unguarded),
+              favorites: FavoritesController(const {}),
+              samba: const SizedBox(),
+              sambaPlace: () async => 'smb://nas/music',
+              onManage: (_) {},
+            ),
+      memory: const {
+        'librarySource': 'jellyfin',
+        'libraryView.jellyfin': 'albums',
+        'libraryQuality.jellyfin': 'direct|aac|256|fmp4|hls',
+      },
+    );
+    await tester.tap(find.text('Lossless'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('home-server').last);
+    await tester.pump(const Duration(milliseconds: 300));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    final tile = tester.getCenter(find.text('Portrait in Jazz'));
+    await mouse.addPointer(location: tile - const Offset(0, 80));
+    await mouse.moveTo(tile - const Offset(0, 80));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await shot('library-desktop-dark');
   });
 
   testWidgets('now playing light, panel on Info', (tester) async {

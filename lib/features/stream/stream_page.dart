@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../shell/sections.dart';
 
 import '../../ui/widgets/studio_snack.dart';
 import '../../studio/player_scope.dart';
@@ -8,6 +11,7 @@ import '../../ui/widgets/controls.dart';
 import '../../ui/widgets/focus_ring.dart';
 import '../../shell/ui_memory.dart';
 import 'chapters_tab.dart';
+import 'library/library_board.dart';
 import 'favorites_controller.dart';
 import 'lab_tab.dart';
 import 'library/server_library_tab.dart';
@@ -235,8 +239,27 @@ class _StreamViewState extends State<StreamView> {
     StreamTab.samba => widget.samba ?? SambaTab(actions: widget.actions),
   };
 
+  /// The Library (the sources, not the Lab's tools) on a desktop: the
+  /// board's column of sources beside the open one.
+  bool get _board =>
+      widget.tabs.every((t) => t.isSource) &&
+      TransportPresence.of(context) &&
+      context.layout.isPointer;
+
   @override
   Widget build(BuildContext context) {
+    if (_board) {
+      return LibraryBoard(
+        jellyfin: widget.jellyfin,
+        plex: widget.plex,
+        actions: widget.actions,
+        favorites: widget.favorites,
+        samba: widget.samba ?? SambaTab(actions: widget.actions),
+        sambaPlace: widget.samba == null ? savedSambaPlace : null,
+        hasGlobalUserAgent: widget.hasGlobalUserAgent,
+        onManage: (_) => GoRouter.maybeOf(context)?.go(Section.settings.path),
+      );
+    }
     final layout = context.layout;
     final selected = _tab;
     _visited.add(selected);
