@@ -1732,6 +1732,29 @@ void main() {
     await tester.pump(const Duration(seconds: 9));
   });
 
+  testWidgets('phone track info dark', (tester) async {
+    await pumpBoard(
+      tester,
+      section: Section.nowPlaying,
+      palette: Palette.dark,
+      dock: false,
+      size: const Size(412, 915),
+      padding: const EdgeInsets.only(top: 32, bottom: 12),
+      input: InputMode.touch,
+      given: phonePlayer(),
+    );
+    await tester.tap(find.byTooltip('More actions').first);
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await tester.tap(find.text('Track info').last);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await shot('phone-track-info-dark');
+    await tester.pump(const Duration(seconds: 9));
+  });
+
   testWidgets('now playing light, panel on Info', (tester) async {
     await pumpBoard(
       tester,

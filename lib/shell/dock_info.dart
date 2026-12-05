@@ -29,7 +29,12 @@ class DockInfo extends StatefulWidget {
     required this.player,
     this.loudnessSeed,
     this.details,
+    this.builder,
   });
+
+  /// Lays the cards out instead of the panel's list (the phone's Track
+  /// info page).
+  final Widget Function(BuildContext context, List<InfoCard> cards)? builder;
 
   /// What the engine read of the queue's entries, for a selection's
   /// summary.
@@ -283,6 +288,7 @@ class DockInfoState extends State<DockInfo> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.builder case final b?) return b(context, cards());
     final picked = QueueSelectionScope.maybeOf(context)?.value ?? const [];
     if (picked.isNotEmpty) {
       return ValueListenableBuilder(
@@ -296,7 +302,7 @@ class DockInfoState extends State<DockInfo> {
     }
     return ListView(
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-      children: [for (final c in cards()) _Card(c)],
+      children: [for (final c in cards()) InfoCardView(c)],
     );
   }
 
@@ -307,23 +313,29 @@ extension on String {
   String ifEmpty(String other) => isEmpty ? other : this;
 }
 
-class _Card extends StatelessWidget {
-  const _Card(this.card);
+/// A card of the Info tab: its title and note, its rows, the box of a
+/// long value. On a [phone] the board's larger rows (32 high, 14 and 13)
+/// and [actions] under the box.
+class InfoCardView extends StatelessWidget {
+  const InfoCardView(this.card, {super.key, this.phone = false, this.actions});
 
   final InfoCard card;
+  final bool phone;
+  final Widget? actions;
 
   @override
   Widget build(BuildContext context) {
     final head = Tokens.label.copyWith(
-      fontSize: 11.5,
+      fontSize: phone ? 12.5 : 11.5,
       fontWeight: FontWeight.w600,
       color: Tokens.fgFaint,
     );
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: EdgeInsets.only(bottom: phone ? 0 : 8),
       padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
       decoration: ShapeDecoration(
-        color: Tokens.surface,
+        // A phone's page sits on the chrome: white on white in light.
+        color: phone ? Tokens.cardOnChrome : Tokens.surface,
         shape: Tokens.shape(Tokens.rMd),
       ),
       child: Column(
@@ -334,33 +346,39 @@ class _Card extends StatelessWidget {
             child: Row(
               children: [
                 Semantics(header: true, child: Text(card.title, style: head)),
-                const Spacer(),
-                if (card.note case (final text, final color)) ...[
-                  // A coloured note says a state: a dot before it.
-                  if (color != Tokens.fgFaint) ...[
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        color: color,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  Flexible(
-                    child: Text(
-                      text,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Tokens.numeric.copyWith(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        color: color,
-                      ),
+                // The note at the end of the head, as the board's.
+                if (card.note case (final text, final color))
+                  Expanded(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        // A coloured note says a state: a dot before it.
+                        if (color != Tokens.fgFaint) ...[
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: color,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Flexible(
+                          child: Text(
+                            text,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Tokens.numeric.copyWith(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: color,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
               ],
             ),
           ),
@@ -368,7 +386,7 @@ class _Card extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: SizedBox(
-                height: 30,
+                height: phone ? 32 : 30,
                 child: Row(
                   children: [
                     SizedBox(
@@ -376,7 +394,7 @@ class _Card extends StatelessWidget {
                       child: Text(
                         k,
                         style: Tokens.body.copyWith(
-                          fontSize: 13,
+                          fontSize: phone ? 14 : 13,
                           color: Tokens.fgDim,
                         ),
                       ),
@@ -388,7 +406,8 @@ class _Card extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.end,
                         style: Tokens.numeric.copyWith(
-                          fontSize: 12.5,
+                          fontSize: phone ? 13 : 12.5,
+                          fontWeight: phone ? FontWeight.w400 : null,
                           color: Tokens.fg,
                         ),
                       ),
@@ -399,21 +418,32 @@ class _Card extends StatelessWidget {
             ),
           if (card.box case final b?)
             Container(
-              margin: const EdgeInsets.fromLTRB(8, 2, 8, 6),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              margin: phone
+                  ? const EdgeInsets.fromLTRB(8, 2, 8, 8)
+                  : const EdgeInsets.fromLTRB(8, 2, 8, 6),
+              padding: phone
+                  ? const EdgeInsets.symmetric(horizontal: 12, vertical: 10)
+                  : const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: ShapeDecoration(
-                color: Tokens.inset,
-                shape: Tokens.shape(10),
+                // On the phone's card: where it shares the inset's tone
+                // (light), the box takes the white back.
+                color: phone && Tokens.cardOnChrome == Tokens.inset
+                    ? Tokens.surface
+                    : Tokens.inset,
+                shape: Tokens.shape(phone ? Tokens.rSm : 10),
               ),
               child: SelectableText(
                 b,
                 style: Tokens.numeric.copyWith(
-                  fontSize: 11.5,
+                  fontSize: phone ? 12 : 11.5,
+                  fontWeight: phone ? FontWeight.w500 : null,
                   height: 1.5,
                   color: Tokens.fgDim,
                 ),
               ),
             ),
+          if (actions case final a?)
+            Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 2), child: a),
         ],
       ),
     );
@@ -535,7 +565,7 @@ class SelectionInfo extends StatelessWidget {
             ],
           ),
         ),
-        _Card((
+        InfoCardView((
           title: 'Selection',
           note: null,
           rows: [
@@ -625,7 +655,7 @@ class SelectionInfo extends StatelessWidget {
                 child: Row(
                   spacing: 8,
                   children: [
-                    _SmallButton(
+                    InfoButton(
                       glyph: Glyphs.copy,
                       label: 'Copy locations',
                       tonal: true,
@@ -634,7 +664,7 @@ class SelectionInfo extends StatelessWidget {
                       ),
                     ),
                     if (reveal != null)
-                      _SmallButton(
+                      InfoButton(
                         glyph: Glyphs.folder,
                         label: 'Show in folder',
                         onTap: () => reveal(picked.first.uri),
@@ -658,8 +688,9 @@ class SelectionInfo extends StatelessWidget {
 
 /// A small button of the panel: 32 high, its icon and label; tonal, or
 /// plain text.
-class _SmallButton extends StatelessWidget {
-  const _SmallButton({
+class InfoButton extends StatelessWidget {
+  const InfoButton({
+    super.key,
     required this.glyph,
     required this.label,
     required this.onTap,

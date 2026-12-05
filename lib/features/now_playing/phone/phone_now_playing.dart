@@ -1,8 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../../shell/dock_info.dart';
+import '../../../shell/sections.dart';
 import '../../../studio/playback_issues.dart';
 import '../../../ui/glyphs.dart';
 import '../../../ui/layout/adaptive_menu.dart';
@@ -10,12 +14,15 @@ import '../../../ui/tokens.dart';
 import '../../../ui/widgets/button_group.dart';
 import '../../../util/duration_format.dart';
 import '../../../ui/widgets/controls/board_rows.dart';
+import '../../../ui/widgets/escape_closes.dart';
 import '../../../ui/widgets/focus_ring.dart';
+import '../../../ui/widgets/studio_snack.dart';
 import '../../../util/delivery.dart';
 import '../../../util/reactive.dart';
 import '../../stream/favorites_controller.dart';
 import '../../stream/media_server.dart';
 import '../playback_scope.dart';
+import '../track_identity.dart';
 import '../transport_actions.dart';
 import '../widgets/cover_art.dart';
 import '../widgets/double_tap_seek.dart';
@@ -25,6 +32,7 @@ import '../widgets/speed_pitch.dart';
 
 part 'phone_controls.dart';
 part 'phone_seek.dart';
+part 'phone_track_info.dart';
 
 /// The phone's full-screen Now Playing, as the design board draws it: a
 /// top bar (close, where it plays from, a menu), the cover in the
@@ -527,9 +535,9 @@ class _Chip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
+    // No alignment: in a Wrap it would stretch the chip to the line.
     height: 24,
     padding: const EdgeInsets.symmetric(horizontal: 10),
-    alignment: Alignment.center,
     decoration: ShapeDecoration(
       color: Tokens.surface3,
       shape: Tokens.shape(Tokens.rXs),

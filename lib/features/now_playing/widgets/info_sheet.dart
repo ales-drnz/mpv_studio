@@ -11,6 +11,7 @@ import '../../../ui/widgets/section_header.dart';
 import '../../../util/reactive.dart';
 import '../playback_scope.dart';
 import '../track_identity.dart';
+import '../phone/phone_now_playing.dart' show PhoneTrackInfo;
 
 /// Asks the shell to show the track report in its side panel; an
 /// enabled action answers true when it did.
@@ -30,10 +31,16 @@ Future<void> openTrackInfo(BuildContext context) async {
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
       settings: const RouteSettings(name: 'track-info'),
-      builder: (context) => TrackInfoPage(
-        player: scope.player,
-        loudnessSeed: scope.loudnessSeed?.call(),
-      ),
+      // A phone has the design board's page.
+      builder: (context) => context.layout.isCompact
+          ? PhoneTrackInfo(
+              player: scope.player,
+              loudnessSeed: scope.loudnessSeed?.call(),
+            )
+          : TrackInfoPage(
+              player: scope.player,
+              loudnessSeed: scope.loudnessSeed?.call(),
+            ),
     ),
   );
 }
