@@ -25,7 +25,12 @@ void main() {
   testWidgets('a short strip keeps the keyboard out of its settings', (
     tester,
   ) async {
-    await pumpPlayback(tester, playingTrack(), size: studioSize('412x915'));
+    // A small tablet standing up: a phone's page has no spectrum.
+    await pumpPlayback(
+      tester,
+      playingTrack(),
+      size: const StudioSize('640x800', 640, 800),
+    );
     final strip = tester.getSize(find.byType(SpectrumCurve));
     expect(strip.height, lessThan(SpectrumCurve.labelledHeight));
     for (var i = 0; i < 40; i++) {

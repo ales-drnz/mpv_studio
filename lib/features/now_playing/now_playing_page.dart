@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../shell/mobile_shell.dart';
 import '../../shell/sections.dart';
 import '../../shell/ui_memory.dart';
 import '../onboarding/onboarding.dart';
@@ -15,12 +16,14 @@ import '../onboarding/welcome_stage.dart';
 import '../queue/queue_controller.dart';
 import '../../studio/playback_issues.dart';
 import '../../ui/layout/layout.dart';
+import '../../ui/glyphs.dart';
 import '../../ui/tokens.dart';
 import '../../ui/widgets/resize_handle.dart';
 import '../../util/media_import.dart';
 import '../../util/reactive.dart';
 import '../../studio/player_scope.dart';
 import '../stream/favorites_controller.dart';
+import 'phone/phone_now_playing.dart';
 import 'playback_scope.dart';
 import 'transport_actions.dart';
 import 'widgets/board_parts.dart';
@@ -262,6 +265,12 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
           if (_transportBar && (pl.items.isEmpty || asked)) {
             return _welcome(context, pl);
           }
+          // A phone: the design board's full-screen page, with its own
+          // top bar (the shell's close arrow in it).
+          if (!_transportBar) {
+            final phone = _phone(context, pl);
+            if (phone != null) return phone;
+          }
           if (pl.current == null) {
             // The header sits where it will once a track plays, so it does
             // not jump when the first one starts.
@@ -308,6 +317,47 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
           );
         },
       ),
+    );
+  }
+
+  /// The phone's page, or null where the window is not a phone's (wide,
+  /// or a phone on its side): the board's [PhoneNowPlaying] while a track
+  /// is on; the empty state under the close arrow while none is.
+  Widget? _phone(BuildContext context, Playlist pl) {
+    final size = MediaQuery.sizeOf(context);
+    if (WidthClass.of(size.width) != WidthClass.compact ||
+        _shapeFor(size) == _Shape.side) {
+      return null;
+    }
+    final close = CloseNowPlaying.of(context);
+    if (pl.current != null) {
+      return PhoneNowPlaying(onClose: close, favorites: widget.favorites);
+    }
+    final scope = PlaybackScope.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(Tokens.s4),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: PhoneIconButton(
+              glyph: Glyphs.chevronDown,
+              tooltip: 'Close Now Playing',
+              onTap: close,
+            ),
+          ),
+        ),
+        Expanded(
+          child: EmptyPlayback(
+            onOpenFiles: _openFiles,
+            onOpenStream: _openStream,
+            onPlayQueue: pl.items.isEmpty
+                ? null
+                : () => scope.guard(() => scope.player.jump(0)),
+          ),
+        ),
+      ],
     );
   }
 

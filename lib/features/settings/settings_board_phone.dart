@@ -196,14 +196,13 @@ extension _PhonePages on _SettingsBoardState {
         child: Row(
           spacing: 4,
           children: [
-            if (!list)
-              _PhoneIconButton(
-                glyph: Glyphs.backSys,
-                tooltip: 'Back',
-                onTap: _phoneBack,
-              )
-            else
-              const SizedBox(width: 12),
+            // On the list the arrow goes back to More, where Settings
+            // was opened from.
+            _PhoneIconButton(
+              glyph: Glyphs.backSys,
+              tooltip: list ? 'Back to More' : 'Back',
+              onTap: list ? _toMore : _phoneBack,
+            ),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.only(left: 4),
@@ -235,6 +234,19 @@ extension _PhonePages on _SettingsBoardState {
         ),
       ),
     );
+  }
+
+  /// Opens More again from the list, and goes where it is left for.
+  Future<void> _toMore() async {
+    final shell = StatefulNavigationShell.maybeOf(context);
+    final picked = await openMorePage(
+      context,
+      current: Section.settings,
+      sections: Section.phoneMore,
+    );
+    if (picked != null && picked != Section.settings) {
+      shell?.goBranch(picked.index);
+    }
   }
 
   void _startPhoneSearch() {

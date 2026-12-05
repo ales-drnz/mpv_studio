@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
+import 'package:mpv_studio/shell/nav_parts.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/widgets/controls/phone_rows.dart';
 
@@ -56,6 +57,15 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Back'));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.bySemanticsLabel(RegExp('^General,')), findsOneWidget);
+    await end(tester);
+  });
+
+  testWidgets('the list\'s arrow goes back to More', (tester) async {
+    await pump(tester);
+    expect(find.byType(MorePage), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Back to More'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MorePage), findsOneWidget);
     await end(tester);
   });
 

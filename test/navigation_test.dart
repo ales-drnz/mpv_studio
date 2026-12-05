@@ -86,7 +86,8 @@ void main() {
       expect(find.text('page nowPlaying'), findsOneWidget);
       expect(find.text('More'), findsNothing, reason: 'no tab bar');
       expect(find.byKey(const ValueKey('mini')), findsNothing);
-      await tester.tap(find.byTooltip('Close Now Playing'));
+      // The shell hands its close to the page, which draws the arrow.
+      CloseNowPlaying.of(tester.element(find.text('page nowPlaying')))!();
       await tester.pumpAndSettle();
       expect(find.text('page stream'), findsOneWidget);
       expect(find.text('More'), findsOneWidget);
@@ -109,8 +110,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('page engine'), findsOneWidget);
       expect(find.text('Engine'), findsNothing, reason: 'page closed');
-      // The More tab now shows the Engine icon.
-      expect(find.byIcon(Section.engine.activeIcon), findsOneWidget);
+      // The More tab is the active one.
+      expect(
+        tester.widget<PhoneTab>(find.widgetWithText(PhoneTab, 'More')).active,
+        isTrue,
+      );
 
       // Back on the More page closes it and stays where it was.
       await tester.tap(find.text('More'));

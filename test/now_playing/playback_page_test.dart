@@ -354,10 +354,11 @@ void main() {
       tester,
     ) async {
       final player = playingTrack();
+      // A tall tablet: a phone's page has no waveform.
       await _pumpPage(
         tester,
         player,
-        size: const Size(412, 915),
+        size: const Size(800, 1280),
         input: InputMode.touch,
       );
       final meter = tester.getRect(
@@ -465,7 +466,8 @@ void main() {
   });
 
   testWidgets('the wheel pans a zoomed waveform, not the page', (tester) async {
-    await _pumpPage(tester, playingTrack(), size: const Size(412, 600));
+    // A small tablet's column: a phone's page has no waveform.
+    await _pumpPage(tester, playingTrack(), size: const Size(640, 800));
     final page = tester.state<ScrollableState>(
       find
           .descendant(
@@ -504,26 +506,25 @@ void main() {
     tester,
   ) async {
     await pumpPlayback(tester, playingTrack(), size: studioSize('360x780'));
-    for (final tip in [
-      'Previous (long press to force)',
-      'Back 10 s',
-      'Forward 10 s',
-      'Next (long press to force)',
-      'Shuffle off',
-      'Stop',
-      'Repeat off',
-      'Undo last seek',
+    for (final name in [
+      'Close Now Playing',
+      'More actions',
+      'Previous track',
+      'Play',
+      'Next track',
+      'Shuffle',
+      'Repeat',
       'Speed and pitch',
-      'Track and playback info',
+      'A-B loop',
     ]) {
       final size = tester.getSize(
         find.descendant(
-          of: find.byTooltip(tip),
+          of: find.bySemanticsLabel(name),
           matching: find.byType(InkWell),
         ),
       );
-      expect(size.width, greaterThanOrEqualTo(48), reason: tip);
-      expect(size.height, greaterThanOrEqualTo(48), reason: tip);
+      expect(size.width, greaterThanOrEqualTo(48), reason: name);
+      expect(size.height, greaterThanOrEqualTo(48), reason: name);
     }
   });
 
@@ -583,7 +584,8 @@ void main() {
       await _pumpPage(
         tester,
         playingTrack(),
-        size: const Size(360, 780),
+        // A tall tablet: a phone's page has no waveform.
+        size: const Size(800, 1280),
         input: InputMode.touch,
       );
       final bar = find.byType(WaveformScrollBar);

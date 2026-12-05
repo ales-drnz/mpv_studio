@@ -2,8 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../shell/command_palette.dart' show KeyCap;
+import '../../shell/nav_parts.dart' show openMorePage;
+import '../../shell/sections.dart';
 import '../../shell/status_notes.dart';
 import '../../studio/app_settings.dart';
 import '../../ui/glyphs.dart';

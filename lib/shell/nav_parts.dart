@@ -370,24 +370,10 @@ class MoreDestination extends StatelessWidget {
   final double indicatorWidth;
 
   Future<void> _open(BuildContext context) async {
-    final picked = await Navigator.of(context, rootNavigator: true).push(
-      PageRouteBuilder<Section>(
-        settings: const RouteSettings(name: 'more'),
-        transitionDuration: Tokens.motion(context, Tokens.motionLong),
-        reverseTransitionDuration: Tokens.motion(context, Tokens.motionMedium),
-        pageBuilder: (context, _, _) =>
-            MorePage(current: section, sections: sections),
-        transitionsBuilder: (context, animation, _, child) => FadeTransition(
-          opacity: animation,
-          child: SlideTransition(
-            position: Tween(
-              begin: const Offset(0.08, 0),
-              end: Offset.zero,
-            ).chain(CurveTween(curve: Curves.easeOutCubic)).animate(animation),
-            child: child,
-          ),
-        ),
-      ),
+    final picked = await openMorePage(
+      context,
+      current: section,
+      sections: sections,
     );
     if (picked != null) onSelect(picked);
   }
@@ -493,3 +479,29 @@ class _MoreList extends StatelessWidget {
     );
   }
 }
+
+/// Opens the [MorePage] of [sections] over the app, [current] marked; it
+/// gives the section picked there, or null when closed.
+Future<Section?> openMorePage(
+  BuildContext context, {
+  required Section current,
+  required List<Section> sections,
+}) => Navigator.of(context, rootNavigator: true).push(
+  PageRouteBuilder<Section>(
+    settings: const RouteSettings(name: 'more'),
+    transitionDuration: Tokens.motion(context, Tokens.motionLong),
+    reverseTransitionDuration: Tokens.motion(context, Tokens.motionMedium),
+    pageBuilder: (context, _, _) =>
+        MorePage(current: current, sections: sections),
+    transitionsBuilder: (context, animation, _, child) => FadeTransition(
+      opacity: animation,
+      child: SlideTransition(
+        position: Tween(
+          begin: const Offset(0.08, 0),
+          end: Offset.zero,
+        ).chain(CurveTween(curve: Curves.easeOutCubic)).animate(animation),
+        child: child,
+      ),
+    ),
+  ),
+);

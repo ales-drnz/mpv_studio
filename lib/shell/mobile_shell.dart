@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../ui/layout/layout.dart';
 import '../ui/tokens.dart';
-import '../ui/widgets/round_icon_button.dart';
-import '../ui/widgets/scroll_fade.dart';
+import '../ui/glyphs.dart';
+import '../ui/widgets/focus_ring.dart';
+import 'section_badge.dart';
 import 'nav_parts.dart';
 import 'sections.dart';
 import 'snack_clearance.dart';
@@ -20,8 +21,9 @@ import 'snack_clearance.dart';
 /// The bar has a tab per [Section.phoneTabs] and a More tab that opens a
 /// page with the [Section.phoneMore] sections. Now Playing has no tab: it
 /// opens full screen from the mini-player, with neither the bar nor the
-/// mini-player, and its arrow ([onClose]) or Back goes back to the
-/// section it came from. [miniPlayer], when given, floats right
+/// mini-player, and its arrow ([onClose], handed to the page as
+/// [CloseNowPlaying]: the page draws it in its own top bar) or Back goes
+/// back to the section it came from. [miniPlayer], when given, floats right
 /// above the bar and moves with it: the body runs on under it, so the page
 /// shows around and behind its card, and the shell hands its height to the
 /// pages as [FloatingChrome], so they end their content above it.
@@ -97,84 +99,71 @@ class _MobileShellState extends State<MobileShell> {
     // The top and sides are inset normally, but NOT the bottom: the tab bar itself
     // fills the bottom inset (home indicator) with its own surface so it reads
     // as continuous to the screen edge.
-    return SafeArea(
-      bottom: false,
-      child: Stack(
-        children: [
-          // Body fills the whole area, reserving the bottom for the keyboard
-          // or the tab bar so a bottom-anchored input lifts above the
-          // keyboard while the bar below stays put.
-          Positioned.fill(
-            child: Padding(
-              padding: EdgeInsets.only(bottom: bottomReserve),
-              // Read below the SafeArea, so the consumed top and side
-              // insets stay consumed; the bottom inset belongs to the tab
-              // bar and the keyboard to this shell, so the body sees neither.
-              child: Builder(
-                builder: (inner) => MediaQuery(
-                  data: MediaQuery.of(inner)
-                      .removePadding(removeBottom: true)
-                      .removeViewInsets(removeBottom: true),
-                  child: FloatingChrome(
-                    height: floating,
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: widget.body,
+    // The board's phone: the whole screen in the chrome tone.
+    return ColoredBox(
+      color: Tokens.surface2,
+      child: SafeArea(
+        bottom: false,
+        child: Stack(
+          children: [
+            // Body fills the whole area, reserving the bottom for the keyboard
+            // or the tab bar so a bottom-anchored input lifts above the
+            // keyboard while the bar below stays put.
+            Positioned.fill(
+              child: Padding(
+                padding: EdgeInsets.only(bottom: bottomReserve),
+                // Read below the SafeArea, so the consumed top and side
+                // insets stay consumed; the bottom inset belongs to the tab
+                // bar and the keyboard to this shell, so the body sees neither.
+                child: Builder(
+                  builder: (inner) => MediaQuery(
+                    data: MediaQuery.of(inner)
+                        .removePadding(removeBottom: true)
+                        .removeViewInsets(removeBottom: true),
+                    child: CloseNowPlaying(
+                      onClose: widget.onClose,
+                      child: FloatingChrome(
+                        height: floating,
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: widget.body,
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-          if (_fullScreen)
-            Positioned(
-              top: Tokens.s8,
-              left: Tokens.s8,
-              child: RoundIconButton(
-                icon: Icons.keyboard_arrow_down_rounded,
-                tooltip: 'Close Now Playing',
-                onTap: widget.onClose,
-              ),
-            ),
-          // Tab bar pinned to the screen bottom: the keyboard overlays it
-          // instead of pushing it up.
-          if (!_fullScreen)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              // Toasts float above the bar and the mini-player.
-              child: SnackObstacle(
-                edge: SnackEdge.bottom,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Only its card paints: the page shows around it,
-                    // fading into the page background towards the tab bar
-                    // so rows passing behind the margins stay quiet.
-                    if (widget.miniPlayer != null)
+            // Tab bar pinned to the screen bottom: the keyboard overlays it
+            // instead of pushing it up.
+            if (!_fullScreen)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                // Toasts float above the bar and the mini-player.
+                child: SnackObstacle(
+                  edge: SnackEdge.bottom,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Only its card paints: the page shows around it.
+                      if (widget.miniPlayer != null)
+                        KeyedSubtree(key: _miniKey, child: widget.miniPlayer!),
                       KeyedSubtree(
-                        key: _miniKey,
-                        child: Stack(
-                          children: [
-                            const Positioned.fill(child: BackgroundFade()),
-                            widget.miniPlayer!,
-                          ],
+                        key: _tabBarKey,
+                        child: _TabBar(
+                          section: widget.section,
+                          onSelect: widget.onSelect,
                         ),
                       ),
-                    KeyedSubtree(
-                      key: _tabBarKey,
-                      child: _TabBar(
-                        section: widget.section,
-                        onSelect: widget.onSelect,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -190,35 +179,167 @@ class _TabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // A tonal bar, no hairline: its fill runs on into the home-indicator
-    // inset so it reads as continuous to the screen edge.
+    // The board's bar: 80 high in the chrome tone under a hairline, its
+    // fill running on into the home-indicator inset.
     final bottomInset = MediaQuery.of(context).viewPadding.bottom;
-    return Container(
-      color: Tokens.surface2,
-      padding: EdgeInsets.only(top: Tokens.s8, bottom: Tokens.s8 + bottomInset),
-      child: Row(
-        children: [
-          for (final (i, s) in Section.phoneTabs.indexed)
-            Expanded(
-              child: SectionDestination(
-                section: s,
-                active: s == section,
-                onTap: () => onSelect(s),
-                indicatorWidth: 64,
-                semanticsValue: 'Tab ${i + 1} of $_tabCount',
-              ),
+    final more = Section.phoneMore.contains(section);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(height: 1, child: ColoredBox(color: Tokens.line)),
+        ColoredBox(
+          color: Tokens.surface2,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              Tokens.s8,
+              11,
+              Tokens.s8,
+              math.max(Tokens.s16, bottomInset + Tokens.s4),
             ),
-          Expanded(
-            child: MoreDestination(
-              section: section,
-              onSelect: onSelect,
-              sections: Section.phoneMore,
-              indicatorWidth: 64,
-              semanticsValue: 'tab $_tabCount of $_tabCount',
+            child: Row(
+              children: [
+                for (final (i, s) in Section.phoneTabs.indexed)
+                  Expanded(
+                    child: PhoneTab(
+                      glyph: s.glyph,
+                      label: s.shortLabel,
+                      tooltip: s.title,
+                      active: s == section,
+                      onTap: () => onSelect(s),
+                      semanticsValue: 'Tab ${i + 1} of $_tabCount',
+                    ),
+                  ),
+                Expanded(
+                  child: PhoneTab(
+                    glyph: Glyphs.more,
+                    label: 'More',
+                    active: more,
+                    badge: Section.console,
+                    onTap: () async {
+                      final picked = await openMorePage(
+                        context,
+                        current: section,
+                        sections: Section.phoneMore,
+                      );
+                      if (picked != null) onSelect(picked);
+                    },
+                    tooltip: 'More sections',
+                    semanticsValue: [
+                      if (more) section.title,
+                      'tab $_tabCount of $_tabCount',
+                    ].join(', '),
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
+        ),
+      ],
+    );
+  }
+}
+
+/// A tab of the phone's bar: a 64 by 32 pill (the accent while active)
+/// round the icon, the label under it.
+class PhoneTab extends StatelessWidget {
+  const PhoneTab({
+    super.key,
+    required this.glyph,
+    required this.label,
+    required this.active,
+    required this.onTap,
+    this.badge,
+    this.tooltip,
+    this.semanticsValue,
+  });
+
+  /// Said on a long press.
+  final String? tooltip;
+
+  final Glyph glyph;
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  /// The section whose error count rides on the icon.
+  final Section? badge;
+  final String? semanticsValue;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget icon = GlyphIcon(
+      glyph,
+      size: 20,
+      color: active ? Tokens.onAccent : Tokens.fgDim,
+    );
+    if (badge != null) icon = SectionBadge(section: badge!, child: icon);
+    // The label comes from the text, the focus and tap from the ink.
+    return Semantics(
+      selected: active,
+      button: true,
+      value: semanticsValue,
+      child: Tooltip(
+        message: tooltip ?? label,
+        excludeFromSemantics: true,
+        child: FocusRing(
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: onTap,
+              customBorder: Tokens.pill,
+              hoverColor: Tokens.accentWash,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: Tokens.s4,
+                children: [
+                  AnimatedContainer(
+                    duration: Tokens.motion(context, Tokens.motionMedium),
+                    curve: Curves.easeOutCubic,
+                    width: 64,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: ShapeDecoration(
+                      color: active
+                          ? Tokens.accent
+                          : Tokens.accent.withValues(alpha: 0),
+                      shape: Tokens.pill,
+                    ),
+                    child: icon,
+                  ),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textScaler: MediaQuery.textScalerOf(
+                      context,
+                    ).clamp(maxScaleFactor: 1.3),
+                    style: Tokens.label.copyWith(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: active ? Tokens.fg : Tokens.fgDim,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
+}
+
+/// How the phone's full-screen Now Playing closes: the shell hands it to
+/// the page, which draws the arrow in its top bar.
+class CloseNowPlaying extends InheritedWidget {
+  const CloseNowPlaying({super.key, this.onClose, required super.child});
+
+  final VoidCallback? onClose;
+
+  static VoidCallback? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<CloseNowPlaying>()?.onClose;
+
+  @override
+  bool updateShouldNotify(CloseNowPlaying old) => old.onClose != onClose;
 }

@@ -1663,6 +1663,59 @@ void main() {
     await tester.pump(const Duration(seconds: 9));
   });
 
+  /// The board's phone: Shuffle on, no repeat and no A-B, at 1.25×.
+  PlaybackFake phonePlayer() => boardPlayer()
+    ..emit(
+      (s) => PlayerState(
+        playback: PlaybackState(
+          playlist: s.playback.playlist,
+          duration: s.playback.duration,
+          position: s.playback.position,
+          seekable: true,
+          playWhenReady: true,
+          playing: true,
+          currentChapter: 1,
+          shuffle: true,
+        ),
+        settings: s.settings.copyWith(rate: 1.25),
+        file: s.file,
+        output: s.output,
+      ),
+    );
+
+  testWidgets('phone now playing dark: speed open', (tester) async {
+    await pumpBoard(
+      tester,
+      section: Section.nowPlaying,
+      palette: Palette.dark,
+      dock: false,
+      size: const Size(412, 915),
+      padding: const EdgeInsets.only(top: 32, bottom: 12),
+      input: InputMode.touch,
+      given: phonePlayer(),
+    );
+    await tester.tap(find.bySemanticsLabel('Speed and pitch'));
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await shot('phone-now-playing-dark');
+    await tester.pump(const Duration(seconds: 9));
+  });
+
+  testWidgets('phone frame dark: the mini player and the tabs', (tester) async {
+    await pumpBoard(
+      tester,
+      section: Section.stream,
+      palette: Palette.dark,
+      dock: false,
+      size: const Size(412, 915),
+      padding: const EdgeInsets.only(top: 32, bottom: 12),
+      input: InputMode.touch,
+    );
+    await shot('phone-frame-dark');
+    await tester.pump(const Duration(seconds: 9));
+  });
+
   testWidgets('now playing light, panel on Info', (tester) async {
     await pumpBoard(
       tester,

@@ -43,7 +43,12 @@ void main() {
   });
 
   testWidgets('a phone keeps one column', (tester) async {
-    await open(tester, '412x915');
+    // The phone's page has Track info in its menu.
+    await pumpPlayback(tester, playingTrack(), size: studioSize('412x915'));
+    await tester.tap(find.bySemanticsLabel('More actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Track info'));
+    await tester.pumpAndSettle();
     final source = tester.getRect(find.text('Source').last);
     final stream = tester.getRect(find.text('Stream').last);
     expect(stream.left, source.left);

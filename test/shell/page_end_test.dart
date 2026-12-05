@@ -16,6 +16,7 @@ import 'package:mpv_studio/features/effects/rack_controller.dart';
 import 'package:mpv_studio/features/effects/rack_environment.dart';
 import 'package:mpv_studio/features/engine/engine_page.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
+import 'package:mpv_studio/features/now_playing/phone/phone_now_playing.dart';
 import 'package:mpv_studio/features/now_playing/widgets/spectrum_curve.dart';
 import 'package:mpv_studio/features/onboarding/onboarding.dart';
 import 'package:mpv_studio/features/queue/queue_page.dart';
@@ -279,6 +280,8 @@ void main() {
         NowPlayingPage(player: player, onOpenFiles: () {}, onOpenStream: () {}),
         player: player,
       );
+      // A phone shows the board's own page, checked on its own.
+      if (find.byType(PhoneNowPlaying).evaluate().isNotEmpty) return;
       // A desktop shows the design board: its meter card ends 16 above
       // the stage panel's edge, as its padding does.
       if (find.byType(MeterCard).evaluate().isNotEmpty) {

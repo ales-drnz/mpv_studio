@@ -8,9 +8,10 @@ import '../features/now_playing/track_identity.dart';
 import '../features/now_playing/transport_actions.dart';
 import '../features/now_playing/widgets/cover_art.dart';
 import '../features/now_playing/widgets/transport_controls.dart'
-    show PlaybackBusy;
+    show PlaybackBusy, PlaybackWait;
 import '../studio/playback_issues.dart';
 import '../ui/layout/layout.dart';
+import '../ui/glyphs.dart';
 import '../ui/tokens.dart';
 import 'transport_bar.dart';
 import '../ui/widgets/studio_spinner.dart';
@@ -132,19 +133,21 @@ class MiniPlayer extends StatelessWidget {
     final compact = variant == MiniPlayerVariant.compact;
     final touch = context.layout.isTouch;
     // Shape contrast: a round cover (the logo's disc), a large accent
-    // circle for play, smaller tonal circles for the rest.
-    final cover = compact ? 40.0 : 48.0;
+    // circle for play, smaller tonal circles for the rest; the phone's
+    // card has the board's rounded square cover.
     final info = Row(
       children: [
         ExcludeSemantics(
           child: CoverArtView(
             player: player,
-            size: cover,
-            radius: Tokens.rPill,
+            size: 48,
+            radius: compact ? Tokens.rSm : Tokens.rPill,
           ),
         ),
         const SizedBox(width: Tokens.s12),
-        Expanded(child: _MiniTitle(player: player)),
+        Expanded(
+          child: _MiniTitle(player: player, board: compact),
+        ),
       ],
     );
     final infoArea = GestureDetector(
@@ -187,52 +190,62 @@ class MiniPlayer extends StatelessWidget {
     );
 
     if (compact) {
-      // A floating card (the card tone) above the tab bar, 8 from the
-      // screen edges and the bar, its progress a slim pill along its foot.
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(
-          Tokens.s8,
-          Tokens.s8,
-          Tokens.s8,
-          Tokens.s8,
-        ),
-        child: Material(
-          color: Tokens.surface,
-          shape: Tokens.shape(Tokens.rLg),
-          clipBehavior: Clip.antiAlias,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              Tokens.s8,
-              Tokens.s8,
-              Tokens.s8,
-              Tokens.s4,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(child: infoArea),
-                    const SizedBox(width: Tokens.s4),
-                    if (rack != null)
-                      FxBypassToggle(rack: rack!, compact: true),
-                    _PlayPause(player: player, guard: guard),
-                    RoundIconButton(
-                      icon: Icons.skip_next_rounded,
-                      tooltip: 'Next',
-                      onTap: () => _skip(context, forward: true),
+      // The board's phone card: 64 high in the raised tone, 8 from the
+      // screen edges and the tab bar, play a rounded square, the progress
+      // a 3 high line along its foot; none until something plays.
+      return Live<Playlist>(
+        stream: player.stream.playlist,
+        initial: player.state.playback.playlist,
+        builder: (context, pl) => pl.current == null
+            ? const SizedBox(width: double.infinity)
+            : Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  Tokens.s8,
+                  Tokens.s8,
+                  Tokens.s8,
+                  Tokens.s8,
+                ),
+                child: Material(
+                  color: Tokens.surface3,
+                  shape: Tokens.shape(20),
+                  clipBehavior: Clip.antiAlias,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 64),
+                    child: Stack(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            Tokens.s8,
+                            Tokens.s8,
+                            Tokens.s8,
+                            Tokens.s8,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(child: infoArea),
+                              const SizedBox(width: Tokens.s12),
+                              _PlayPause(
+                                player: player,
+                                guard: guard,
+                                board: true,
+                              ),
+                              _MiniNext(
+                                onTap: () => _skip(context, forward: true),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Positioned(
+                          left: Tokens.s16,
+                          right: Tokens.s16,
+                          bottom: 0,
+                          child: _ThinProgress(player: player),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: Tokens.s8),
-                  child: MiniProgressBar(player: player, guard: guard),
-                ),
-              ],
-            ),
-          ),
-        ),
+              ),
       );
     }
 
@@ -649,7 +662,10 @@ class MiniProgressBar extends StatelessWidget {
 
 class _MiniTitle extends StatelessWidget {
   final PlayerApi player;
-  const _MiniTitle({required this.player});
+
+  /// The phone card's type: 14 semibold over 12.5 dim.
+  final bool board;
+  const _MiniTitle({required this.player, this.board = false});
 
   @override
   Widget build(BuildContext context) {
@@ -663,14 +679,23 @@ class _MiniTitle extends StatelessWidget {
             id.displayTitle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: Tokens.body.copyWith(fontWeight: FontWeight.w600),
+            style: Tokens.body.copyWith(
+              fontWeight: FontWeight.w600,
+              fontSize: board ? 14 : null,
+            ),
           ),
           if (id.artist case final artist?)
             Text(
               artist,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Tokens.label,
+              style: board
+                  ? Tokens.label.copyWith(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w400,
+                      color: Tokens.fgDim,
+                    )
+                  : Tokens.label,
             ),
         ],
       ),
@@ -686,7 +711,59 @@ class _PlayPause extends StatelessWidget {
 
   /// When set, a ring around the button shows this much progress.
   final double? progress;
-  const _PlayPause({required this.player, required this.guard, this.progress});
+
+  /// The phone card's button: a 48 by 40 rounded square.
+  final bool board;
+  const _PlayPause({
+    required this.player,
+    required this.guard,
+    this.progress,
+    this.board = false,
+  });
+
+  Widget _board(BuildContext context, bool wants, PlaybackWait? wait) {
+    final action = wants ? 'Pause' : 'Play';
+    void onTap() => guard(wants ? player.pause : player.play);
+    final shape = Tokens.shape(14);
+    return Semantics(
+      button: true,
+      label: action,
+      value: wait?.label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Tooltip(
+        message: wait == null ? action : '$action (${wait.label})',
+        child: FocusRing(
+          shape: shape,
+          child: Material(
+            color: Tokens.accent,
+            shape: shape,
+            child: InkWell(
+              onTap: onTap,
+              customBorder: shape,
+              child: SizedBox(
+                width: 48,
+                height: 40,
+                child: Center(
+                  child: wait != null
+                      ? StudioSpinner(
+                          key: const ValueKey('mini-waiting'),
+                          size: 20,
+                          onAccent: true,
+                        )
+                      : GlyphIcon(
+                          wants ? Glyphs.pause : Glyphs.play,
+                          size: 20,
+                          color: Tokens.onAccent,
+                        ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -696,6 +773,7 @@ class _PlayPause extends StatelessWidget {
         stream: player.stream.playWhenReady,
         initial: player.state.playback.playWhenReady,
         builder: (context, wants) {
+          if (board) return _board(context, wants, wait);
           final action = wants ? 'Pause' : 'Play';
           const dimension = 48.0;
           void onTap() => guard(wants ? player.pause : player.play);
@@ -850,4 +928,90 @@ class FxBypassToggle extends StatelessWidget {
       },
     );
   }
+}
+
+/// Next on the phone card: a 44 round button.
+class _MiniNext extends StatelessWidget {
+  const _MiniNext({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: 'Next',
+    excludeSemantics: true,
+    onTap: onTap,
+    child: Tooltip(
+      message: 'Next',
+      child: FocusRing(
+        shape: const CircleBorder(),
+        child: Material(
+          type: MaterialType.transparency,
+          shape: const CircleBorder(),
+          child: InkWell(
+            onTap: onTap,
+            customBorder: const CircleBorder(),
+            child: SizedBox.square(
+              dimension: 44,
+              child: Center(
+                child: GlyphIcon(Glyphs.next, size: 20, color: Tokens.fg),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The phone card's progress: a 3 high line along its foot, the played
+/// part in the accent.
+class _ThinProgress extends StatelessWidget {
+  const _ThinProgress({required this.player});
+
+  final PlayerApi player;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Live<Duration>(
+      stream: player.stream.duration,
+      initial: player.state.playback.duration,
+      builder: (context, duration) => Live<Duration>(
+        stream: player.stream.position,
+        initial: player.state.playback.position,
+        builder: (context, position) {
+          final total = duration.inMilliseconds;
+          final f = total <= 0
+              ? 0.0
+              : (position.inMilliseconds / total).clamp(0.0, 1.0);
+          return SizedBox(
+            key: const ValueKey('mini-progress'),
+            height: 3,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: Tokens.surface4,
+                    shape: Tokens.shape(2),
+                  ),
+                ),
+                FractionallySizedBox(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: f,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: Tokens.accent,
+                      shape: Tokens.shape(2),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    ),
+  );
 }

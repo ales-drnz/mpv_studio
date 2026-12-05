@@ -25,7 +25,15 @@ void main() {
   }) async {
     await pumpPlayback(tester, player, size: s, palette: palette);
     if (info) {
-      await tester.tap(find.byTooltip('Track and playback info'));
+      // A phone's page has Track info in its menu.
+      final menu = find.bySemanticsLabel('More actions');
+      if (menu.evaluate().isNotEmpty) {
+        await tester.tap(menu);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Track info'));
+      } else {
+        await tester.tap(find.byTooltip('Track and playback info'));
+      }
       await tester.pumpAndSettle();
     }
     expectNoOverflow(tester, reason: s.name);

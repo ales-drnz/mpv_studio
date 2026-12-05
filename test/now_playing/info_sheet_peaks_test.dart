@@ -19,9 +19,11 @@ void main() {
         samplePeak: 0.933,
         truePeak: 0.966,
       );
-    // A phone: the info button of the page's own transport.
+    // A phone: Track info in the page's menu.
     await pumpPlayback(tester, player, size: studioSize('412x915'));
-    await tester.tap(find.byTooltip('Track and playback info'));
+    await tester.tap(find.bySemanticsLabel('More actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Track info'));
     await tester.pumpAndSettle();
     expect(find.text('-0.3 dBTP'), findsOneWidget);
     expect(find.text('-0.6 dBFS'), findsOneWidget);

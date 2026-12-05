@@ -16,8 +16,8 @@ import 'playback_harness.dart';
 
 /// The Playback spectrum runs full bleed: out of the page gutters to the
 /// left, right and bottom edges of the stage panel, or of the screen
-/// sides and the top of the bottom chrome on a phone. Phones in
-/// landscape show no spectrum, nor does the empty page.
+/// sides and the top of the bottom chrome on a tall tablet. Phones show
+/// no spectrum, nor does the empty page.
 void main() {
   setUpAll(loadStudioFonts);
 
@@ -55,7 +55,9 @@ void main() {
   }
 
   for (final s in studioSizes) {
-    final landscapePhone = s.height < 480;
+    // A phone shows the design board's page, with no spectrum; nor does
+    // one on its side.
+    final landscapePhone = s.height < 480 || s.width < 600;
     testWidgets(
       landscapePhone
           ? 'no spectrum at ${s.name}'

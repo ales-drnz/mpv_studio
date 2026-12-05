@@ -23,6 +23,19 @@ ShapeBorder connectedSegmentShape({
   double inner = 6,
 }) => _segmentShape(first ? outer : inner, last ? outer : inner);
 
+/// The outline of a part that meets another above or below it: [top]
+/// and [bottom] are the radii of its two ends (a segment opening into the
+/// panel under it, the panel it opens).
+ShapeBorder stackedSegmentShape({
+  required double top,
+  required double bottom,
+}) => RoundedRectangleBorder(
+  borderRadius: BorderRadius.vertical(
+    top: Radius.circular(top),
+    bottom: Radius.circular(bottom),
+  ),
+);
+
 /// One segment of a [ConnectedButtonGroup].
 class ButtonGroupItem {
   const ButtonGroupItem({

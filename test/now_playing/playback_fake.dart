@@ -40,6 +40,18 @@ class PlaybackFake extends FakePlayer {
   }
 
   @override
+  Future<void> setShuffle(bool shuffle) async {
+    calls.add('setShuffle $shuffle');
+    emit((s) => s.copyWith(shuffle: shuffle));
+  }
+
+  @override
+  Future<void> setLoop(Loop loop) async {
+    calls.add('setLoop ${loop.name}');
+    emit((s) => s.copyWith(loop: loop));
+  }
+
+  @override
   Future<void> setAbLoopA(Duration? position) async {
     calls.add('setAbLoopA ${position?.inMilliseconds}');
     emit((s) => s.copyWith(abLoopA: position));
