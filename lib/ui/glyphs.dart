@@ -405,6 +405,11 @@ abstract final class Glyphs {
   static const moon = Glyph([
     GlyphPath('M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z'),
   ]);
+  /// The board's System theme: a disc half filled.
+  static const themeSystem = Glyph([
+    GlyphCircle(12.0, 12.0, 8.5),
+    GlyphPath('M12 3.5a8.5 8.5 0 0 1 0 17z', fill: true),
+  ]);
   static const command = Glyph([
     GlyphPath(
       'M9 6.5A2.5 2.5 0 1 0 6.5 9H17.5A2.5 2.5 0 1 0 15 6.5v11A2.5 2.5 0 1 0 17.5 15h-11A2.5 2.5 0 1 0 9 17.5z',

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
+import 'package:mpv_studio/shell/phone_more.dart';
 import 'package:mpv_studio/shell/desktop_shell.dart';
 import 'package:mpv_studio/shell/mini_player.dart';
 import 'package:mpv_studio/shell/mobile_shell.dart';
@@ -199,13 +200,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.descendant(
-          of: find.byType(MorePage),
+          of: find.byType(PhoneMore),
           matching: find.text('Console'),
         ),
         findsOneWidget,
       );
       expect(find.byType(BottomSheet), findsNothing);
-      expect(find.text('Theme: Dark'), findsNothing);
       expectNoOverflow(tester);
     });
   });
@@ -223,10 +223,10 @@ void main() {
       await pumpShell(tester, size: const Size(360, 780));
       await tester.tap(find.text('More'));
       await tester.pumpAndSettle();
-      expect(find.byType(MorePage), findsOneWidget);
+      expect(find.byType(PhoneMore), findsOneWidget);
 
       await back(tester);
-      expect(find.byType(MorePage), findsNothing);
+      expect(find.byType(PhoneMore), findsNothing);
       expect(find.text('page queue'), findsOneWidget);
 
       final calls = <MethodCall>[];

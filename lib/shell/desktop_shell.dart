@@ -529,21 +529,36 @@ class SidebarBadge extends StatelessWidget {
   final int count;
 
   @override
-  Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(minWidth: 20),
-    height: 18,
-    padding: const EdgeInsets.symmetric(horizontal: 6),
-    decoration: ShapeDecoration(color: Tokens.amber, shape: Tokens.pill),
-    alignment: Alignment.center,
-    child: Text(
-      '$count',
-      style: Tokens.numeric.copyWith(
-        fontSize: 11,
-        fontWeight: FontWeight.w600,
-        color: Palette.logoGraphite,
+  Widget build(BuildContext context) {
+    final large = LargeBadges.of(context);
+    return Container(
+      constraints: BoxConstraints(minWidth: large ? 22 : 20),
+      height: large ? 22 : 18,
+      padding: EdgeInsets.symmetric(horizontal: large ? 8 : 6),
+      decoration: ShapeDecoration(color: Tokens.amber, shape: Tokens.pill),
+      alignment: Alignment.center,
+      child: Text(
+        '$count',
+        style: Tokens.numeric.copyWith(
+          fontSize: large ? 12 : 11,
+          fontWeight: FontWeight.w600,
+          color: Palette.logoGraphite,
+        ),
       ),
-    ),
-  );
+    );
+  }
+}
+
+/// Draws the [SidebarBadge]s under it at the phone's More size: 22 high,
+/// 12 figures.
+class LargeBadges extends InheritedWidget {
+  const LargeBadges({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<LargeBadges>() != null;
+
+  @override
+  bool updateShouldNotify(LargeBadges old) => false;
 }
 
 /// The sidebar's way into the command palette: a search field that opens

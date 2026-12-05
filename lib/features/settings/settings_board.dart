@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../shell/command_palette.dart' show KeyCap;
 import '../../shell/nav_parts.dart' show openMorePage;
+import '../../shell/phone_more.dart' show PhoneMoreScope;
 import '../../shell/sections.dart';
 import '../../shell/status_notes.dart';
 import '../../studio/app_settings.dart';

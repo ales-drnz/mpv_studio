@@ -20,6 +20,27 @@ import '../ui/widgets/focus_ring.dart';
 /// output gets and the audio driver), the network cache ahead of the
 /// playhead when a stream is cached, and on the right the count of new
 /// errors in the log, which opens the Console ([onShowLog]).
+/// The engine in a line, as the phone's More says it: mpv's version,
+/// the output with its rate, the filters on ("mpv 0.40 · AAudio 48 kHz
+/// · 3 filters").
+String engineLine(PlayerState state, int filters) {
+  final mpv = RegExp(
+    r'\d+\.\d+',
+  ).firstMatch(state.versions.mpvVersion)?.group(0);
+  final ao = state.output.currentAo;
+  final hz = state.output.audioOutParams.sampleRate;
+  return [
+    if (mpv != null) 'mpv $mpv',
+    if (ao.isNotEmpty)
+      [
+        _StudioStatusBarState._driver(ao),
+        if (hz != null && hz > 0)
+          '${_StudioStatusBarState._rateK(hz).replaceAll('k', '')} kHz',
+      ].join(' '),
+    if (filters > 0) filters == 1 ? '1 filter' : '$filters filters',
+  ].join(' · ');
+}
+
 class StudioStatusBar extends StatefulWidget {
   const StudioStatusBar({
     super.key,

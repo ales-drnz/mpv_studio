@@ -12,4 +12,14 @@ void main() {
     expect(version, isNotNull);
     expect(appVersion, version!.split('+').first);
   });
+
+  test('kitVersion is the locked mpv_audio_kit', () {
+    final lock = File('pubspec.lock').readAsStringSync();
+    final at = lock.indexOf('\n  mpv_audio_kit:');
+    expect(at, isNot(-1));
+    final version = RegExp(
+      r'version: "([^"]+)"',
+    ).firstMatch(lock.substring(at))?.group(1);
+    expect(kitVersion, version);
+  });
 }

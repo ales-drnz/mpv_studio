@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/shell/phone_more.dart';
 import 'package:mpv_studio/shell/inspector_dock.dart';
-import 'package:mpv_studio/shell/nav_parts.dart';
 import 'package:mpv_studio/shell/sections.dart';
 
 import '../support/fake_player.dart';
@@ -77,10 +77,10 @@ void main() {
     await pumpShell(tester, size: const Size(360, 780));
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
-    expect(find.byType(MorePage), findsOneWidget);
+    expect(find.byType(PhoneMore), findsOneWidget);
     setStudioView(tester, const Size(1440, 900));
     await tester.pumpAndSettle();
-    expect(find.byType(MorePage), findsNothing);
+    expect(find.byType(PhoneMore), findsNothing);
     expect(find.text('Search or run…'), findsOneWidget);
   });
 

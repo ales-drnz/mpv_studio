@@ -29,7 +29,11 @@ class ShellFrame extends StatelessWidget {
     this.dock,
     this.onCloseNowPlaying,
     this.sidebarTrailing,
+    this.moreNotes,
   });
+
+  /// What the phone's More says under a row's title, where the app knows.
+  final SectionTrailing? moreNotes;
 
   /// What each sidebar item shows on its right.
   final SectionTrailing? sidebarTrailing;
@@ -66,6 +70,8 @@ class ShellFrame extends StatelessWidget {
           body: body,
           miniPlayer: build(MiniPlayerVariant.compact),
           onClose: onCloseNowPlaying,
+          moreNotes: moreNotes,
+          moreTrailing: sidebarTrailing,
         );
       case ShellNavigation.rail:
         return RailShell(

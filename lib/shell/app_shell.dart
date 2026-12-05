@@ -17,6 +17,7 @@ import 'mini_player.dart';
 import 'palette_wiring.dart';
 import 'playback_notice_host.dart';
 import 'playback_shortcuts.dart';
+import 'phone_more.dart';
 import 'sections.dart';
 import 'shell_commands.dart';
 import 'inspector_dock.dart';
@@ -128,6 +129,28 @@ class AppShell extends StatelessWidget {
               ),
               _ => null,
             },
+            moreNotes: (context, section) => section != Section.engine
+                ? null
+                : ListenableBuilder(
+                    listenable: rack,
+                    builder: (context, _) => Live<AudioParams>(
+                      stream: player.stream.audioOutParams,
+                      initial: player.state.output.audioOutParams,
+                      builder: (context, _) {
+                        final line = engineLine(
+                          player.state,
+                          rack.bypass
+                              ? 0
+                              : rack.chain.stages
+                                    .where((s) => s.effect.enabled)
+                                    .length,
+                        );
+                        return line.isEmpty
+                            ? Text(PhoneMore.noteOf(section))
+                            : Text(line);
+                      },
+                    ),
+                  ),
             dock: (context, dock) => InspectorDock(
               controller: dock,
               player: player,

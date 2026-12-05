@@ -6,8 +6,9 @@ import '../ui/layout/layout.dart';
 import '../ui/tokens.dart';
 import '../ui/glyphs.dart';
 import '../ui/widgets/focus_ring.dart';
+import 'desktop_shell.dart' show SectionTrailing;
+import 'phone_more.dart';
 import 'section_badge.dart';
-import 'nav_parts.dart';
 import 'sections.dart';
 import 'snack_clearance.dart';
 
@@ -43,7 +44,15 @@ class MobileShell extends StatefulWidget {
     required this.body,
     this.miniPlayer,
     this.onClose,
+    this.moreNotes,
+    this.moreTrailing,
   });
+
+  /// What More's rows say under their titles, where the app knows.
+  final SectionTrailing? moreNotes;
+
+  /// What More's rows show before their arrows (the Console's errors).
+  final SectionTrailing? moreTrailing;
 
   @override
   State<MobileShell> createState() => _MobileShellState();
@@ -74,6 +83,26 @@ class _MobileShellState extends State<MobileShell> {
   }
 
   bool get _fullScreen => widget.section == Section.nowPlaying;
+
+  /// More is open in place of the section's page.
+  bool _more = false;
+
+  void _openMore() {
+    if (!_fullScreen) setState(() => _more = true);
+  }
+
+  /// Leaves More for [s] (or for the page under it, when null).
+  void _leaveMore([Section? s]) {
+    if (_more) setState(() => _more = false);
+    if (s != null && s != widget.section) widget.onSelect(s);
+  }
+
+  @override
+  void didUpdateWidget(MobileShell old) {
+    super.didUpdateWidget(old);
+    // Another way to a section (a link, the mini-player) leaves More.
+    if (widget.section != old.section) _more = false;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -126,7 +155,39 @@ class _MobileShellState extends State<MobileShell> {
                         height: floating,
                         child: Material(
                           type: MaterialType.transparency,
-                          child: widget.body,
+                          // More in place: the page stays under it, as it
+                          // was, for Back.
+                          child: PopScope(
+                            canPop: !_more,
+                            onPopInvokedWithResult: (popped, _) {
+                              if (!popped) _leaveMore();
+                            },
+                            child: PhoneMoreScope(
+                              open: _openMore,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  Offstage(
+                                    offstage: _more,
+                                    child: TickerMode(
+                                      enabled: !_more,
+                                      child: widget.body,
+                                    ),
+                                  ),
+                                  if (_more)
+                                    ColoredBox(
+                                      color: Tokens.surface2,
+                                      child: PhoneMore(
+                                        current: widget.section,
+                                        onSelect: _leaveMore,
+                                        notes: widget.moreNotes,
+                                        trailing: widget.moreTrailing,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -155,7 +216,9 @@ class _MobileShellState extends State<MobileShell> {
                         key: _tabBarKey,
                         child: _TabBar(
                           section: widget.section,
-                          onSelect: widget.onSelect,
+                          more: _more,
+                          onSelect: _leaveMore,
+                          onMore: _openMore,
                         ),
                       ),
                     ],
@@ -172,7 +235,16 @@ class _MobileShellState extends State<MobileShell> {
 class _TabBar extends StatelessWidget {
   final Section section;
   final ValueChanged<Section> onSelect;
-  const _TabBar({required this.section, required this.onSelect});
+
+  /// More is open.
+  final bool more;
+  final VoidCallback onMore;
+  const _TabBar({
+    required this.section,
+    required this.onSelect,
+    required this.more,
+    required this.onMore,
+  });
 
   /// The section tabs and More.
   static final _tabCount = Section.phoneTabs.length + 1;
@@ -182,7 +254,7 @@ class _TabBar extends StatelessWidget {
     // The board's bar: 80 high in the chrome tone under a hairline, its
     // fill running on into the home-indicator inset.
     final bottomInset = MediaQuery.of(context).viewPadding.bottom;
-    final more = Section.phoneMore.contains(section);
+    final inMore = more || Section.phoneMore.contains(section);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -205,7 +277,7 @@ class _TabBar extends StatelessWidget {
                       glyph: s.glyph,
                       label: s.shortLabel,
                       tooltip: s.title,
-                      active: s == section,
+                      active: !more && s == section,
                       onTap: () => onSelect(s),
                       semanticsValue: 'Tab ${i + 1} of $_tabCount',
                     ),
@@ -214,19 +286,12 @@ class _TabBar extends StatelessWidget {
                   child: PhoneTab(
                     glyph: Glyphs.more,
                     label: 'More',
-                    active: more,
+                    active: inMore,
                     badge: Section.console,
-                    onTap: () async {
-                      final picked = await openMorePage(
-                        context,
-                        current: section,
-                        sections: Section.phoneMore,
-                      );
-                      if (picked != null) onSelect(picked);
-                    },
+                    onTap: onMore,
                     tooltip: 'More sections',
                     semanticsValue: [
-                      if (more) section.title,
+                      if (!more && inMore) section.title,
                       'tab $_tabCount of $_tabCount',
                     ].join(', '),
                   ),

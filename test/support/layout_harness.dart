@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
+import 'package:mpv_studio/shell/desktop_shell.dart' show SectionTrailing;
 import 'package:mpv_studio/shell/inspector_dock.dart';
 import 'package:mpv_studio/shell/mini_player.dart';
 import 'package:mpv_studio/shell/playback_shortcuts.dart';
@@ -241,6 +242,7 @@ Future<ShellHarness> pumpShell(
   bool dock = false,
   WidgetBuilder? statusBar,
   void Function(BuildContext context, StatusNotes? notes)? onStart,
+  SectionTrailing? sidebarTrailing,
 }) async {
   setStudioView(tester, size, padding: padding);
   addTearDown(() => Palette.activate(Palette.dark));
@@ -258,6 +260,7 @@ Future<ShellHarness> pumpShell(
         navigationShell: navigationShell,
         statusBar: statusBar,
         onStart: onStart,
+        sidebarTrailing: sidebarTrailing,
         miniPlayer: (context, variant) => MiniPlayer(
           player: fake,
           rack: rack,

@@ -93,7 +93,7 @@ void main() {
       expect(find.text('More'), findsOneWidget);
     });
 
-    testWidgets('More opens Engine, Settings and Console on a page', (
+    testWidgets('More opens Engine, Settings and Console, in place', (
       tester,
     ) async {
       await _pump(tester, onQueue, phone);
@@ -101,7 +101,9 @@ void main() {
       await tester.tap(find.text('More'));
       await tester.pumpAndSettle();
       expect(find.byType(BottomSheet), findsNothing, reason: 'not a sheet');
-      expect(find.byTooltip('Back'), findsOneWidget);
+      // A destination: the tab bar stays, no arrow.
+      expect(find.byTooltip('Back'), findsNothing);
+      expect(find.widgetWithText(PhoneTab, 'Queue'), findsOneWidget);
       expect(find.text('Engine'), findsOneWidget);
       expect(find.text('Settings'), findsOneWidget);
       expect(find.text('Console'), findsOneWidget);
@@ -116,10 +118,10 @@ void main() {
         isTrue,
       );
 
-      // Back on the More page closes it and stays where it was.
+      // Back on More closes it and stays where it was.
       await tester.tap(find.text('More'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Back'));
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('page engine'), findsOneWidget);
     });

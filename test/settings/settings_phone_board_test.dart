@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
 import 'package:mpv_studio/shell/nav_parts.dart';
+import 'package:mpv_studio/shell/phone_more.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/widgets/controls/phone_rows.dart';
 
@@ -66,6 +67,27 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Back to More'));
     await tester.pumpAndSettle();
     expect(find.byType(MorePage), findsOneWidget);
+    await end(tester);
+  });
+
+  testWidgets('in the phone shell the arrow opens More in place', (
+    tester,
+  ) async {
+    h = await SettingsHarness.create(live: true);
+    var opened = 0;
+    await pumpStudio(
+      tester,
+      PhoneMoreScope(
+        open: () => opened++,
+        child: Scaffold(body: h.wrap(const SettingsPage())),
+      ),
+      size: const Size(412, 915),
+      input: InputMode.touch,
+    );
+    await tester.tap(find.bySemanticsLabel('Back to More'));
+    await tester.pumpAndSettle();
+    expect(opened, 1);
+    expect(find.byType(MorePage), findsNothing);
     await end(tester);
   });
 

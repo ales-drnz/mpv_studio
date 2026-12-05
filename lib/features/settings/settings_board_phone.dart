@@ -238,6 +238,11 @@ extension _PhonePages on _SettingsBoardState {
 
   /// Opens More again from the list, and goes where it is left for.
   Future<void> _toMore() async {
+    // The phone's shell has More in place.
+    if (PhoneMoreScope.maybeOf(context) case final open?) {
+      open();
+      return;
+    }
     final shell = StatefulNavigationShell.maybeOf(context);
     final picked = await openMorePage(
       context,

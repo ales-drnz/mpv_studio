@@ -45,6 +45,7 @@ import 'package:mpv_studio/shell/playback_shortcuts.dart';
 import 'package:mpv_studio/shell/router.dart';
 import 'package:mpv_studio/shell/sections.dart';
 import 'package:mpv_studio/shell/status_bar.dart';
+import 'package:mpv_studio/ui/theme_host.dart';
 import 'package:mpv_studio/shell/studio_shell.dart';
 import 'package:mpv_studio/shell/ui_memory.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
@@ -214,6 +215,7 @@ void main() {
     EdgeInsets padding = EdgeInsets.zero,
     int errors = 2,
     bool firstRun = false,
+    bool themeHost = false,
   }) async {
     setStudioView(tester, size, padding: padding);
     usePalette(palette);
@@ -255,6 +257,10 @@ void main() {
           ),
           // As the app's: no count for an empty queue, no dot without
           // effects, no badge without errors.
+          // As the app's: the engine's version, output and filters.
+          moreNotes: (context, s) => s == Section.engine
+              ? Text(engineLine(player.state, rack.chain.stages.length))
+              : null,
           sidebarTrailing: (context, s) => switch (s) {
             Section.queue when player.state.playback.playlist.items.isEmpty =>
               null,
@@ -283,17 +289,24 @@ void main() {
               : DemoPage(section: s)),
     );
     addTearDown(router.dispose);
+    Widget app(Palette p) => MaterialApp.router(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.of(p, input: input),
+      themeAnimationDuration: Duration.zero,
+      routerConfig: router,
+      builder: (context, child) => LayoutScope(inputMode: input, child: child!),
+    );
     await tester.pumpWidget(
       MapUiMemory(
         values: {'dockOpen': dock, 'dockTab': dockTab, ...memory},
-        child: MaterialApp.router(
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.of(palette, input: input),
-          themeAnimationDuration: Duration.zero,
-          routerConfig: router,
-          builder: (context, child) =>
-              LayoutScope(inputMode: input, child: child!),
-        ),
+        child: themeHost
+            ? StudioThemeHost(
+                controller: ThemeController(
+                  initial: palette.isDark ? ThemeMode.dark : ThemeMode.light,
+                ),
+                builder: (context, p) => app(p),
+              )
+            : app(palette),
       ),
     );
     // Playing: the meters move for ever, so fixed frames, no settling.
@@ -1752,6 +1765,26 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
     }
     await shot('phone-track-info-dark');
+    await tester.pump(const Duration(seconds: 9));
+  });
+
+  testWidgets('phone more dark', (tester) async {
+    await pumpBoard(
+      tester,
+      section: Section.stream,
+      palette: Palette.dark,
+      dock: false,
+      size: const Size(412, 915),
+      padding: const EdgeInsets.only(top: 32, bottom: 12),
+      input: InputMode.touch,
+      given: phonePlayer(),
+      themeHost: true,
+    );
+    await tester.tap(find.text('More'));
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await shot('phone-more-dark');
     await tester.pump(const Duration(seconds: 9));
   });
 

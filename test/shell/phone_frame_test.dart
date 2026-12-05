@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/shell/phone_more.dart';
 import 'package:mpv_studio/shell/mobile_shell.dart';
-import 'package:mpv_studio/shell/nav_parts.dart';
 import 'package:mpv_studio/shell/sections.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/tokens.dart';
@@ -90,6 +90,6 @@ void main() {
     );
     await tester.tap(find.widgetWithText(PhoneTab, 'More'));
     await tester.pumpAndSettle();
-    expect(find.byType(MorePage), findsOneWidget);
+    expect(find.byType(PhoneMore), findsOneWidget);
   });
 }

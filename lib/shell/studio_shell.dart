@@ -38,8 +38,13 @@ class StudioShell extends StatefulWidget {
     this.statusBar,
     this.dock,
     this.sidebarTrailing,
+    this.moreNotes,
     this.onStart,
   });
+
+  /// What the phone's More says under a row's title, where the app knows
+  /// better than the fixed words (the engine's version and output).
+  final SectionTrailing? moreNotes;
 
   /// Called once the shell is on screen, with the status bar's notes (null
   /// where there is no status bar): what a restart left to say.
@@ -410,6 +415,7 @@ class _StudioShellState extends State<StudioShell> {
                                 statusBar: widget.statusBar,
                                 onCloseNowPlaying: _closeNowPlaying,
                                 sidebarTrailing: widget.sidebarTrailing,
+                                moreNotes: widget.moreNotes,
                                 dock: widget.dock == null
                                     ? null
                                     : (context) => widget.dock!(context, _dock),
