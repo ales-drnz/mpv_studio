@@ -47,9 +47,7 @@ class SpeedPitchPanel extends StatelessWidget {
                 scrollDirection: Axis.horizontal,
                 // Room for a focused preset's ring, which the scroll view
                 // would clip down to its corners.
-                padding: const EdgeInsets.all(
-                  FocusRing.gap + FocusRing.width,
-                ),
+                padding: const EdgeInsets.all(FocusRing.gap + FocusRing.width),
                 child: ConnectedButtonGroup(
                   items: [
                     for (final p in presets)

@@ -474,10 +474,12 @@ class _SignalChainViewState extends State<SignalChainView> {
             final gutter = layout.gutter;
             final width = math.min(c.maxWidth - 2 * gutter, Breakpoints.wide);
             final mode = _mode = RackMode.of(layout, width, c.maxHeight);
+            // A phone has the board's page too.
             final board = _board =
+                layout.isCompact ||
                 mode == RackMode.split &&
-                layout.isPointer &&
-                TransportPresence.of(context);
+                    layout.isPointer &&
+                    TransportPresence.of(context);
             if (board) {
               _tiles.clear();
               return UndoShortcuts(
@@ -491,6 +493,7 @@ class _SignalChainViewState extends State<SignalChainView> {
                       if (!didPop) _stopAdding();
                     },
                     child: EffectsBoard(
+                      phone: layout.isCompact,
                       rack: rack,
                       history: _history,
                       chains: widget.chains,

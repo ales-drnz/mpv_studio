@@ -308,8 +308,9 @@ void main() {
     });
   });
 
+  // The phone shows the board's rack; a touch tablet keeps this one.
   group('detail rack (touch, compact)', () {
-    const phone = Size(360, 780);
+    const phone = Size(640, 800);
 
     testWidgets('a stage opens over the chain and back closes it', (
       tester,

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../ui/glyphs.dart';
+import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/button_group.dart';
 import '../../../ui/widgets/focus_ring.dart';
@@ -472,8 +473,8 @@ class _TrackPainter extends CustomPainter {
 }
 
 /// A value that edits in place (`ev`): mono 13 in a 26 high inset chip
-/// with its unit; a double click (or Enter with the focus on it) opens it
-/// as a field, Enter applies, Esc cancels, the arrows step it (Shift for
+/// with its unit; a double click (a tap on touch, or Enter with the focus
+/// on it) opens it as a field, Enter applies, Esc cancels, the arrows step it (Shift for
 /// a tenth of a step) and so does the wheel.
 class EditableValue extends StatefulWidget {
   const EditableValue({
@@ -595,6 +596,7 @@ class _EditableValueState extends State<EditableValue> {
             ),
           );
     final shape = Tokens.shape(6);
+    final touch = context.layout.isTouch;
     final Widget body;
     if (_editing) {
       body = Container(
@@ -644,7 +646,9 @@ class _EditableValueState extends State<EditableValue> {
           shape: shape,
           child: InkWell(
             customBorder: shape,
-            onDoubleTap: widget.onSubmit == null ? null : _open,
+            // A tap on touch, as the phone board opens it.
+            onTap: widget.onSubmit == null || !touch ? null : _open,
+            onDoubleTap: widget.onSubmit == null || touch ? null : _open,
             child: Container(
               height: 26,
               padding: const EdgeInsets.symmetric(horizontal: 8),

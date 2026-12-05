@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../ui/glyphs.dart';
+import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/focus_ring.dart';
 import '../../../generated/filter_catalog.dart';
@@ -70,7 +71,13 @@ class RackColumn extends StatefulWidget {
     this.gone,
     this.browse,
     this.onDropNew,
+    this.phone = false,
   });
+
+  /// The phone's rack, as the design board draws it: the chain the page's
+  /// width and scrolling, the tiles' power and menu at the finger's size,
+  /// the browser in place at its slot, the add field at the chain's end.
+  final bool phone;
 
   /// The stage browser, docked at a slot: the chain shows down to it,
   /// with the stage focused as a ghost there, and the rest in a line.
@@ -109,6 +116,7 @@ class _RackColumnState extends State<RackColumn> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.phone) return _phone(context);
     if (widget.browse case final b?) return _browsing(b);
     final stages = widget.stages;
     final shown = stages.where((s) => !isMeterStage(s.effect)).length;
@@ -436,6 +444,103 @@ class _RackColumnState extends State<RackColumn> {
     );
   }
 
+  Widget _phone(BuildContext context) {
+    final stages = widget.stages;
+    final shown = stages.where((s) => !isMeterStage(s.effect)).length;
+    final b = widget.browse;
+    final at = b?.index ?? stages.length;
+    final gone = widget.gone;
+    final items = <Widget>[
+      _Port(
+        label: 'Input',
+        chip: widget.ports.input ?? 'No track',
+        trailing: widget.ports.inputDetail,
+      ),
+    ];
+    void slot() {
+      items.add(const SizedBox(height: 6));
+      items.add(
+        b == null
+            ? _AddField(onTap: widget.onAdd, phone: true)
+            : _InlineBrowser(child: b.browser),
+      );
+    }
+
+    var n = 0;
+    for (final (i, s) in stages.indexed) {
+      if (i == at) slot();
+      items.add(const SizedBox(height: 6));
+      if (gone != null && gone.index == i) {
+        items
+          ..add(_Gone(text: gone.text, onUndo: gone.onUndo))
+          ..add(const SizedBox(height: 6));
+      }
+      if (isMeterStage(s.effect)) {
+        items.add(
+          _MeterTap(
+            reading: widget.meterReading,
+            short: widget.phone,
+            on: s.effect.enabled,
+            onMenu: (at) => widget.onMenu(s.id, at),
+          ),
+        );
+      } else {
+        n++;
+        items.add(
+          _StageTile(
+            index: n,
+            of: shown,
+            effect: s.effect,
+            selected: false,
+            levels: widget.levels[s.id],
+            phone: true,
+            onTap: () => widget.onSelect(s.id),
+            onPower: () => widget.onPower(s.id),
+            onMenu: (at) => widget.onMenu(s.id, at),
+          ),
+        );
+      }
+    }
+    if (gone != null && gone.index >= stages.length) {
+      items
+        ..add(const SizedBox(height: 6))
+        ..add(_Gone(text: gone.text, onUndo: gone.onUndo));
+    }
+    if (at >= stages.length) slot();
+    items
+      ..add(const SizedBox(height: 6))
+      ..add(_Port(label: 'Output', chip: widget.ports.output ?? '→ volume'));
+    return SingleChildScrollView(
+      // The Output row's air under its chip (34 around 22, less the
+      // node's ring) counts toward the page's end.
+      padding: EdgeInsets.fromLTRB(12, 4, 12, PageEnd.of(context) - 7),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: 9,
+            width: 2,
+            top: 17,
+            bottom: 17,
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: Tokens.lineRef,
+                shape: Tokens.shape(1),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: items,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// The gap before the stage at [index]: 6 high, and the insertion
   /// slot while the pointer is over it.
   Widget _gap(int index) {
@@ -611,7 +716,11 @@ class _StageTile extends StatefulWidget {
     required this.onTap,
     required this.onPower,
     required this.onMenu,
+    this.phone = false,
   });
+
+  /// Power and the menu at the finger's size, the menu always there.
+  final bool phone;
 
   final int index, of;
   final AudioEffect effect;
@@ -649,7 +758,7 @@ class _StageTileState extends State<_StageTile> {
         : Tokens.inset;
     final faint = on ? null : Tokens.fgFaint;
     final levels = widget.levels;
-    final more = widget.selected || _hover || _focus;
+    final more = widget.phone || widget.selected || _hover || _focus;
     final row = Row(
       children: [
         SizedBox(
@@ -716,18 +825,18 @@ class _StageTileState extends State<_StageTile> {
           glyph: Glyphs.power,
           tooltip: on ? 'Switch $title off' : 'Switch $title on',
           selected: on,
-          size: 28,
-          iconSize: 18,
+          size: widget.phone ? 40 : 28,
+          iconSize: widget.phone ? 20 : 18,
           color: on ? Tokens.accent : Tokens.fgFaint,
           onTap: widget.onPower,
         ),
         if (more) ...[
-          const SizedBox(width: 4),
+          SizedBox(width: widget.phone ? 0 : 4),
           Builder(
             builder: (context) => FxIconButton(
               glyph: Glyphs.moreV,
               tooltip: 'More for $title',
-              size: 28,
+              size: widget.phone ? 32 : 28,
               iconSize: 18,
               color: Tokens.fgDim,
               onTap: () => widget.onMenu(_centre(context)),
@@ -970,20 +1079,25 @@ class _MeterTap extends StatelessWidget {
     required this.reading,
     required this.on,
     required this.onMenu,
+    this.short = false,
   });
 
   final double? reading;
+
+  /// The figure alone, as the phone board writes it.
+  final bool short;
   final bool on;
   final void Function(Offset at) onMenu;
 
   @override
   Widget build(BuildContext context) {
-    final value = reading == null || reading! <= -70
-        ? 'S ${Tokens.noValue} LUFS'
-        : 'S ${signed(reading!, 1, plus: false)} LUFS';
+    final figure = reading == null || reading! <= -70
+        ? Tokens.noValue
+        : signed(reading!, 1, plus: false);
+    final value = short ? figure : 'S $figure LUFS';
     return Semantics(
       container: true,
-      label: 'Meter tap: $value. Drag to measure elsewhere.',
+      label: 'Meter tap: $figure LUFS. Drag to measure elsewhere.',
       excludeSemantics: true,
       child: GestureDetector(
         onSecondaryTapUp: (d) => onMenu(d.globalPosition),
@@ -1051,9 +1165,12 @@ class _MeterTap extends StatelessWidget {
 }
 
 class _AddField extends StatelessWidget {
-  const _AddField({required this.onTap});
+  const _AddField({required this.onTap, this.phone = false});
 
   final VoidCallback onTap;
+
+  /// The phone's: 48 high, no key to show.
+  final bool phone;
 
   @override
   Widget build(BuildContext context) {
@@ -1073,19 +1190,23 @@ class _AddField extends StatelessWidget {
             onTap: onTap,
             customBorder: shape,
             child: Container(
-              height: 40,
+              height: phone ? 48 : 40,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(
                 spacing: 10,
                 children: [
-                  GlyphIcon(Glyphs.fxSearch, size: 18, color: Tokens.fgFaint),
+                  GlyphIcon(
+                    phone ? Glyphs.fxPlus : Glyphs.fxSearch,
+                    size: 18,
+                    color: Tokens.fgFaint,
+                  ),
                   Expanded(
                     child: Text(
                       'Add stage…',
                       style: Tokens.body.copyWith(color: Tokens.fgFaint),
                     ),
                   ),
-                  const FxKey('/'),
+                  if (!phone) const FxKey('/'),
                 ],
               ),
             ),
@@ -1345,4 +1466,35 @@ class _MoreBelow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The browser in place in the phone's chain, at its slot: a card with a
+/// hollow node on the wire.
+class _InlineBrowser extends StatelessWidget {
+  const _InlineBrowser({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      Container(
+        padding: const EdgeInsets.all(8),
+        decoration: ShapeDecoration(
+          // The board's list on the page tone.
+          color: Tokens.bg,
+          shape: Tokens.shape(Tokens.rMd),
+        ),
+        child: child,
+      ),
+      Positioned(
+        left: -24,
+        top: 24,
+        width: 12,
+        height: 12,
+        child: _Dot(fill: Tokens.surface, ring: Tokens.accent, ringWidth: 2.5),
+      ),
+    ],
+  );
 }

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -64,7 +65,13 @@ class EffectsBoard extends StatefulWidget {
     this.onCloseAdd,
     this.chains,
     this.signal = const BoardSignal(),
+    this.phone = false,
   });
+
+  /// The phone's page, as the design board draws it: the bars, the rack
+  /// the width with the browser in place, a stage's inspector on a page
+  /// of its own that swipes to the next.
+  final bool phone;
 
   final RackController rack;
   final UndoStack history;
@@ -114,6 +121,26 @@ class _EffectsBoardState extends State<EffectsBoard> {
 
   /// The preset each stage last took.
   final _presetOf = <int, String>{};
+
+  /// The phone's inspector shows this stage, on its page.
+  int? _open;
+  PageController? _pager;
+
+  /// The phone's meters show under its bar.
+  bool _meters = false;
+
+  void _openStage(int id, List<RackStage> shown) {
+    _select(id);
+    final i = shown.indexWhere((s) => s.id == id);
+    _pager?.dispose();
+    _pager = PageController(initialPage: math.max(0, i));
+    setState(() => _open = id);
+  }
+
+  void _closeStage() {
+    if (_open == null) return;
+    setState(() => _open = null);
+  }
 
   @override
   void initState() {
@@ -220,6 +247,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
     _loudnessSub?.cancel();
     _goneTimer?.cancel();
     _browser?.dispose();
+    _pager?.dispose();
     _nameField.dispose();
     _nameFocus.dispose();
     _chains.dispose();
@@ -628,6 +656,32 @@ class _EffectsBoardState extends State<EffectsBoard> {
         }
         final out = _out;
         final input = _in;
+        if (widget.phone) {
+          return _phoneBoard(
+            shown: shown,
+            stages: stages,
+            env: env,
+            browser: browser,
+            slot: slot,
+            dirty: dirty || (_name == null && stages.isNotEmpty),
+            bridge: () => ListenableBuilder(
+              listenable: Listenable.merge([?out, ?input]),
+              builder: (context, _) => MeterBridge(
+                input: input?.pre,
+                output: out?.side,
+                reading: rack.meterOn ? _reading : null,
+                tap: rack.meterOn ? _tap() : null,
+                target: widget.signal.target,
+                scan: widget.signal.scan,
+                onReset: widget.signal.onResetIntegrated,
+                onSettings: widget.signal.onLoudnessSettings ?? () {},
+                onAddMeter: () => rack.setMeter(true),
+                thisFile: true,
+                phone: true,
+              ),
+            ),
+          );
+        }
         final bridge = ListenableBuilder(
           listenable: Listenable.merge([?out, ?input]),
           builder: (context, _) => MeterBridge(
@@ -723,6 +777,313 @@ class _EffectsBoardState extends State<EffectsBoard> {
           ),
         );
       },
+    );
+  }
+
+  Widget _phoneBoard({
+    required List<RackStage> shown,
+    required List<RackStage> stages,
+    required RackEnvironment? env,
+    required StageBrowserModel? browser,
+    required int slot,
+    required bool dirty,
+    required Widget Function() bridge,
+  }) {
+    final open = _open == null ? null : rack.chain.stage(_open!);
+    if (open != null && !isMeterStage(open.effect)) {
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped) _closeStage();
+        },
+        child: ColoredBox(
+          color: Tokens.bg,
+          child: _phoneStage(shown, open, env),
+        ),
+      );
+    }
+    final history = widget.history;
+    final library = widget.chains;
+    return ColoredBox(
+      color: Tokens.bg,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PhoneEffectsToolbar(
+            name: _name ?? 'Untitled chain',
+            dirty: dirty,
+            onPrevious: _saved.isEmpty ? null : () => _step(-1),
+            onNext: _saved.isEmpty ? null : () => _step(1),
+            onChains: _chains.toggle,
+            wrapChains: library == null
+                ? null
+                : (bar) => StudioPopover(
+                    controller: _chains,
+                    maxWidth: 360,
+                    semanticLabel: 'Chains',
+                    builder: (_) => ChainPanel(
+                      rack: rack,
+                      library: library,
+                      messenger: context,
+                      onDone: _chains.close,
+                    ),
+                    child: bar,
+                  ),
+            naming: _naming
+                ? _NamingField(
+                    controller: _nameField,
+                    focus: _nameFocus,
+                    current: _name,
+                    saved: library?.chains.keys.toList() ?? const [],
+                    onSave: _named,
+                    onRename: _rename,
+                    onCancel: () => setState(() => _naming = false),
+                  )
+                : null,
+            onUndo: history.canUndo ? history.undo : null,
+            undoLabel: history.latest == null
+                ? 'Undo'
+                : 'Undo: ${history.latest!.label}',
+            bypass: rack.bypass,
+            onBypass: rack.canBypass
+                ? () => rack.setBypass(!rack.bypass)
+                : null,
+            lufs: rack.meterOn ? _reading?.shortTerm : null,
+            lufsOpen: _meters,
+            onLufs: () => setState(() => _meters = !_meters),
+          ),
+          if (_meters)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              // At most half the page: the rack stays under it.
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height / 2,
+                ),
+                child: SingleChildScrollView(child: bridge()),
+              ),
+            ),
+          Expanded(
+            child: RackColumn(
+              phone: true,
+              stages: stages,
+              selected: null,
+              levels: {
+                for (final MapEntry(:key, :value) in _levels.entries)
+                  key: value.$2,
+              },
+              ports: widget.signal.ports,
+              meterReading: rack.meterOn ? _reading?.shortTerm : null,
+              onSelect: (id) => _openStage(id, shown),
+              onPower: (id) => powerStage(
+                rack,
+                id,
+                !(rack.chain.stage(id)?.effect.enabled ?? true),
+              ),
+              onMenu: _menu,
+              onInsert: (i) => widget.onAdd(i),
+              onAdd: () => widget.onAdd(null),
+              onMove: _move,
+              gone: _gone == null
+                  ? null
+                  : (
+                      index: _gone!.index,
+                      text: '${_gone!.title} removed',
+                      onUndo: _gone!.undo,
+                    ),
+              onRackMenu: _rackMenu,
+              browse: browser == null
+                  ? null
+                  : (
+                      index: slot,
+                      after: null,
+                      place: 0,
+                      model: browser,
+                      browser: PhoneStageBrowser(
+                        model: browser,
+                        onInsert: (d) =>
+                            _insert(stageOf(d), slot, recent: d.name),
+                        onClose: () => widget.onCloseAdd?.call(),
+                      ),
+                      onClose: () => widget.onCloseAdd?.call(),
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// A stage's inspector on the phone: the header and the preset row
+  /// stay, the stages swipe under them.
+  Widget _phoneStage(
+    List<RackStage> shown,
+    RackStage open,
+    RackEnvironment? env,
+  ) {
+    final e = open.effect;
+    final id = open.id;
+    final i = shown.indexWhere((s) => s.id == id);
+    final d = descriptorOf(e.filter);
+    final title = stageTitle(e);
+    final on = e.enabled;
+    final presets = stagePresetsOf(e);
+    String n(int v) => v.toString().padLeft(2, '0');
+    String name(int at) => '${n(at + 1)} ${stageTitle(shown[at].effect)}';
+    void go(int at) => _pager?.animateToPage(
+      at,
+      duration: Tokens.motion(context, Tokens.motionMedium),
+      curve: Curves.easeOutCubic,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: 60,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 4, right: 8),
+            child: Row(
+              spacing: 4,
+              children: [
+                FxIconButton(
+                  glyph: Glyphs.back,
+                  tooltip: 'Back to the chain',
+                  size: 40,
+                  iconSize: 24,
+                  onTap: _closeStage,
+                ),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Tokens.heading.copyWith(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            height: 1.3,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${n(i + 1)} / ${n(shown.length)} · '
+                        '${d?.wire ?? e.filterName}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Tokens.numeric.copyWith(
+                          fontSize: 11.5,
+                          color: Tokens.fgFaint,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                FxIconButton(
+                  glyph: Glyphs.power,
+                  tooltip: on ? 'Switch $title off' : 'Switch $title on',
+                  selected: on,
+                  size: 40,
+                  iconSize: 22,
+                  fill: on ? Tokens.accent : Tokens.tonal,
+                  color: on ? Tokens.onAccent : Tokens.onTonal,
+                  onTap: () => powerStage(rack, id, !on),
+                ),
+                Builder(
+                  builder: (context) => FxIconButton(
+                    glyph: Glyphs.moreV,
+                    tooltip: 'More for $title',
+                    size: 40,
+                    iconSize: 22,
+                    onTap: () {
+                      final box = context.findRenderObject() as RenderBox?;
+                      _menu(
+                        id,
+                        box?.localToGlobal(box.size.center(Offset.zero)) ??
+                            Offset.zero,
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Container(
+          height: 47,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            spacing: 8,
+            children: [
+              if (presets.isNotEmpty)
+                StagePresetButton(
+                  presets: presets,
+                  effect: e,
+                  from: _presetOf[id],
+                  height: 34,
+                  onPick: (p) {
+                    _presetOf[id] = p.name;
+                    rack.edit(id, p.apply(e));
+                  },
+                ),
+              AbSwitch(
+                slot: _ab[id]?.$1 ?? 0,
+                onSlot: (s) => _slot(id, s),
+                height: 34,
+              ),
+              const Spacer(),
+              _PageDots(count: shown.length, at: i),
+            ],
+          ),
+        ),
+        // The line under the row: a rule of its own, no one-sided border.
+        Container(height: 1, color: Tokens.line),
+        Expanded(
+          child: PageView.builder(
+            controller: _pager,
+            itemCount: shown.length,
+            onPageChanged: (at) {
+              final next = shown[at].id;
+              _select(next);
+              setState(() => _open = next);
+            },
+            itemBuilder: (context, at) {
+              final s = shown[at];
+              return StageInspector(
+                key: ValueKey('phone-inspector-${s.id}'),
+                phone: true,
+                effect: s.effect,
+                index: at + 1,
+                count: shown.length,
+                levels: _levels[s.id]?.$2,
+                spectrum: env?.spectrum ?? const SpectrumSettings(),
+                loudness: rack.meterOn ? env?.loudness : null,
+                tapInstance: rack.chain.tapInstance(s.id) ?? 0,
+                onChange: (next, {live = false}) =>
+                    rack.edit(s.id, next, live: live),
+                onEnd: rack.flush,
+                onPower: () => powerStage(rack, s.id, !s.effect.enabled),
+                onMenu: (at) => _menu(s.id, at),
+                preset: _presetOf[s.id],
+                onPreset: (p) {
+                  _presetOf[s.id] = p.name;
+                  rack.edit(s.id, p.apply(s.effect));
+                },
+                slot: _ab[s.id]?.$1 ?? 0,
+                onSlot: (v) => _slot(s.id, v),
+                previous: at == 0 ? null : (name(at - 1), () => go(at - 1)),
+                next: at == shown.length - 1
+                    ? null
+                    : (name(at + 1), () => go(at + 1)),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }
@@ -896,4 +1257,41 @@ class _NamingFieldState extends State<_NamingField> {
       ),
     ),
   );
+}
+
+/// Where the phone's inspector is among the stages: a dot for each, the
+/// one on show long in the accent.
+class _PageDots extends StatelessWidget {
+  const _PageDots({required this.count, required this.at});
+
+  final int count, at;
+
+  /// The most dots shown: a long chain shows those around the stage.
+  static const most = 7;
+
+  @override
+  Widget build(BuildContext context) {
+    final first = (at - most ~/ 2).clamp(0, count > most ? count - most : 0);
+    final end = count < first + most ? count : first + most;
+    return Semantics(
+      label: 'Stage ${at + 1} of $count',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: [
+          for (var i = first; i < end; i++)
+            AnimatedContainer(
+              duration: Tokens.motion(context, Tokens.motionMedium),
+              width: i == at ? 18 : 6,
+              height: 6,
+              decoration: ShapeDecoration(
+                color: i == at ? Tokens.accent : Tokens.surface4,
+                shape: Tokens.shape(3),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

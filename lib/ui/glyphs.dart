@@ -405,6 +405,7 @@ abstract final class Glyphs {
   static const moon = Glyph([
     GlyphPath('M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z'),
   ]);
+
   /// The board's System theme: a disc half filled.
   static const themeSystem = Glyph([
     GlyphCircle(12.0, 12.0, 8.5),
@@ -548,6 +549,7 @@ abstract final class Glyphs {
       'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6',
     ),
   ]);
+
   /// The first run's eyebrow: a four-point star and a small one.
   static const twinkle = Glyph([
     GlyphPath('M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z'),

@@ -112,14 +112,32 @@ const Map<AudioFilter, List<String>> kBoardMain = {
   ],
 };
 
+/// The phone board's cells, two to a row: the times paired, the knee
+/// after the makeup.
+const Map<AudioFilter, List<String>> kBoardPhoneMain = {
+  AudioFilter.acompressor: [
+    'threshold',
+    'ratio',
+    'attack',
+    'release',
+    'makeup',
+    'knee',
+    'detection',
+    'link',
+  ],
+};
+
 /// The parameters of [d] split as the board shows them: the cells, then
-/// the rest under "Advanced".
-(List<ParamSpec>, List<ParamSpec>) boardParams(FilterDescriptor d) {
+/// the rest under "Advanced". The [phone]'s cells are its own.
+(List<ParamSpec>, List<ParamSpec>) boardParams(
+  FilterDescriptor d, {
+  bool phone = false,
+}) {
   final params = [
     for (final p in d.params)
       if (p is! StringParam || !d.fileBacked) p,
   ];
-  final order = kBoardMain[d.filter];
+  final order = (phone ? kBoardPhoneMain : kBoardMain)[d.filter];
   if (order == null) {
     return (params.take(6).toList(), params.skip(6).toList());
   }

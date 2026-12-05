@@ -1788,6 +1788,123 @@ void main() {
     await tester.pump(const Duration(seconds: 9));
   });
 
+  /// The phone's Effects as the board's: Bass, Compressor, Crossfeed
+  /// off, the meter tap and Treble, playing.
+  Future<void> phoneEffects(WidgetTester tester) async {
+    final shelf = BiquadResponse.lowShelf(120, 4.5);
+    Stream<PcmFrame> taps(AudioFilter f, int i, TapSide side) =>
+        switch ((f, side)) {
+          (AudioFilter.bass, TapSide.pre) => boardTap(
+            level: (-9, -10),
+            hold: (-4.1, -4.6),
+          ),
+          (AudioFilter.bass, TapSide.post) => boardTap(
+            level: (-7.5, -8.2),
+            hold: (-3.2, -3.6),
+            eq: shelf,
+          ),
+          (AudioFilter.acompressor, TapSide.pre) => boardTap(
+            level: (-7.5, -8.2),
+            hold: (-3.2, -3.6),
+          ),
+          (AudioFilter.acompressor, TapSide.post) => boardTap(
+            level: (-10.7, -11.4),
+            hold: (-6.4, -6.8),
+          ),
+          (AudioFilter.treble, _) => boardTap(
+            level: (-11, -12.2),
+            hold: (-6.6, -7),
+          ),
+          _ => const Stream.empty(),
+        };
+    await pumpBoard(
+      tester,
+      section: Section.effects,
+      palette: Palette.dark,
+      dock: false,
+      size: const Size(412, 915),
+      padding: const EdgeInsets.only(top: 32, bottom: 12),
+      input: InputMode.touch,
+      given: phonePlayer(),
+      stages: const [
+        BassEffect(gain: 4.5, frequency: 120, width: 0.71),
+        AcompressorEffect(ratio: 4),
+        CrossfeedEffect(enabled: false, strength: 0.2),
+        Ebur128Effect(metadata: true),
+        TrebleEffect(gain: -1.5, frequency: 8000),
+      ],
+      pageFor: (s, player, rack) => s != Section.effects
+          ? null
+          : RackEnvironment(
+              taps: taps,
+              pcm: boardTap(level: (-7.5, -8.2), hold: (-3.2, -3.6), eq: shelf),
+              spectrum: const SpectrumSettings(),
+              loudness: Stream.value(
+                const Loudness(
+                  momentary: -15.8,
+                  shortTerm: -16.4,
+                  integrated: -16.9,
+                  range: 6.2,
+                ),
+              ),
+              child: SignalChainView(
+                rack: rack,
+                chains: MemoryChainLibrary(
+                  initial: {
+                    'Night listening': const [
+                      BassEffect(gain: 3, frequency: 120, width: 0.71),
+                    ],
+                  },
+                ),
+                signal: const BoardSignal(
+                  ports: RackPorts(
+                    input: 'FLAC 96k/24',
+                    inputDetail: '2 ch',
+                    output: '→ volume → AAudio 48k',
+                    rate: 96000,
+                  ),
+                  target: -16,
+                ),
+              ),
+            ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+
+  testWidgets('phone effects dark: the rack, adding "sub"', (tester) async {
+    await phoneEffects(tester);
+    await tester.tap(find.bySemanticsLabel('Add stage'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(find.byType(TextField).last, 'sub');
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await shot('phone-effects-dark');
+    await tester.pump(const Duration(seconds: 9));
+  });
+
+  testWidgets('phone effects dark: Compressor, Makeup typed', (tester) async {
+    await phoneEffects(tester);
+    await tester.tap(find.text('Compressor'));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    // Makeup being typed, not yet applied.
+    final makeup = find.byWidgetPredicate(
+      (w) => w is EditableValue && w.label == 'Makeup',
+    );
+    await tester.tap(makeup);
+    await tester.pump(const Duration(milliseconds: 300));
+    if (find.byType(TextField).evaluate().isEmpty) {
+      await tester.tap(makeup);
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    await tester.enterText(find.byType(TextField).last, '4.5');
+    await tester.pump(const Duration(milliseconds: 300));
+    await shot('phone-effects-inspector-dark');
+    await tester.pump(const Duration(seconds: 9));
+  });
+
   testWidgets('now playing light, panel on Info', (tester) async {
     await pumpBoard(
       tester,

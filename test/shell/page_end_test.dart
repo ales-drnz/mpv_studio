@@ -124,6 +124,9 @@ void main() {
       ? find.byType(PageFrame)
       : find.byType(SettingsBoard).evaluate().isNotEmpty
       ? find.byType(SettingsBoard)
+      // The phone's Effects: the board's page, without a frame.
+      : find.byType(EffectsBoard).evaluate().isNotEmpty
+      ? find.byType(EffectsBoard)
       : find.byType(QueueView);
 
   double gutterOf(WidgetTester tester) =>
@@ -529,7 +532,12 @@ void main() {
       /// meter bridge end 8 above the stage panel's edge, as its padding
       /// does. Whether it did.
       bool boardEnds(WidgetTester tester) {
-        if (find.byType(EffectsBoard).evaluate().isEmpty) return false;
+        final board = find.byType(EffectsBoard);
+        // A phone's rack and stage page scroll to the end like any page.
+        if (board.evaluate().isEmpty ||
+            tester.widget<EffectsBoard>(board).phone) {
+          return false;
+        }
         final edge = edgeOf(tester);
         for (final panel in [RackColumn, StageInspector, MeterBridge]) {
           expect(
@@ -551,6 +559,14 @@ void main() {
         final r = await rack(tester);
         r.open(r.chain.stages.last.id);
         await tester.pumpAndSettle();
+        // A phone opens a stage from its tile, as a page.
+        if (find.byType(EffectsBoard).evaluate().isNotEmpty &&
+            tester.widget<EffectsBoard>(find.byType(EffectsBoard)).phone) {
+          await tester.ensureVisible(find.text('Compressor'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Compressor'));
+          await tester.pumpAndSettle();
+        }
         if (boardEnds(tester)) return;
         await expectScrollEnds(tester, 'stage editor');
       });

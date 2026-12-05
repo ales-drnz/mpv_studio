@@ -26,7 +26,12 @@ class MeterBridge extends StatefulWidget {
     required this.onSettings,
     this.onAddMeter,
     this.thisFile = true,
+    this.phone = false,
   });
+
+  /// The phone's bridge, under the page's bar: the bars, and the
+  /// readings beside them, the width of the page.
+  final bool phone;
 
   /// Whether the scan of the file playing shows.
   final bool thisFile;
@@ -70,8 +75,118 @@ class _MeterBridgeState extends State<MeterBridge> {
       return signed(h, 1, plus: false);
     }
 
+    final meters = <Widget>[
+      ExcludeSemantics(
+        child: SizedBox(
+          height: 206 + 4 + 13,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 14,
+            children: [
+              _io('IN', i, labels: false),
+              _io('OUT', o, labels: true),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: 6),
+      Semantics(
+        container: true,
+        label: 'Peak in ${peak(i)}, out ${peak(o)} dBFS',
+        excludeSemantics: true,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            Text(peak(i), style: _mono),
+            Text('${peak(o)} dBFS', style: _mono),
+          ],
+        ),
+      ),
+    ];
+    final readings = <Widget>[
+      Semantics(
+        container: true,
+        label: 'Short-term loudness',
+        value: has ? '${st.toStringAsFixed(1)} LUFS' : 'none',
+        excludeSemantics: true,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          spacing: 6,
+          children: [
+            Text(
+              has ? signed(st, 1, plus: false) : Tokens.noValue,
+              style: Tokens.numeric.copyWith(
+                fontSize: 28,
+                height: 1,
+                letterSpacing: -0.5,
+                color: Tokens.fg,
+              ),
+            ),
+            Text('LUFS S', style: fxCap()),
+          ],
+        ),
+      ),
+      const SizedBox(height: 8),
+      SizedBox(
+        height: 14,
+        child: CustomPaint(
+          painter: _LufsBar(
+            value: has ? st : null,
+            target: widget.target,
+            palette: Tokens.palette,
+          ),
+        ),
+      ),
+      const SizedBox(height: 2),
+      _Kv('Momentary', _lufs(r?.momentary), 'LUFS'),
+      _Kv('Integrated', _lufs(r?.integrated), 'LUFS'),
+      _Kv(
+        'Range',
+        r?.range == null ? Tokens.noValue : r!.range!.toStringAsFixed(1),
+        'LU',
+      ),
+      _Kv(
+        'Target',
+        signed(widget.target, 1, plus: false),
+        'LUFS',
+        faint: true,
+        color: Tokens.amber,
+      ),
+      if (widget.thisFile) ..._thisFile(),
+    ];
+    final buttons = Row(
+      spacing: 6,
+      children: [
+        Expanded(
+          child: widget.tap == null && widget.onAddMeter != null
+              ? _Button(
+                  glyph: Glyphs.diamond,
+                  label: 'Add meter tap',
+                  onTap: widget.onAddMeter,
+                )
+              : _Button(
+                  glyph: Glyphs.reset,
+                  label: 'Reset I',
+                  tooltip: 'Start the integrated reading over',
+                  onTap: has ? widget.onReset : null,
+                ),
+        ),
+        FxIconButton(
+          glyph: Glyphs.gear,
+          tooltip: 'Loudness settings',
+          size: 32,
+          iconSize: 16,
+          fill: Tokens.tonal,
+          color: Tokens.onTonal,
+          onTap: widget.onSettings,
+        ),
+      ],
+    );
+
     return Container(
-      width: 216,
+      width: widget.phone ? null : 216,
       padding: const EdgeInsets.all(12),
       decoration: ShapeDecoration(
         color: Tokens.surface,
@@ -112,115 +227,39 @@ class _MeterBridgeState extends State<MeterBridge> {
             ),
           ),
           const SizedBox(height: 12),
-          ExcludeSemantics(
-            child: SizedBox(
-              height: 206 + 4 + 13,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 14,
-                children: [
-                  _io('IN', i, labels: false),
-                  _io('OUT', o, labels: true),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Semantics(
-            container: true,
-            label: 'Peak in ${peak(i)}, out ${peak(o)} dBFS',
-            excludeSemantics: true,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
+          if (widget.phone)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 16,
               children: [
-                Text(peak(i), style: _mono),
-                Text('${peak(o)} dBFS', style: _mono),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          Container(height: 1, color: Tokens.line),
-          const SizedBox(height: 10),
-          Semantics(
-            container: true,
-            label: 'Short-term loudness',
-            value: has ? '${st.toStringAsFixed(1)} LUFS' : 'none',
-            excludeSemantics: true,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              spacing: 6,
-              children: [
-                Text(
-                  has ? signed(st, 1, plus: false) : Tokens.noValue,
-                  style: Tokens.numeric.copyWith(
-                    fontSize: 28,
-                    height: 1,
-                    letterSpacing: -0.5,
-                    color: Tokens.fg,
+                SizedBox(
+                  width: 112,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: meters,
                   ),
                 ),
-                Text('LUFS S', style: fxCap()),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ...readings,
+                      const SizedBox(height: 10),
+                      buttons,
+                    ],
+                  ),
+                ),
               ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 14,
-            child: CustomPaint(
-              painter: _LufsBar(
-                value: has ? st : null,
-                target: widget.target,
-                palette: Tokens.palette,
-              ),
-            ),
-          ),
-          const SizedBox(height: 2),
-          _Kv('Momentary', _lufs(r?.momentary), 'LUFS'),
-          _Kv('Integrated', _lufs(r?.integrated), 'LUFS'),
-          _Kv(
-            'Range',
-            r?.range == null ? Tokens.noValue : r!.range!.toStringAsFixed(1),
-            'LU',
-          ),
-          _Kv(
-            'Target',
-            signed(widget.target, 1, plus: false),
-            'LUFS',
-            faint: true,
-            color: Tokens.amber,
-          ),
-          if (widget.thisFile) ..._thisFile(),
-          const Spacer(),
-          Row(
-            spacing: 6,
-            children: [
-              Expanded(
-                child: widget.tap == null && widget.onAddMeter != null
-                    ? _Button(
-                        glyph: Glyphs.diamond,
-                        label: 'Add meter tap',
-                        onTap: widget.onAddMeter,
-                      )
-                    : _Button(
-                        glyph: Glyphs.reset,
-                        label: 'Reset I',
-                        tooltip: 'Start the integrated reading over',
-                        onTap: has ? widget.onReset : null,
-                      ),
-              ),
-              FxIconButton(
-                glyph: Glyphs.gear,
-                tooltip: 'Loudness settings',
-                size: 32,
-                iconSize: 16,
-                fill: Tokens.tonal,
-                color: Tokens.onTonal,
-                onTap: widget.onSettings,
-              ),
-            ],
-          ),
+            )
+          else ...[
+            ...meters,
+            const SizedBox(height: 10),
+            Container(height: 1, color: Tokens.line),
+            const SizedBox(height: 10),
+            ...readings,
+            const Spacer(),
+            buttons,
+          ],
         ],
       ),
     );

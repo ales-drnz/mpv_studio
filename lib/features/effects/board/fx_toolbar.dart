@@ -130,7 +130,11 @@ class _ChainBar extends StatelessWidget {
     required this.onNext,
     required this.onChains,
     this.naming,
+    this.phone = false,
   });
+
+  /// The phone's bar: 40 high, the name taking the width.
+  final bool phone;
 
   final String name;
   final bool dirty;
@@ -173,7 +177,7 @@ class _ChainBar extends StatelessWidget {
           label: label,
           onTap: onTap,
           child: SizedBox.square(
-            dimension: 36,
+            dimension: phone ? 40 : 36,
             child: Center(
               child: GlyphIcon(
                 g,
@@ -186,8 +190,8 @@ class _ChainBar extends StatelessWidget {
     final inner = Tokens.shape(6);
     final Widget middle = naming != null
         ? Container(
-            width: 232,
-            height: 36,
+            width: phone ? null : 232,
+            height: phone ? 40 : 36,
             padding: const EdgeInsets.only(left: 14, right: 8),
             decoration: ShapeDecoration(
               color: Tokens.surface2,
@@ -208,8 +212,8 @@ class _ChainBar extends StatelessWidget {
             label: dirty ? 'Chain: $name, unsaved changes' : 'Chain: $name',
             onTap: onChains,
             child: Container(
-              width: 232,
-              height: 36,
+              width: phone ? null : 232,
+              height: phone ? 40 : 36,
               padding: const EdgeInsets.only(left: 14, right: 8),
               child: Row(
                 spacing: 8,
@@ -234,11 +238,11 @@ class _ChainBar extends StatelessWidget {
             ),
           );
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: phone ? MainAxisSize.max : MainAxisSize.min,
       spacing: 2,
       children: [
         arrow(Glyphs.fxLeft, 'Previous chain', onPrevious, true),
-        middle,
+        if (phone) Expanded(child: middle) else middle,
         arrow(Glyphs.fxRight, 'Next chain', onNext, false),
       ],
     );
@@ -329,7 +333,14 @@ class _SaveSplit extends StatelessWidget {
 }
 
 class _BypassToggle extends StatelessWidget {
-  const _BypassToggle({required this.on, required this.onTap});
+  const _BypassToggle({
+    required this.on,
+    required this.onTap,
+    this.iconOnly = false,
+  });
+
+  /// The phone's: 40 high, the icon and the switch, no word.
+  final bool iconOnly;
 
   final bool on;
   final VoidCallback? onTap;
@@ -368,26 +379,203 @@ class _BypassToggle extends StatelessWidget {
               child: Opacity(
                 opacity: onTap == null ? 0.55 : 1,
                 child: Container(
-                  height: 36,
-                  padding: const EdgeInsets.only(left: 14, right: 8),
+                  height: iconOnly ? 40 : 36,
+                  padding: iconOnly
+                      ? const EdgeInsets.only(left: 10, right: 6)
+                      : const EdgeInsets.only(left: 14, right: 8),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
-                    spacing: 10,
+                    spacing: iconOnly ? 6 : 10,
                     children: [
                       GlyphIcon(Glyphs.bypass, size: 18, color: fg),
-                      Text(
-                        'Bypass',
-                        style: Tokens.label.copyWith(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0,
-                          color: fg,
+                      if (!iconOnly)
+                        Text(
+                          'Bypass',
+                          style: Tokens.label.copyWith(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0,
+                            color: fg,
+                          ),
                         ),
-                      ),
                       FxSwitch(on: on),
                     ],
                   ),
                 ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The Effects page's bars on a phone, as the design board draws them:
+/// the title with the loudness chip (a tap opens the meters in place under
+/// the bar) and Undo; under it the chain bar the whole width (◂ name ▾ ▸)
+/// and Bypass as its icon and switch.
+class PhoneEffectsToolbar extends StatelessWidget {
+  const PhoneEffectsToolbar({
+    super.key,
+    required this.name,
+    required this.dirty,
+    required this.onPrevious,
+    required this.onNext,
+    required this.onChains,
+    required this.onUndo,
+    required this.undoLabel,
+    required this.bypass,
+    required this.onBypass,
+    required this.lufs,
+    required this.lufsOpen,
+    required this.onLufs,
+    this.naming,
+    this.wrapChains,
+  });
+
+  final String name;
+  final bool dirty;
+  final VoidCallback? onPrevious, onNext;
+  final VoidCallback onChains;
+  final VoidCallback? onUndo;
+  final String undoLabel;
+  final bool bypass;
+  final VoidCallback? onBypass;
+
+  /// The short-term loudness, in LUFS, while the meter runs.
+  final double? lufs;
+
+  /// The meters show under the bar.
+  final bool lufsOpen;
+  final VoidCallback onLufs;
+  final Widget? naming;
+  final Widget Function(Widget bar)? wrapChains;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SizedBox(
+        height: 56,
+        child: Padding(
+          padding: const EdgeInsets.only(left: 16, right: 8),
+          child: Row(
+            spacing: 4,
+            children: [
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    'Effects',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Tokens.heading.copyWith(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              _LufsChip(value: lufs, open: lufsOpen, onTap: onLufs),
+              FxIconButton(
+                key: const ValueKey('rack-undo'),
+                glyph: Glyphs.undoFx,
+                tooltip: undoLabel,
+                onTap: onUndo,
+              ),
+            ],
+          ),
+        ),
+      ),
+      SizedBox(
+        height: 52,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            spacing: 8,
+            children: [
+              Expanded(
+                child: (wrapChains ?? (w) => w)(
+                  _ChainBar(
+                    name: name,
+                    dirty: dirty,
+                    naming: naming,
+                    onPrevious: onPrevious,
+                    onNext: onNext,
+                    onChains: onChains,
+                    phone: true,
+                  ),
+                ),
+              ),
+              _BypassToggle(on: bypass, onTap: onBypass, iconOnly: true),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+/// The loudness in a chip: its icon, the figure in mono, LUFS.
+class _LufsChip extends StatelessWidget {
+  const _LufsChip({
+    required this.value,
+    required this.open,
+    required this.onTap,
+  });
+
+  final double? value;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = Tokens.pill;
+    final v = value;
+    final figure = v == null || !v.isFinite
+        ? '–'
+        : '${v < 0 ? '−' : ''}${v.abs().toStringAsFixed(1)}';
+    return Semantics(
+      button: true,
+      expanded: open,
+      label: 'Loudness meters',
+      value: v == null ? null : '$figure LUFS',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: FocusRing(
+        shape: shape,
+        child: Material(
+          color: open ? Tokens.accentWash : Tokens.surface3,
+          shape: shape,
+          child: InkWell(
+            onTap: onTap,
+            customBorder: shape,
+            child: Container(
+              height: 32,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: [
+                  GlyphIcon(Glyphs.loudBars, size: 16, color: Tokens.fgDim),
+                  Text(
+                    figure,
+                    style: Tokens.numeric.copyWith(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: Tokens.fg,
+                    ),
+                  ),
+                  Text(
+                    'LUFS',
+                    style: Tokens.label.copyWith(
+                      fontSize: 11,
+                      letterSpacing: 0,
+                      color: Tokens.fgFaint,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

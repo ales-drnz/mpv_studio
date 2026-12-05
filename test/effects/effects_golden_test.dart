@@ -13,7 +13,8 @@ import 'rack_harness.dart';
 /// The Effects page with a chain of three stages, the bass stage open, at
 /// every size of the responsive contract (dark everywhere, light on a
 /// phone, a laptop and a desktop window) and in a medium pointer window.
-/// Phones, touch screens and low windows show the open stage on its own;
+/// Phones show the board's rack and open the stage as a page; touch
+/// screens and low windows show the open stage on its own;
 /// wide windows at least 600 high edit it beside the chain; the medium
 /// pointer window (800x560) unfolds it in the chain.
 void main() {
@@ -56,6 +57,11 @@ void main() {
       ),
       before: open ? (rack) => rack.open(rack.chain.stages.first.id) : null,
     );
+    // A phone opens a stage as a page, from its tile.
+    if (open && s.size.width < 600) {
+      await tester.tap(find.text('Bass'));
+      await tester.pumpAndSettle();
+    }
     expectNoOverflow(tester, reason: s.name);
   }
 
@@ -106,7 +112,7 @@ void main() {
       textScale: 1.3,
       open: false,
     );
-    await tester.drag(find.byType(CustomScrollView), const Offset(0, -3000));
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -3000));
     await tester.pumpAndSettle();
     expectNoOverflow(tester);
   });

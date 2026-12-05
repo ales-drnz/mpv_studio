@@ -12,7 +12,8 @@ void main() {
     await pumpRack(
       tester,
       FakeEngine(),
-      size: const Size(412, 915),
+      // A touch tablet: the phone shows the board's rack.
+      size: const Size(800, 1280),
       input: InputMode.touch,
     );
     final chip = find.byKey(const ValueKey('quick-superequalizer'));

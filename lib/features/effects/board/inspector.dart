@@ -5,7 +5,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../generated/filter_catalog.dart';
 import '../../../ui/glyphs.dart';
-import '../../../ui/layout/adaptive_menu.dart';
+import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/button_group.dart';
 import '../../../ui/widgets/focus_ring.dart';
@@ -101,7 +101,18 @@ class StageInspector extends StatefulWidget {
     required this.onSlot,
     this.loudness,
     this.tapInstance = 0,
+    this.phone = false,
+    this.previous,
+    this.next,
   });
+
+  /// The phone's page, as the design board draws it: no header (the page
+  /// holds it, still while the stages swipe), the display the width with
+  /// its bars under it, the neighbours, the parameters two a row.
+  final bool phone;
+
+  /// The stages either side on the phone ("01 Bass"), and the way there.
+  final (String, VoidCallback)? previous, next;
 
   final AudioEffect effect;
 
@@ -142,7 +153,8 @@ class _StageInspectorState extends State<StageInspector> {
     final d = descriptorOf(e.filter);
     final (main, rest) = d == null
         ? (const <ParamSpec>[], const <ParamSpec>[])
-        : boardParams(d);
+        : boardParams(d, phone: widget.phone);
+    if (widget.phone) return _phonePage(main, rest);
     final display = _display();
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
@@ -197,6 +209,215 @@ class _StageInspectorState extends State<StageInspector> {
   }
 
   bool get _isTone => e is BassEffect || e is TrebleEffect;
+
+  Widget _phonePage(List<ParamSpec> main, List<ParamSpec> rest) {
+    final display = _phoneDisplay();
+    final link = Tokens.label.copyWith(
+      fontSize: 12.5,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0,
+      color: Tokens.fgDim,
+    );
+    Widget neighbour((String, VoidCallback)? n, {required bool before}) {
+      if (n == null) return const SizedBox.shrink();
+      final (name, go) = n;
+      return Semantics(
+        button: true,
+        label: before ? 'Previous stage: $name' : 'Next stage: $name',
+        excludeSemantics: true,
+        onTap: go,
+        child: InkWell(
+          onTap: go,
+          customBorder: Tokens.pill,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 2,
+              children: [
+                if (before)
+                  GlyphIcon(Glyphs.fxLeft, size: 16, color: Tokens.fgDim),
+                Text(name, style: link),
+                if (!before)
+                  GlyphIcon(Glyphs.fxRight, size: 16, color: Tokens.fgDim),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(16, 12, 16, PageEnd.of(context)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          ?display,
+          if (widget.previous != null || widget.next != null)
+            SizedBox(
+              height: 28,
+              child: Row(
+                children: [
+                  neighbour(widget.previous, before: true),
+                  const Spacer(),
+                  ExcludeSemantics(child: Text('swipe', style: fxCap())),
+                  const Spacer(),
+                  neighbour(widget.next, before: false),
+                ],
+              ),
+            ),
+          if (main.isNotEmpty) _grid(main, columns: 2, height: 72),
+          if (rest.isNotEmpty) ...[
+            _advancedRow(rest),
+            if (_advanced) _grid(rest, columns: 2, height: 72),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// The phone's display: the stage's graphic the width, then its gain
+  /// reduction (a compressor) or input, and its output, as bars.
+  Widget? _phoneDisplay() {
+    final Widget graphic;
+    final l = widget.levels;
+    switch (e) {
+      case BassEffect b:
+        graphic = _toneGraph(
+          b.frequency,
+          b.gain,
+          (f, g) => b.copyWith(frequency: f, gain: g),
+          (w) => b.copyWith(width: (b.width + w * 0.05).clamp(0.1, 10.0)),
+          b.enabled,
+        );
+      case TrebleEffect t:
+        graphic = _toneGraph(
+          t.frequency,
+          t.gain,
+          (f, g) => t.copyWith(frequency: f, gain: g),
+          (w) => t.copyWith(width: (t.width + w * 0.05).clamp(0.1, 10.0)),
+          t.enabled,
+        );
+      case AcompressorEffect c:
+        graphic = _compGraph(c);
+      default:
+        final featured = FeaturedEditor.of(
+          e,
+          onChange: widget.onChange,
+          onEnd: widget.onEnd,
+          tapInstance: widget.tapInstance,
+          live: l != null,
+          loudness: widget.loudness,
+        );
+        if (featured == null) return null;
+        graphic = Center(child: featured.graphic);
+    }
+    Widget bar(String label, double fill, String value, Color color) => Padding(
+      padding: const EdgeInsets.fromLTRB(10, 0, 6, 0),
+      child: Row(
+        spacing: 8,
+        children: [
+          SizedBox(
+            width: 26,
+            child: Text(
+              label,
+              style: Tokens.label.copyWith(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0,
+                color: Tokens.fgFaint,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Container(
+              height: 8,
+              alignment: Alignment.centerLeft,
+              decoration: ShapeDecoration(
+                color: Tokens.surface4,
+                shape: Tokens.shape(4),
+              ),
+              child: FractionallySizedBox(
+                widthFactor: fill.clamp(0.0, 1.0),
+                heightFactor: 1,
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: color,
+                    shape: Tokens.shape(4),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 60,
+            child: Text(
+              value,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.visible,
+              textAlign: TextAlign.end,
+              style: Tokens.numeric.copyWith(
+                fontSize: 11,
+                color: color == Tokens.amber ? Tokens.amber : Tokens.fgDim,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    String db(double? v) => v == null || v <= SideLevels.floor
+        ? Tokens.noValue
+        : '${signed(v, 1, plus: false)} dB';
+    Widget bars() {
+      final first = switch (e) {
+        AcompressorEffect c => () {
+          final gr = gainReduction(l, makeupDb: makeupDb(c));
+          return bar('GR', -(gr ?? 0) / 12, db(gr), Tokens.amber);
+        }(),
+        _ => bar(
+          'IN',
+          ((l?.pre.level ?? SideLevels.floor) + 60) / 60,
+          db(l?.pre.level),
+          Tokens.fg.withValues(alpha: 0.85),
+        ),
+      };
+      return ExcludeSemantics(
+        child: Column(
+          spacing: 10,
+          children: [
+            first,
+            bar(
+              'OUT',
+              ((l?.post.level ?? SideLevels.floor) + 60) / 60,
+              db(l?.post.level),
+              Tokens.fg.withValues(alpha: 0.85),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(0, 6, 6, 10),
+      decoration: ShapeDecoration(
+        color: Tokens.palette.isDark ? Tokens.surface2 : Tokens.bg,
+        shape: Tokens.shape(Tokens.rSm),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 6,
+        children: [
+          SizedBox(height: 200, child: graphic),
+          if (l == null)
+            bars()
+          else
+            ListenableBuilder(listenable: l, builder: (context, _) => bars()),
+        ],
+      ),
+    );
+  }
 
   Widget _header() {
     final d = descriptorOf(e.filter);
@@ -254,13 +475,13 @@ class _StageInspectorState extends State<StageInspector> {
             ),
           ),
           if (presets.isNotEmpty)
-            _PresetButton(
+            StagePresetButton(
               presets: presets,
               effect: e,
               from: widget.preset,
               onPick: widget.onPreset,
             ),
-          _AbSwitch(slot: widget.slot, onSlot: widget.onSlot),
+          AbSwitch(slot: widget.slot, onSlot: widget.onSlot),
           FxIconButton(
             glyph: Glyphs.power,
             tooltip: on ? 'Switch $title off' : 'Switch $title on',
@@ -606,33 +827,35 @@ class _StageInspectorState extends State<StageInspector> {
     ),
   );
 
-  Widget _grid(List<ParamSpec> params) => LayoutBuilder(
-    builder: (context, c) {
-      final w = (c.maxWidth - 16) / 3;
-      return Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final p in params)
-            SizedBox(
-              width: w,
-              child: _ParamCell(
-                param: p,
-                effect: e,
-                editing: _editing == p.name,
-                onEditing: (on) => setState(
-                  () => _editing = on
-                      ? p.name
-                      : (_editing == p.name ? null : _editing),
+  Widget _grid(List<ParamSpec> params, {int columns = 3, double height = 76}) =>
+      LayoutBuilder(
+        builder: (context, c) {
+          final w = (c.maxWidth - 8 * (columns - 1)) / columns;
+          return Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final p in params)
+                SizedBox(
+                  width: w,
+                  child: _ParamCell(
+                    param: p,
+                    effect: e,
+                    height: height,
+                    editing: _editing == p.name,
+                    onEditing: (on) => setState(
+                      () => _editing = on
+                          ? p.name
+                          : (_editing == p.name ? null : _editing),
+                    ),
+                    onChange: widget.onChange,
+                    onEnd: widget.onEnd,
+                  ),
                 ),
-                onChange: widget.onChange,
-                onEnd: widget.onEnd,
-              ),
-            ),
-        ],
+            ],
+          );
+        },
       );
-    },
-  );
 
   Widget _advancedRow(List<ParamSpec> rest) {
     final changed = rest.where((p) => paramChanged(p, e)).length;
@@ -744,6 +967,7 @@ class _DashLine extends CustomPainter {
 /// default, its value (typed in place), then its track or its options.
 class _ParamCell extends StatelessWidget {
   const _ParamCell({
+    this.height = 76,
     required this.param,
     required this.effect,
     required this.editing,
@@ -752,6 +976,7 @@ class _ParamCell extends StatelessWidget {
     required this.onEnd,
   });
 
+  final double height;
   final ParamSpec param;
   final AudioEffect effect;
   final bool editing;
@@ -873,10 +1098,16 @@ class _ParamCell extends StatelessWidget {
     }
     final track = below is FxTrack && !editing;
     return Container(
-      height: 76,
+      height: height,
       // A track sits 12 under the name; options and the hint 8, into the
       // padding below, as the board's negative margin has them.
-      padding: EdgeInsets.fromLTRB(12, 10, 12, track ? 12 : 4),
+      // A shorter cell (the phone's 72) takes it from under the track.
+      padding: EdgeInsets.fromLTRB(
+        12,
+        10,
+        12,
+        math.max(0, (track ? 12 : 4) - (76 - height)),
+      ),
       decoration: ShapeDecoration(
         color: Tokens.inset,
         shape: Tokens.shape(Tokens.rSm),
@@ -899,15 +1130,30 @@ class _ParamCell extends StatelessWidget {
             child: Row(
               spacing: 6,
               children: [
-                Text(label, style: fxLabel(Tokens.fg)),
-                if (paramChanged(p, e)) const ModDot(),
-                const Spacer(),
+                // The name gives way to the value in a narrow cell.
+                Expanded(
+                  child: Row(
+                    spacing: 6,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: fxLabel(Tokens.fg),
+                        ),
+                      ),
+                      if (paramChanged(p, e)) const ModDot(),
+                    ],
+                  ),
+                ),
                 ?value,
               ],
             ),
           ),
           SizedBox(height: track ? 12 : 8),
-          if (editing)
+          // The keys' hint, where there are keys.
+          if (editing && !context.layout.isTouch)
             monoText(
               '↵ apply · Esc cancel',
               style: Tokens.numeric.copyWith(
@@ -928,13 +1174,19 @@ class _ParamCell extends StatelessWidget {
   }
 }
 
-class _PresetButton extends StatelessWidget {
-  const _PresetButton({
+/// The stage's preset: its name (Custom for none), a dot while the
+/// stage differs from it, a menu of the others.
+class StagePresetButton extends StatelessWidget {
+  const StagePresetButton({
+    super.key,
     required this.presets,
     required this.effect,
     required this.from,
     required this.onPick,
+    this.height = 36,
   });
+
+  final double height;
 
   final List<StagePreset> presets;
   final AudioEffect effect;
@@ -978,7 +1230,7 @@ class _PresetButton extends StatelessWidget {
             onTap: open,
             customBorder: shape,
             child: Container(
-              height: 36,
+              height: height,
               padding: const EdgeInsets.only(left: 12, right: 8),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -1006,8 +1258,16 @@ class _PresetButton extends StatelessWidget {
   }
 }
 
-class _AbSwitch extends StatelessWidget {
-  const _AbSwitch({required this.slot, required this.onSlot});
+/// A and B of a stage, to compare two settings.
+class AbSwitch extends StatelessWidget {
+  const AbSwitch({
+    super.key,
+    required this.slot,
+    required this.onSlot,
+    this.height = 36,
+  });
+
+  final double height;
 
   final int slot;
   final ValueChanged<int> onSlot;
@@ -1035,7 +1295,7 @@ class _AbSwitch extends StatelessWidget {
               customBorder: shape,
               child: SizedBox(
                 width: 34,
-                height: 36,
+                height: height,
                 child: Center(
                   child: Text(
                     label,
