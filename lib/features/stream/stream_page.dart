@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../shell/sections.dart';
+import '../onboarding/onboarding.dart';
 
 import '../../ui/widgets/studio_snack.dart';
 import '../../studio/player_scope.dart';
@@ -95,7 +96,7 @@ class StreamPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final issues = PlayerScope.issuesOf(context);
     final settings = PlayerScope.settingsOf(context);
-    return StreamView(
+    final view = StreamView(
       actions: StreamActions(
         player: PlayerScope.of(context),
         guard: issues.guard,
@@ -114,6 +115,16 @@ class StreamPage extends StatelessWidget {
       memoryKey: lab ? 'labTab' : 'streamTab',
       initialTab: initialTab ?? (lab ? StreamTab.lab : StreamTab.jellyfin),
       tabRequest: initialTab == null ? null : tabRequest,
+    );
+    if (lab) return view;
+    // A phone's first run is in its Library.
+    return ListenableBuilder(
+      listenable: settings.changes,
+      builder: (context, _) => PhoneWelcomeGate(
+        firstRun: !settings.onboarded,
+        actions: OnboardingActions.of(context),
+        child: view,
+      ),
     );
   }
 }
@@ -239,12 +250,13 @@ class _StreamViewState extends State<StreamView> {
     StreamTab.samba => widget.samba ?? SambaTab(actions: widget.actions),
   };
 
-  /// The Library (the sources, not the Lab's tools) on a desktop: the
-  /// board's column of sources beside the open one.
+  /// The Library (the sources, not the Lab's tools) on a desktop, the
+  /// board's column of sources beside the open one, or on a phone, its
+  /// row of sources over the open one.
   bool get _board =>
       widget.tabs.every((t) => t.isSource) &&
-      TransportPresence.of(context) &&
-      context.layout.isPointer;
+      (context.layout.isCompact ||
+          TransportPresence.of(context) && context.layout.isPointer);
 
   @override
   Widget build(BuildContext context) {
@@ -258,6 +270,14 @@ class _StreamViewState extends State<StreamView> {
         sambaPlace: widget.samba == null ? savedSambaPlace : null,
         hasGlobalUserAgent: widget.hasGlobalUserAgent,
         onManage: (_) => GoRouter.maybeOf(context)?.go(Section.settings.path),
+        requested: widget.tabRequest == null
+            ? null
+            : switch (widget.initialTab) {
+                StreamTab.plex => LibrarySource.plex,
+                StreamTab.samba => LibrarySource.samba,
+                _ => LibrarySource.jellyfin,
+              },
+        request: widget.tabRequest,
       );
     }
     final layout = context.layout;

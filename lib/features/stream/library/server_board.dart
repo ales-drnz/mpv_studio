@@ -19,6 +19,8 @@ import '../widgets/reference_list.dart' show PlaylistBuilder;
 import '../widgets/stream_states.dart';
 import 'album_views.dart' show AlbumDetail;
 import 'board_chips.dart';
+import 'phone_library.dart';
+import '../../now_playing/phone/phone_now_playing.dart' show PhoneIconButton;
 import 'server_cover.dart';
 import 'server_playback.dart';
 import 'server_state.dart';
@@ -64,7 +66,20 @@ class ServerBoard extends StatefulWidget {
     required this.onSignOut,
     required this.onSessionExpired,
     this.onManage,
+    this.phone = false,
+    this.sources,
+    this.onView,
   });
+
+  /// A phone's library, as the board draws it: the search pill with the
+  /// server, [sources], the views, the head over two columns of covers.
+  final bool phone;
+
+  /// The row of sources a phone shows under the search.
+  final Widget? sources;
+
+  /// Opens another view (the phone's row of views).
+  final ValueChanged<BoardView>? onView;
 
   final MediaServer server;
   final ServerLibraryState state;
@@ -424,6 +439,7 @@ class _ServerBoardState extends State<ServerBoard> {
             ? _playlistGrid()
             : _playlistTracks(_openPlaylist!),
     };
+    if (widget.phone) return _phoneLayout(content, albumsView, count);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -489,6 +505,136 @@ class _ServerBoardState extends State<ServerBoard> {
     );
   }
 
+  /// The views a phone's row offers: Recently added is the albums' order.
+  static const _phoneViews = [
+    BoardView.songs,
+    BoardView.albums,
+    BoardView.artists,
+    BoardView.playlists,
+    BoardView.favourites,
+  ];
+
+  Widget _phoneLayout(Widget content, bool albumsView, int? count) {
+    final view = widget.view;
+    final up = _openArtist != null || _openPlaylist != null;
+    final title =
+        _openArtist?.name ??
+        _openPlaylist?.name ??
+        (albumsView ? _albumSort.label : view.label);
+    final shown = view == BoardView.recent ? BoardView.albums : view;
+    final dim = Tokens.fgDim;
+    return PhoneTiles(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: PhoneSearchBar(
+              controller: _search,
+              onChanged: _onSearch,
+              hint: 'Search library',
+              trailing: AccountChip(
+                server: _server,
+                state: widget.state,
+                name: _hostName,
+                quality: describeStreamOptions(_options),
+                onManage: widget.onManage,
+                onSignOut: widget.onSignOut,
+                trigger: (open, toggle) => PhoneServerPill(
+                  name: _hostName,
+                  dot: widget.state.unreachable ? Tokens.red : Tokens.green,
+                  open: open,
+                  onTap: toggle,
+                ),
+              ),
+            ),
+          ),
+          ?widget.sources,
+          PhoneChipRow(
+            spacing: 4,
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+            children: [
+              for (final v in _phoneViews)
+                PhoneViewTab(
+                  label: v.label,
+                  on: v == shown,
+                  onTap: () => widget.onView?.call(v),
+                ),
+            ],
+          ),
+          PhoneLibraryHead(
+            title: title,
+            count: up ? null : count,
+            back: up
+                ? PhoneIconButton(
+                    glyph: Glyphs.back,
+                    tooltip: 'Back',
+                    diameter: 40,
+                    onTap: () => setState(() {
+                      _openArtist = null;
+                      _openPlaylist = null;
+                    }),
+                  )
+                : null,
+            actions: [
+              if (albumsView && view != BoardView.recent)
+                Builder(
+                  builder: (context) => PhoneIconButton(
+                    glyph: Glyphs.sort,
+                    tooltip: 'Order: ${_sort.label}',
+                    diameter: 40,
+                    color: dim,
+                    onTap: () async {
+                      final box = context.findRenderObject() as RenderBox?;
+                      final picked = await showStudioMenu<AlbumSort>(
+                        context,
+                        position:
+                            box?.localToGlobal(
+                              box.size.bottomLeft(Offset.zero),
+                            ) ??
+                            Offset.zero,
+                        title: 'Order',
+                        items: [
+                          for (final s in AlbumSort.values)
+                            StudioMenuItem(
+                              value: s,
+                              label: s.label,
+                              icon: s == _sort ? Icons.check_rounded : null,
+                            ),
+                        ],
+                      );
+                      if (picked != null) _set(() => _sort = picked);
+                    },
+                  ),
+                ),
+              StreamOptionsButton(
+                server: _server,
+                options: _options,
+                onChanged: _setOptions,
+                trigger: (open, toggle) => PhoneIconButton(
+                  glyph: Glyphs.hd,
+                  tooltip: 'Quality: ${describeStreamOptions(_options)}',
+                  diameter: 40,
+                  color: open ? Tokens.accent : dim,
+                  onTap: toggle,
+                ),
+              ),
+              if (albumsView)
+                PhoneIconButton(
+                  glyph: _grid ? Glyphs.grid : Glyphs.rows,
+                  tooltip: _grid ? 'Show as rows' : 'Show as a grid',
+                  diameter: 40,
+                  color: dim,
+                  onTap: () => setState(() => _grid = !_grid),
+                ),
+            ],
+          ),
+          Expanded(child: content),
+        ],
+      ),
+    );
+  }
+
   /// "398 of 412 · lossless" while a filter keeps some albums out.
   String? _summary() {
     final on = [
@@ -534,6 +680,26 @@ class _ServerBoardState extends State<ServerBoard> {
             ),
           );
     if (album == null) return grid;
+    // A phone: the album over the grid, its arrow or Back to leave it.
+    if (widget.phone) {
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped) setState(() => _openAlbum = null);
+        },
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          child: AlbumDetail(
+            key: ValueKey(album.id),
+            album: album,
+            load: _tracksOf,
+            playback: _playback,
+            errorView: _errorView,
+            onBack: () => setState(() => _openAlbum = null),
+          ),
+        ),
+      );
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -730,109 +896,138 @@ class BoardToolbar extends StatelessWidget {
     return LayoutBuilder(builder: (context, c) => _bar(c.maxWidth, up));
   }
 
+  /// The narrowest pane that has it all on one line; below it the crumbs
+  /// and the account take a line, the search and the rest the next.
+  static const double oneLine = 800;
+
   Widget _bar(double width, TextStyle up) {
-    return SizedBox(
-      height: 64,
-      child: Padding(
-        padding: const EdgeInsets.only(left: 24, right: 16),
-        child: Row(
-          spacing: 8,
-          children: [
-            Expanded(
-              child: Row(
-                spacing: 4,
-                children: [
-                  for (final (i, c) in crumbs.indexed) ...[
-                    if (i > 0)
-                      GlyphIcon(
-                        Glyphs.chevronRight,
-                        size: 16,
-                        color: Tokens.fgFaint,
-                      ),
-                    // Every crumb gives way on a narrow pane, the last
-                    // one too, each with an ellipsis.
-                    if (i < crumbs.length - 1)
-                      Flexible(
-                        child: i == crumbs.length - 2 && onBack != null
-                            ? InkWell(
-                                onTap: onBack,
-                                customBorder: Tokens.shape(Tokens.rXs),
-                                child: Text(
-                                  c,
-                                  style: up,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              )
-                            : Text(
-                                c,
-                                style: up,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                      )
-                    else
-                      Flexible(
-                        child: Semantics(
-                          header: true,
-                          child: Text(
-                            c,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Tokens.heading.copyWith(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                  if (count != null)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 8),
+    final crumbRow = Row(
+      spacing: 4,
+      children: [
+        for (final (i, c) in crumbs.indexed) ...[
+          if (i > 0)
+            GlyphIcon(Glyphs.chevronRight, size: 16, color: Tokens.fgFaint),
+          // Every crumb gives way on a narrow pane, the last
+          // one too, each with an ellipsis.
+          if (i < crumbs.length - 1)
+            Flexible(
+              child: i == crumbs.length - 2 && onBack != null
+                  ? InkWell(
+                      onTap: onBack,
+                      customBorder: Tokens.shape(Tokens.rXs),
                       child: Text(
-                        '$count',
+                        c,
+                        style: up,
                         maxLines: 1,
-                        style: Tokens.numeric.copyWith(
-                          fontSize: 12,
-                          color: Tokens.fgFaint,
-                        ),
+                        overflow: TextOverflow.ellipsis,
                       ),
+                    )
+                  : Text(
+                      c,
+                      style: up,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                ],
+            )
+          else
+            Flexible(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  c,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Tokens.heading.copyWith(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
             ),
-            Container(
-              // 208 as the board draws it, narrower on a tight pane.
-              width: math.min(208, math.max(120, width * 0.3)),
-              height: 36,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: ShapeDecoration(
-                color: Tokens.surface3,
-                shape: Tokens.pill,
+        ],
+        if (count != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 8),
+            child: Text(
+              '$count',
+              maxLines: 1,
+              style: Tokens.numeric.copyWith(
+                fontSize: 12,
+                color: Tokens.fgFaint,
               ),
+            ),
+          ),
+      ],
+    );
+    Widget searchBox(double? searchWidth) => Container(
+      width: searchWidth,
+      height: 36,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: ShapeDecoration(color: Tokens.surface3, shape: Tokens.pill),
+      child: Row(
+        spacing: 8,
+        children: [
+          GlyphIcon(Glyphs.search, size: 18, color: Tokens.fgFaint),
+          Expanded(
+            child: TextField(
+              controller: search,
+              onChanged: onSearch,
+              style: Tokens.body.copyWith(fontSize: 13),
+              decoration: InputDecoration.collapsed(
+                hintText: searchHint,
+                hintStyle: Tokens.body.copyWith(
+                  fontSize: 13,
+                  color: Tokens.fgFaint,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (width >= oneLine) {
+      return SizedBox(
+        height: 64,
+        child: Padding(
+          padding: const EdgeInsets.only(left: 24, right: 16),
+          child: Row(
+            spacing: 8,
+            children: [
+              Expanded(child: crumbRow),
+              // 208 as the board draws it, narrower on a tight pane.
+              searchBox(math.min(208, math.max(120, width * 0.3))),
+              ...trailing,
+            ],
+          ),
+        ),
+      );
+    }
+    return NarrowToolbar(
+      child: Padding(
+        padding: const EdgeInsets.only(left: 24, right: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              height: 52,
               child: Row(
                 spacing: 8,
                 children: [
-                  GlyphIcon(Glyphs.search, size: 18, color: Tokens.fgFaint),
-                  Expanded(
-                    child: TextField(
-                      controller: search,
-                      onChanged: onSearch,
-                      style: Tokens.body.copyWith(fontSize: 13),
-                      decoration: InputDecoration.collapsed(
-                        hintText: searchHint,
-                        hintStyle: Tokens.body.copyWith(
-                          fontSize: 13,
-                          color: Tokens.fgFaint,
-                        ),
-                      ),
-                    ),
-                  ),
+                  Expanded(child: crumbRow),
+                  if (trailing.isNotEmpty) trailing.last,
                 ],
               ),
             ),
-            ...trailing,
+            SizedBox(
+              height: 48,
+              child: Row(
+                spacing: 8,
+                children: [
+                  Expanded(child: searchBox(null)),
+                  ...trailing.take(trailing.length - 1),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -881,10 +1076,9 @@ class BoardGrid<T> extends StatelessWidget {
           return false;
         },
         child: SingleChildScrollView(
-          padding: PageEnd.padding(
-            context,
-            top: 12,
-          ).copyWith(left: 24, right: 24),
+          padding: PhoneTiles.of(context)
+              ? PageEnd.padding(context, top: 8).copyWith(left: 16, right: 16)
+              : PageEnd.padding(context, top: 12).copyWith(left: 24, right: 24),
           child: FillingGrid(children: [for (final i in items) tile(i)]),
         ),
       );
@@ -949,6 +1143,12 @@ class AlbumTile extends StatefulWidget {
 
   static const double size = 168;
 
+  /// The corner of a phone's cover.
+  static const double phoneRadius = 20;
+
+  /// The narrowest cover of a phone's two columns.
+  static const double phoneSize = 130;
+
   /// The tile's width where it is: the grid's, which fills its row, or
   /// [size].
   static double widthOf(BuildContext context) =>
@@ -964,9 +1164,12 @@ class _AlbumTileState extends State<AlbumTile> {
   @override
   Widget build(BuildContext context) {
     final a = widget.album;
+    // A phone's tile: the board's 20 corner, the artist alone under the
+    // title, the menu on a long press.
+    final phone = PhoneTiles.of(context);
     final sub = [
       if (a.artist.isNotEmpty) a.artist,
-      if (a.year != null) '${a.year}',
+      if (a.year != null && !phone) '${a.year}',
     ].join(' · ');
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
@@ -981,9 +1184,12 @@ class _AlbumTileState extends State<AlbumTile> {
           child: GestureDetector(
             onTap: widget.onOpen,
             onSecondaryTapUp: (d) => _menu(context, d.globalPosition),
+            onLongPressStart: phone
+                ? (d) => _menu(context, d.globalPosition)
+                : null,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 2,
+              spacing: phone ? 0 : 2,
               children: [
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -1005,7 +1211,7 @@ class _AlbumTileState extends State<AlbumTile> {
                           dimension: AlbumTile.widthOf(context),
                           child: ServerCover(
                             url: a.artUrl,
-                            radius: Tokens.rMd,
+                            radius: phone ? AlbumTile.phoneRadius : Tokens.rMd,
                             seed: a.title,
                           ),
                         ),
@@ -1057,7 +1263,7 @@ class _AlbumTileState extends State<AlbumTile> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Tokens.body.copyWith(
-                    fontSize: 13.5,
+                    fontSize: phone ? 14 : 13.5,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -1074,6 +1280,7 @@ class _AlbumTileState extends State<AlbumTile> {
                   widget.format?.label ?? '',
                   style: Tokens.numeric.copyWith(
                     fontSize: 11,
+                    fontWeight: FontWeight.w500,
                     color: Tokens.fgFaint,
                   ),
                 ),
@@ -1192,7 +1399,11 @@ class NamedTile extends StatelessWidget {
                 dimension: AlbumTile.widthOf(context),
                 child: ServerCover(
                   url: artUrl,
-                  radius: round ? AlbumTile.widthOf(context) / 2 : Tokens.rMd,
+                  radius: round
+                      ? AlbumTile.widthOf(context) / 2
+                      : PhoneTiles.of(context)
+                      ? AlbumTile.phoneRadius
+                      : Tokens.rMd,
                   seed: seed,
                 ),
               ),
@@ -1345,23 +1556,40 @@ class FillingGrid extends StatelessWidget {
 
   static const double gap = 16;
 
-  /// The width of a tile in a grid [width] wide.
-  static double tileFor(double width) {
-    final columns = ((width + gap) / (AlbumTile.size + gap)).floor().clamp(
-      1,
-      1 << 20,
-    );
+  /// A phone's columns are 12 apart, its rows 16.
+  static const double phoneGap = 12;
+
+  /// The width of a tile in a grid [width] wide, at least [min] wide and
+  /// [gap] apart.
+  static double tileFor(
+    double width, {
+    double min = AlbumTile.size,
+    double gap = gap,
+  }) {
+    final columns = ((width + gap) / (min + gap)).floor().clamp(1, 1 << 20);
     return (width - gap * (columns - 1)) / columns;
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, c) => TileWidth(
-      width: tileFor(c.maxWidth).floorToDouble(),
-      child: SizedBox(
-        width: c.maxWidth,
-        child: Wrap(spacing: gap, runSpacing: 20, children: children),
+  Widget build(BuildContext context) {
+    final phone = PhoneTiles.of(context);
+    final across = phone ? phoneGap : gap;
+    return LayoutBuilder(
+      builder: (context, c) => TileWidth(
+        width: tileFor(
+          c.maxWidth,
+          min: phone ? AlbumTile.phoneSize : AlbumTile.size,
+          gap: across,
+        ).floorToDouble(),
+        child: SizedBox(
+          width: c.maxWidth,
+          child: Wrap(
+            spacing: across,
+            runSpacing: phone ? 16 : 20,
+            children: children,
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

@@ -13,6 +13,7 @@ import '../favorites_controller.dart';
 import '../lab_tab.dart' show UrlEntry;
 import '../media_server.dart';
 import '../stream_actions.dart';
+import 'phone_library.dart';
 import 'server_board.dart';
 import 'server_library_tab.dart';
 import 'server_state.dart';
@@ -36,7 +37,16 @@ class LibraryBoard extends StatefulWidget {
     this.sambaPlace,
     this.hasGlobalUserAgent = _no,
     this.onManage,
+    this.requested,
+    this.request,
   });
+
+  /// The source a route asked for (`/stream?tab=plex`), opened on [request].
+  final LibrarySource? requested;
+
+  /// The navigation that asked for [requested]: a new one opens it again
+  /// on the page that stays alive.
+  final Object? request;
 
   final MediaServer jellyfin;
   final MediaServer plex;
@@ -62,11 +72,21 @@ class LibraryBoard extends StatefulWidget {
 
 class _LibraryBoardState extends State<LibraryBoard> {
   late LibrarySource _source =
+      widget.requested ??
       LibrarySource.values.asNameMap()[UiMemory.recall<String>(
         context,
         'librarySource',
       )] ??
       LibrarySource.jellyfin;
+
+  @override
+  void didUpdateWidget(LibraryBoard old) {
+    super.didUpdateWidget(old);
+    final asked = widget.requested;
+    if (asked != null && !identical(widget.request, old.request)) {
+      _open(asked);
+    }
+  }
 
   late final Map<LibrarySource, BoardView> _views = {
     for (final s in [LibrarySource.jellyfin, LibrarySource.plex])
@@ -182,6 +202,9 @@ class _LibraryBoardState extends State<LibraryBoard> {
           actions: widget.actions,
           favorites: widget.favorites,
           view: _views[_source]!,
+          phone: _phone,
+          sources: _phone ? _phoneSources() : null,
+          onView: (v) => _open(_source, v),
           onSignOut: signOut,
           onSessionExpired: expired,
           onManage: widget.onManage == null
@@ -193,11 +216,11 @@ class _LibraryBoardState extends State<LibraryBoard> {
     return switch (_source) {
       // The share's browser inset as the URL page is, off the divider.
       LibrarySource.samba => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+        padding: EdgeInsets.fromLTRB(_side, 12, _side, 0),
         child: widget.samba,
       ),
       _ => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+        padding: EdgeInsets.fromLTRB(_side, 20, _side, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -224,8 +247,94 @@ class _LibraryBoardState extends State<LibraryBoard> {
     };
   }
 
+  /// A phone: the board's single column, the sources a row of chips.
+  bool get _phone => context.layout.isCompact;
+
+  /// The page's side margin.
+  double get _side => _phone ? 16 : 24;
+
+  /// A phone's row of sources: the servers (a dot when one asks to sign
+  /// in or is offline), the share, the address bar, Add.
+  Widget _phoneSources() => ListenableBuilder(
+    listenable: Listenable.merge(_states.values.toList()),
+    builder: (context, _) => PhoneChipRow(
+      spacing: 8,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      children: [
+        for (final s in [LibrarySource.jellyfin, LibrarySource.plex])
+          Builder(
+            builder: (context) {
+              final server = _serverOf(s)!;
+              final state = _states[s]!;
+              final Color? dot;
+              final String note;
+              if (server.isConnected && state.unreachable) {
+                (dot, note) = (Tokens.red, 'offline');
+              } else if (!server.isConnected && server.host != null) {
+                (dot, note) = (Tokens.amber, 'sign in');
+              } else {
+                (dot, note) = (null, server.isConnected ? 'connected' : '');
+              }
+              return PhoneSourceChip(
+                label: server.name,
+                glyph: Glyphs.server,
+                dot: dot,
+                on: _source == s,
+                semantics: [server.name, if (note.isNotEmpty) note].join(', '),
+                onTap: () => _open(s),
+              );
+            },
+          ),
+        PhoneSourceChip(
+          label: 'Samba',
+          glyph: Glyphs.folder,
+          on: _source == LibrarySource.samba,
+          semantics: 'Samba share',
+          onTap: () => _open(LibrarySource.samba),
+        ),
+        PhoneSourceChip(
+          label: 'URL',
+          glyph: Glyphs.link,
+          on: _source == LibrarySource.url,
+          semantics: 'Open URL',
+          onTap: () => _open(LibrarySource.url),
+        ),
+        Builder(
+          builder: (context) => PhoneSourceChip(
+            label: 'Add',
+            glyph: Glyphs.plus,
+            on: false,
+            semantics: 'Add source',
+            onTap: () {
+              final box = context.findRenderObject() as RenderBox?;
+              _addSource(
+                box?.localToGlobal(box.size.bottomLeft(Offset.zero)) ??
+                    Offset.zero,
+              );
+            },
+          ),
+        ),
+      ],
+    ),
+  );
+
+  /// A phone's page: a signed-in server draws the row of sources in its
+  /// own head, under the search; the rest have it on top.
+  Widget _phonePage() {
+    final server = _serverOf(_source);
+    final own = server != null && server.isConnected;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!own) _phoneSources(),
+        Expanded(key: const ValueKey('library-content'), child: _content()),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_phone) return _phonePage();
     final apple =
         Theme.of(context).platform == TargetPlatform.macOS ||
         Theme.of(context).platform == TargetPlatform.iOS;

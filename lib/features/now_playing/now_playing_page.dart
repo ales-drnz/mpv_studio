@@ -244,6 +244,45 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
     );
   }
 
+  /// The welcome on a tablet: the phone's, without the Library's note.
+  Widget _touchWelcome(BuildContext context, Playlist pl) {
+    final scope = PlaybackScope.of(context);
+    void done() => WelcomeRequest.shown.value = false;
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: PhoneWelcome.maxWidth),
+        child: PhoneWelcome(
+          libraryNote: false,
+          onOpenFiles: () {
+            done();
+            unawaited(_openFiles());
+          },
+          onOpenFolder: () {
+            done();
+            unawaited(_openFolder());
+          },
+          onServer: (s) {
+            done();
+            final router = GoRouter.maybeOf(context);
+            if (router != null) {
+              router.go(s.location);
+            } else {
+              _openStream();
+            }
+          },
+          onDemo: () {
+            done();
+            unawaited(
+              scope.guard(() => scope.player.open(demoStream, play: true)),
+            );
+          },
+          onClose: pl.items.isEmpty ? null : done,
+        ),
+      ),
+    );
+  }
+
   void _openStream() {
     final open = widget.onOpenStream;
     if (open != null) return open();
@@ -264,6 +303,13 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
           // state of this page, and Settings can ask for it again.
           if (_transportBar && (pl.items.isEmpty || asked)) {
             return _welcome(context, pl);
+          }
+          // A tablet: the touch welcome, its ways in stacked, centred.
+          // A phone has it in the Library.
+          if (!_transportBar &&
+              !context.layout.isCompact &&
+              (pl.items.isEmpty || asked)) {
+            return _touchWelcome(context, pl);
           }
           // A phone: the design board's full-screen page, with its own
           // top bar (the shell's close arrow in it).

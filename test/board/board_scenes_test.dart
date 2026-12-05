@@ -23,10 +23,13 @@ import 'package:mpv_studio/features/engine/engine_session.dart';
 import 'package:mpv_studio/features/effects/rack_environment.dart';
 import 'package:mpv_studio/features/effects/saved_chains.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
+import 'package:mpv_studio/features/onboarding/onboarding.dart';
 import 'package:mpv_studio/features/queue/queue_details.dart';
 import 'package:mpv_studio/features/stream/library/library_board.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/features/stream/stream_actions.dart';
+import 'package:mpv_studio/features/stream/stream_page.dart';
+import 'package:mpv_studio/features/stream/signed_url_resolver.dart';
 import 'package:mpv_studio/features/queue/queue_page.dart';
 import 'package:mpv_studio/shell/palette_sources.dart';
 import 'package:mpv_studio/shell/shell_commands.dart';
@@ -499,58 +502,7 @@ void main() {
   testWidgets('library dark: albums, lossless, the account popover', (
     tester,
   ) async {
-    const rows = [
-      ('Field Lines', 'Tessellate', 2024, 'flac', 48000, 24, 0),
-      ('Portrait in Jazz', 'Halvorsen Trio', 2019, 'flac', 96000, 24, 0),
-      ('Night Ferry', 'Juniper Avenue', 2022, 'flac', 44100, 16, 0),
-      ('Nordlys', 'Aurora Lind', 2021, 'flac', 44100, 16, 0),
-      ('Quiet Rooms', 'Ines Calder', 2018, 'alac', 44100, 24, 0),
-      ('Glass Harbour', 'Mara Okafor', 2023, 'flac', 96000, 24, 0),
-      ('Salt & Cedar', 'The Lowland Choir', 2020, 'flac', 192000, 24, 0),
-      ('Weather Systems', 'Orla Brennan', 2025, 'flac', 44100, 16, 0),
-      ('Tidal Clocks', 'Juniper Avenue', 2016, 'mp3', 0, 0, 320),
-      ('Mountains, Slowly', 'Kasper Moe', 2024, 'flac', 48000, 24, 0),
-      ('Blue Hour Sessions', 'Halvorsen Trio', 2015, 'flac', 44100, 16, 0),
-      ('Lumen', 'Tessellate', 2021, 'flac', 48000, 24, 0),
-      ('Kitchen Radio', 'Ines Calder', 2014, 'aac', 0, 0, 256),
-      ('Long Exposure', 'Mara Okafor', 2020, 'flac', 44100, 16, 0),
-      ('Fjordlight', 'Aurora Lind', 2019, 'flac', 96000, 24, 0),
-    ];
-    final jellyfin = FakeServer(
-      connected: true,
-      host: 'http://jellyfin.home.lan:8096',
-      albums: [
-        for (final (i, r) in rows.indexed)
-          ServerAlbum(id: 'al$i', title: r.$1, artist: r.$2, year: r.$3),
-      ],
-      formats: {
-        for (final (i, r) in rows.indexed)
-          'al$i': ServerFormat(
-            codec: r.$4,
-            sampleRate: r.$5 == 0 ? null : r.$5,
-            bitDepth: r.$6 == 0 ? null : r.$6,
-            bitrateKbps: r.$7 == 0 ? null : r.$7,
-          ),
-      },
-      counts: const LibraryCounts(
-        songs: 2418,
-        albums: 412,
-        artists: 186,
-        playlists: 23,
-        favourites: 57,
-      ),
-      info: const ServerInfo(
-        serverName: 'home-server',
-        version: '10.11.2',
-        user: 'marta',
-        library: 'Music',
-        tracks: 2418,
-      ),
-    );
-    final plex = FakeServer(
-      kind: ServerKind.plex,
-      host: 'http://studio-mini:32400',
-    );
+    final (jellyfin, plex) = boardLibrary();
     final player = boardPlayer();
     await pumpBoard(
       tester,
@@ -1716,6 +1668,70 @@ void main() {
     await tester.pump(const Duration(seconds: 9));
   });
 
+  testWidgets('phone library dark: albums', (tester) async {
+    final (jellyfin, plex) = boardLibrary();
+    final player = phonePlayer();
+    await pumpBoard(
+      tester,
+      section: Section.stream,
+      palette: Palette.dark,
+      dock: false,
+      size: const Size(412, 915),
+      padding: const EdgeInsets.only(top: 32, bottom: 12),
+      input: InputMode.touch,
+      given: player,
+      pageFor: (s, _, _) => s != Section.stream
+          ? null
+          : StreamView(
+              actions: StreamActions(player: player, guard: unguarded),
+              jellyfin: jellyfin,
+              plex: plex,
+              favorites: FavoritesController(const {}),
+              resolver: SignedUrlResolver.shared,
+              samba: const SizedBox(),
+              tabs: StreamTab.sources,
+              title: 'Library',
+              initialTab: StreamTab.jellyfin,
+            ),
+      memory: const {
+        'librarySource': 'jellyfin',
+        'libraryView.jellyfin': 'albums',
+      },
+    );
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await shot('phone-library-dark');
+    await tester.pump(const Duration(seconds: 9));
+  });
+
+  testWidgets('phone first run dark: the welcome in the Library', (
+    tester,
+  ) async {
+    await pumpBoard(
+      tester,
+      section: Section.stream,
+      palette: Palette.dark,
+      dock: false,
+      size: const Size(412, 915),
+      padding: const EdgeInsets.only(top: 32, bottom: 12),
+      input: InputMode.touch,
+      given: emptyPlayer(),
+      stages: const [],
+      errors: 0,
+      firstRun: true,
+      pageFor: (s, player, _) => s != Section.stream
+          ? null
+          : PhoneWelcomeGate(
+              firstRun: true,
+              actions: OnboardingActions(player: player, guard: unguarded),
+              child: const SizedBox(),
+            ),
+    );
+    await shot('phone-first-run-dark');
+    await tester.pump(const Duration(seconds: 9));
+  });
+
   testWidgets('now playing light, panel on Info', (tester) async {
     await pumpBoard(
       tester,
@@ -1843,3 +1859,61 @@ const boardDartPackages = [
   'xml',
   'yaml',
 ];
+
+/// The board's two servers: Jellyfin signed in with its albums, Plex
+/// waiting for a sign in.
+(FakeServer, FakeServer) boardLibrary() {
+  const rows = [
+    ('Field Lines', 'Tessellate', 2024, 'flac', 48000, 24, 0),
+    ('Portrait in Jazz', 'Halvorsen Trio', 2019, 'flac', 96000, 24, 0),
+    ('Night Ferry', 'Juniper Avenue', 2022, 'flac', 44100, 16, 0),
+    ('Nordlys', 'Aurora Lind', 2021, 'flac', 44100, 16, 0),
+    ('Quiet Rooms', 'Ines Calder', 2018, 'alac', 44100, 24, 0),
+    ('Glass Harbour', 'Mara Okafor', 2023, 'flac', 96000, 24, 0),
+    ('Salt & Cedar', 'The Lowland Choir', 2020, 'flac', 192000, 24, 0),
+    ('Weather Systems', 'Orla Brennan', 2025, 'flac', 44100, 16, 0),
+    ('Tidal Clocks', 'Juniper Avenue', 2016, 'mp3', 0, 0, 320),
+    ('Mountains, Slowly', 'Kasper Moe', 2024, 'flac', 48000, 24, 0),
+    ('Blue Hour Sessions', 'Halvorsen Trio', 2015, 'flac', 44100, 16, 0),
+    ('Lumen', 'Tessellate', 2021, 'flac', 48000, 24, 0),
+    ('Kitchen Radio', 'Ines Calder', 2014, 'aac', 0, 0, 256),
+    ('Long Exposure', 'Mara Okafor', 2020, 'flac', 44100, 16, 0),
+    ('Fjordlight', 'Aurora Lind', 2019, 'flac', 96000, 24, 0),
+  ];
+  final jellyfin = FakeServer(
+    connected: true,
+    host: 'http://jellyfin.home.lan:8096',
+    albums: [
+      for (final (i, r) in rows.indexed)
+        ServerAlbum(id: 'al$i', title: r.$1, artist: r.$2, year: r.$3),
+    ],
+    formats: {
+      for (final (i, r) in rows.indexed)
+        'al$i': ServerFormat(
+          codec: r.$4,
+          sampleRate: r.$5 == 0 ? null : r.$5,
+          bitDepth: r.$6 == 0 ? null : r.$6,
+          bitrateKbps: r.$7 == 0 ? null : r.$7,
+        ),
+    },
+    counts: const LibraryCounts(
+      songs: 2418,
+      albums: 412,
+      artists: 186,
+      playlists: 23,
+      favourites: 57,
+    ),
+    info: const ServerInfo(
+      serverName: 'home-server',
+      version: '10.11.2',
+      user: 'marta',
+      library: 'Music',
+      tracks: 2418,
+    ),
+  );
+  final plex = FakeServer(
+    kind: ServerKind.plex,
+    host: 'http://studio-mini:32400',
+  );
+  return (jellyfin, plex);
+}

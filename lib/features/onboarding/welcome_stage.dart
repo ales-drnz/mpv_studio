@@ -6,9 +6,12 @@ import 'package:flutter/services.dart';
 import '../../shell/command_palette.dart' show KeyCap;
 import '../../shell/nav_parts.dart' show StudioMark;
 import '../../ui/glyphs.dart';
+import '../../ui/layout/layout.dart';
 import '../../ui/tokens.dart';
 import '../../ui/widgets/focus_ring.dart';
 import 'onboarding.dart';
+
+part 'phone_welcome.dart';
 
 /// The first run as the design board draws it: the empty state of Now
 /// Playing inside the shell, in the Stage register. A display title, the

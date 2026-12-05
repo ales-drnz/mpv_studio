@@ -213,9 +213,12 @@ void main() {
     testWidgets('nothing playing offers files and Stream', (tester) async {
       var files = 0;
       var stream = 0;
+      // A phone: a tablet and a desktop show the welcome instead.
       await _pumpPage(
         tester,
         PlaybackFake(const PlayerState()),
+        size: const Size(412, 915),
+        input: InputMode.touch,
         onOpenFiles: () => files++,
         onOpenStream: () => stream++,
       );
@@ -269,7 +272,12 @@ void main() {
     testWidgets('an empty queue makes opening files the primary', (
       tester,
     ) async {
-      await _pumpPage(tester, PlaybackFake(const PlayerState()));
+      await _pumpPage(
+        tester,
+        PlaybackFake(const PlayerState()),
+        size: const Size(412, 915),
+        input: InputMode.touch,
+      );
       expect(find.text('Play the queue'), findsNothing);
       expect(
         find.ancestor(

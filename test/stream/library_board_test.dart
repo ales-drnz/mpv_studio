@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/stream/favorites_controller.dart';
 import 'package:mpv_studio/features/stream/library/library_board.dart';
+import 'package:mpv_studio/features/stream/library/server_board.dart';
 import 'package:mpv_studio/features/stream/library/stream_options.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/features/stream/stream_actions.dart';
@@ -58,7 +59,10 @@ void main() {
     matching: find.text(label),
   );
 
-  Future<(FakeServer, FakeServer)> pump(WidgetTester tester) async {
+  Future<(FakeServer, FakeServer)> pump(
+    WidgetTester tester, {
+    Size size = const Size(1440, 900),
+  }) async {
     memory = {};
     final jf = jellyfin();
     final plex = FakeServer(kind: ServerKind.plex, host: 'http://mini:32400');
@@ -77,7 +81,7 @@ void main() {
           ),
         ),
       ),
-      size: const Size(1440, 900),
+      size: size,
     );
     return (jf, plex);
   }
@@ -187,5 +191,34 @@ void main() {
       tester.widget<Padding>(pad).padding,
       const EdgeInsets.fromLTRB(24, 12, 24, 0),
     );
+  });
+
+  // A window of 1000 leaves the library a pane of about 500 beside the
+  // sidebar and the sources.
+  for (final width in const [1100.0, 1024.0, 1000.0, 760.0, 700.0]) {
+    testWidgets('no overflow at $width wide, the crumbs kept', (tester) async {
+      await pump(tester, size: Size(width, 700));
+      expectNoOverflow(tester);
+      expect(find.text('Albums'), findsWidgets);
+      expect(find.text('Lossless'), findsOneWidget);
+    });
+  }
+
+  testWidgets('a narrow pane puts the search on a line of its own', (
+    tester,
+  ) async {
+    await pump(tester, size: const Size(760, 700));
+    final crumb = tester.getCenter(find.text('Jellyfin').last);
+    final search = tester.getCenter(find.text('Search home-server'));
+    expect(search.dy, greaterThan(crumb.dy + 30));
+    // The order says itself by its glyph alone.
+    expect(
+      find.descendant(
+        of: find.byType(BoardToolbar),
+        matching: find.text('Recently added'),
+      ),
+      findsNothing,
+    );
+    expect(find.bySemanticsLabel('Order: Recently added'), findsOneWidget);
   });
 }

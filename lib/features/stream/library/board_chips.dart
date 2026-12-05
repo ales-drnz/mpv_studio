@@ -12,6 +12,18 @@ import '../media_server.dart';
 import 'server_state.dart';
 import 'stream_options.dart';
 
+/// A toolbar too narrow for its labels: the order and the quality show
+/// their glyphs alone.
+class NarrowToolbar extends InheritedWidget {
+  const NarrowToolbar({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<NarrowToolbar>() != null;
+
+  @override
+  bool updateShouldNotify(NarrowToolbar old) => false;
+}
+
 /// The toolbar's order: a tonal pill with the sort glyph, the order and
 /// a chevron, its choices in a menu.
 class SortDropdown extends StatelessWidget {
@@ -23,7 +35,7 @@ class SortDropdown extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _TonalPill(
     glyph: Glyphs.sort,
-    label: value.label,
+    label: NarrowToolbar.of(context) ? null : value.label,
     semantics: 'Order: ${value.label}',
     onTap: (at) async {
       final picked = await showStudioMenu<AlbumSort>(
@@ -53,7 +65,9 @@ class _TonalPill extends StatelessWidget {
   });
 
   final Glyph glyph;
-  final String label;
+
+  /// Null on a narrow toolbar: the glyph and the chevron alone.
+  final String? label;
   final String semantics;
   final void Function(Offset at) onTap;
 
@@ -88,14 +102,15 @@ class _TonalPill extends StatelessWidget {
                 spacing: 6,
                 children: [
                   GlyphIcon(glyph, size: 18, color: fg),
-                  Text(
-                    label,
-                    style: Tokens.label.copyWith(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: fg,
+                  if (label case final label?)
+                    Text(
+                      label,
+                      style: Tokens.label.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: fg,
+                      ),
                     ),
-                  ),
                   GlyphIcon(Glyphs.chevronDown, size: 16, color: fg),
                 ],
               ),
@@ -261,7 +276,7 @@ class QualityChip extends StatelessWidget {
         onTap: toggle,
         children: [
           GlyphIcon(Glyphs.hd, size: 18, color: fg),
-          Text(labelOf(options)),
+          if (!NarrowToolbar.of(context)) Text(labelOf(options)),
           GlyphIcon(
             open ? Glyphs.chevronUp : Glyphs.chevronDown,
             size: 16,
@@ -284,6 +299,7 @@ class AccountChip extends StatefulWidget {
     required this.onSignOut,
     this.onManage,
     this.quality,
+    this.trigger,
   });
 
   final MediaServer server;
@@ -292,6 +308,10 @@ class AccountChip extends StatefulWidget {
   final VoidCallback onSignOut;
   final VoidCallback? onManage;
   final String? quality;
+
+  /// What opens the popover, instead of the outlined chip: given whether
+  /// it is open and the toggle (the phone's pill in the search).
+  final Widget Function(bool open, VoidCallback toggle)? trigger;
 
   @override
   State<AccountChip> createState() => _AccountChipState();
@@ -331,6 +351,7 @@ class _AccountChipState extends State<AccountChip> {
       listenable: Listenable.merge([_popover, widget.state]),
       builder: (context, _) {
         final open = _popover.isOpen;
+        if (widget.trigger case final t?) return t(open, _popover.toggle);
         final fg = open ? Tokens.onAccent : Tokens.fg;
         return _OutlinedChip(
           open: open,
@@ -348,7 +369,15 @@ class _AccountChipState extends State<AccountChip> {
                     : null,
               ),
             ),
-            Text(widget.name),
+            // A long name gives way before the toolbar does.
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 160),
+              child: Text(
+                widget.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
             GlyphIcon(
               open ? Glyphs.chevronUp : Glyphs.chevronDown,
               size: 16,
@@ -639,87 +668,99 @@ class FilterRow extends StatelessWidget {
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24),
       child: Row(
-        spacing: 8,
         children: [
-          FilterChipBoard(
-            label: 'Lossless',
-            on: lossless,
-            onTap: () => onLossless(!lossless),
-          ),
-          FilterChipBoard(
-            label: 'Hi-res ≥ 88.2 kHz',
-            on: hiRes,
-            onTap: () => onHiRes(!hiRes),
-          ),
-          FilterChipBoard(
-            label: 'Favourites',
-            glyph: Glyphs.heart,
-            on: favourites,
-            onTap: () => onFavourites(!favourites),
-          ),
-          Builder(
-            builder: (context) => FilterChipBoard(
-              label: genre?.name ?? 'Genre',
-              on: genre != null,
-              dropdown: true,
-              onTap: () async {
-                final at = _below(context);
-                final genres = await server.fetchGenres();
-                if (!context.mounted) return;
-                final picked = await showStudioMenu<int>(
-                  context,
-                  position: at,
-                  title: 'Genre',
-                  items: [
-                    const StudioMenuItem(value: -1, label: 'Any genre'),
-                    for (final (i, g) in genres.indexed)
-                      StudioMenuItem(
-                        value: i,
-                        label: g.name,
-                        icon: g == genre ? Icons.check_rounded : null,
-                      ),
-                  ],
-                );
-                if (picked == null) return;
-                onGenre(picked < 0 ? null : genres[picked]);
-              },
+          // The chips scroll sideways on a pane too narrow for them.
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                spacing: 8,
+                children: [
+                  FilterChipBoard(
+                    label: 'Lossless',
+                    on: lossless,
+                    onTap: () => onLossless(!lossless),
+                  ),
+                  FilterChipBoard(
+                    label: 'Hi-res ≥ 88.2 kHz',
+                    on: hiRes,
+                    onTap: () => onHiRes(!hiRes),
+                  ),
+                  FilterChipBoard(
+                    label: 'Favourites',
+                    glyph: Glyphs.heart,
+                    on: favourites,
+                    onTap: () => onFavourites(!favourites),
+                  ),
+                  Builder(
+                    builder: (context) => FilterChipBoard(
+                      label: genre?.name ?? 'Genre',
+                      on: genre != null,
+                      dropdown: true,
+                      onTap: () async {
+                        final at = _below(context);
+                        final genres = await server.fetchGenres();
+                        if (!context.mounted) return;
+                        final picked = await showStudioMenu<int>(
+                          context,
+                          position: at,
+                          title: 'Genre',
+                          items: [
+                            const StudioMenuItem(value: -1, label: 'Any genre'),
+                            for (final (i, g) in genres.indexed)
+                              StudioMenuItem(
+                                value: i,
+                                label: g.name,
+                                icon: g == genre ? Icons.check_rounded : null,
+                              ),
+                          ],
+                        );
+                        if (picked == null) return;
+                        onGenre(picked < 0 ? null : genres[picked]);
+                      },
+                    ),
+                  ),
+                  Builder(
+                    builder: (context) => FilterChipBoard(
+                      label: year == null ? 'Year' : '$year',
+                      on: year != null,
+                      dropdown: true,
+                      onTap: () async {
+                        final at = _below(context);
+                        final years = await server.fetchYears();
+                        if (!context.mounted) return;
+                        final picked = await showStudioMenu<int>(
+                          context,
+                          position: at,
+                          title: 'Year',
+                          items: [
+                            const StudioMenuItem(value: -1, label: 'Any year'),
+                            for (final y in years)
+                              StudioMenuItem(
+                                value: y,
+                                label: '$y',
+                                icon: y == year ? Icons.check_rounded : null,
+                              ),
+                          ],
+                        );
+                        if (picked == null) return;
+                        onYear(picked < 0 ? null : picked);
+                      },
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-          Builder(
-            builder: (context) => FilterChipBoard(
-              label: year == null ? 'Year' : '$year',
-              on: year != null,
-              dropdown: true,
-              onTap: () async {
-                final at = _below(context);
-                final years = await server.fetchYears();
-                if (!context.mounted) return;
-                final picked = await showStudioMenu<int>(
-                  context,
-                  position: at,
-                  title: 'Year',
-                  items: [
-                    const StudioMenuItem(value: -1, label: 'Any year'),
-                    for (final y in years)
-                      StudioMenuItem(
-                        value: y,
-                        label: '$y',
-                        icon: y == year ? Icons.check_rounded : null,
-                      ),
-                  ],
-                );
-                if (picked == null) return;
-                onYear(picked < 0 ? null : picked);
-              },
-            ),
-          ),
-          const Spacer(),
           if (summary case final s?)
-            Text(
-              s,
-              style: Tokens.numeric.copyWith(
-                fontSize: 11,
-                color: Tokens.fgFaint,
+            Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: Text(
+                s,
+                style: Tokens.numeric.copyWith(
+                  fontSize: 11,
+                  color: Tokens.fgFaint,
+                ),
               ),
             ),
         ],

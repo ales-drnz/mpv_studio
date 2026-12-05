@@ -18,7 +18,7 @@ import 'package:mpv_studio/features/engine/engine_page.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
 import 'package:mpv_studio/features/now_playing/phone/phone_now_playing.dart';
 import 'package:mpv_studio/features/now_playing/widgets/spectrum_curve.dart';
-import 'package:mpv_studio/features/onboarding/onboarding.dart';
+import 'package:mpv_studio/features/onboarding/welcome_stage.dart';
 import 'package:mpv_studio/features/queue/queue_page.dart';
 import 'package:mpv_studio/features/settings/settings_board.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
@@ -737,20 +737,23 @@ void main() {
       );
     });
 
-    testWidgets('Onboarding at $size', (tester) async {
+    testWidgets('the first run at $size', (tester) async {
       final s = studioSize(size);
       final input = inputFor(s);
-      final insets = input == InputMode.touch
-          ? phoneInsets(s.size)
-          : EdgeInsets.zero;
-      final card = input == InputMode.pointer;
+      // A pointer window has the desktop's welcome in Now Playing.
+      if (input == InputMode.pointer) return;
+      final insets = phoneInsets(s.size);
       await pumpStudio(
         tester,
-        OnboardingView(
-          card: card,
-          actions: OnboardingActions(
-            player: StudioFakePlayer(),
-            guard: <T>(call) async => call(),
+        // Clear of the home indicator, as the shell keeps its pages.
+        Scaffold(
+          body: SafeArea(
+            child: PhoneWelcome(
+              onOpenFiles: () {},
+              onOpenFolder: () {},
+              onServer: (_) {},
+              onDemo: () {},
+            ),
           ),
         ),
         size: s.size,
@@ -759,17 +762,16 @@ void main() {
         // Large text, so the page has to scroll.
         textScale: 2,
       );
-      final gutter = tester.element(find.byType(OnboardingView)).layout.gutter;
+      final gutter = tester.element(find.byType(PhoneWelcome)).layout.gutter;
       final scrollable = find.descendant(
-        of: find.byType(OnboardingView),
+        of: find.byType(PhoneWelcome),
         matching: find.byType(Scrollable),
       );
       final scroll = tester.state<ScrollableState>(scrollable);
       expect(scroll.position.maxScrollExtent, greaterThan(0));
       await scrollToEnd(tester, scroll);
       final gap = s.height - insets.bottom - contentBottom(tester, scrollable);
-      // The card has its own padding inside; the full page ends on the
-      // Skip button.
+      // It ends on the Library's note, the gutter under it.
       expect(gap, moreOrLessEquals(gutter, epsilon: 1));
     });
   }

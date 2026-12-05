@@ -224,4 +224,58 @@ void main() {
     expect(find.text('PipeWire 48k float'), findsOneWidget);
     expect(find.text('First run · nothing is saved yet'), findsOneWidget);
   });
+
+  group('a tablet', () {
+    Future<void> pumpTablet(WidgetTester tester, PlaybackFake player) =>
+        pumpStudio(
+          tester,
+          Scaffold(body: NowPlayingPage(player: player)),
+          size: const Size(800, 1280),
+          input: InputMode.touch,
+        );
+
+    testWidgets('an empty queue shows the touch welcome in Now Playing', (
+      tester,
+    ) async {
+      final player = emptyPlayer();
+      await pumpTablet(tester, player);
+      expect(find.byType(PhoneWelcome), findsOneWidget);
+      expect(find.byType(WelcomeStage), findsNothing);
+      // Centred, no wider than its column.
+      expect(
+        tester.getSize(find.byType(PhoneWelcome)).width,
+        PhoneWelcome.maxWidth,
+      );
+      // Not the Library: no note on what it holds.
+      expect(find.textContaining('Your library is empty'), findsNothing);
+      player.emit(
+        (s) => s.copyWith(playlist: Playlist([const Media('/m/a.flac')])),
+      );
+      await tester.pump();
+      expect(find.byType(PhoneWelcome), findsNothing);
+    });
+
+    testWidgets('asked for again, Back to the library leaves it', (
+      tester,
+    ) async {
+      final player = emptyPlayer()
+        ..emit(
+          (s) => s.copyWith(playlist: Playlist([const Media('/m/a.flac')])),
+        );
+      WelcomeRequest.shown.value = true;
+      await pumpTablet(tester, player);
+      expect(find.byType(PhoneWelcome), findsOneWidget);
+      await tester.tap(find.text('Back to the library'));
+      await tester.pump();
+      expect(find.byType(PhoneWelcome), findsNothing);
+    });
+
+    testWidgets('the demo plays from it', (tester) async {
+      final player = emptyPlayer();
+      await pumpTablet(tester, player);
+      await tester.tap(find.text('Try a demo stream'));
+      await tester.pump();
+      expect(player.calls.last, startsWith('open'));
+    });
+  });
 }

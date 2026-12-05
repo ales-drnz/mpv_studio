@@ -543,6 +543,11 @@ abstract final class Glyphs {
       'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6',
     ),
   ]);
+  /// The first run's eyebrow: a four-point star and a small one.
+  static const twinkle = Glyph([
+    GlyphPath('M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z'),
+    GlyphPath('M19 15.5l.8 1.7 1.7.8-1.7.8-.8 1.7-.8-1.7-1.7-.8 1.7-.8z'),
+  ]);
   static const loud = Glyph([
     GlyphPath('M3 12h2M7 8v8M11 5v14M15 8v8M19 10v4'),
   ]);
