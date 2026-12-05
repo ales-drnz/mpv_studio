@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 
 import '../ui/layout/layout.dart';
 import '../ui/tokens.dart';
@@ -46,7 +48,11 @@ class MobileShell extends StatefulWidget {
     this.onClose,
     this.moreNotes,
     this.moreTrailing,
+    this.more,
   });
+
+  /// Lets the shell above close More (its Back and Escape).
+  final PhoneMoreHandle? more;
 
   /// What More's rows say under their titles, where the app knows.
   final SectionTrailing? moreNotes;
@@ -97,9 +103,50 @@ class _MobileShellState extends State<MobileShell> {
     if (s != null && s != widget.section) widget.onSelect(s);
   }
 
+  bool _closeMore() {
+    if (!_more) return false;
+    _leaveMore();
+    return true;
+  }
+
+  GoRouter? _router;
+
+  /// Any navigation leaves More, even to the section under it (a link
+  /// to the Console while More lies over it).
+  void _routed() {
+    if (mounted && _more) setState(() => _more = false);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.more?.closer = _closeMore;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final router = GoRouter.maybeOf(context);
+    if (router != _router) {
+      _router?.routerDelegate.removeListener(_routed);
+      _router = router?..routerDelegate.addListener(_routed);
+    }
+  }
+
+  @override
+  void dispose() {
+    _router?.routerDelegate.removeListener(_routed);
+    if (widget.more?.closer == _closeMore) widget.more?.closer = null;
+    super.dispose();
+  }
+
   @override
   void didUpdateWidget(MobileShell old) {
     super.didUpdateWidget(old);
+    if (old.more != widget.more) {
+      if (old.more?.closer == _closeMore) old.more?.closer = null;
+      widget.more?.closer = _closeMore;
+    }
     // Another way to a section (a link, the mini-player) leaves More.
     if (widget.section != old.section) _more = false;
   }
@@ -171,17 +218,35 @@ class _MobileShellState extends State<MobileShell> {
                                     offstage: _more,
                                     child: TickerMode(
                                       enabled: !_more,
-                                      child: widget.body,
+                                      // No focus, no keyboard, under More.
+                                      child: ExcludeFocus(
+                                        excluding: _more,
+                                        child: widget.body,
+                                      ),
                                     ),
                                   ),
                                   if (_more)
-                                    ColoredBox(
-                                      color: Tokens.surface2,
-                                      child: PhoneMore(
-                                        current: widget.section,
-                                        onSelect: _leaveMore,
-                                        notes: widget.moreNotes,
-                                        trailing: widget.moreTrailing,
+                                    // The focus comes here from the page
+                                    // under it: Escape closes More.
+                                    Focus(
+                                      autofocus: true,
+                                      onKeyEvent: (_, e) {
+                                        if (e is KeyDownEvent &&
+                                            e.logicalKey ==
+                                                LogicalKeyboardKey.escape) {
+                                          _leaveMore();
+                                          return KeyEventResult.handled;
+                                        }
+                                        return KeyEventResult.ignored;
+                                      },
+                                      child: ColoredBox(
+                                        color: Tokens.surface2,
+                                        child: PhoneMore(
+                                          current: widget.section,
+                                          onSelect: _leaveMore,
+                                          notes: widget.moreNotes,
+                                          trailing: widget.moreTrailing,
+                                        ),
                                       ),
                                     ),
                                 ],

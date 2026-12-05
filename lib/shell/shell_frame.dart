@@ -5,6 +5,7 @@ import 'desktop_shell.dart';
 import 'inspector_dock.dart';
 import 'mini_player.dart';
 import 'mobile_shell.dart';
+import 'phone_more.dart';
 import 'rail_shell.dart';
 import 'sections.dart';
 
@@ -30,7 +31,11 @@ class ShellFrame extends StatelessWidget {
     this.onCloseNowPlaying,
     this.sidebarTrailing,
     this.moreNotes,
+    this.more,
   });
+
+  /// Closes the phone's More, for the shell's Back and Escape.
+  final PhoneMoreHandle? more;
 
   /// What the phone's More says under a row's title, where the app knows.
   final SectionTrailing? moreNotes;
@@ -72,6 +77,7 @@ class ShellFrame extends StatelessWidget {
           onClose: onCloseNowPlaying,
           moreNotes: moreNotes,
           moreTrailing: sidebarTrailing,
+          more: more,
         );
       case ShellNavigation.rail:
         return RailShell(

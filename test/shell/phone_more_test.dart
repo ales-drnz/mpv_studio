@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/shell/desktop_shell.dart';
 import 'package:mpv_studio/shell/mobile_shell.dart';
@@ -192,5 +193,66 @@ void main() {
     PhoneMoreScope.maybeOf(scope)!();
     await tester.pumpAndSettle();
     expect(find.byType(PhoneMore), findsOneWidget);
+  });
+
+  testWidgets('Back closes it over a section of its own, staying there', (
+    tester,
+  ) async {
+    await pump(tester, section: Section.console);
+    await openMore(tester);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(PhoneMore), findsNothing);
+    expect(shown(tester), Section.console);
+  });
+
+  testWidgets('Escape closes it', (tester) async {
+    await pump(tester, section: Section.console);
+    await openMore(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(PhoneMore), findsNothing);
+    expect(shown(tester), Section.console);
+  });
+
+  testWidgets('a link to the section under it leaves it', (tester) async {
+    final app = await pump(tester, section: Section.console);
+    await openMore(tester);
+    app.router.go('${Section.console.path}?from=link');
+    await tester.pumpAndSettle();
+    expect(find.byType(PhoneMore), findsNothing);
+  });
+
+  testWidgets('the page under it holds no focus; More takes it', (
+    tester,
+  ) async {
+    await pump(tester);
+    await openMore(tester);
+    final exclude = tester.widget<ExcludeFocus>(
+      find
+          .ancestor(
+            of: find.byType(DemoPage, skipOffstage: false),
+            matching: find.byType(ExcludeFocus, skipOffstage: false),
+          )
+          .first,
+    );
+    expect(exclude.excluding, isTrue);
+    final focused = FocusManager.instance.primaryFocus?.context;
+    expect(focused, isNotNull);
+    expect(
+      find.ancestor(
+        of: find.byElementPredicate((e) => e == focused),
+        matching: find.byType(PhoneMore),
+      ),
+      findsNothing,
+      reason: 'the Focus wraps More',
+    );
+    expect(
+      find.descendant(
+        of: find.byElementPredicate((e) => e == focused),
+        matching: find.byType(PhoneMore),
+      ),
+      findsOneWidget,
+    );
   });
 }

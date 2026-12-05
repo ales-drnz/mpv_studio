@@ -29,6 +29,7 @@ import '../widgets/double_tap_seek.dart';
 import '../widgets/info_sheet.dart';
 import '../widgets/playback_states.dart';
 import '../widgets/speed_pitch.dart';
+import '../../queue/widgets/playlist_banner.dart';
 
 part 'phone_controls.dart';
 part 'phone_seek.dart';
@@ -63,6 +64,33 @@ class _PhoneNowPlayingState extends State<PhoneNowPlaying> {
   /// A swipe down this fast closes the page.
   static const double _swipe = 300;
 
+  /// A pull down past the top this far closes it, when the page scrolls.
+  static const double _pull = 96;
+
+  /// Whether the page is taller than the screen (a small phone, large
+  /// text): the scroll then takes the drags, and a pull past the top
+  /// closes it.
+  bool _scrolls = false;
+  double _pulled = 0;
+
+  bool _onScroll(ScrollNotification n, VoidCallback? close) {
+    if (n.depth != 0) return false;
+    switch (n) {
+      case OverscrollNotification(:final overscroll) when overscroll < 0:
+        _pulled -= overscroll;
+      case ScrollUpdateNotification(:final metrics) when metrics.pixels < 0:
+        _pulled = -metrics.pixels;
+      case ScrollEndNotification():
+        _pulled = 0;
+      default:
+    }
+    if (close != null && _pulled > _pull) {
+      _pulled = 0;
+      close();
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
     final scope = PlaybackScope.of(context);
@@ -71,7 +99,7 @@ class _PhoneNowPlayingState extends State<PhoneNowPlaying> {
     // own drags (the seek line, the sliders).
     final head = GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onVerticalDragEnd: close == null
+      onVerticalDragEnd: close == null || _scrolls
           ? null
           : (d) {
               if ((d.primaryVelocity ?? 0) > _swipe) close();
@@ -86,54 +114,75 @@ class _PhoneNowPlayingState extends State<PhoneNowPlaying> {
       ),
     );
     return LayoutBuilder(
-      builder: (context, c) => SingleChildScrollView(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: c.maxHeight),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const PlaybackBanners(),
-              head,
-              const SizedBox(height: 20),
-              _TitleRow(player: scope.player, favorites: widget.favorites),
-              const SizedBox(height: 12),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: _Chips(player: scope.player, scope: scope),
-              ),
-              const SizedBox(height: 14),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: WavySeek(player: scope.player, guard: scope.guard),
-              ),
-              const SizedBox(height: 14),
-              _Transport(player: scope.player, guard: scope.guard),
-              const SizedBox(height: 18),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: _Modes(
-                  player: scope.player,
-                  guard: scope.guard,
-                  speedOpen: _speedOpen,
-                  onSpeed: () => setState(() => _speedOpen = !_speedOpen),
+      builder: (context, c) => NotificationListener<Notification>(
+        onNotification: (n) {
+          if (n is ScrollMetricsNotification && n.depth == 0) {
+            final scrolls = n.metrics.maxScrollExtent > 0;
+            if (scrolls != _scrolls) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) setState(() => _scrolls = scrolls);
+              });
+            }
+          } else if (n is ScrollNotification) {
+            _onScroll(n, close);
+          }
+          return false;
+        },
+        child: SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: c.maxHeight),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const PlaybackBanners(),
+                head,
+                const SizedBox(height: 20),
+                _TitleRow(player: scope.player, favorites: widget.favorites),
+                const SizedBox(height: 12),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  // The track's delivery follows the track.
+                  child: Live<Playlist>(
+                    stream: scope.player.stream.playlist,
+                    initial: scope.player.state.playback.playlist,
+                    builder: (context, _) =>
+                        _Chips(player: scope.player, scope: scope),
+                  ),
                 ),
-              ),
-              AnimatedSize(
-                duration: Tokens.motion(context, Tokens.motionMedium),
-                curve: Curves.easeOutCubic,
-                alignment: Alignment.topCenter,
-                child: _speedOpen
-                    ? Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 3, 16, 0),
-                        child: PhoneSpeedPanel(
-                          player: scope.player,
-                          guard: scope.guard,
-                        ),
-                      )
-                    : const SizedBox(width: double.infinity),
-              ),
-              const SizedBox(height: Tokens.s24),
-            ],
+                const SizedBox(height: 14),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: WavySeek(player: scope.player, guard: scope.guard),
+                ),
+                const SizedBox(height: 14),
+                _Transport(player: scope.player, guard: scope.guard),
+                const SizedBox(height: 18),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: _Modes(
+                    player: scope.player,
+                    guard: scope.guard,
+                    speedOpen: _speedOpen,
+                    onSpeed: () => setState(() => _speedOpen = !_speedOpen),
+                  ),
+                ),
+                AnimatedSize(
+                  duration: Tokens.motion(context, Tokens.motionMedium),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: _speedOpen
+                      ? Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 3, 16, 0),
+                          child: PhoneSpeedPanel(
+                            player: scope.player,
+                            guard: scope.guard,
+                          ),
+                        )
+                      : const SizedBox(width: double.infinity),
+                ),
+                const SizedBox(height: Tokens.s24),
+              ],
+            ),
           ),
         ),
       ),
@@ -221,67 +270,70 @@ class _TopBar extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Live<Playlist>(
-    stream: player.stream.playlist,
-    initial: player.state.playback.playlist,
-    builder: (context, pl) {
-      final path = player.state.file.playlistPath;
-      final name = path.isEmpty ? null : path.split(RegExp(r'[/\\]')).last;
-      final n = pl.items.length;
-      return SizedBox(
-        height: 56,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Row(
-            spacing: 4,
-            children: [
-              PhoneIconButton(
-                glyph: Glyphs.chevronDown,
-                tooltip: 'Close Now Playing',
-                onTap: onClose,
-              ),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      n == 0 || pl.index < 0
-                          ? 'Playing from Queue'
-                          : 'Playing from Queue · ${pl.index + 1} / $n',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Tokens.label.copyWith(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: Tokens.fgFaint,
-                      ),
-                    ),
-                    if (name != null)
+  Widget build(BuildContext context) => Live<String>(
+    stream: player.stream.playlistPath,
+    initial: player.state.file.playlistPath,
+    builder: (context, path) => Live<Playlist>(
+      stream: player.stream.playlist,
+      initial: player.state.playback.playlist,
+      builder: (context, pl) {
+        final name = path.isEmpty ? null : path.split(RegExp(r'[/\\]')).last;
+        final n = pl.items.length;
+        return SizedBox(
+          height: 56,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              spacing: 4,
+              children: [
+                PhoneIconButton(
+                  glyph: Glyphs.chevronDown,
+                  tooltip: 'Close Now Playing',
+                  onTap: onClose,
+                ),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                       Text(
-                        name,
+                        n == 0 || pl.index < 0
+                            ? 'Playing from Queue'
+                            : 'Playing from Queue · ${pl.index + 1} / $n',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Tokens.label.copyWith(
-                          fontSize: 13.5,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w600,
-                          color: Tokens.fg,
+                          color: Tokens.fgFaint,
                         ),
                       ),
-                  ],
+                      if (name != null)
+                        Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Tokens.label.copyWith(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: Tokens.fg,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              Builder(
-                builder: (context) => PhoneIconButton(
-                  glyph: Glyphs.more,
-                  tooltip: 'More actions',
-                  onTap: () => _menu(context),
+                Builder(
+                  builder: (context) => PhoneIconButton(
+                    glyph: Glyphs.more,
+                    tooltip: 'More actions',
+                    onTap: () => _menu(context),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      );
-    },
+        );
+      },
+    ),
   );
 }
 
@@ -375,7 +427,7 @@ class _TitleRow extends StatelessWidget {
 
         final title =
             pick('title', const ['title']) ??
-            (m == null ? '' : Uri.decodeComponent(m.uri.split('/').last));
+            (m == null ? '' : PlaylistBanner.nameOf(m.uri));
         final by = [
           ?pick('artist', const ['artist', 'album_artist']),
           ?pick('album', const ['album']),

@@ -14,6 +14,7 @@ import 'inspector_dock.dart';
 import 'ui_memory.dart';
 import 'sections.dart';
 import 'shell_frame.dart';
+import 'phone_more.dart';
 import 'snack_clearance.dart';
 import 'status_notes.dart';
 
@@ -268,6 +269,9 @@ class _StudioShellState extends State<StudioShell> {
 
   bool get _phone => context.layout.navigation == ShellNavigation.bottomBar;
 
+  /// Closes the phone's More, for Back and Escape.
+  final _more = PhoneMoreHandle();
+
   void _closeNowPlaying() => _shell.goBranch(_cameFrom.index);
 
   /// Escape closes the open section's detail when nothing below took it.
@@ -281,6 +285,7 @@ class _StudioShellState extends State<StudioShell> {
         !keys.isMetaPressed &&
         !keys.isAltPressed &&
         !keys.isShiftPressed) {
+      if (_more.close()) return KeyEventResult.handled;
       // Only when there is something to close: the rest (a tooltip) is
       // left to the app.
       final nav = _branchNavigator(_shell.currentIndex);
@@ -329,6 +334,8 @@ class _StudioShellState extends State<StudioShell> {
       await root.maybePop();
       return true;
     }
+    // The phone's More lies over the page: it closes first.
+    if (_more.close()) return true;
     final branch = _branchNavigator(_shell.currentIndex);
     if (branch != null && await branch.maybePop()) return true;
     // On a phone Now Playing is a screen over the tabs: back closes it,
@@ -416,6 +423,7 @@ class _StudioShellState extends State<StudioShell> {
                                 onCloseNowPlaying: _closeNowPlaying,
                                 sidebarTrailing: widget.sidebarTrailing,
                                 moreNotes: widget.moreNotes,
+                                more: _more,
                                 dock: widget.dock == null
                                     ? null
                                     : (context) => widget.dock!(context, _dock),

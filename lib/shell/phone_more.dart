@@ -24,6 +24,17 @@ class PhoneMoreScope extends InheritedWidget {
   bool updateShouldNotify(PhoneMoreScope old) => false;
 }
 
+/// Lets the shell above close the phone's More before anything else
+/// takes Back or Escape: More lies over a page that would otherwise
+/// close its own detail, hidden, or leave for another tab.
+class PhoneMoreHandle {
+  /// Set by the phone's shell while it shows.
+  bool Function()? closer;
+
+  /// Closes More when it is open; whether it was.
+  bool close() => closer?.call() ?? false;
+}
+
 /// The phone's More as the design board draws it: a destination of the
 /// tab bar, in place over the section (the bar and the mini-player stay),
 /// never a sheet. Its big title; the tools (Engine, Console with its

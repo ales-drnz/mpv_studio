@@ -28,7 +28,9 @@ class _PhoneTrackInfoState extends State<PhoneTrackInfo> {
   }
 
   Future<void> _copyAll() async {
-    await _info.currentState?.copy();
+    final info = _info.currentState;
+    if (info == null) return;
+    await info.copy();
     if (mounted) showStudioSnack(context, 'Copied the track info');
   }
 
@@ -63,6 +65,8 @@ class _PhoneTrackInfoState extends State<PhoneTrackInfo> {
         ),
       ],
     );
+    // Back may have closed the page meanwhile.
+    if (!mounted) return;
     switch (picked) {
       case 'location':
         await _copyLocation();
@@ -218,31 +222,36 @@ class _InfoHead extends StatelessWidget {
                   ),
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Live<AudioParams>(
-                    stream: player.stream.audioParams,
-                    initial: player.state.file.audioParams,
-                    builder: (context, p) {
-                      final codec = (p.codecName ?? p.codec)?.toUpperCase();
-                      final rate = _Chips._rate(p);
-                      final m = player.state.playback.playlist.current;
-                      final delivery = m == null ? null : deliveryOf(m);
-                      return Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          if (codec != null && codec.isNotEmpty) _Chip(codec),
-                          ?(rate == null ? null : _Chip(rate)),
-                          if (delivery != null)
-                            _Chip(
-                              delivery.label,
-                              mono: false,
-                              color: delivery == Delivery.direct
-                                  ? Tokens.green
-                                  : Tokens.amber,
-                            ),
-                        ],
-                      );
-                    },
+                  // The track's delivery follows the track.
+                  child: Live<Playlist>(
+                    stream: player.stream.playlist,
+                    initial: player.state.playback.playlist,
+                    builder: (context, _) => Live<AudioParams>(
+                      stream: player.stream.audioParams,
+                      initial: player.state.file.audioParams,
+                      builder: (context, p) {
+                        final codec = (p.codecName ?? p.codec)?.toUpperCase();
+                        final rate = _Chips._rate(p);
+                        final m = player.state.playback.playlist.current;
+                        final delivery = m == null ? null : deliveryOf(m);
+                        return Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            if (codec != null && codec.isNotEmpty) _Chip(codec),
+                            ?(rate == null ? null : _Chip(rate)),
+                            if (delivery != null)
+                              _Chip(
+                                delivery.label,
+                                mono: false,
+                                color: delivery == Delivery.direct
+                                    ? Tokens.green
+                                    : Tokens.amber,
+                              ),
+                          ],
+                        );
+                      },
+                    ),
                   ),
                 ),
               ],

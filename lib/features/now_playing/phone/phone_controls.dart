@@ -196,7 +196,8 @@ class _Modes extends StatelessWidget {
                   position: _Position.last,
                   glyph: Glyphs.range,
                   label: 'A-B',
-                  on: a != null || b != null,
+                  // On once A is set, as it says.
+                  on: a != null,
                   semanticsLabel: 'A-B loop',
                   semanticsValue: a == null
                       ? 'off'

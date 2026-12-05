@@ -5,6 +5,7 @@ import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
 import 'package:mpv_studio/features/now_playing/phone/phone_now_playing.dart';
 import 'package:mpv_studio/shell/mobile_shell.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
+import 'package:mpv_studio/ui/tokens.dart';
 
 import '../support/layout_harness.dart';
 import 'playback_fake.dart';
@@ -191,4 +192,71 @@ void main() {
       expectNoOverflow(tester);
     });
   }
+
+  testWidgets('a file name with a percent sign is its title', (tester) async {
+    final player = PlaybackFake(
+      const PlayerState(
+        playback: PlaybackState(
+          playlist: Playlist([Media('/sdcard/Music/100% Live.flac')]),
+          duration: Duration(minutes: 3),
+        ),
+      ),
+    );
+    await pumpPhone(tester, player);
+    expect(tester.takeException(), isNull);
+    expect(find.text('100% Live.flac'), findsOneWidget);
+  });
+
+  testWidgets('a small phone scrolls it; a pull past the top closes it', (
+    tester,
+  ) async {
+    var closed = 0;
+    await pumpPhone(
+      tester,
+      playingTrack(),
+      size: const Size(320, 480),
+      onClose: () => closed++,
+    );
+    await tester.pumpAndSettle();
+    final cover = find.byWidgetPredicate(
+      (w) => w is ClipPath && w.clipper is CookieClipper,
+    );
+    final scroll = find.byType(Scrollable).first;
+    // Down the page, then a slow drag back up on the cover: it scrolls.
+    await tester.drag(scroll, const Offset(0, -80));
+    await tester.pumpAndSettle();
+    final down = tester.state<ScrollableState>(scroll).position.pixels;
+    expect(down, greaterThan(0));
+    await tester.timedDrag(
+      cover,
+      const Offset(0, 40),
+      const Duration(seconds: 1),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.state<ScrollableState>(scroll).position.pixels,
+      lessThan(down),
+    );
+    expect(closed, 0);
+    // At the top, a pull down closes it.
+    await tester.drag(scroll, const Offset(0, 400));
+    await tester.drag(cover, const Offset(0, 300));
+    await tester.pumpAndSettle();
+    expect(closed, greaterThan(0));
+  });
+
+  testWidgets('A-B lights only once A is set', (tester) async {
+    final player = PlaybackFake(
+      const PlayerState(
+        playback: PlaybackState(
+          playlist: Playlist([Media('https://example.test/one.flac')]),
+          duration: Duration(minutes: 3),
+          abLoopB: Duration(minutes: 1),
+        ),
+      ),
+    );
+    await pumpPhone(tester, player);
+    final ab = tester.widget<Text>(find.text('A-B'));
+    expect(ab.style?.color, Tokens.onTonal);
+  });
 }
