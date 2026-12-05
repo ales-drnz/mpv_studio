@@ -2,7 +2,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+export '../../../ui/widgets/mono_text.dart' show monoText;
+
 import '../../../ui/glyphs.dart';
+import '../../../ui/widgets/mono_text.dart';
 import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/button_group.dart';
@@ -712,50 +715,6 @@ String signed(double v, int digits, {bool plus = true}) {
   final s = v.abs().toStringAsFixed(digits);
   if (double.parse(s) == 0) return s;
   return v < 0 ? '−$s' : (plus ? '+$s' : s);
-}
-
-/// [text] in a mono style, with the arrows Roboto Mono lacks (→ ↵)
-/// drawn as glyphs.
-Widget monoText(
-  String text, {
-  required TextStyle style,
-  int? maxLines,
-  TextAlign? textAlign,
-}) {
-  const drawn = {
-    '→': Glyphs.arrowRight,
-    '↵': Glyphs.enterKey,
-    '⇧': Glyphs.shiftKey,
-  };
-  if (!text.contains(RegExp('[→↵⇧]'))) {
-    return Text(text, style: style, maxLines: maxLines, textAlign: textAlign);
-  }
-  final size = style.fontSize ?? 12;
-  final spans = <InlineSpan>[];
-  var run = StringBuffer();
-  for (final ch in text.characters) {
-    final g = drawn[ch];
-    if (g == null) {
-      run.write(ch);
-      continue;
-    }
-    if (run.isNotEmpty) spans.add(TextSpan(text: run.toString()));
-    run = StringBuffer();
-    spans.add(
-      WidgetSpan(
-        alignment: PlaceholderAlignment.middle,
-        child: GlyphIcon(g, size: size, color: style.color),
-      ),
-    );
-  }
-  if (run.isNotEmpty) spans.add(TextSpan(text: run.toString()));
-  return Text.rich(
-    TextSpan(children: spans),
-    style: style,
-    maxLines: maxLines,
-    textAlign: textAlign,
-    semanticsLabel: text,
-  );
 }
 
 /// A field with nothing drawn around it: the board draws its own box.

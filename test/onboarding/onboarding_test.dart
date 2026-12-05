@@ -57,6 +57,7 @@ Future<WelcomeApp> pumpWelcome(
               builder: (context, _) => PhoneWelcomeGate(
                 firstRun: !settings.onboarded,
                 actions: actions,
+                onChosen: () => settings.recordOnboarded(true),
                 child: const Text('page stream'),
               ),
             )
@@ -169,10 +170,18 @@ void main() {
     await tester.tap(find.text('Plex'));
     await tester.pumpAndSettle();
     expect(_at(app), '/stream?tab=plex');
-    // The sign in shows, though the first run goes on.
+    // The sign in shows.
     expect(find.text(_title), findsNothing);
     expect(find.text('page stream'), findsOneWidget);
-    expect(app.settings.onboarded, isFalse);
+    // A choice ends the first run: the welcome does not come back.
+    expect(app.settings.onboarded, isTrue);
+    app.router.go(Section.nowPlaying.path);
+    await tester.pumpAndSettle();
+    app.router.go(Section.stream.path);
+    await tester.pumpAndSettle();
+    expect(find.text(_title), findsNothing);
+    // The settings write after a pause.
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('Getting started on a phone shows it in the Library, '

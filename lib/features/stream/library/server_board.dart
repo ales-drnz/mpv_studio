@@ -158,6 +158,10 @@ class _ServerBoardState extends State<ServerBoard> {
 
   int? _albumTotal;
 
+  /// Which reading the lists are on: a refresh starts another, and what
+  /// an older one brings back late is not kept.
+  int _reading = 0;
+
   /// All the albums the server keeps for the order and filter, read whole
   /// when lossless or hi-res keep them on this side.
   List<ServerAlbum>? _kept;
@@ -186,8 +190,10 @@ class _ServerBoardState extends State<ServerBoard> {
       return have;
     },
     fetchPage: (start) => _guarded(() async {
+      final reading = _reading;
       if (_formatFilter) {
-        final all = _kept ??= await _allAlbums();
+        final all = _kept ?? await _allAlbums();
+        if (reading == _reading) _kept ??= all;
         return all.skip(start).take(_pageSize).toList();
       }
       final page = await _server.fetchAlbums(
@@ -197,22 +203,23 @@ class _ServerBoardState extends State<ServerBoard> {
         sort: _albumSort,
         filter: _filter,
       );
-      _albumTotal = page.total;
+      if (reading == _reading) _albumTotal = page.total;
       return page.items;
     }),
   );
 
   Future<List<ServerAlbum>> _allAlbums() async {
+    // The search as it was asked, not as it is when a page comes back.
+    final (query, sort, filter) = (_query, _albumSort, _filter);
     final all = <ServerAlbum>[];
     for (var start = 0; ; start += 500) {
       final page = await _server.fetchAlbums(
         startIndex: start,
         pageSize: 500,
-        query: _query,
-        sort: _albumSort,
-        filter: _filter,
+        query: query,
+        sort: sort,
+        filter: filter,
       );
-      _albumTotal = page.total;
       all.addAll(page.items);
       if (page.items.isEmpty || all.length >= page.total) break;
     }
@@ -293,6 +300,7 @@ class _ServerBoardState extends State<ServerBoard> {
   }
 
   void _refresh() {
+    _reading++;
     _albumTotal = null;
     _songTotal = null;
     _artistTotal = null;
@@ -328,6 +336,8 @@ class _ServerBoardState extends State<ServerBoard> {
     if (old.state != widget.state) {
       old.state.removeListener(_onState);
       widget.state.addListener(_onState);
+      // Another server's formats: wait for them again.
+      _hadFormats = widget.state.formatsReady;
     }
     if (old.view != widget.view) {
       _openAlbum = null;

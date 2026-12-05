@@ -75,7 +75,13 @@ void main() {
     test('moves picked entries together, and back', () async {
       final p = queue(6, index: 2);
       final c = of(p);
-      final undo = await c.moveMany([4, 0], QueueMoveTarget.afterCurrent);
+      // The playing one is picked too: it stays, and is not counted.
+      final (moved, undo) = (await c.moveMany([
+        4,
+        2,
+        0,
+      ], QueueMoveTarget.afterCurrent))!;
+      expect(moved, 2);
       expect(titles(p), [
         'Song 1',
         'Song 2',
@@ -85,7 +91,7 @@ void main() {
         'Song 5',
       ]);
       expect(p.state.playback.playlist.index, 1);
-      await undo!();
+      await undo();
       expect(titles(p), [for (var i = 0; i < 6; i++) 'Song $i']);
 
       await c.moveMany([3, 5], QueueMoveTarget.top);

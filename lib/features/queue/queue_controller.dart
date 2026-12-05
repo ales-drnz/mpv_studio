@@ -364,8 +364,9 @@ class QueueController {
   }
 
   /// Moves the entries at [picked] together to [target], in their order;
-  /// returns the undo, or null when nothing moved.
-  Future<Future<void> Function()?> moveMany(
+  /// returns how many moved (the playing one never moves after itself)
+  /// and the undo, or null when nothing moved.
+  Future<(int, Future<void> Function())?> moveMany(
     Iterable<int> picked,
     QueueMoveTarget target,
   ) async {
@@ -389,7 +390,8 @@ class QueueController {
         final at = rest.indexOf(cur) + 1;
         order = [...rest.sublist(0, at), ...sel, ...rest.sublist(at)];
     }
-    return _reorderForUndo(order);
+    final undo = await _reorderForUndo(order);
+    return undo == null ? null : (sel.length, undo);
   }
 
   Future<Future<void> Function()?> _reorderForUndo(List<int> order) async {

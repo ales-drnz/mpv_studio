@@ -101,6 +101,41 @@ void main() {
     await end(tester);
   });
 
+  testWidgets('the warning follows a row changed after the text', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.enterText(editor(), 'user-agent=mine');
+    await tester.pump();
+    await tester.tap(button('Apply on restart'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('Also set in'), findsNothing);
+    // The user agent set in its own row while the text stays: the line
+    // now warns.
+    h.settings.recordUserAgent('theirs');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('Also set in Network'), findsOneWidget);
+    await end(tester);
+  });
+
+  testWidgets('a hint with no room after its line goes under the editor', (
+    tester,
+  ) async {
+    await pump(tester);
+    final long = 'replaygain-clip=${'maybe' * 24}';
+    await tester.enterText(editor(), 'volume-max 150\n$long');
+    await tester.pump();
+    // The short line keeps its hint on the line, the long one under.
+    expect(find.text('Missing "=": write volume-max=150'), findsOneWidget);
+    expect(
+      find.text('Line 2 · replaygain-clip takes yes or no'),
+      findsOneWidget,
+    );
+    expect(find.text('replaygain-clip takes yes or no'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await end(tester);
+  });
+
   testWidgets('Apply keeps the text and waits for the restart', (tester) async {
     await pump(tester);
     h.player.calls.clear();
@@ -153,6 +188,11 @@ void main() {
     expect(find.textContaining('A snapshot of the current'), findsOneWidget);
     expect(h.restarts, 0);
     expect(h.settings.userAgent, 'mine');
+    // A double click's second click does not reset.
+    await tester.tap(find.bySemanticsLabel('Click again to reset'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(h.restarts, 0);
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.bySemanticsLabel('Click again to reset'));
     await tester.pump(const Duration(milliseconds: 100));
     expect(h.restarts, 1);
@@ -180,7 +220,11 @@ void main() {
     expect(armed(), findsNothing);
     await tester.tap(find.bySemanticsLabel('Reset'));
     await tester.pump();
-    await tester.pump(const Duration(seconds: 7));
+    // Armed for six seconds, the seconds left counting down.
+    await tester.pump(const Duration(milliseconds: 5500));
+    expect(armed(), findsOneWidget);
+    expect(find.text('1 s'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 600));
     expect(armed(), findsNothing);
     expect(h.restarts, 0);
     await end(tester);

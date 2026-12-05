@@ -21,10 +21,15 @@ void main() {
   late SettingsHarness h;
   late StatusNotes notes;
 
+  /// Whether the page is on show (the shell keeps hidden pages built).
+  late ValueNotifier<bool> onShow;
+
   Future<void> pump(
     WidgetTester tester, {
     void Function(SettingsHarness h)? before,
   }) async {
+    onShow = ValueNotifier(true);
+    addTearDown(onShow.dispose);
     h = await SettingsHarness.create(live: true);
     before?.call(h);
     notes = StatusNotes();
@@ -36,7 +41,12 @@ void main() {
           notes: notes,
           child: TransportPresence(
             barShown: true,
-            child: h.wrap(const SettingsPage()),
+            child: ValueListenableBuilder(
+              valueListenable: onShow,
+              builder: (context, visible, child) =>
+                  Visibility.maintain(visible: visible, child: child!),
+              child: h.wrap(const SettingsPage()),
+            ),
           ),
         ),
       ),
@@ -101,6 +111,26 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(h.player.state.settings.networkTimeout, const Duration(seconds: 60));
     expect(dot('Network timeout'), findsNothing);
+    await end(tester);
+  });
+
+  testWidgets('a change made while Settings is hidden is not its own', (
+    tester,
+  ) async {
+    await pump(tester);
+    await network(tester);
+    onShow.value = false;
+    await tester.pump();
+    // The transport, a key, another page: not a change to undo here.
+    await h.player.setNetworkTimeout(const Duration(seconds: 30));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(notes.note, isNull);
+    onShow.value = true;
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(notes.note, isNull);
+    await h.player.setNetworkTimeout(const Duration(seconds: 20));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(notes.note?.message, 'Network timeout 30 → 20 s');
     await end(tester);
   });
 

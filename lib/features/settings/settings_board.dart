@@ -159,6 +159,10 @@ class _SettingsBoardState extends State<SettingsBoard> {
     if (mounted) setState(() => _revision++);
   }
 
+  /// Whether the page is the one on show (the shell keeps the others
+  /// built, hidden).
+  bool _shown = true;
+
   /// Reads every value: a change is recorded for undo and said in the
   /// status bar.
   void _check() {
@@ -169,6 +173,9 @@ class _SettingsBoardState extends State<SettingsBoard> {
       final before = _snap[key];
       if (sameSettingValue(now, before)) continue;
       _snap[key] = now;
+      // Changed elsewhere (the transport's shuffle, the speed) while
+      // Settings is hidden: not its change to record or to say.
+      if (!_shown) continue;
       changed = true;
       final entry = SettingsCatalog.all.firstWhere((e) => e.id == key);
       void put(Object? v) {
@@ -295,6 +302,7 @@ class _SettingsBoardState extends State<SettingsBoard> {
 
   @override
   Widget build(BuildContext context) {
+    _shown = Visibility.of(context);
     final sections = _shownSections;
     final current = _licenses
         ? SettingsSections.about

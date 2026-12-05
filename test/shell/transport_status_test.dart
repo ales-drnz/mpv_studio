@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/shell/mini_player.dart';
 import 'package:mpv_studio/shell/status_bar.dart';
+import 'package:mpv_studio/shell/status_notes.dart';
+import 'package:mpv_studio/ui/glyphs.dart';
 
 import '../support/fake_player.dart';
 import '../support/layout_harness.dart';
@@ -97,6 +99,43 @@ void main() {
         find.bySemanticsLabel(RegExp('^Signal path: FLAC 96k')),
         findsOneWidget,
       );
+    });
+
+    testWidgets('a note draws the arrow Roboto Mono lacks', (tester) async {
+      final notes = StatusNotes();
+      addTearDown(notes.dispose);
+      await pumpStudio(
+        tester,
+        Scaffold(
+          body: StatusNotesScope(
+            notes: notes,
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: StudioStatusBar(
+                player: FakePlayer(const PlayerState()),
+                unseenErrors: ValueNotifier(0),
+              ),
+            ),
+          ),
+        ),
+      );
+      notes.show('Network timeout 60 → 30 s');
+      await tester.pump();
+      expect(
+        find.descendant(
+          of: find.byType(StudioStatusBar),
+          matching: find.byWidgetPredicate(
+            (w) => w is GlyphIcon && w.glyph == Glyphs.arrowRight,
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel('Network timeout 60 → 30 s'),
+        findsOneWidget,
+      );
+      // The note goes away by itself.
+      await tester.pump(const Duration(seconds: 10));
     });
 
     testWidgets('idle, it says no file and hides no-error', (tester) async {

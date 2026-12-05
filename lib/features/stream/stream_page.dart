@@ -123,6 +123,7 @@ class StreamPage extends StatelessWidget {
       builder: (context, _) => PhoneWelcomeGate(
         firstRun: !settings.onboarded,
         actions: OnboardingActions.of(context),
+        onChosen: () => settings.recordOnboarded(true),
         child: view,
       ),
     );

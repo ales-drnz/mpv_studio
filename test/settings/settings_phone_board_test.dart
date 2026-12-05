@@ -19,14 +19,20 @@ void main() {
 
   late SettingsHarness h;
 
-  Future<void> pump(WidgetTester tester, {bool restart = false}) async {
+  Future<void> pump(
+    WidgetTester tester, {
+    bool restart = false,
+    Size size = const Size(412, 915),
+    double textScale = 1,
+  }) async {
     h = await SettingsHarness.create(live: true);
     if (restart) h.settings.recordForceSeekable(true);
     await pumpStudio(
       tester,
       Scaffold(body: h.wrap(const SettingsPage())),
-      size: const Size(412, 915),
+      size: size,
       input: InputMode.touch,
+      textScale: textScale,
     );
   }
 
@@ -200,4 +206,52 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('^Network,')), findsOneWidget);
     await end(tester);
   });
+
+  for (final scale in [1.0, 1.3]) {
+    testWidgets('the engine options fit a 320 phone at text scale $scale', (
+      tester,
+    ) async {
+      await pump(tester, size: const Size(320, 568), textScale: scale);
+      await tester.scrollUntilVisible(
+        find.bySemanticsLabel(RegExp('^Advanced,')),
+        200,
+        scrollable: find
+            .ancestor(
+              of: find.text('General'),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.ensureVisible(find.bySemanticsLabel(RegExp('^Advanced,')));
+      await tester.pump();
+      await open(tester, 'Advanced');
+      final editor = find.descendant(
+        of: find.bySemanticsLabel('Raw engine options'),
+        matching: find.byType(EditableText),
+      );
+      // The row opens in place, the editor in it.
+      await tester.tap(find.text('0 options'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.ensureVisible(editor);
+      await tester.pump();
+      await tester.enterText(
+        editor,
+        'volume-max 150\nreplaygain-clip=maybe\naudio-buffer=0.25',
+      );
+      await tester.pump();
+      await tester.ensureVisible(find.text('Apply on restart'));
+      await tester.pump();
+      // Every hint, the counts, what to fix and the buttons, nothing cut.
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('replaygain-clip takes yes or no'), findsOne);
+      expect(find.textContaining('Fix lines 1 and 2'), findsOneWidget);
+      // One line at a time: the counts, what to fix, then the buttons.
+      final counts = tester.getRect(find.text('3 lines'));
+      final fix = tester.getRect(find.textContaining('Fix lines 1 and 2'));
+      final apply = tester.getRect(find.text('Apply on restart'));
+      expect(fix.top, greaterThanOrEqualTo(counts.bottom));
+      expect(apply.top, greaterThanOrEqualTo(fix.bottom));
+      await end(tester);
+    });
+  }
 }

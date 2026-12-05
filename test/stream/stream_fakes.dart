@@ -138,6 +138,10 @@ class FakeServer extends MediaServer {
   /// Track fetches wait for it when set.
   Completer<void>? trackGate;
 
+  /// While set, each album read waits for its own gate, in [albumGates].
+  bool holdAlbums = false;
+  final albumGates = <Completer<void>>[];
+
   @override
   final ServerKind kind;
   bool connected;
@@ -226,6 +230,11 @@ class FakeServer extends MediaServer {
     if (e != null) throw e;
     lastSort = sort;
     lastFilter = filter;
+    if (holdAlbums) {
+      final gate = Completer<void>();
+      albumGates.add(gate);
+      await gate.future;
+    }
     final kept = [
       for (final a in albums)
         if ((!filter.favourites || favouriteIds.contains(a.id)) &&

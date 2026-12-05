@@ -147,133 +147,183 @@ class _EngineOptionsEditorState extends State<EngineOptionsEditor> {
     final count = engineOptionLines(_text.text);
     final mono = Tokens.numeric.copyWith(fontSize: 12);
     final phone = SettingsBoardRows.maybeOf(context)?.phone ?? false;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          margin: phone
-              ? const EdgeInsets.fromLTRB(12, 0, 12, 0)
-              : const EdgeInsets.fromLTRB(36, 4, 16, 0),
-          clipBehavior: Clip.antiAlias,
-          decoration: ShapeDecoration(
-            color: Tokens.inset,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(color: Tokens.line),
-            ),
-          ),
-          child: Stack(
-            children: [
-              Column(
-                children: [
-                  for (var i = 0; i < lines.length; i++)
-                    _LineBack(issue: _issueOn(i + 1), current: i == caret),
-                ],
+    final hintStyle = Tokens.body.copyWith(
+      fontSize: 12,
+      fontWeight: FontWeight.w500,
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Each line's message at its end when it fits after the code;
+        // under the editor otherwise, never over what was typed.
+        final inner = box.maxWidth - (phone ? 24 : 52);
+        final scale = MediaQuery.textScalerOf(context);
+        double width(String text, TextStyle style) => (TextPainter(
+          text: TextSpan(text: text, style: style),
+          textDirection: TextDirection.ltr,
+          textScaler: scale,
+          maxLines: 1,
+        )..layout()).width;
+        final inline = <OptionIssue>[];
+        final under = <OptionIssue>[];
+        for (final issue in _issues) {
+          if (!_firstOn(issue)) continue;
+          final line = issue.line - 1 < lines.length
+              ? lines[issue.line - 1]
+              : '';
+          final room = inner - 58 - width(line, _codeStyle()) - 16 - 12;
+          (width(issue.message, hintStyle) <= room ? inline : under).add(issue);
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              margin: phone
+                  ? const EdgeInsets.fromLTRB(12, 0, 12, 0)
+                  : const EdgeInsets.fromLTRB(36, 4, 16, 0),
+              clipBehavior: Clip.antiAlias,
+              decoration: ShapeDecoration(
+                color: Tokens.inset,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(color: Tokens.line),
+                ),
               ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Stack(
                 children: [
-                  // 58 to the code as the board has it: the field sets
-                  // its text 4 in.
-                  SizedBox(
-                    width: 54,
-                    child: Column(
-                      children: [
-                        for (var i = 0; i < lines.length; i++)
-                          _Gutter(
-                            n: i + 1,
-                            issue: _issueOn(i + 1),
-                            current: i == caret,
-                          ),
-                      ],
-                    ),
+                  Column(
+                    children: [
+                      for (var i = 0; i < lines.length; i++)
+                        _LineBack(issue: _issueOn(i + 1), current: i == caret),
+                    ],
                   ),
-                  Expanded(child: _field()),
-                ],
-              ),
-              for (final issue in _issues)
-                if (_firstOn(issue))
-                  Positioned(
-                    top: (issue.line - 1) * _lineH,
-                    right: 12,
-                    height: _lineH,
-                    child: IgnorePointer(
-                      child: Center(
-                        child: Text(
-                          issue.message,
-                          style: Tokens.body.copyWith(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: issue.error ? Tokens.red : Tokens.amber,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // 58 to the code as the board has it: the field sets
+                      // its text 4 in.
+                      SizedBox(
+                        width: 54,
+                        child: Column(
+                          children: [
+                            for (var i = 0; i < lines.length; i++)
+                              _Gutter(
+                                n: i + 1,
+                                issue: _issueOn(i + 1),
+                                current: i == caret,
+                              ),
+                          ],
+                        ),
+                      ),
+                      Expanded(child: _field()),
+                    ],
+                  ),
+                  for (final issue in inline)
+                    Positioned(
+                      top: (issue.line - 1) * _lineH,
+                      right: 12,
+                      height: _lineH,
+                      child: IgnorePointer(
+                        child: Center(
+                          child: Text(
+                            issue.message,
+                            maxLines: 1,
+                            style: hintStyle.copyWith(
+                              color: issue.error ? Tokens.red : Tokens.amber,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: phone
-              ? const EdgeInsets.fromLTRB(12, 8, 12, 0)
-              : const EdgeInsets.fromLTRB(36, 8, 16, 8),
-          child: () {
-            final counts = Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 12,
-              children: [
-                Text(count == 1 ? '1 line' : '$count lines', style: mono),
-                if (errors.isNotEmpty)
-                  Text(
-                    errors.length == 1 ? '1 error' : '${errors.length} errors',
-                    style: mono.copyWith(color: Tokens.red),
-                  ),
-                if (warnings > 0)
-                  Text(
-                    warnings == 1 ? '1 warning' : '$warnings warnings',
-                    style: mono.copyWith(color: Tokens.amber),
-                  ),
-              ],
-            );
-            final fix = errors.isEmpty
-                ? null
-                : Text(
-                    fixLinesText(errors),
-                    style: Tokens.body.copyWith(
-                      fontSize: 12.5,
-                      color: Tokens.fgFaint,
-                    ),
-                  );
-            final buttons = [
-              BoardTextButton(label: 'Revert', onTap: _dirty ? _revert : null),
-              BoardTextButton(
-                label: 'Apply on restart',
-                tonal: true,
-                onTap: canApply ? _apply : null,
-              ),
-            ];
-            // A phone has the width for one of the two lines at a time.
-            if (phone) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 6,
-                children: [
-                  Row(children: [counts, const Spacer(), ?fix]),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    spacing: 10,
-                    children: buttons,
-                  ),
                 ],
-              );
-            }
-            return Row(
-              spacing: 10,
-              children: [counts, const Spacer(), ?fix, ...buttons],
-            );
-          }(),
-        ),
-      ],
+              ),
+            ),
+            for (final issue in under)
+              Padding(
+                padding: phone
+                    ? const EdgeInsets.fromLTRB(12, 6, 12, 0)
+                    : const EdgeInsets.fromLTRB(36, 6, 16, 0),
+                child: Text(
+                  'Line ${issue.line} · ${issue.message}',
+                  style: hintStyle.copyWith(
+                    color: issue.error ? Tokens.red : Tokens.amber,
+                  ),
+                ),
+              ),
+            Padding(
+              padding: phone
+                  ? const EdgeInsets.fromLTRB(12, 8, 12, 0)
+                  : const EdgeInsets.fromLTRB(36, 8, 16, 8),
+              child: () {
+                final counts = Wrap(
+                  spacing: 12,
+                  children: [
+                    Text(count == 1 ? '1 line' : '$count lines', style: mono),
+                    if (errors.isNotEmpty)
+                      Text(
+                        errors.length == 1
+                            ? '1 error'
+                            : '${errors.length} errors',
+                        style: mono.copyWith(color: Tokens.red),
+                      ),
+                    if (warnings > 0)
+                      Text(
+                        warnings == 1 ? '1 warning' : '$warnings warnings',
+                        style: mono.copyWith(color: Tokens.amber),
+                      ),
+                  ],
+                );
+                final fix = errors.isEmpty
+                    ? null
+                    : Text(
+                        fixLinesText(errors),
+                        maxLines: phone ? null : 1,
+                        overflow: phone ? null : TextOverflow.ellipsis,
+                        style: Tokens.body.copyWith(
+                          fontSize: 12.5,
+                          color: Tokens.fgFaint,
+                        ),
+                      );
+                final buttons = [
+                  BoardTextButton(
+                    label: 'Revert',
+                    onTap: _dirty ? _revert : null,
+                  ),
+                  BoardTextButton(
+                    label: 'Apply on restart',
+                    tonal: true,
+                    onTap: canApply ? _apply : null,
+                  ),
+                ];
+                // A phone has the width for one of the two lines at a time.
+                if (phone) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 6,
+                    children: [
+                      counts,
+                      ?fix,
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        spacing: 10,
+                        children: buttons,
+                      ),
+                    ],
+                  );
+                }
+                return Row(
+                  spacing: 10,
+                  children: [
+                    Flexible(child: counts),
+                    const Spacer(),
+                    if (fix != null) Flexible(flex: 2, child: fix),
+                    ...buttons,
+                  ],
+                );
+              }(),
+            ),
+          ],
+        );
+      },
     );
   }
 

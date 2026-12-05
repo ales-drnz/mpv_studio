@@ -38,6 +38,10 @@ class _BoardResetRowState extends State<BoardResetRow>
   final _focus = FocusNode(debugLabel: 'reset all settings');
   bool _armed = false;
 
+  /// How long the armed button waits before it takes the confirming
+  /// click, in milliseconds.
+  static const _settle = 400;
+
   @override
   void initState() {
     super.initState();
@@ -66,6 +70,8 @@ class _BoardResetRowState extends State<BoardResetRow>
     final run = widget.onConfirmed;
     if (run == null) return;
     if (_armed) {
+      // The second click of a double click is not a confirmation.
+      if (_clock.value * widget.window.inMilliseconds < _settle) return;
       _disarm();
       run();
       return;

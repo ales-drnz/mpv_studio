@@ -45,8 +45,13 @@ class ServerLibraryState extends ChangeNotifier {
     _timer = Timer.periodic(every, (_) => unawaited(measure()));
   }
 
+  /// Which session the readings belong to: a restart starts another,
+  /// and what the last one brings back late is dropped.
+  int _session = 0;
+
   /// Forgets everything (a sign out) and starts over when signed in.
   void restart() {
+    _session++;
     _timer?.cancel();
     _started = false;
     counts = null;
@@ -61,20 +66,28 @@ class ServerLibraryState extends ChangeNotifier {
   }
 
   Future<void> _load() async {
+    final session = _session;
+    bool still() => session == _session;
     try {
-      counts = await server.fetchCounts();
+      final c = await server.fetchCounts();
+      if (!still()) return;
+      counts = c;
       _notify();
     } catch (e) {
       _log('counts', e);
     }
     try {
-      info = await server.fetchInfo();
+      final i = await server.fetchInfo();
+      if (!still()) return;
+      info = i;
       _notify();
     } catch (e) {
       _log('info', e);
     }
     try {
-      formats = await server.fetchAlbumFormats();
+      final f = await server.fetchAlbumFormats();
+      if (!still()) return;
+      formats = f;
       formatsReady = true;
       _notify();
     } catch (e) {
@@ -85,10 +98,14 @@ class ServerLibraryState extends ChangeNotifier {
   /// Measures how fast the server answers.
   Future<void> measure() async {
     if (!server.isConnected) return;
+    final session = _session;
     try {
-      latency = await server.ping();
+      final l = await server.ping();
+      if (session != _session) return;
+      latency = l;
       unreachable = false;
     } catch (_) {
+      if (session != _session) return;
       unreachable = true;
     }
     checkedAt = DateTime.now();

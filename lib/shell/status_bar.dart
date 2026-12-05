@@ -7,6 +7,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../features/engine/engine_format.dart';
 import '../ui/glyphs.dart';
 import '../ui/tokens.dart';
+import '../ui/widgets/mono_text.dart';
 import '../shell/command_palette.dart' show KeyCap;
 import 'status_notes.dart';
 import '../ui/widgets/focus_ring.dart';
@@ -441,7 +442,8 @@ class _NoteView extends StatelessWidget {
         spacing: 6,
         children: [
           Flexible(
-            child: Text(
+            // "60 → 30 s": the arrow drawn, Roboto Mono has none.
+            child: monoText(
               note.message,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,

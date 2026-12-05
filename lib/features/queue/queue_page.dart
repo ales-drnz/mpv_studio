@@ -153,16 +153,17 @@ class _QueueViewState extends State<QueueView> {
   Future<void> _bulk(QueueBulk action, List<int> picked) async {
     switch (action) {
       case QueueBulk.playNext || QueueBulk.toTop || QueueBulk.toBottom:
-        final undo = await _queue.moveMany(picked, switch (action) {
+        final moved = await _queue.moveMany(picked, switch (action) {
           QueueBulk.toTop => QueueMoveTarget.top,
           QueueBulk.toBottom => QueueMoveTarget.bottom,
           _ => QueueMoveTarget.afterCurrent,
         });
-        if (undo == null || !mounted) return;
+        if (moved == null || !mounted) return;
+        final (n, undo) = moved;
         _say(switch (action) {
-          QueueBulk.toTop => 'Moved ${_tracks(picked.length)} to the top',
-          QueueBulk.toBottom => 'Moved ${_tracks(picked.length)} to the bottom',
-          _ => 'Moved ${_tracks(picked.length)} after the playing one',
+          QueueBulk.toTop => 'Moved ${_tracks(n)} to the top',
+          QueueBulk.toBottom => 'Moved ${_tracks(n)} to the bottom',
+          _ => 'Moved ${_tracks(n)} after the playing one',
         }, onUndo: undo);
       case QueueBulk.savePlaylist:
         final items = widget.player.state.playback.playlist.items;

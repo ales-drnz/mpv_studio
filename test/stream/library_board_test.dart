@@ -113,6 +113,31 @@ void main() {
     expect(find.text('2 of 412 · lossless'), findsOneWidget);
   });
 
+  testWidgets('a reading that lands after a newer search is not kept', (
+    tester,
+  ) async {
+    final (jf, _) = await pump(tester);
+    jf.holdAlbums = true;
+    await tester.tap(find.text('Lossless'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField).first, 'nord');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(jf.albumGates, hasLength(2));
+    // The search's reading first, the one before it after.
+    jf.albumGates[1].complete();
+    await tester.pump();
+    jf.albumGates[0].complete();
+    await tester.pumpAndSettle();
+    // Anything that builds the page again (here the rows) shows what it
+    // keeps.
+    await tester.tap(find.bySemanticsLabel('Rows'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nordlys'), findsOneWidget);
+    expect(find.text('Field Lines'), findsNothing);
+    expect(find.textContaining('1 of 412'), findsOneWidget);
+  });
+
   testWidgets('the order and Favourites go to the server', (tester) async {
     final (jf, _) = await pump(tester);
     await tester.tap(find.bySemanticsLabel('Order: Recently added'));

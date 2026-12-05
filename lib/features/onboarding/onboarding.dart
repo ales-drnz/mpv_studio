@@ -122,7 +122,12 @@ class PhoneWelcomeGate extends StatefulWidget {
     required this.firstRun,
     required this.actions,
     required this.child,
+    this.onChosen,
   });
+
+  /// A server was chosen: the first run is over, the welcome does not
+  /// come back at the next launch (the old route's Skip did the same).
+  final VoidCallback? onChosen;
 
   final bool firstRun;
   final OnboardingActions actions;
@@ -171,6 +176,7 @@ class _PhoneWelcomeGateState extends State<PhoneWelcomeGate> {
         onServer: (s) {
           setState(() => _left = true);
           _done();
+          widget.onChosen?.call();
           GoRouter.maybeOf(context)?.go(s.location);
         },
         onDemo: () {
