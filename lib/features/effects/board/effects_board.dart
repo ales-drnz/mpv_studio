@@ -122,6 +122,40 @@ class _EffectsBoardState extends State<EffectsBoard> {
   /// The preset each stage last took.
   final _presetOf = <int, String>{};
 
+  /// The stages as last seen, to follow them when the chain is
+  /// replaced whole (an undo gives every stage a new id).
+  List<(int, AudioFilter?)> _seen = const [];
+
+  void _followIds() {
+    final now = [for (final s in rack.chain.stages) (s.id, s.effect.filter)];
+    final ids = {for (final (id, _) in now) id};
+    final gone = [
+      for (final (id, filter) in _seen)
+        if (!ids.contains(id)) (id, filter),
+    ];
+    final old = {for (final (id, _) in _seen) id};
+    final fresh = [
+      for (final (id, filter) in now)
+        if (!old.contains(id)) (id, filter),
+    ];
+    _seen = now;
+    if (gone.isEmpty || fresh.isEmpty) return;
+    // In order, the same filter: the same stage under a new id.
+    var j = 0;
+    final moved = <int, int>{};
+    for (final (id, filter) in gone) {
+      final k = fresh.indexWhere((f) => f.$2 == filter, j);
+      if (k < 0) continue;
+      moved[id] = fresh[k].$1;
+      j = k + 1;
+    }
+    for (final MapEntry(key: from, value: to) in moved.entries) {
+      if (_ab.remove(from) case final v?) _ab[to] = v;
+      if (_presetOf.remove(from) case final v?) _presetOf[to] = v;
+    }
+    if (_open case final o? when moved.containsKey(o)) _open = moved[o];
+  }
+
   /// The phone's inspector shows this stage, on its page.
   int? _open;
   PageController? _pager;
@@ -147,6 +181,8 @@ class _EffectsBoardState extends State<EffectsBoard> {
     super.initState();
     _name = _matching() ?? widget.chains?.chains.keys.lastOrNull;
     widget.chains?.addListener(_onLibrary);
+    _seen = [for (final s in rack.chain.stages) (s.id, s.effect.filter)];
+    rack.addListener(_followIds);
     if (widget.addingAt != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) setState(_syncBrowser);
@@ -194,8 +230,10 @@ class _EffectsBoardState extends State<EffectsBoard> {
       .where((s) => !isMeterStage(s.effect))
       .lastOrNull;
 
-  void _insert(AudioEffect e, int index, {String? recent}) {
-    final id = rack.add(e, index: index);
+  void _insert(AudioEffect e, int index, {String? recent, int? replacing}) {
+    final id = replacing == null
+        ? rack.add(e, index: index)
+        : rack.swap(replacing, e) ?? rack.add(e, index: index);
     if (recent != null) {
       final d = descriptorNamed(recent);
       if (d != null) noteRecent(d);
@@ -206,8 +244,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
 
   void _replace(FilterDescriptor d, RackStage old) {
     final index = rack.chain.indexOf(old.id);
-    rack.remove(old.id);
-    _insert(stageOf(d), index, recent: d.name);
+    _insert(stageOf(d), index, recent: d.name, replacing: old.id);
   }
 
   @override
@@ -217,6 +254,11 @@ class _EffectsBoardState extends State<EffectsBoard> {
     if (old.chains != widget.chains) {
       old.chains?.removeListener(_onLibrary);
       widget.chains?.addListener(_onLibrary);
+    }
+    if (old.rack != widget.rack) {
+      old.rack.removeListener(_followIds);
+      _seen = [for (final s in rack.chain.stages) (s.id, s.effect.filter)];
+      widget.rack.addListener(_followIds);
     }
   }
 
@@ -239,6 +281,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
   @override
   void dispose() {
     widget.chains?.removeListener(_onLibrary);
+    rack.removeListener(_followIds);
     for (final (_, l) in _levels.values) {
       l.dispose();
     }
@@ -421,14 +464,15 @@ class _EffectsBoardState extends State<EffectsBoard> {
     if (stage == null) return;
     final index = rack.chain.indexOf(id);
     final title = stageTitle(stage.effect);
+    final before = rack.chain.effects;
     rack.remove(id);
-    final after = rack.chain.effects;
     void undo() {
       _goneTimer?.cancel();
       if (mounted) setState(() => _gone = null);
-      if (listEquals(rack.chain.effects, after)) {
-        rack.putBack(stage.effect, index);
-      }
+      // Already back (the history's undo): not twice. Else back in its
+      // place, whatever changed since.
+      if (listEquals(rack.chain.effects, before)) return;
+      rack.putBack(stage.effect, index);
     }
 
     _goneTimer?.cancel();
@@ -789,6 +833,8 @@ class _EffectsBoardState extends State<EffectsBoard> {
     required bool dirty,
     required Widget Function() bridge,
   }) {
+    // "Add a stage" from the stage's menu: the rack, with its browser.
+    if (browser != null) _open = null;
     final open = _open == null ? null : rack.chain.stage(_open!);
     if (open != null && !isMeterStage(open.effect)) {
       return PopScope(
@@ -924,6 +970,18 @@ class _EffectsBoardState extends State<EffectsBoard> {
     final e = open.effect;
     final id = open.id;
     final i = shown.indexWhere((s) => s.id == id);
+    // The chain moved under the page (Move up, an undo): the page
+    // follows its stage, so the head and the controls are one stage's.
+    final pager = _pager;
+    if (pager != null && pager.hasClients && i >= 0) {
+      final page = pager.page;
+      final still = !pager.position.isScrollingNotifier.value;
+      if (still && page != null && page.round() != i) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && pager.hasClients) pager.jumpToPage(i);
+        });
+      }
+    }
     final d = descriptorOf(e.filter);
     final title = stageTitle(e);
     final on = e.enabled;
@@ -1019,23 +1077,32 @@ class _EffectsBoardState extends State<EffectsBoard> {
           child: Row(
             spacing: 8,
             children: [
-              if (presets.isNotEmpty)
-                StagePresetButton(
-                  presets: presets,
-                  effect: e,
-                  from: _presetOf[id],
-                  height: 34,
-                  onPick: (p) {
-                    _presetOf[id] = p.name;
-                    rack.edit(id, p.apply(e));
-                  },
+              // The preset's name gives way first; the dots keep theirs.
+              Expanded(
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    if (presets.isNotEmpty)
+                      Flexible(
+                        child: StagePresetButton(
+                          presets: presets,
+                          effect: e,
+                          from: _presetOf[id],
+                          height: 34,
+                          onPick: (p) {
+                            _presetOf[id] = p.name;
+                            rack.edit(id, p.apply(e));
+                          },
+                        ),
+                      ),
+                    AbSwitch(
+                      slot: _ab[id]?.$1 ?? 0,
+                      onSlot: (s) => _slot(id, s),
+                      height: 34,
+                    ),
+                  ],
                 ),
-              AbSwitch(
-                slot: _ab[id]?.$1 ?? 0,
-                onSlot: (s) => _slot(id, s),
-                height: 34,
               ),
-              const Spacer(),
               _PageDots(count: shown.length, at: i),
             ],
           ),

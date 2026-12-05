@@ -1237,13 +1237,18 @@ class StagePresetButton extends StatelessWidget {
                 spacing: 8,
                 children: [
                   GlyphIcon(Glyphs.starFx, size: 15, color: Tokens.fg),
-                  Text(
-                    name,
-                    style: Tokens.label.copyWith(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0,
-                      color: Tokens.fg,
+                  // The name gives way in a narrow row (the phone's).
+                  Flexible(
+                    child: Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Tokens.label.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0,
+                        color: Tokens.fg,
+                      ),
                     ),
                   ),
                   if (changed) const ModDot(tooltip: 'Changed from the preset'),

@@ -116,13 +116,3 @@ class StreamLevels extends ChangeNotifier {
     super.dispose();
   }
 }
-
-/// The instance of [stage] among the stages of its filter in [effects]
-/// (0 for the first bass, 1 for the second).
-int instanceOf(List<AudioEffect> effects, int index) {
-  var n = 0;
-  for (var i = 0; i < index; i++) {
-    if (effects[i].filter == effects[index].filter) n++;
-  }
-  return n;
-}

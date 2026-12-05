@@ -11,6 +11,7 @@ import 'package:mpv_studio/features/effects/board/stage_browser.dart';
 import 'package:mpv_studio/features/effects/rack_catalog.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
+import 'package:mpv_studio/ui/undo.dart';
 
 import '../support/fake_engine.dart';
 import '../support/layout_harness.dart';
@@ -207,6 +208,12 @@ void main() {
       tester.getSize(find.byType(MeterBridge)).height,
       greaterThan(568 / 2),
     );
+    // Held to half the page, scrolling the rest.
+    final view = find.ancestor(
+      of: find.byType(MeterBridge),
+      matching: find.byType(SingleChildScrollView),
+    );
+    expect(tester.getSize(view.first).height, lessThanOrEqualTo(568 / 2));
     expect(find.text('Input'), findsOneWidget);
   });
 
@@ -256,6 +263,102 @@ void main() {
       matching: find.byType(AnimatedContainer),
     );
     expect(dots, findsNWidgets(7));
+  });
+
+  Future<void> stageMenu(WidgetTester tester, String title, String item) async {
+    await tester.tap(find.byTooltip('More for $title'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(item).last);
+    await tester.pumpAndSettle();
+  }
+
+  String header(WidgetTester tester) => tester
+      .widgetList<Text>(find.byType(Text))
+      .map((t) => t.data ?? '')
+      .firstWhere((t) => t.contains(' · lavfi-'));
+
+  testWidgets('Move up keeps the page on its stage', (tester) async {
+    await pump(tester);
+    await openStage(tester, 'Compressor');
+    await stageMenu(tester, 'Compressor', 'Move up');
+    expect(shownStage(tester), 'AcompressorEffect');
+    expect(header(tester), startsWith('01 / 03'));
+    expect(header(tester), endsWith('lavfi-acompressor'));
+  });
+
+  testWidgets('Add a stage before, from the page, opens the browser', (
+    tester,
+  ) async {
+    await pump(tester);
+    await openStage(tester, 'Treble');
+    await stageMenu(tester, 'Treble', 'Add a stage before');
+    expect(find.byType(StageInspector), findsNothing);
+    expect(find.byType(PhoneStageBrowser), findsOneWidget);
+  });
+
+  testWidgets('an undo keeps A/B, the preset and the page', (tester) async {
+    final rack = await pump(tester);
+    await openStage(tester, 'Compressor');
+    await tester.tap(find.text('Custom'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gentle glue').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('B'));
+    await tester.pumpAndSettle();
+    final id = rack.chain.stages[1].id;
+    // Tweaked from the preset, then once more: the undo lands on the
+    // tweak, which no preset matches by value.
+    final tweaked = (rack.chain.stage(id)!.effect as AcompressorEffect)
+        .copyWith(ratio: 8);
+    rack.edit(id, tweaked);
+    await tester.pump(const Duration(seconds: 2));
+    rack.edit(id, tweaked.copyWith(ratio: 9));
+    await tester.pump(const Duration(seconds: 2));
+    Actions.invoke(
+      tester.element(find.byType(StageInspector).first),
+      const UndoIntent(),
+    );
+    await tester.pumpAndSettle();
+    expect(rack.chain.stages[1].id, isNot(id), reason: 'replaced whole');
+    expect(find.byType(StageInspector), findsWidgets);
+    expect(shownStage(tester), 'AcompressorEffect');
+    expect((engine.current[1] as AcompressorEffect).ratio, 8);
+    expect(tester.widget<AbSwitch>(find.byType(AbSwitch)).slot, 1);
+    expect(find.text('Gentle glue'), findsOneWidget);
+  });
+
+  testWidgets('the removal undo puts it back after another change', (
+    tester,
+  ) async {
+    final rack = await pump(tester);
+    await openStage(tester, 'Bass');
+    await stageMenu(tester, 'Bass', 'Remove');
+    expect(engine.current.first, isA<AcompressorEffect>());
+    rack.edit(rack.chain.stages.first.id, const AcompressorEffect(ratio: 6));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Undo: put it back'));
+    await tester.pumpAndSettle();
+    expect(engine.current.first, isA<BassEffect>());
+    expect((engine.current[1] as AcompressorEffect).ratio, 6);
+  });
+
+  testWidgets('the preset row fits a small phone, a long chain', (
+    tester,
+  ) async {
+    engine = FakeEngine([
+      for (var i = 0; i < 8; i++) const AcompressorEffect(ratio: 4),
+    ]);
+    await pumpRack(
+      tester,
+      engine,
+      size: const Size(320, 568),
+      input: InputMode.touch,
+      textScale: 1.3,
+      padding: phoneInsets(const Size(320, 568)),
+    );
+    await tester.tap(find.text('Compressor').first);
+    await tester.pumpAndSettle();
+    expectNoOverflow(tester);
   });
 
   for (final size in const [Size(320, 568), Size(360, 640), Size(412, 915)]) {
