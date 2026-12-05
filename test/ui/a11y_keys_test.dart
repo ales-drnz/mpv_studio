@@ -62,33 +62,6 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('a dialog names its route for a screen reader', (tester) async {
-    final handle = tester.ensureSemantics();
-    late BuildContext host;
-    await pumpStudio(
-      tester,
-      Scaffold(
-        body: Builder(
-          builder: (context) {
-            host = context;
-            return const SizedBox.expand();
-          },
-        ),
-      ),
-    );
-    showStudioDialog<void>(
-      host,
-      title: 'Clear the log?',
-      builder: (_) => const Text('All lines go.'),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      tester.getSemantics(find.text('Clear the log?')),
-      isSemantics(namesRoute: true, isHeader: true),
-    );
-    handle.dispose();
-  });
-
   testWidgets('the tab bar says where each tab is and what More holds', (
     tester,
   ) async {

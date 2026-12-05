@@ -191,6 +191,11 @@ class AppShell extends StatelessWidget {
                   guard: guard,
                   normalizing: () => normalizer.enabled,
                   setNormalizing: normalizer.setEnabled,
+                  consoleShown: () =>
+                      GoRouter.maybeOf(
+                        context,
+                      )?.routerDelegate.currentConfiguration.uri.path ==
+                      Section.console.path,
                   toggleMeters: () {
                     navigationShell.goBranch(Section.nowPlaying.index);
                     NowPlayingRequests.toggleMeters.value++;

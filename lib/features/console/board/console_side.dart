@@ -841,7 +841,10 @@ class _WatchesPaneState extends State<WatchesPane> {
   @override
   Widget build(BuildContext context) {
     return CallbackShortcuts(
-      bindings: {const SingleActivator(LogicalKeyboardKey.keyW): _start},
+      // Not while the name is typed: a W in it is a letter.
+      bindings: {
+        if (!_adding) const SingleActivator(LogicalKeyboardKey.keyW): _start,
+      },
       child: ListView(
         padding: const EdgeInsets.all(12),
         children: [

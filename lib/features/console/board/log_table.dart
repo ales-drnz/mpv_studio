@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -14,6 +16,9 @@ import 'console_toolbar.dart';
 const double _levelW = 26;
 const double kTimeWidth = 100, kModuleWidth = 104;
 const double _minColumn = 48, _maxColumn = 480;
+
+/// The least width a wrapped message is given.
+const double _wrapMessage = 240;
 const _rowPadding = EdgeInsets.only(left: 20, right: 16);
 
 /// A row of the log, without wrapping.
@@ -273,8 +278,10 @@ class _LogTableState extends State<LogTable> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, c) {
       final fixed = _rowPadding.horizontal + _time + _levelW + _module;
+      // Wrapped, the message keeps a column of its own however wide Time
+      // and Module are made: past the page, the table scrolls across.
       final width = widget.wrap
-          ? c.maxWidth
+          ? math.max(c.maxWidth, fixed + _wrapMessage)
           : (fixed + _longest() + 8).clamp(c.maxWidth, double.infinity);
       final table = SizedBox(
         width: width,

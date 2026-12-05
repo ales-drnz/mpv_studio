@@ -118,6 +118,11 @@ class _ConsoleViewState extends State<ConsoleView>
   late final ConsoleRunner _runner;
 
   final _lines = Queue<ConsoleLine>();
+
+  /// What [_lines] held when the board last counted them, and the counts.
+  (int, ConsoleLine?, ConsoleLine?) _talliedFor = (-1, null, null);
+  Map<LogLevel, int> _tally = const {};
+  List<String> _modulesSeen = const [];
   final _scroll = ScrollController();
   final _input = TextEditingController();
   final _search = TextEditingController();
@@ -128,6 +133,10 @@ class _ConsoleViewState extends State<ConsoleView>
   final _logFocus = FocusNode(debugLabel: 'console log');
   LogSearch _find = LogSearch.none;
   int _hit = 0;
+
+  /// The hit stepped to, by its line: it stays when old lines drop off
+  /// the top and the hits' numbers move.
+  ({ConsoleLine line, LogField field, TextRange range})? _hitOn;
   bool _onlyMatching = false;
   bool _wrap = false;
   Set<String>? _modules;
@@ -155,6 +164,9 @@ class _ConsoleViewState extends State<ConsoleView>
   ];
   final _watched = <String, ({String value, double? fraction, DateTime at})>{};
   Timer? _watchTimer;
+
+  /// A reading of the watches is on its way: the next tick waits for it.
+  bool _watchReading = false;
   final _fieldKey = GlobalKey();
   final _logBoxKey = GlobalKey();
   bool _boardShown = false;
@@ -354,9 +366,10 @@ class _ConsoleViewState extends State<ConsoleView>
 
   /// The history newest first, in a menu; the line picked goes to the
   /// field. For the layouts without the side panel's history.
-  Future<void> _pickHistory() async {
+  /// The earlier lines in a menu hanging from [button].
+  Future<void> _pickHistory(BuildContext button) async {
     final picked = await showStudioMenu<String>(
-      context,
+      button,
       title: 'Command history',
       items: [
         for (final line in _history.reversed.toSet())
@@ -555,6 +568,8 @@ class _ConsoleViewState extends State<ConsoleView>
         layout.isPointer &&
         !layout.width.below(WidthClass.expanded);
     if (_boardShown) return _board(context);
+    // Only the board has the watches.
+    _keepWatching(false);
     final visible = _lines.where(_visible).toList(growable: false);
     return CallbackShortcuts(
       bindings: {

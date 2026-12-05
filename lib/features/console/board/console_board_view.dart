@@ -71,29 +71,61 @@ extension _Board on _ConsoleViewState {
       ];
       matches = _find.matchesIn(lines);
     }
-    final hit = matches.isEmpty ? null : _hit.clamp(0, matches.length - 1);
+    int? hit;
+    if (matches.isNotEmpty) {
+      final on = _hitOn;
+      final i = on == null
+          ? -1
+          : matches.indexWhere(
+              (m) =>
+                  identical(lines[m.line], on.line) &&
+                  m.field == on.field &&
+                  m.range == on.range,
+            );
+      hit = i >= 0 ? i : _hit.clamp(0, matches.length - 1);
+    }
     return (lines: lines, matches: matches, hit: hit);
+  }
+
+  /// The counts and the modules, worked out again only when the lines
+  /// changed: the first, the last or how many.
+  void _tallyLines() {
+    final first = _lines.isEmpty ? null : _lines.first;
+    final last = _lines.isEmpty ? null : _lines.last;
+    final (n, f, l) = _talliedFor;
+    if (n == _lines.length && identical(f, first) && identical(l, last)) {
+      return;
+    }
+    _talliedFor = (_lines.length, first, last);
+    final counts = <LogLevel, int>{};
+    final modules = <String>{};
+    for (final l in _lines) {
+      modules.add(l.module);
+      if (l.kind != ConsoleLineKind.log) continue;
+      final level = l.level == LogLevel.fatal ? LogLevel.error : l.level;
+      counts[level] = (counts[level] ?? 0) + 1;
+    }
+    _tally = counts;
+    _modulesSeen = modules.toList()..sort();
   }
 
   /// The log lines by level, fatal counted with the errors.
   Map<LogLevel, int> _counts() {
-    final out = <LogLevel, int>{};
-    for (final l in _lines) {
-      if (l.kind != ConsoleLineKind.log) continue;
-      final level = l.level == LogLevel.fatal ? LogLevel.error : l.level;
-      out[level] = (out[level] ?? 0) + 1;
-    }
-    return out;
+    _tallyLines();
+    return _tally;
   }
 
-  List<String> _moduleNames() =>
-      {for (final l in _lines) l.module}.toList()..sort();
+  List<String> _moduleNames() {
+    _tallyLines();
+    return _modulesSeen;
+  }
 
   void _onFind() {
     if (_search.text == _find.query) return;
     _update(() {
       _find = _find.copyWith(query: _search.text);
       _hit = 0;
+      _hitOn = null;
     });
   }
 
@@ -104,8 +136,10 @@ extension _Board on _ConsoleViewState {
     final n = model.matches.length;
     if (n == 0) return;
     final next = ((model.hit ?? 0) + delta) % n;
+    final m = model.matches[next];
     _update(() {
       _hit = next;
+      _hitOn = (line: model.lines[m.line], field: m.field, range: m.range);
       _autoscroll = false;
     });
     _reveal(model.matches[next].line);
@@ -246,13 +280,19 @@ extension _Board on _ConsoleViewState {
       ],
     );
     if (at == null) return;
-    await XFile.fromData(
-      Uint8List.fromList(
-        utf8.encode('${lines.map((l) => l.plain).join('\n')}\n'),
-      ),
-      mimeType: 'text/plain',
-      name: name,
-    ).saveTo(at.path);
+    try {
+      await XFile.fromData(
+        Uint8List.fromList(
+          utf8.encode('${lines.map((l) => l.plain).join('\n')}\n'),
+        ),
+        mimeType: 'text/plain',
+        name: name,
+      ).saveTo(at.path);
+    } catch (e) {
+      // A folder it may not write in, a full disk: said, not thrown.
+      if (mounted) _say('Could not save the log: $e');
+      return;
+    }
     if (mounted) _say('Log saved · ${lines.length} lines');
   }
 
@@ -513,6 +553,16 @@ extension _Board on _ConsoleViewState {
   }
 
   Future<void> _pollWatches() async {
+    if (_watchReading) return;
+    _watchReading = true;
+    try {
+      await _readWatches();
+    } finally {
+      _watchReading = false;
+    }
+  }
+
+  Future<void> _readWatches() async {
     final now = _clock();
     final next = <String, ({String value, double? fraction, DateTime at})>{};
     for (final name in List.of(_watches)) {
@@ -550,9 +600,11 @@ extension _Board on _ConsoleViewState {
     switch (name) {
       case 'time-pos':
         final s = double.tryParse(raw);
-        if (s == null) return raw;
-        final m = s ~/ 60;
-        final rest = s - m * 60;
+        if (s == null || !s.isFinite) return raw;
+        // Rounded to the hundredth first: 59.999 is 1:00.00, not 0:60.00.
+        final cs = (s * 100).round();
+        final m = cs ~/ 6000;
+        final rest = (cs % 6000) / 100;
         return '$m:${rest.toStringAsFixed(2).padLeft(5, '0')}';
       case 'audio-params' || 'audio-out-params':
         try {
@@ -628,7 +680,11 @@ extension _Board on _ConsoleViewState {
     return LayoutBuilder(
       builder: (context, page) {
         final side = _side ?? page.maxWidth >= 1000;
-        _keepWatching(side && _tab == ConsoleSideTab.watches);
+        // Hidden (the shell keeps the page built behind another): no
+        // reading four times a second of what nobody sees.
+        _keepWatching(
+          side && _tab == ConsoleSideTab.watches && Visibility.of(context),
+        );
         return CallbackShortcuts(
           bindings: {
             const SingleActivator(LogicalKeyboardKey.keyL, control: true):
@@ -646,7 +702,7 @@ extension _Board on _ConsoleViewState {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _toolbar(model, side),
+              _toolbar(model, side, page.maxWidth),
               Container(height: 1, color: Tokens.line),
               Expanded(
                 child: Builder(
@@ -676,7 +732,7 @@ extension _Board on _ConsoleViewState {
     );
   }
 
-  Widget _toolbar(_BoardModel model, bool sideOn) {
+  Widget _toolbar(_BoardModel model, bool sideOn, double width) {
     return Container(
       height: 56,
       padding: const EdgeInsets.only(left: 24, right: 12),
@@ -689,18 +745,22 @@ extension _Board on _ConsoleViewState {
             child: Row(
               spacing: 8,
               children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: Text(
-                    'Console',
-                    style: Tokens.body.copyWith(
-                      fontSize: 20,
-                      height: 28 / 20,
-                      fontWeight: FontWeight.w600,
+                // A narrow page leaves its name to the sidebar, the room
+                // to the search.
+                if (width >= 1100)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Text(
+                      'Console',
+                      style: Tokens.body.copyWith(
+                        fontSize: 20,
+                        height: 28 / 20,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
                 ConsoleLevels(
+                  compact: width < 1000,
                   level: _level,
                   only: _only,
                   counts: _counts(),
@@ -721,10 +781,12 @@ extension _Board on _ConsoleViewState {
                         caseSensitive: !_find.caseSensitive,
                       );
                       _hit = 0;
+                      _hitOn = null;
                     }),
                     onRegex: () => _update(() {
                       _find = _find.copyWith(regex: !_find.regex);
                       _hit = 0;
+                      _hitOn = null;
                     }),
                   ),
                 ),

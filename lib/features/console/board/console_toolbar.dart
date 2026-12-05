@@ -109,7 +109,11 @@ class ConsoleLevels extends StatelessWidget {
     required this.counts,
     required this.onPick,
     required this.onOnly,
+    this.compact = false,
   });
+
+  /// The letters and the counts only, the names in tooltips.
+  final bool compact;
 
   final LogLevel level;
 
@@ -126,6 +130,7 @@ class ConsoleLevels extends StatelessWidget {
     final picked = only ?? level;
     return BoardSegments<LogLevel>(
       label: 'Log level',
+      compact: compact,
       options: [for (final l in kBoardLevels) (l, levelName(l))],
       selected: kBoardLevels.contains(picked) ? picked : null,
       onPick: onPick,
@@ -180,115 +185,120 @@ class LogSearchBox extends StatelessWidget {
       fontWeight: FontWeight.w400,
       color: Tokens.fg,
     );
-    return ListenableBuilder(
-      listenable: focus,
-      builder: (context, _) {
-        final active = focus.hasFocus || !search.isEmpty;
-        return Container(
-          width: 312,
-          height: 36,
-          padding: const EdgeInsets.only(left: 10, right: 4),
-          decoration: ShapeDecoration(
-            color: Tokens.surface2,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(Tokens.rSm),
-              side: active
-                  ? BorderSide(
-                      color: search.invalid ? Tokens.red : Tokens.accent,
-                      width: 2,
-                      strokeAlign: BorderSide.strokeAlignInside,
-                    )
-                  : BorderSide(
-                      color: Tokens.line2,
-                      strokeAlign: BorderSide.strokeAlignInside,
-                    ),
+    return LayoutBuilder(
+      builder: (context, box) => ListenableBuilder(
+        listenable: focus,
+        builder: (context, _) => _box(style, narrow: box.maxWidth < 200),
+      ),
+    );
+  }
+
+  Widget _box(TextStyle style, {required bool narrow}) {
+    final active = focus.hasFocus || !search.isEmpty;
+    return Container(
+      width: 312,
+      height: 36,
+      padding: const EdgeInsets.only(left: 10, right: 4),
+      decoration: ShapeDecoration(
+        color: Tokens.surface2,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Tokens.rSm),
+          side: active
+              ? BorderSide(
+                  color: search.invalid ? Tokens.red : Tokens.accent,
+                  width: 2,
+                  strokeAlign: BorderSide.strokeAlignInside,
+                )
+              : BorderSide(
+                  color: Tokens.line2,
+                  strokeAlign: BorderSide.strokeAlignInside,
+                ),
+        ),
+      ),
+      child: Row(
+        spacing: 6,
+        children: [
+          GlyphIcon(Glyphs.search, size: 17, color: Tokens.fgDim),
+          Expanded(
+            child: CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.enter): onNext,
+                const SingleActivator(LogicalKeyboardKey.enter, shift: true):
+                    onPrevious,
+                const SingleActivator(LogicalKeyboardKey.escape): () {
+                  controller.clear();
+                  focus.unfocus();
+                },
+              },
+              child: TextField(
+                controller: controller,
+                focusNode: focus,
+                style: style,
+                cursorColor: Tokens.accent,
+                cursorHeight: 16,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: EdgeInsets.zero,
+                  hintText: 'Search the log',
+                  hintStyle: style.copyWith(color: Tokens.fgFaint),
+                  semanticCounterText: '',
+                ),
+              ),
             ),
           ),
-          child: Row(
-            spacing: 6,
+          Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              GlyphIcon(Glyphs.search, size: 17, color: Tokens.fgDim),
-              Expanded(
-                child: CallbackShortcuts(
-                  bindings: {
-                    const SingleActivator(LogicalKeyboardKey.enter): onNext,
-                    const SingleActivator(
-                      LogicalKeyboardKey.enter,
-                      shift: true,
-                    ): onPrevious,
-                    const SingleActivator(LogicalKeyboardKey.escape): () {
-                      controller.clear();
-                      focus.unfocus();
-                    },
-                  },
-                  child: TextField(
-                    controller: controller,
-                    focusNode: focus,
-                    style: style,
-                    cursorColor: Tokens.accent,
-                    cursorHeight: 16,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    decoration: InputDecoration(
-                      isCollapsed: true,
-                      filled: false,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      contentPadding: EdgeInsets.zero,
-                      hintText: 'Search the log',
-                      hintStyle: style.copyWith(color: Tokens.fgFaint),
-                      semanticCounterText: '',
+              if (!search.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(right: 2),
+                  child: Text(
+                    search.invalid
+                        ? 'bad regex'
+                        : total == 0
+                        ? '0/0'
+                        : '${(current ?? 0) + 1}/$total',
+                    style: Tokens.numeric.copyWith(
+                      fontSize: 11.5,
+                      color: search.invalid ? Tokens.red : Tokens.fgDim,
                     ),
                   ),
                 ),
+              // Narrow, Enter and F3 step through the hits.
+              if (!narrow) ...[
+                _NavButton(
+                  glyph: Glyphs.chevronUp,
+                  tooltip: 'Previous match',
+                  onTap: total == 0 ? null : onPrevious,
+                ),
+                _NavButton(
+                  glyph: Glyphs.chevronDown,
+                  tooltip: 'Next match',
+                  onTap: total == 0 ? null : onNext,
+                ),
+              ],
+              _Toggle(
+                text: 'Aa',
+                tooltip: 'Match case',
+                on: search.caseSensitive,
+                onTap: onCase,
               ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (!search.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 2),
-                      child: Text(
-                        search.invalid
-                            ? 'bad regex'
-                            : total == 0
-                            ? '0/0'
-                            : '${(current ?? 0) + 1}/$total',
-                        style: Tokens.numeric.copyWith(
-                          fontSize: 11.5,
-                          color: search.invalid ? Tokens.red : Tokens.fgDim,
-                        ),
-                      ),
-                    ),
-                  _NavButton(
-                    glyph: Glyphs.chevronUp,
-                    tooltip: 'Previous match',
-                    onTap: total == 0 ? null : onPrevious,
-                  ),
-                  _NavButton(
-                    glyph: Glyphs.chevronDown,
-                    tooltip: 'Next match',
-                    onTap: total == 0 ? null : onNext,
-                  ),
-                  _Toggle(
-                    text: 'Aa',
-                    tooltip: 'Match case',
-                    on: search.caseSensitive,
-                    onTap: onCase,
-                  ),
-                  _Toggle(
-                    text: '.*',
-                    tooltip: 'Regular expression',
-                    on: search.regex,
-                    onTap: onRegex,
-                  ),
-                ],
+              _Toggle(
+                text: '.*',
+                tooltip: 'Regular expression',
+                on: search.regex,
+                onTap: onRegex,
               ),
             ],
           ),
-        );
-      },
+        ],
+      ),
     );
   }
 }

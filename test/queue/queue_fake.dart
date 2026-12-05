@@ -177,7 +177,17 @@ class QueueFakePlayer extends FakePlayer {
   }
 
   @override
-  Future<String?> getRawProperty(String name) async => rawProperties[name];
+  Future<String?> getRawProperty(String name) async {
+    rawReads.add(name);
+    await rawGate?.future;
+    return rawProperties[name];
+  }
+
+  /// While set, [getRawProperty] waits for it: a slow engine.
+  Completer<void>? rawGate;
+
+  /// The names [getRawProperty] was asked for, in order.
+  final List<String> rawReads = [];
 
   @override
   Future<Object?> getRawPropertyNode(String name) async => nodes[name];

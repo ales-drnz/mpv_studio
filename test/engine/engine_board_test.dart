@@ -113,8 +113,10 @@ void main() {
     late FakePlayer player;
     late EngineSession session;
     late List<String> said, opened;
+    var chain = <AudioEffect>[];
 
     Future<void> pump(WidgetTester tester) async {
+      chain = [];
       player = FakePlayer(playing);
       session = EngineSession(
         player,
@@ -132,6 +134,7 @@ void main() {
             onSay: said.add,
             onSetting: opened.add,
             onLink: (l) => opened.add(l.name),
+            chain: () => chain,
           ),
         ),
         size: const Size(1440, 900),
@@ -164,6 +167,22 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('96'), findsOneWidget);
+      await end(tester);
+    });
+
+    testWidgets('Freeze holds the chain with the rest', (tester) async {
+      await pump(tester);
+      expect(find.textContaining('Bit-perfect'), findsWidgets);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tester.pump();
+      // An effect added while frozen: the board still says what it saw.
+      chain = [const BassEffect(gain: 3)];
+      player.emit((s) => s.copyWith());
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.textContaining('Bit-perfect'), findsWidgets);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.textContaining('Bit-perfect'), findsNothing);
       await end(tester);
     });
 

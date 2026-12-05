@@ -1459,6 +1459,7 @@ class BoardSegments<T> extends StatelessWidget {
     this.count,
     this.excluded,
     this.onAlt,
+    this.compact = false,
   });
 
   final String label;
@@ -1478,6 +1479,10 @@ class BoardSegments<T> extends StatelessWidget {
 
   /// An Alt-click on an option.
   final ValueChanged<T>? onAlt;
+
+  /// With a [lead], the names left to it, a tooltip and the screen
+  /// reader: a narrow page's row.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -1519,7 +1524,7 @@ class BoardSegments<T> extends StatelessWidget {
                 }
 
                 final figure = count?.call(v);
-                return Semantics(
+                final segment = Semantics(
                   container: true,
                   button: true,
                   selected: on,
@@ -1550,18 +1555,19 @@ class BoardSegments<T> extends StatelessWidget {
                           spacing: 6,
                           children: [
                             ?lead?.call(v, on),
-                            Text(
-                              text,
-                              style: Tokens.body.copyWith(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: on
-                                    ? Tokens.onAccent
-                                    : out
-                                    ? Tokens.fgFaint
-                                    : Tokens.onTonal,
+                            if (!(compact && lead != null))
+                              Text(
+                                text,
+                                style: Tokens.body.copyWith(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: on
+                                      ? Tokens.onAccent
+                                      : out
+                                      ? Tokens.fgFaint
+                                      : Tokens.onTonal,
+                                ),
                               ),
-                            ),
                             if (figure != null)
                               Text(
                                 figure,
@@ -1578,6 +1584,9 @@ class BoardSegments<T> extends StatelessWidget {
                     ),
                   ),
                 );
+                return compact && lead != null
+                    ? Tooltip(message: text, child: segment)
+                    : segment;
               },
             ),
         ],

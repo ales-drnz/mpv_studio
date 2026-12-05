@@ -84,6 +84,41 @@ void main() {
     expect(second, 1);
   });
 
+  testWidgets('a command stands aside while a page takes its key', (
+    tester,
+  ) async {
+    var toggles = 0;
+    var console = true;
+    const key = SingleActivator(LogicalKeyboardKey.keyL, control: true);
+    final registry = CommandRegistry()
+      ..register(
+        StudioCommand(
+          id: 'loudness',
+          label: 'Toggle loudness normalization',
+          shortcut: key,
+          keyTaken: () => console,
+          run: () => toggles++,
+        ),
+      );
+    await pump(
+      tester,
+      CommandShortcuts(
+        registry: registry,
+        // The focus outside the page's own bindings (the sidebar).
+        child: const Focus(autofocus: true, child: Text('Sidebar')),
+      ),
+    );
+    // On the Console: Ctrl+L is not the loudness's.
+    await ctrl(tester, LogicalKeyboardKey.keyL);
+    expect(toggles, 0);
+    // The palette still runs it.
+    expect(registry.invoke('loudness'), isTrue);
+    expect(toggles, 1);
+    console = false;
+    await ctrl(tester, LogicalKeyboardKey.keyL);
+    expect(toggles, 2);
+  });
+
   testWidgets('focus comes back to an EditableValue after typing', (
     tester,
   ) async {

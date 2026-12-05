@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/console/console_log.dart';
+import 'package:mpv_studio/features/console/board/console_toolbar.dart';
 import 'package:mpv_studio/features/console/console_page.dart';
+import 'package:mpv_studio/features/console/log_search.dart';
 import 'package:mpv_studio/shell/status_notes.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 
@@ -24,7 +28,15 @@ void main() {
   late List<LogLevel> levels;
   late List<String> opened;
 
-  Future<void> pump(WidgetTester tester) async {
+  /// Whether the page is on show (the shell keeps hidden pages built).
+  late ValueNotifier<bool> onShow;
+
+  Future<void> pump(
+    WidgetTester tester, {
+    Size size = const Size(1440, 900),
+  }) async {
+    onShow = ValueNotifier(true);
+    addTearDown(onShow.dispose);
     player = consolePlayer();
     player.rawProperties.addAll({
       'property-list': 'volume,volume-max,pause,audio-samplerate',
@@ -45,16 +57,21 @@ void main() {
           notes: notes,
           child: TransportPresence(
             barShown: true,
-            child: ConsoleView(
-              player: player,
-              log: log,
-              onLevel: levels.add,
-              onSetting: opened.add,
+            child: ValueListenableBuilder(
+              valueListenable: onShow,
+              builder: (context, visible, child) =>
+                  Visibility.maintain(visible: visible, child: child!),
+              child: ConsoleView(
+                player: player,
+                log: log,
+                onLevel: levels.add,
+                onSetting: opened.add,
+              ),
             ),
           ),
         ),
       ),
-      size: const Size(1440, 900),
+      size: size,
     );
     await tester.pump(const Duration(milliseconds: 100));
   }
@@ -73,6 +90,12 @@ void main() {
     expect(find.bySemanticsLabel('Info, 3'), findsOneWidget);
     expect(find.bySemanticsLabel('Error, 1'), findsOneWidget);
     expect(find.text('Audio device: pipewire'), findsOneWidget);
+    // A line more counts at once.
+    player.log.add(
+      const MpvLogEntry(prefix: 'ao', level: LogLevel.error, text: 'Gone'),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.bySemanticsLabel('Error, 2'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel(RegExp('^Warn')));
     await tester.pump();
     expect(levels, [LogLevel.warn]);
@@ -270,6 +293,68 @@ void main() {
     await end(tester);
   });
 
+  testWidgets('the watches read only while the Console shows', (tester) async {
+    await pump(tester);
+    await tester.tap(find.bySemanticsLabel(RegExp('^Watches')));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(player.rawReads, contains('time-pos'));
+    // The position rounds whole: 59.999 s is a minute.
+    player.rawProperties['time-pos'] = '59.999000';
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('1:00.00'), findsOneWidget);
+    // Another page in front: the Console stays built, the reading stops.
+    onShow.value = false;
+    await tester.pump();
+    player.rawReads.clear();
+    await tester.pump(const Duration(seconds: 2));
+    expect(player.rawReads, isEmpty);
+    onShow.value = true;
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(player.rawReads, contains('time-pos'));
+    // A window too narrow for the board: no watches, no reading.
+    setStudioView(tester, const Size(700, 900));
+    await tester.pump();
+    player.rawReads.clear();
+    await tester.pump(const Duration(seconds: 2));
+    expect(player.rawReads, isEmpty);
+    await end(tester);
+  });
+
+  testWidgets('a slow engine is not asked again before it answers', (
+    tester,
+  ) async {
+    await pump(tester);
+    player.rawGate = Completer<void>();
+    await tester.tap(find.bySemanticsLabel(RegExp('^Watches')));
+    await tester.pump();
+    player.rawReads.clear();
+    await tester.pump(const Duration(seconds: 2));
+    // The first reading still waits: no other started over it.
+    expect(player.rawReads, isEmpty);
+    player.rawGate!.complete();
+    player.rawGate = null;
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(player.rawReads.length, greaterThan(1));
+    await end(tester);
+  });
+
+  testWidgets('a watch\'s name takes a W as a letter', (tester) async {
+    await pump(tester);
+    await tester.tap(find.bySemanticsLabel(RegExp('^Watches')));
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('Watch a property').last);
+    await tester.pump();
+    await tester.pump();
+    final typed = tester
+        .widgetList<EditableText>(find.byType(EditableText))
+        .where((e) => e.focusNode.hasFocus);
+    expect(typed, hasLength(1));
+    // The field open for the name: W is left to it, a letter (no
+    // shortcut takes the key).
+    expect(await tester.sendKeyEvent(LogicalKeyboardKey.keyW), isFalse);
+    await end(tester);
+  });
+
   testWidgets('the side panel hides from the toolbar', (tester) async {
     await pump(tester);
     expect(find.text('Under the cursor'), findsOneWidget);
@@ -333,6 +418,120 @@ void main() {
     await tester.tap(handle);
     await tester.pump(const Duration(milliseconds: 300));
     expect(tester.getTopLeft(find.text('Module')).dx, before);
+    await end(tester);
+  });
+
+  testWidgets('the narrowest board fits its toolbar', (tester) async {
+    await pump(tester, size: const Size(860, 800));
+    expect(tester.takeException(), isNull);
+    await tester.enterText(search(), 'pipewire');
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    // The levels as their letters, the names in tooltips: the search
+    // keeps room.
+    expect(find.text('Warn'), findsNothing);
+    expect(find.byTooltip('Warn'), findsOneWidget);
+    expect(tester.getSize(search()).width, greaterThan(80));
+    await end(tester);
+  });
+
+  testWidgets('a narrow search box leaves the stepping to Enter and F3', (
+    tester,
+  ) async {
+    final controller = TextEditingController(text: 'ao');
+    final focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await pumpStudio(
+      tester,
+      Scaffold(
+        body: Center(
+          child: SizedBox(
+            width: 150,
+            child: LogSearchBox(
+              controller: controller,
+              focus: focus,
+              search: const LogSearch('ao'),
+              current: 0,
+              total: 3,
+              onPrevious: () {},
+              onNext: () {},
+              onCase: () {},
+              onRegex: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.byTooltip('Next match'), findsNothing);
+    expect(find.byTooltip('Regular expression'), findsOneWidget);
+  });
+
+  testWidgets('a 1000 px page keeps the search room to type', (tester) async {
+    await pump(tester, size: const Size(1000, 800));
+    expect(tester.takeException(), isNull);
+    // The page's name goes to the sidebar's care.
+    expect(find.text('Console'), findsNothing);
+    expect(tester.getSize(search()).width, greaterThan(60));
+    await tester.enterText(search(), 'pipewire');
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    await end(tester);
+  });
+
+  testWidgets('wrapped lines keep room for the message by wide columns', (
+    tester,
+  ) async {
+    await pump(tester, size: const Size(1000, 800));
+    await tester.drag(
+      find.bySemanticsLabel('Time column width'),
+      const Offset(400, 0),
+    );
+    await tester.pump();
+    await tester.drag(
+      find.bySemanticsLabel('Module column width'),
+      const Offset(400, 0),
+    );
+    await tester.pump();
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Wrap long lines'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    // The message keeps a column of its own, the table scrolls across.
+    expect(
+      tester.getSize(find.text('Audio device: pipewire')).width,
+      greaterThan(100),
+    );
+    await end(tester);
+  });
+
+  testWidgets('the hit stays on its line as old lines drop off', (
+    tester,
+  ) async {
+    await pump(tester);
+    void add(String text) => player.log.add(
+      MpvLogEntry(prefix: 'ao', level: LogLevel.info, text: text),
+    );
+    add('needle A');
+    for (var i = 0; i < 1980; i++) {
+      add('filler $i');
+    }
+    add('needle B');
+    await tester.pump();
+    await tester.enterText(search(), 'needle');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.f3);
+    await tester.pump();
+    expect(find.text('2/2'), findsOneWidget);
+    // Thirty lines more: needle A drops off the top, B stays the hit.
+    for (var i = 0; i < 30; i++) {
+      add('more $i');
+    }
+    add('needle C');
+    await tester.pump();
+    expect(find.text('1/2'), findsOneWidget);
     await end(tester);
   });
 

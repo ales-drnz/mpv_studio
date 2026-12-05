@@ -15,18 +15,24 @@ enum Delivery {
 
 /// The [Delivery] of [media], or null when it is not known (a web
 /// stream): a local or shared file is always the file itself; a Plex
-/// entry is transcoded when it goes through the transcoder's scheme; a
-/// Jellyfin one is direct when it asks for the file as it is
-/// (`static=true`).
+/// entry is transcoded when its session says so (direct play goes
+/// through the same `plex-transcode://` marker, its session's
+/// `transcode` false); a Jellyfin one is direct when it asks for the
+/// file as it is (`static=true`).
 Delivery? deliveryOf(Media media) {
   final uri = media.uri;
   switch (originOf(media)) {
     case MediaOrigin.file || MediaOrigin.smb:
       return Delivery.direct;
     case MediaOrigin.plex:
-      return uri.toLowerCase().startsWith('plex-transcode')
-          ? Delivery.transcoded
-          : Delivery.direct;
+      if (!uri.toLowerCase().startsWith('plex-transcode')) {
+        return Delivery.direct;
+      }
+      // PlexTranscodeSessionManager.extrasKey.
+      final session = media.extras?['plexSession'];
+      return session is Map && session['transcode'] == false
+          ? Delivery.direct
+          : Delivery.transcoded;
     case MediaOrigin.jellyfin:
       return uri.toLowerCase().contains('static=true')
           ? Delivery.direct

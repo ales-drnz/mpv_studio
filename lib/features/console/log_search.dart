@@ -42,9 +42,19 @@ class LogSearch {
 
   bool get isEmpty => query.isEmpty;
 
+  /// The most hits [matchesIn] gives: a pattern that matches everything
+  /// (".") in a full log does not build a million of them.
+  static const most = 10000;
+
+  /// The compiled pattern of each search, kept: a search is matched
+  /// against every line at every build.
+  static final _compiled = Expando<(RegExp?,)>('LogSearch.pattern');
+
   /// The pattern, or null when there is no query or the expression does
   /// not compile.
-  RegExp? get pattern {
+  RegExp? get pattern => (_compiled[this] ??= (_compile(),)).$1;
+
+  RegExp? _compile() {
     if (query.isEmpty) return null;
     try {
       return RegExp(
@@ -69,15 +79,21 @@ class LogSearch {
     ];
   }
 
-  /// Every hit in [lines], in reading order: module before message.
+  /// Every hit in [lines], in reading order: module before message, the
+  /// first [most] of them.
   List<LogMatch> matchesIn(List<ConsoleLine> lines) {
     if (pattern == null) return const [];
-    return [
-      for (final (i, l) in lines.indexed) ...[
-        for (final r in rangesIn(l.module)) LogMatch(i, LogField.module, r),
-        for (final r in rangesIn(l.text)) LogMatch(i, LogField.message, r),
-      ],
-    ];
+    final out = <LogMatch>[];
+    for (final (i, l) in lines.indexed) {
+      for (final r in rangesIn(l.module)) {
+        out.add(LogMatch(i, LogField.module, r));
+      }
+      for (final r in rangesIn(l.text)) {
+        out.add(LogMatch(i, LogField.message, r));
+      }
+      if (out.length >= most) return out.sublist(0, most);
+    }
+    return out;
   }
 
   LogSearch copyWith({String? query, bool? caseSensitive, bool? regex}) =>

@@ -61,21 +61,31 @@ class EngineBoard extends StatefulWidget {
 
 /// What the board draws, taken at one moment (or held by Freeze).
 class _Frame {
-  _Frame(this.state, this.session, this.phase, this.scan, this.wave)
-    : samples = List.of(session.samples),
-      marks = session.prefetchMarks,
-      changes = List.of(session.changes),
-      now = session.now,
-      prefetchCached = session.prefetchCached,
-      stalls = session.stalls,
-      underruns = session.underruns,
-      stalledFor = session.stalledFor,
-      readErrors = session.readErrors,
-      tracksPlayed = session.tracksPlayed,
-      uptime = session.uptime,
-      cpu = session.cpu;
+  _Frame(
+    this.state,
+    this.session,
+    this.phase,
+    this.scan,
+    this.wave, {
+    List<AudioEffect>? chain,
+  }) : chain = chain == null ? null : List.of(chain),
+       samples = List.of(session.samples),
+       marks = session.prefetchMarks,
+       changes = List.of(session.changes),
+       now = session.now,
+       prefetchCached = session.prefetchCached,
+       stalls = session.stalls,
+       underruns = session.underruns,
+       stalledFor = session.stalledFor,
+       readErrors = session.readErrors,
+       tracksPlayed = session.tracksPlayed,
+       uptime = session.uptime,
+       cpu = session.cpu;
 
   final PlayerState state;
+
+  /// The user's chain as it was, held with the rest by Freeze.
+  final List<AudioEffect>? chain;
   final EngineSession session;
   final MpvPlaybackState phase;
   final LoudnessScan? scan;
@@ -128,8 +138,14 @@ class _EngineBoardState extends State<EngineBoard> {
     super.dispose();
   }
 
-  _Frame _frame() =>
-      _Frame(widget.player.state, widget.session, _phase, _scan, _wave);
+  _Frame _frame() => _Frame(
+    widget.player.state,
+    widget.session,
+    _phase,
+    _scan,
+    _wave,
+    chain: widget.chain?.call(),
+  );
 
   void _freeze() => _set(() => _frozen = _frozen == null ? _frame() : null);
 
@@ -172,7 +188,7 @@ class _EngineBoardState extends State<EngineBoard> {
   @override
   Widget build(BuildContext context) {
     final f = _frozen ?? _frame();
-    final path = SignalPath.of(f.state, chain: widget.chain?.call());
+    final path = SignalPath.of(f.state, chain: f.chain);
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.keyF): _freeze},
       child: Focus(
@@ -327,7 +343,7 @@ class _EngineBoardState extends State<EngineBoard> {
   }
 
   String _markdown(_Frame f) {
-    final p = SignalPath.of(f.state, chain: widget.chain?.call());
+    final p = SignalPath.of(f.state, chain: f.chain);
     final s = f.state;
     final b = StringBuffer()
       ..writeln('# MPV Studio diagnostics')
@@ -364,7 +380,7 @@ class _EngineBoardState extends State<EngineBoard> {
   }
 
   String _json(_Frame f) {
-    final p = SignalPath.of(f.state, chain: widget.chain?.call());
+    final p = SignalPath.of(f.state, chain: f.chain);
     return const JsonEncoder.withIndent('  ').convert({
       'state': EngineFormat.playbackState(f.phase),
       'mpv': f.state.versions.mpvVersion,

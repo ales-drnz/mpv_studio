@@ -24,6 +24,7 @@ class StudioCommand {
     this.icon,
     this.shortcut,
     this.bindShortcut = true,
+    this.keyTaken,
     this.keywords = const [],
     this.isEnabled,
     this.detail,
@@ -62,6 +63,11 @@ class StudioCommand {
   /// whose key is handled elsewhere (the playback keys, which follow the
   /// character typed): the palette and the tooltips still show it.
   final bool bindShortcut;
+
+  /// Whether its key is the page's own now, the command standing aside
+  /// though it still runs from the palette (Ctrl+L clears the Console's
+  /// log there); null means never.
+  final bool Function()? keyTaken;
 
   /// More words that find it ("pause", "resume" for "Play or pause").
   final List<String> keywords;
@@ -316,7 +322,12 @@ class _CommandAction extends Action<_CommandKeyIntent> {
 
   StudioCommand? _target(SingleActivator a) {
     for (final c in registry.all) {
-      if (c.shortcut == a && c.bindShortcut && c.enabled) return c;
+      if (c.shortcut == a &&
+          c.bindShortcut &&
+          c.enabled &&
+          !(c.keyTaken?.call() ?? false)) {
+        return c;
+      }
     }
     return null;
   }

@@ -85,6 +85,11 @@ void main() {
       await runLine(tester, 'seek 10');
       await tester.tap(find.byTooltip('Command history'));
       await tester.pumpAndSettle();
+      // The menu hangs from its button, at the foot of the page, not
+      // from the page's corner.
+      final button = tester.getRect(find.byTooltip('Command history'));
+      final item = tester.getRect(find.text('seek 10').last);
+      expect((item.center.dx - button.center.dx).abs(), lessThan(200));
       await tester.tap(find.text('seek 10').last);
       await tester.pumpAndSettle();
       expect(fieldText(tester), 'seek 10');

@@ -3,7 +3,6 @@
 /// menus, dialogs and sheets. Import this one file.
 library;
 
-export 'adaptive_dialog.dart';
 export 'adaptive_menu.dart';
 export 'debug_viewport.dart';
 export 'layout_scope.dart';

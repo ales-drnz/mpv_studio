@@ -145,8 +145,9 @@ class ConsoleInput extends StatelessWidget {
   final VoidCallback onTap;
   final ValueChanged<String> onSubmitted;
 
-  /// Lists the earlier lines to pick one; null while there are none.
-  final VoidCallback? onHistory;
+  /// Lists the earlier lines to pick one, from the button's context (the
+  /// menu hangs from it); null while there are none.
+  final ValueChanged<BuildContext>? onHistory;
 
   @override
   Widget build(BuildContext context) {
@@ -177,12 +178,14 @@ class ConsoleInput extends StatelessWidget {
       children: [
         Expanded(child: field),
         const SizedBox(width: Tokens.s8),
-        RoundIconButton(
-          tooltip: 'Command history',
-          diameter: h,
-          size: 20,
-          onTap: onHistory,
-          icon: Icons.history,
+        Builder(
+          builder: (button) => RoundIconButton(
+            tooltip: 'Command history',
+            diameter: h,
+            size: 20,
+            onTap: onHistory == null ? null : () => onHistory!(button),
+            icon: Icons.history,
+          ),
         ),
         const SizedBox(width: Tokens.s8),
         ValueListenableBuilder<TextEditingValue>(

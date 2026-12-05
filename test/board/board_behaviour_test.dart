@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/stream/plex_transcode_session_manager.dart';
 import 'package:mpv_studio/features/now_playing/widgets/board_meters.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_board_painter.dart';
 import 'package:mpv_studio/features/stream/favorites_controller.dart';
@@ -223,6 +224,20 @@ void main() {
       deliveryOf(const Media('plex-transcode://x', extras: {'server': 'plex'})),
       Delivery.transcoded,
     );
+    // Direct play goes through the same marker: its session says so.
+    Media plex(bool transcode) => Media(
+      'plex-transcode://x',
+      extras: {
+        'server': 'plex',
+        'plexSession': PlexTranscodeSessionManager.sessionExtras(
+          ratingKey: '1',
+          codec: 'flac',
+          transcode: transcode,
+        ),
+      },
+    );
+    expect(deliveryOf(plex(false)), Delivery.direct);
+    expect(deliveryOf(plex(true)), Delivery.transcoded);
     expect(deliveryOf(const Media('https://radio.test/live')), isNull);
   });
 

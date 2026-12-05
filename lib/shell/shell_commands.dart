@@ -202,7 +202,8 @@ List<StudioCommand> playbackCommands({
 }
 
 /// The loudness commands of the palette: the volume normalization on and
-/// off (Ctrl+L), the Now Playing meters shown or hidden (Ctrl+M), the
+/// off (Ctrl+L, but for where [consoleShown] says the Console clears its
+/// log with it), the Now Playing meters shown or hidden (Ctrl+M), the
 /// ReplayGain mode with its choices in place.
 List<StudioCommand> loudnessCommands({
   required PlayerApi player,
@@ -210,6 +211,7 @@ List<StudioCommand> loudnessCommands({
   required bool Function() normalizing,
   required void Function(bool on) setNormalizing,
   required VoidCallback toggleMeters,
+  bool Function()? consoleShown,
 }) {
   final apple =
       defaultTargetPlatform == TargetPlatform.macOS ||
@@ -230,6 +232,7 @@ List<StudioCommand> loudnessCommands({
         control: !apple,
         meta: apple,
       ),
+      keyTaken: consoleShown,
       keywords: const ['loudness', 'lufs', 'level', 'normalize'],
       detail: () =>
           'Listening › Normalize volume · ${normalizing() ? 'on' : 'off'}',
