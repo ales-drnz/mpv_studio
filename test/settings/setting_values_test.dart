@@ -141,4 +141,17 @@ void main() {
       '60 s',
     );
   });
+
+  test('a choice reads as its control names it, not its raw value', () {
+    expect(settingValueOf('gapless')!.show(Gapless.yes), 'Strict');
+    expect(settingValueOf('repeat')!.show(Loop.playlist), 'Queue');
+    expect(settingValueOf('replayGainMode')!.show(ReplayGain.no), 'Off');
+    expect(settingValueOf('hlsVariant')!.show(HlsBitrate.max), 'Highest');
+    expect(settingValueOf('logLevel')!.show(LogLevel.v), 'Verbose');
+    expect(
+      settingValueOf('fftWindow')!.show(WindowFunction.blackmanHarris),
+      'Blackman',
+    );
+    expect(settingValueOf('theme')!.show(ThemeMode.system), 'System');
+  });
 }

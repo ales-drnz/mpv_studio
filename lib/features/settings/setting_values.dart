@@ -224,7 +224,11 @@ final Map<String, SettingValue> kSettingValues = {
     read: (s) => s.player.state.playback.loop,
     fallback: (_) => Loop.off,
     write: (s, v) => s.player.setLoop(v as Loop),
-    format: (v) => (v as Loop).name,
+    format: (v) => switch (v as Loop) {
+      Loop.off => 'Off',
+      Loop.file => 'Track',
+      Loop.playlist => 'Queue',
+    },
   ),
   'shuffle': SettingValue(
     read: (s) => s.player.state.playback.shuffle,
@@ -236,7 +240,11 @@ final Map<String, SettingValue> kSettingValues = {
     (p) => p.gapless,
     Gapless.weak,
     (p, v) => p.setGapless(v),
-    format: (v) => v.name,
+    format: (v) => switch (v) {
+      Gapless.no => 'Off',
+      Gapless.weak => 'Weak',
+      Gapless.yes => 'Strict',
+    },
   ),
 
   // ---- Listening: volume --------------------------------------------------
@@ -296,7 +304,11 @@ final Map<String, SettingValue> kSettingValues = {
     (r) => r.mode,
     ReplayGain.no,
     (r, v) => r.copyWith(mode: v),
-    format: (v) => v.name,
+    format: (v) => switch (v) {
+      ReplayGain.no => 'Off',
+      ReplayGain.track => 'Track',
+      ReplayGain.album => 'Album',
+    },
   ),
   'replayGainPreamp': _replayGain<double>(
     (r) => r.preamp,
@@ -328,7 +340,11 @@ final Map<String, SettingValue> kSettingValues = {
     (x) => x.window,
     WindowFunction.hann,
     (x, v) => x.copyWith(window: v),
-    format: (v) => v.name,
+    format: (v) => switch (v) {
+      WindowFunction.hann => 'Hann',
+      WindowFunction.blackmanHarris => 'Blackman',
+      WindowFunction.rectangular => 'Rectangular',
+    },
   ),
   'fftSize': _spectrum<int>(
     (x) => x.fftSize,
@@ -344,7 +360,12 @@ final Map<String, SettingValue> kSettingValues = {
     (p) => p.coverArtAuto,
     Cover.no,
     (p, v) => p.setCoverArtAuto(v),
-    format: (v) => v.name,
+    format: (v) => switch (v) {
+      Cover.no => 'Off',
+      Cover.exact => 'Exact',
+      Cover.fuzzy => 'Fuzzy',
+      Cover.all => 'All',
+    },
   ),
 
   // ---- Listening: OS media session ----------------------------------------
@@ -358,7 +379,11 @@ final Map<String, SettingValue> kSettingValues = {
     (s) => s.settings.sessionInterruption,
     InterruptionPolicy.pauseAndResume,
     (s, v) => _session(s, interruption: v),
-    format: (v) => v.name,
+    format: (v) => switch (v) {
+      InterruptionPolicy.pauseAndResume => 'Pause and resume',
+      InterruptionPolicy.pauseOnly => 'Pause only',
+      InterruptionPolicy.keepPlaying => 'Keep playing',
+    },
   ),
   'sessionControls': SettingValue(
     read: (s) => s.settings.sessionActions,
@@ -374,7 +399,11 @@ final Map<String, SettingValue> kSettingValues = {
     (s) => s.settings.themeMode,
     ThemeMode.dark,
     (s, v) => s.settings.recordThemeMode(v),
-    format: (v) => v.name,
+    format: (v) => switch (v) {
+      ThemeMode.dark => 'Dark',
+      ThemeMode.light => 'Light',
+      ThemeMode.system => 'System',
+    },
   ),
 
   // ---- Output: device -----------------------------------------------------
@@ -470,7 +499,11 @@ final Map<String, SettingValue> kSettingValues = {
     (c) => c.mode,
     Cache.auto,
     (c, v) => c.copyWith(mode: v),
-    format: (v) => v.name,
+    format: (v) => switch (v) {
+      Cache.auto => 'Auto',
+      Cache.yes => 'On',
+      Cache.no => 'Off',
+    },
   ),
   // AppSettings' default (an hour), seeded at launch; the engine's is 1000 h.
   'cacheDuration': _cache<Duration>(
@@ -548,7 +581,11 @@ final Map<String, SettingValue> kSettingValues = {
     (p) => p.hlsBitrate,
     HlsBitrate.max,
     (p, v) => p.setHlsBitrate(v),
-    format: (v) => v.name,
+    format: (v) => switch (v) {
+      HlsBitrate.no => 'Off',
+      HlsBitrate.min => 'Lowest',
+      HlsBitrate.max => 'Highest',
+    },
   ),
 
   // ---- Network: connection ------------------------------------------------
@@ -604,10 +641,24 @@ final Map<String, SettingValue> kSettingValues = {
   ),
 
   // ---- Advanced -----------------------------------------------------------
-  'logLevel': _app<LogLevel>((s) => s.settings.logLevel, LogLevel.info, (s, v) {
-    s.player.setLogLevel(v);
-    s.settings.recordLogLevel(v);
-  }, format: (v) => v.name),
+  'logLevel': _app<LogLevel>(
+    (s) => s.settings.logLevel,
+    LogLevel.info,
+    (s, v) {
+      s.player.setLogLevel(v);
+      s.settings.recordLogLevel(v);
+    },
+    format: (v) => switch (v) {
+      LogLevel.off => 'Off',
+      LogLevel.fatal => 'Fatal errors',
+      LogLevel.error => 'Errors',
+      LogLevel.warn => 'Warnings',
+      LogLevel.info => 'Information',
+      LogLevel.v => 'Verbose',
+      LogLevel.debug => 'Debug',
+      LogLevel.trace => 'Trace',
+    },
+  ),
   // Written as Apply on restart does: recorded, set when the player
   // starts again.
   'rawOptions': SettingValue(

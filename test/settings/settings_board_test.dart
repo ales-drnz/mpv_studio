@@ -393,6 +393,8 @@ void main() {
     // Neither a note nor a new entry: the redo is still there.
     expect(notes.note, isNull);
     expect(find.bySemanticsLabel(RegExp('^Redo: ')), findsOneWidget);
+    // Landed, the row is back to its default: its dot goes with it.
+    expect(dot('Network timeout'), findsNothing);
     await end(tester);
   });
 }
