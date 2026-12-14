@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../../shell/ui_memory.dart';
 import '../../../ui/glyphs.dart';
 import '../../../ui/layout/adaptive_menu.dart';
 import '../../../ui/tokens.dart';
+import '../../../ui/widgets/table_columns.dart';
 import '../http_options.dart';
 import '../stream_actions.dart';
 import '../stream_catalog.dart';
@@ -40,10 +42,46 @@ const labCatalog = [...labStreams, ...chapterStreams];
 /// How many reference streams the Lab lists.
 int get labStreamCount => [for (final c in labCatalog) ...c.items].length;
 
-/// The table's columns after the name: codec, bitrate, channels, kind,
-/// host, the actions.
-const _columns = [84.0, 78.0, 24.0, 78.0, 116.0, 92.0];
+/// The table's columns: the name takes the room, then codec, bitrate,
+/// channels, kind and host, which the user resizes, then the actions.
+const _columns = [
+  TableColumn('Stream'),
+  TableColumn('Codec', width: 84, initial: 84, min: 48, max: 240),
+  TableColumn('Bitrate', width: 78, initial: 78, min: 56, max: 160),
+  TableColumn('Ch', width: 24, initial: 24, min: 24, max: 80),
+  TableColumn('Kind', width: 78, initial: 78, min: 56, max: 160),
+  TableColumn('Host', width: 116, initial: 116, min: 56, max: 280),
+  TableColumn('', width: 92),
+];
 const _gap = 12.0;
+
+/// The streams table's columns, shared by its header and rows below,
+/// resized from the header and kept between sessions.
+class LabColumns extends StatelessWidget {
+  const LabColumns({super.key, required this.child});
+
+  final Widget child;
+
+  static String _key(TableColumn c) => 'labColumn.${c.label}';
+
+  @override
+  Widget build(BuildContext context) => ResizableColumns(
+    columns: _columns,
+    gap: _gap,
+    // The rows' insets: 24 at the start, 16 at the end.
+    inset: 40,
+    restored: [
+      for (final c in _columns)
+        c.resizable ? UiMemory.recall<double>(context, _key(c)) : null,
+    ],
+    onKeep: (widths) {
+      for (final (i, c) in _columns.indexed) {
+        if (c.resizable) UiMemory.keep(context, _key(c), widths[i]);
+      }
+    },
+    child: child,
+  );
+}
 
 /// The Streams tab of the Lab board: a URL field with its HTTP options in
 /// place, the filters, and the reference streams as a table grouped by
@@ -215,19 +253,33 @@ class _LabStreamsState extends State<LabStreams> {
                 ],
               ),
             ),
-            const LabTableHeader(),
             Expanded(
-              child: rows.isEmpty
-                  ? Center(
-                      child: Text(
-                        'No stream matches',
-                        style: Tokens.body.copyWith(color: Tokens.fgFaint),
-                      ),
-                    )
-                  : ListView(
-                      padding: const EdgeInsets.only(top: 2, bottom: 16),
-                      children: rows,
+              child: LabColumns(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const LabTableHeader(),
+                    Expanded(
+                      child: rows.isEmpty
+                          ? Center(
+                              child: Text(
+                                'No stream matches',
+                                style: Tokens.body.copyWith(
+                                  color: Tokens.fgFaint,
+                                ),
+                              ),
+                            )
+                          : ListView(
+                              padding: const EdgeInsets.only(
+                                top: 2,
+                                bottom: 16,
+                              ),
+                              children: rows,
+                            ),
                     ),
+                  ],
+                ),
+              ),
             ),
           ],
         );
@@ -274,7 +326,9 @@ class LabFindField extends StatelessWidget {
   );
 }
 
-/// The row of column names over the table, between two hairlines.
+/// The row of column names over the table, between two hairlines, with
+/// a line between each two and the edges to resize them. Below a
+/// [LabColumns].
 class LabTableHeader extends StatelessWidget {
   const LabTableHeader({super.key});
 
@@ -283,23 +337,17 @@ class LabTableHeader extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Container(height: 1, color: Tokens.line),
-      Container(
+      const TableHeader(
         height: 28,
-        padding: const EdgeInsets.only(left: 24, right: 16),
-        child: _Cells(
-          name: Text('Stream', style: labHeading),
-          cells: [
-            for (final n in ['Codec', 'Bitrate', 'Ch', 'Kind', 'Host', ''])
-              Text(n, style: labHeading),
-          ],
-        ),
+        padding: EdgeInsets.only(left: 24, right: 16),
       ),
       Container(height: 1, color: Tokens.line),
     ],
   );
 }
 
-/// A name that takes the room, then the fixed columns.
+/// A name that takes the room, then the fixed columns, on the widths of
+/// the [LabColumns] above.
 class _Cells extends StatelessWidget {
   const _Cells({required this.name, required this.cells});
 
@@ -307,15 +355,7 @@ class _Cells extends StatelessWidget {
   final List<Widget> cells;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(child: name),
-      for (final (i, c) in cells.indexed) ...[
-        const SizedBox(width: _gap),
-        SizedBox(width: _columns[i], child: c),
-      ],
-    ],
-  );
+  Widget build(BuildContext context) => TableCells(children: [name, ...cells]);
 }
 
 /// A group's name over its rows, with how many it holds.

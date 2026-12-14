@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart' show Media;
 
+import '../../../shell/ui_memory.dart';
 import '../../../ui/glyphs.dart';
 import '../../../ui/tokens.dart';
+import '../../../ui/widgets/table_columns.dart';
 import '../../../ui/widgets/controls/board_rows.dart';
 import '../resolver_tab.dart'
     show signableUrlProblem, signedExamples, signedMedia;
@@ -104,36 +106,51 @@ class _LabResolverState extends State<LabResolver> {
                     ),
                   ),
                 ),
-              const LabTableHeader(),
-              for (final c in signedExamples) ...[
-                LabGroupHeader(c.name, c.items.length),
-                for (final item in c.items)
-                  LabStreamRow(
-                    item: item,
-                    media: signedMedia(item.url, title: item.label),
-                    playing:
-                        signedMedia(item.url, title: item.label).uri == origin,
-                    actions: a,
-                    recent: widget.recent,
-                    glyph: Glyphs.lock,
-                  ),
-              ],
+              LabColumns(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const LabTableHeader(),
+                    for (final c in signedExamples) ...[
+                      LabGroupHeader(c.name, c.items.length),
+                      for (final item in c.items)
+                        LabStreamRow(
+                          item: item,
+                          media: signedMedia(item.url, title: item.label),
+                          playing:
+                              signedMedia(item.url, title: item.label).uri ==
+                              origin,
+                          actions: a,
+                          recent: widget.recent,
+                          glyph: Glyphs.lock,
+                        ),
+                    ],
+                  ],
+                ),
+              ),
               const SizedBox(height: 14),
               LabGroupHeader('Calls', log.length),
               const SizedBox(height: 4),
-              const _LogHeader(),
-              if (log.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 12, 20, 0),
-                  child: Text(
-                    'No call yet: play a signed link.',
-                    style: Tokens.body.copyWith(
-                      fontSize: 13,
-                      color: Tokens.fgFaint,
-                    ),
-                  ),
+              _LogColumns(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const _LogHeader(),
+                    if (log.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 12, 20, 0),
+                        child: Text(
+                          'No call yet: play a signed link.',
+                          style: Tokens.body.copyWith(
+                            fontSize: 13,
+                            color: Tokens.fgFaint,
+                          ),
+                        ),
+                      ),
+                    for (final e in log) _LogRow(e),
+                  ],
                 ),
-              for (final e in log) _LogRow(e),
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 12, 20, 0),
                 child: Text(
@@ -157,7 +174,40 @@ class _LabResolverState extends State<LabResolver> {
   }
 }
 
-const _logColumns = (time: 96.0, outcome: 70.0, took: 64.0);
+/// The log's columns: time, the URL, the outcome, how long it took.
+const _logColumns = [
+  TableColumn('Time', width: 96, initial: 96, min: 72, max: 200),
+  TableColumn('URL mpv was opening'),
+  TableColumn('Outcome', width: 70, initial: 70, min: 56, max: 160),
+  TableColumn('Took', width: 64, end: true),
+];
+
+/// The log's columns for its header and rows, resized from the header and
+/// kept between sessions.
+class _LogColumns extends StatelessWidget {
+  const _LogColumns({required this.child});
+
+  final Widget child;
+
+  static String _key(TableColumn c) => 'labLogColumn.${c.label}';
+
+  @override
+  Widget build(BuildContext context) => ResizableColumns(
+    columns: _logColumns,
+    gap: 12,
+    inset: 40,
+    restored: [
+      for (final c in _logColumns)
+        c.resizable ? UiMemory.recall<double>(context, _key(c)) : null,
+    ],
+    onKeep: (widths) {
+      for (final (i, c) in _logColumns.indexed) {
+        if (c.resizable) UiMemory.keep(context, _key(c), widths[i]);
+      }
+    },
+    child: child,
+  );
+}
 
 class _LogHeader extends StatelessWidget {
   const _LogHeader();
@@ -166,32 +216,7 @@ class _LogHeader extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Container(
-        height: 30,
-        padding: const EdgeInsets.only(left: 24, right: 16),
-        child: Row(
-          spacing: 12,
-          children: [
-            SizedBox(
-              width: _logColumns.time,
-              child: Text('Time', style: labHeading),
-            ),
-            Expanded(child: Text('URL mpv was opening', style: labHeading)),
-            SizedBox(
-              width: _logColumns.outcome,
-              child: Text('Outcome', style: labHeading),
-            ),
-            SizedBox(
-              width: _logColumns.took,
-              child: Text(
-                'Took',
-                textAlign: TextAlign.right,
-                style: labHeading,
-              ),
-            ),
-          ],
-        ),
-      ),
+      const TableHeader(padding: EdgeInsets.only(left: 24, right: 16)),
       Container(height: 1, color: Tokens.line),
     ],
   );
@@ -235,58 +260,49 @@ class _LogRow extends StatelessWidget {
             Positioned.fill(
               child: Padding(
                 padding: const EdgeInsets.only(left: 24, right: 16),
-                child: Row(
-                  spacing: 12,
+                child: TableCells(
                   children: [
-                    SizedBox(
-                      width: _logColumns.time,
-                      child: Text(
-                        _clock(e.at),
-                        style: labMono.copyWith(color: Tokens.fgFaint),
-                      ),
+                    Text(
+                      _clock(e.at),
+                      maxLines: 1,
+                      overflow: TextOverflow.clip,
+                      style: labMono.copyWith(color: Tokens.fgFaint),
                     ),
-                    Expanded(
-                      child: Text(
-                        '${e.isRetry ? 'retry · ' : ''}$shown',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: labMono.copyWith(color: Tokens.fg),
-                      ),
+                    Text(
+                      '${e.isRetry ? 'retry · ' : ''}$shown',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: labMono.copyWith(color: Tokens.fg),
                     ),
-                    SizedBox(
-                      width: _logColumns.outcome,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Container(
-                          height: 20,
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          alignment: Alignment.center,
-                          decoration: ShapeDecoration(
-                            shape: Tokens.shape(
-                              6,
-                              side: BorderSide(
-                                color: edge,
-                                strokeAlign: BorderSide.strokeAlignInside,
-                              ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        height: 20,
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        alignment: Alignment.center,
+                        decoration: ShapeDecoration(
+                          shape: Tokens.shape(
+                            6,
+                            side: BorderSide(
+                              color: edge,
+                              strokeAlign: BorderSide.strokeAlignInside,
                             ),
                           ),
-                          child: Text(
-                            label,
-                            style: Tokens.numeric.copyWith(
-                              fontSize: 11,
-                              color: fg,
-                            ),
+                        ),
+                        child: Text(
+                          label,
+                          style: Tokens.numeric.copyWith(
+                            fontSize: 11,
+                            color: fg,
                           ),
                         ),
                       ),
                     ),
-                    SizedBox(
-                      width: _logColumns.took,
-                      child: Text(
-                        ms < 1 ? '<1 ms' : '${ms.round()} ms',
-                        textAlign: TextAlign.right,
-                        style: labMono,
-                      ),
+                    Text(
+                      ms < 1 ? '<1 ms' : '${ms.round()} ms',
+                      textAlign: TextAlign.right,
+                      maxLines: 1,
+                      style: labMono,
                     ),
                   ],
                 ),

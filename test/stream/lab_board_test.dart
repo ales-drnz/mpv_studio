@@ -14,6 +14,8 @@ import 'package:mpv_studio/features/stream/stream_catalog.dart';
 import 'package:mpv_studio/features/stream/stream_page.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/palette.dart';
+import 'package:mpv_studio/ui/widgets/table_columns.dart';
+import 'package:mpv_studio/shell/ui_memory.dart';
 
 import '../support/layout_harness.dart';
 import 'stream_fakes.dart';
@@ -37,6 +39,7 @@ void main() {
     Object? request,
     PlayerState? state,
     bool bar = true,
+    Map<String, Object?>? memory,
   }) async {
     player = StreamPlayer(state);
     resolver = SignedUrlResolver(
@@ -50,24 +53,27 @@ void main() {
     final p = FakeServer(kind: ServerKind.plex);
     await pumpStudio(
       tester,
-      Scaffold(
-        body: TransportPresence(
-          barShown: bar,
-          child: StreamView(
-            actions: actions,
-            jellyfin: j,
-            plex: p,
-            favorites: FavoritesController({
-              ServerKind.jellyfin: j,
-              ServerKind.plex: p,
-            }),
-            resolver: resolver,
-            tabs: StreamTab.tools,
-            title: 'Lab',
-            memoryKey: 'labTab',
-            initialTab: tab,
-            tabRequest: request,
-            labRecent: LabRecent(),
+      MapUiMemory(
+        values: memory ?? {},
+        child: Scaffold(
+          body: TransportPresence(
+            barShown: bar,
+            child: StreamView(
+              actions: actions,
+              jellyfin: j,
+              plex: p,
+              favorites: FavoritesController({
+                ServerKind.jellyfin: j,
+                ServerKind.plex: p,
+              }),
+              resolver: resolver,
+              tabs: StreamTab.tools,
+              title: 'Lab',
+              memoryKey: 'labTab',
+              initialTab: tab,
+              tabRequest: request,
+              labRecent: LabRecent(),
+            ),
           ),
         ),
       ),
@@ -272,6 +278,102 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.go);
     await tester.pumpAndSettle();
     expect(player.loaded.single.httpHeaders, {'X-Debug': '1'});
+  });
+
+  testWidgets('the columns resize from the header, kept, and reset', (
+    tester,
+  ) async {
+    final memory = <String, Object?>{};
+    await pump(tester, memory: memory);
+    double x(Finder f) => tester.getTopLeft(f).dx;
+    final heading = x(find.text('Codec'));
+    final cell = find.text('HE-AAC v2').first;
+    final codec = x(cell);
+    final rate = find.text('64 kbps').first;
+    final rateAt = x(rate);
+    // The edge left of Codec: the name takes the room, so a drag to the
+    // left widens Codec, its edge under the pointer.
+    final edge = find.bySemanticsLabel('Codec column width');
+    final from = tester.getCenter(edge).dx;
+    await tester.drag(edge, const Offset(-40, 0));
+    await tester.pump();
+    expect(tester.getCenter(edge).dx, from - 40);
+    // The header and the rows move together; what is right of it stays.
+    expect(x(find.text('Codec')), heading - 40);
+    expect(x(cell), codec - 40);
+    expect(x(rate), rateAt);
+    expect(memory['labColumn.Codec'], 124);
+    // A double click puts it back.
+    await tester.tap(edge);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(edge);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(x(find.text('Codec')), heading);
+    expect(memory['labColumn.Codec'], 84);
+    // A line between each two headings, none in front of the actions.
+    expect(
+      find.descendant(
+        of: find.byType(LabTableHeader),
+        matching: find.byType(ColumnEdge),
+      ),
+      findsNWidgets(5),
+    );
+  });
+
+  testWidgets('the widths kept come back, and give way to the name', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      size: const Size(1024, 700),
+      memory: {'labColumn.Host': 280.0, 'labColumn.Codec': 240.0},
+    );
+    expectNoOverflow(tester);
+    // The stream's name keeps room enough to be read.
+    final name = tester.getSize(
+      find
+          .descendant(
+            of: find.byType(TableCells).at(1),
+            matching: find.byType(Expanded),
+          )
+          .first,
+    );
+    expect(name.width, greaterThanOrEqualTo(160));
+  });
+
+  testWidgets('with room enough, the widths come back as kept', (tester) async {
+    await pump(tester, memory: {'labColumn.Codec': 120.0});
+    expect(
+      tester.getTopLeft(find.text('Bitrate')).dx -
+          tester.getTopLeft(find.text('Codec')).dx,
+      120 + 12,
+    );
+  });
+
+  testWidgets('the Resolver log columns resize too', (tester) async {
+    final memory = <String, Object?>{};
+    await pump(tester, memory: memory);
+    await tester.tap(find.text('Resolver').first);
+    await tester.pumpAndSettle();
+    final at = tester.getTopLeft(find.text('URL mpv was opening')).dx;
+    await tester.drag(
+      find.bySemanticsLabel('Time column width'),
+      const Offset(30, 0),
+    );
+    await tester.pump();
+    expect(tester.getTopLeft(find.text('URL mpv was opening')).dx, at + 30);
+    expect(memory['labLogColumn.Time'], 126);
+    // Right of the URL, the edge widens Outcome to the left.
+    final outcome = tester.getTopLeft(find.text('Outcome')).dx;
+    await tester.drag(
+      find.bySemanticsLabel('Outcome column width'),
+      const Offset(-20, 0),
+    );
+    await tester.pump();
+    expect(tester.getTopLeft(find.text('Outcome')).dx, outcome - 20);
+    expect(memory['labLogColumn.Outcome'], 90);
+    // The edges' double-click timer.
+    await tester.pump(kDoubleTapTimeout);
   });
 
   testWidgets('Ctrl U focuses the URL field', (tester) async {

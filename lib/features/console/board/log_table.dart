@@ -1,12 +1,12 @@
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../shell/ui_memory.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/empty_state.dart';
+import '../../../ui/widgets/table_columns.dart';
 import '../log_search.dart';
 import '../widgets/console_log_view.dart';
 import 'console_toolbar.dart';
@@ -53,149 +53,28 @@ class LogHeader extends StatelessWidget {
   final VoidCallback onDone;
 
   @override
-  Widget build(BuildContext context) {
-    final style = Tokens.body.copyWith(
-      fontSize: 11.5,
-      fontWeight: FontWeight.w600,
-      color: Tokens.fgFaint,
-    );
-    return Container(
-      height: 30,
-      padding: _rowPadding,
-      child: Row(
-        children: [
-          SizedBox(
-            width: time,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: ExcludeSemantics(child: Text('Time', style: style)),
-                ),
-                Positioned(
-                  right: 0,
-                  top: 0,
-                  bottom: 0,
-                  child: _ResizeHandle(
-                    label: 'Time column width',
-                    width: time,
-                    initial: kTimeWidth,
-                    onChanged: onTime,
-                    onDone: onDone,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: _levelW),
-          SizedBox(
-            width: module,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: ExcludeSemantics(child: Text('Module', style: style)),
-                ),
-                Positioned(
-                  right: 0,
-                  top: 0,
-                  bottom: 0,
-                  child: _ResizeHandle(
-                    label: 'Module column width',
-                    width: module,
-                    initial: kModuleWidth,
-                    onChanged: onModule,
-                    onDone: onDone,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          ExcludeSemantics(child: Text('Message', style: style)),
-        ],
+  Widget build(BuildContext context) => TableHeader(
+    padding: _rowPadding,
+    columns: [
+      TableColumn(
+        'Time',
+        width: time,
+        initial: kTimeWidth,
+        min: _minColumn,
+        max: _maxColumn,
       ),
-    );
-  }
-}
-
-/// The edge of a column in the header: a resize cursor, a hairline while
-/// hovered or dragged, drag to resize, double click to reset.
-class _ResizeHandle extends StatefulWidget {
-  const _ResizeHandle({
-    required this.label,
-    required this.width,
-    required this.initial,
-    required this.onChanged,
-    required this.onDone,
-  });
-
-  final String label;
-  final double width, initial;
-  final ValueChanged<double> onChanged;
-  final VoidCallback onDone;
-
-  @override
-  State<_ResizeHandle> createState() => _ResizeHandleState();
-}
-
-class _ResizeHandleState extends State<_ResizeHandle> {
-  bool _hover = false, _drag = false;
-  late double _from;
-  double _dx = 0;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: widget.label,
-    value: '${widget.width.round()}',
-    increasedValue: '${(widget.width + 8).round()}',
-    decreasedValue: '${(widget.width - 8).round()}',
-    onIncrease: () {
-      widget.onChanged((widget.width + 8).clamp(_minColumn, _maxColumn));
-      widget.onDone();
-    },
-    onDecrease: () {
-      widget.onChanged((widget.width - 8).clamp(_minColumn, _maxColumn));
-      widget.onDone();
-    },
-    child: MouseRegion(
-      cursor: SystemMouseCursors.resizeColumn,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        // From where the press began: the edge follows the pointer.
-        dragStartBehavior: DragStartBehavior.down,
-        onHorizontalDragStart: (_) => setState(() {
-          _drag = true;
-          _from = widget.width;
-          _dx = 0;
-        }),
-        onHorizontalDragUpdate: (d) {
-          _dx += d.delta.dx;
-          widget.onChanged((_from + _dx).clamp(_minColumn, _maxColumn));
-        },
-        onHorizontalDragEnd: (_) {
-          setState(() => _drag = false);
-          widget.onDone();
-        },
-        onDoubleTap: () {
-          widget.onChanged(widget.initial);
-          widget.onDone();
-        },
-        child: SizedBox(
-          width: 8,
-          child: Center(
-            child: Container(
-              width: 1,
-              height: 16,
-              color: _hover || _drag ? Tokens.line2 : Colors.transparent,
-            ),
-          ),
-        ),
+      const TableColumn('', width: _levelW),
+      TableColumn(
+        'Module',
+        width: module,
+        initial: kModuleWidth,
+        min: _minColumn,
+        max: _maxColumn,
       ),
-    ),
+      const TableColumn('Message'),
+    ],
+    onResize: (i, w) => i == 0 ? onTime(w) : onModule(w),
+    onDone: onDone,
   );
 }
 
