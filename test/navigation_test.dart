@@ -143,11 +143,14 @@ void main() {
       expect(mini.bottom, greaterThan(phone.height - 120));
     });
 
-    testWidgets('tabs carry tooltips and selected semantics', (tester) async {
+    testWidgets('a tab\'s tooltip says only what its label does not', (
+      tester,
+    ) async {
       final handle = tester.ensureSemantics();
       await _pump(tester, onQueue, phone);
       expect(find.byTooltip('More sections'), findsOneWidget);
-      expect(find.byTooltip('Effects'), findsOneWidget);
+      // Its label is under the pill: no tooltip repeats it.
+      expect(find.byTooltip('Effects'), findsNothing);
       expect(
         tester.getSemantics(find.text('Queue')),
         matchesSemantics(

@@ -372,7 +372,7 @@ class _TabBar extends StatelessWidget {
 
 /// A tab of the phone's bar: a 64 by 32 pill (the accent while active)
 /// round the icon, the label under it.
-class PhoneTab extends StatelessWidget {
+class PhoneTab extends StatefulWidget {
   const PhoneTab({
     super.key,
     required this.glyph,
@@ -384,7 +384,7 @@ class PhoneTab extends StatelessWidget {
     this.semanticsValue,
   });
 
-  /// Said on a long press.
+  /// Said on a long press, when it says more than [label].
   final String? tooltip;
 
   final Glyph glyph;
@@ -397,65 +397,85 @@ class PhoneTab extends StatelessWidget {
   final String? semanticsValue;
 
   @override
+  State<PhoneTab> createState() => _PhoneTabState();
+}
+
+class _PhoneTabState extends State<PhoneTab> {
+  bool _hovered = false, _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
+    final active = widget.active;
     Widget icon = GlyphIcon(
-      glyph,
+      widget.glyph,
       size: 20,
       color: active ? Tokens.onAccent : Tokens.fgDim,
     );
-    if (badge != null) icon = SectionBadge(section: badge!, child: icon);
+    if (widget.badge != null) {
+      icon = SectionBadge(section: widget.badge!, child: icon);
+    }
+    // The state layer is the indicator's, as in an M3 navigation bar:
+    // the hover and the press tint the 64 by 32 pill, never the column.
+    final layer = active
+        ? Tokens.accent
+        : _pressed
+        ? Tokens.accentWash.withValues(alpha: 0.16)
+        : _hovered
+        ? Tokens.accentWash
+        : Tokens.accent.withValues(alpha: 0);
+    final tip = widget.tooltip;
+    Widget tab = FocusRing(
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: widget.onTap,
+          onHover: (h) => setState(() => _hovered = h),
+          onHighlightChanged: (p) => setState(() => _pressed = p),
+          customBorder: Tokens.pill,
+          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+          splashFactory: NoSplash.splashFactory,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: Tokens.s4,
+            children: [
+              AnimatedContainer(
+                duration: Tokens.motion(context, Tokens.motionMedium),
+                curve: Curves.easeOutCubic,
+                width: 64,
+                height: 32,
+                alignment: Alignment.center,
+                decoration: ShapeDecoration(color: layer, shape: Tokens.pill),
+                child: icon,
+              ),
+              Text(
+                widget.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textScaler: MediaQuery.textScalerOf(
+                  context,
+                ).clamp(maxScaleFactor: 1.3),
+                style: Tokens.label.copyWith(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: active ? Tokens.fg : Tokens.fgDim,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    // The label shows under the pill: a tooltip saying it again would
+    // only cover the bar.
+    if (tip != null && tip != widget.label) {
+      tab = Tooltip(message: tip, excludeFromSemantics: true, child: tab);
+    }
     // The label comes from the text, the focus and tap from the ink.
     return Semantics(
       selected: active,
       button: true,
-      value: semanticsValue,
-      child: Tooltip(
-        message: tooltip ?? label,
-        excludeFromSemantics: true,
-        child: FocusRing(
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              onTap: onTap,
-              customBorder: Tokens.pill,
-              hoverColor: Tokens.accentWash,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                spacing: Tokens.s4,
-                children: [
-                  AnimatedContainer(
-                    duration: Tokens.motion(context, Tokens.motionMedium),
-                    curve: Curves.easeOutCubic,
-                    width: 64,
-                    height: 32,
-                    alignment: Alignment.center,
-                    decoration: ShapeDecoration(
-                      color: active
-                          ? Tokens.accent
-                          : Tokens.accent.withValues(alpha: 0),
-                      shape: Tokens.pill,
-                    ),
-                    child: icon,
-                  ),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textScaler: MediaQuery.textScalerOf(
-                      context,
-                    ).clamp(maxScaleFactor: 1.3),
-                    style: Tokens.label.copyWith(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: active ? Tokens.fg : Tokens.fgDim,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+      value: widget.semanticsValue,
+      child: tab,
     );
   }
 }

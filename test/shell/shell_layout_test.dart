@@ -319,7 +319,7 @@ void main() {
     ) async {
       final shell = await pumpShell(tester, size: const Size(360, 780));
       // The tab, not the page's own Effects tile.
-      await tester.tap(find.byTooltip('Effects'));
+      await tester.tap(find.widgetWithText(PhoneTab, 'Effects'));
       await tester.pumpAndSettle();
       shell.router.go(Section.nowPlaying.path);
       await tester.pumpAndSettle();

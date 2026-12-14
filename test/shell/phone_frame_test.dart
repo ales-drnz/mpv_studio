@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -91,5 +92,51 @@ void main() {
     await tester.tap(find.widgetWithText(PhoneTab, 'More'));
     await tester.pumpAndSettle();
     expect(find.byType(PhoneMore), findsOneWidget);
+  });
+
+  testWidgets('a hovered tab tints its pill, with no tooltip over it', (
+    tester,
+  ) async {
+    await pump(tester, player: demoPlayer());
+    final library = find.widgetWithText(PhoneTab, 'Library');
+    Color pill() =>
+        (tester
+                    .widget<AnimatedContainer>(
+                      find.descendant(
+                        of: library,
+                        matching: find.byType(AnimatedContainer),
+                      ),
+                    )
+                    .decoration!
+                as ShapeDecoration)
+            .color!;
+    expect(pill().a, 0);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(library));
+    await tester.pumpAndSettle(const Duration(seconds: 2));
+    expect(pill(), Tokens.accentWash);
+    // Not the ink's wide oval over the pill and the label.
+    final ink = tester.widget<InkWell>(
+      find.descendant(of: library, matching: find.byType(InkWell)),
+    );
+    expect(
+      ink.overlayColor?.resolve({WidgetState.hovered}),
+      Colors.transparent,
+    );
+    // The label is under the pill: no tooltip repeats it.
+    expect(
+      find.descendant(of: library, matching: find.byType(Tooltip)),
+      findsNothing,
+    );
+    // More says more than its label.
+    expect(
+      find.descendant(
+        of: find.widgetWithText(PhoneTab, 'More'),
+        matching: find.byType(Tooltip),
+      ),
+      findsOneWidget,
+    );
   });
 }
