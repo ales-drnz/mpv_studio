@@ -107,6 +107,21 @@ void main() {
     expect(find.byType(SourceRow), findsNothing);
   });
 
+  testWidgets("a search shows no library total over its results", (
+    tester,
+  ) async {
+    await pump(tester);
+    expect(find.text('412'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'orch');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.text('412'), findsNothing);
+    await tester.enterText(find.byType(TextField).first, '');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.text('412'), findsOneWidget);
+  });
+
   testWidgets('a wider window keeps the column of sources', (tester) async {
     await pump(tester, size: const Size(1024, 700), input: InputMode.pointer);
     expect(find.byType(SourceRow), findsWidgets);

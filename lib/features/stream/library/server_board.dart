@@ -493,7 +493,8 @@ class _ServerBoardState extends State<ServerBoard> {
   Widget build(BuildContext context) {
     final view = widget.view;
     final albumsView = view == BoardView.albums || view == BoardView.recent;
-    final count = view.countIn(widget.state.counts);
+    // The library's total, not the search's: none while a search shows.
+    final count = _query.isEmpty ? view.countIn(widget.state.counts) : null;
     final crumbs = [
       _server.name,
       if (_openArtist != null) ...[
