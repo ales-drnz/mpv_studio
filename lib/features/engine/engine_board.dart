@@ -263,6 +263,7 @@ class _EngineBoardState extends State<EngineBoard> {
                               Expanded(
                                 child: _BuffersCard(
                                   frame: f,
+                                  narrow: narrow,
                                   window: _window,
                                   onWindow: (w) => _set(() => _window = w),
                                   onSetting: widget.onSetting,
@@ -1249,11 +1250,16 @@ class _BuffersCard extends StatelessWidget {
     required this.frame,
     required this.window,
     required this.onWindow,
+    this.narrow = false,
     this.onSetting,
   });
 
   final _Frame frame;
   final double window;
+
+  /// A narrow window: the head's line says only the span shown, which
+  /// fits beside the segments, not a cut sentence.
+  final bool narrow;
   final ValueChanged<double> onWindow;
   final ValueChanged<String>? onSetting;
 
@@ -1316,7 +1322,9 @@ class _BuffersCard extends StatelessWidget {
                 _heading('Buffers'),
                 Expanded(
                   child: Text(
-                    'cache and prefetch on one time axis · last ${_span(window)}',
+                    narrow
+                        ? 'last ${_span(window)}'
+                        : 'cache and prefetch on one time axis · last ${_span(window)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: fxCap(),

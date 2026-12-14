@@ -320,6 +320,19 @@ void main() {
       await end(tester);
     });
 
+    testWidgets('the Buffers line reads whole on a 1024 window\'s page', (
+      tester,
+    ) async {
+      // The page of a 1024 by 700 window, beside the sidebar.
+      await pump(tester, size: const Size(784, 900));
+      final line = tester.renderObject<RenderParagraph>(
+        find.textContaining('last '),
+      );
+      expect(line.didExceedMaxLines, isFalse);
+      expect(tester.takeException(), isNull);
+      await end(tester);
+    });
+
     testWidgets('a wide window keeps one row of each', (tester) async {
       await pump(tester);
       final source = tester.getRect(find.text('Source'));
