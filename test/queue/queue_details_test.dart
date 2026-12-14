@@ -22,6 +22,7 @@ class _Harness {
   final playlist = StreamController<Playlist>.broadcast();
   final loaded = StreamController<void>.broadcast();
   final metadataChanged = StreamController<Object?>.broadcast();
+  final bitrateChanged = StreamController<Object?>.broadcast();
   final endFile = StreamController<MpvFileEndedEvent>.broadcast();
   final errors = StreamController<PlayerError>.broadcast();
   Map<String, String> metadata = const {};
@@ -44,6 +45,7 @@ class _Harness {
         audio: audio,
         bitrate: bitrate,
       ),
+      bitrate: bitrateChanged.stream,
       endFile: endFile.stream,
       errors: errors.stream,
     );
@@ -312,6 +314,23 @@ void main() {
       await h.play([_song], 0);
       await h.load();
       expect(entryFormat(_song, h.details.details.value[_song]), 'MP3 320');
+    });
+
+    test('a bitrate read after the codec gives it its number', () async {
+      h.audio = const AudioParams(codec: 'mp3', sampleRate: 44100);
+      await h.play([_song], 0);
+      await h.load();
+      expect(entryFormat(_song, h.details.details.value[_song]), 'MP3');
+      h.bitrate = 192000;
+      h.bitrateChanged.add(192000.0);
+      await pumpEventQueue();
+      expect(entryFormat(_song, h.details.details.value[_song]), 'MP3 192');
+      // A variable bitrate moving after it does not rewrite the row.
+      final before = h.details.details.value;
+      h.bitrate = 201000;
+      h.bitrateChanged.add(201000.0);
+      await pumpEventQueue();
+      expect(h.details.details.value, same(before));
     });
 
     test('before it opens, the file extension; a stream says so', () {

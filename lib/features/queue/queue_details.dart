@@ -190,6 +190,7 @@ class QueueDetails {
     required Stream<void> loaded,
     required List<Stream<Object?>> changes,
     required LoadedSnapshot Function() snapshot,
+    Stream<Object?> bitrate = const Stream.empty(),
     Stream<MpvFileEndedEvent> endFile = const Stream.empty(),
     Stream<PlayerError> errors = const Stream.empty(),
   }) : _snapshot = snapshot {
@@ -197,6 +198,7 @@ class QueueDetails {
       playlist.listen(_onPlaylist),
       loaded.listen((_) => _onLoaded()),
       for (final s in changes) s.listen((_) => _onChange()),
+      bitrate.listen((_) => _onBitrate()),
       endFile.listen(_onEndFile),
       errors.listen(_onError),
     ];
@@ -212,6 +214,7 @@ class QueueDetails {
       player.stream.duration,
       player.stream.audioParams,
     ],
+    bitrate: player.stream.audioBitrate,
     snapshot: () => (
       metadata: player.state.file.metadata,
       mediaTitle: player.state.file.mediaTitle,
@@ -271,6 +274,7 @@ class QueueDetails {
     final entry = _current;
     if (entry == null) return;
     _loaded = true;
+    _hasBitrate = false;
     _playing = entry;
     if (_outcomes.value.containsKey(entry)) {
       _outcomes.value = {..._outcomes.value}..remove(entry);
@@ -280,6 +284,16 @@ class QueueDetails {
 
   void _onChange() {
     if (_loaded) _record();
+  }
+
+  /// Whether the current entry's format was read with a bitrate.
+  bool _hasBitrate = false;
+
+  /// The bitrate comes in after the codec: the first one fills a lossy
+  /// format's number. The ones after it (a variable bitrate) are left
+  /// out, so the queue does not redraw with each.
+  void _onBitrate() {
+    if (_loaded && !_hasBitrate) _record();
   }
 
   void _onEndFile(MpvFileEndedEvent event) {
@@ -342,6 +356,7 @@ class QueueDetails {
     final entry = _current;
     if (entry == null) return;
     final s = _snapshot();
+    _hasBitrate = (s.bitrate ?? 0) > 0;
     final next = LoadedDetails(
       title: tagOf(s.metadata, 'title'),
       mediaTitle: _informative(s.mediaTitle, entry),

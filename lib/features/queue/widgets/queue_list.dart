@@ -90,9 +90,10 @@ List<StudioMenuItem<QueueAction>> queueMenuItems({
 /// With a pointer: a click selects, a double click plays, right click
 /// opens the menu, the arrow keys move the selection, Alt with an arrow
 /// moves the selected entry, Enter plays it and Delete removes it (with
-/// undo). Keys typed on a focused row button go to that button. On touch: a tap plays, a long press opens the
-/// action sheet, a swipe removes (with undo) and the handle reorders after
-/// a long press.
+/// undo). Keys typed on a focused row button go to that button. With a
+/// filter on, the keys and the picks keep to the rows it shows. On touch:
+/// a tap plays, a long press opens the menu, a swipe removes (with undo)
+/// and the handle reorders after a long press.
 class QueueList extends StatefulWidget {
   const QueueList({
     super.key,
@@ -175,6 +176,11 @@ class _QueueListState extends State<QueueList> {
         _picked.clear();
       }
     }
+    // A narrower filter lets go of the rows it hides.
+    if (old.filter != widget.filter && _picked.isNotEmpty) {
+      final shown = _shown.toSet();
+      _picked.retainWhere(shown.contains);
+    }
   }
 
   /// The last pointer click, to tell a double click: a click selects at
@@ -198,11 +204,16 @@ class _QueueListState extends State<QueueList> {
       return;
     }
     if (keys.isShiftPressed && anchor != null) {
-      final (from, to) = anchor <= index ? (anchor, index) : (index, anchor);
+      // The range runs over the rows shown, not the ones a filter hides.
+      final rows = _shown;
+      final b = rows.indexOf(index);
+      final at = rows.indexOf(anchor);
+      final a = at < 0 ? b : at;
+      final (from, to) = a <= b ? (a, b) : (b, a);
       setState(() {
         _picked
           ..clear()
-          ..addAll([for (var i = from; i <= to; i++) i]);
+          ..addAll(rows.sublist(from, to + 1));
       });
       _focus.requestFocus();
       return;
@@ -229,6 +240,13 @@ class _QueueListState extends State<QueueList> {
   }
 
   List<Media> get _items => widget.playlist.items;
+
+  /// The indices of the rows shown: in the table, those the filter keeps.
+  /// The keys and the Shift range pick and move among these only.
+  List<int> get _shown => [
+    for (var i = 0; i < _items.length; i++)
+      if (!widget.table || _matches(i)) i,
+  ];
 
   Future<void> _openMenu(int index, Offset? position) async {
     final picked = await showStudioMenu<QueueAction>(
@@ -272,8 +290,11 @@ class _QueueListState extends State<QueueList> {
       return KeyEventResult.ignored;
     }
     final count = _items.length;
-    if (count == 0) return KeyEventResult.ignored;
+    final rows = _shown;
+    if (rows.isEmpty) return KeyEventResult.ignored;
     final selected = widget.selected;
+    // Where the selection is among the rows shown; -1 when it is hidden.
+    final at = selected == null ? -1 : rows.indexOf(selected);
     final key = event.logicalKey;
     final onButton = !node.hasPrimaryFocus;
     final keys = HardwareKeyboard.instance;
@@ -283,7 +304,7 @@ class _QueueListState extends State<QueueList> {
       setState(
         () => _picked
           ..clear()
-          ..addAll([for (var i = 0; i < count; i++) i]),
+          ..addAll(rows),
       );
       return KeyEventResult.handled;
     }
@@ -301,7 +322,12 @@ class _QueueListState extends State<QueueList> {
     final up = key == LogicalKeyboardKey.arrowUp;
     final down = key == LogicalKeyboardKey.arrowDown;
     if ((up || down) && HardwareKeyboard.instance.isAltPressed) {
-      if (selected == null || selected >= count) return KeyEventResult.handled;
+      // Reordering waits while a filter hides rows.
+      if (selected == null ||
+          selected >= count ||
+          widget.filter.trim().isNotEmpty) {
+        return KeyEventResult.handled;
+      }
       final to = (selected + (up ? -1 : 1)).clamp(0, count - 1);
       // The selection follows its entry; the view follows the selection.
       if (to != selected) {
@@ -322,24 +348,23 @@ class _QueueListState extends State<QueueList> {
       if (onButton) _focus.requestFocus();
     }
     if (down) {
-      _select(selected == null ? 0 : (selected + 1).clamp(0, count - 1));
+      _select(at < 0 ? rows.first : rows[(at + 1).clamp(0, rows.length - 1)]);
       return KeyEventResult.handled;
     }
     if (up) {
-      _select(
-        selected == null ? count - 1 : (selected - 1).clamp(0, count - 1),
-      );
+      _select(at < 0 ? rows.last : rows[(at - 1).clamp(0, rows.length - 1)]);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.home) {
-      _select(0);
+      _select(rows.first);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.end) {
-      _select(count - 1);
+      _select(rows.last);
       return KeyEventResult.handled;
     }
-    if (selected == null || selected >= count) return KeyEventResult.ignored;
+    // Nothing runs on an entry the filter hides.
+    if (selected == null || at < 0) return KeyEventResult.ignored;
     // Enter and Delete belong to a focused row button: Enter runs it.
     if (onButton) return KeyEventResult.ignored;
     if (key == LogicalKeyboardKey.enter ||

@@ -145,7 +145,9 @@ class JellyfinServer extends MediaServer {
     String query = '',
     bool favourites = false,
   }) async {
-    if (query.isNotEmpty) {
+    // A search among the favourites stays one filtered server query, on
+    // the name alone: the merged search would bring every song back.
+    if (query.isNotEmpty && !favourites) {
       return _trackSearch.page(
         query,
         startIndex: startIndex,
@@ -164,6 +166,7 @@ class JellyfinServer extends MediaServer {
       startIndex: startIndex,
       limit: pageSize,
       isFavorite: favourites ? true : null,
+      searchTerm: query.isEmpty ? null : query,
     );
     return LibraryPage([
       for (final it in res.items) _track(it),
@@ -239,7 +242,9 @@ class JellyfinServer extends MediaServer {
     AlbumSort sort = AlbumSort.name,
     AlbumFilter filter = AlbumFilter.none,
   }) async {
-    if (query.isNotEmpty) {
+    // With a filter on, a search stays one filtered server query, on the
+    // name alone: the merged search knows no filters.
+    if (query.isNotEmpty && filter == AlbumFilter.none) {
       return _albumSearch.page(
         query,
         startIndex: startIndex,
@@ -269,6 +274,7 @@ class JellyfinServer extends MediaServer {
       isFavorite: filter.favourites ? true : null,
       genres: [?filter.genre?.name],
       years: [?filter.year],
+      searchTerm: query.isEmpty ? null : query,
     );
     return LibraryPage([
       for (final it in res.items) _album(it),

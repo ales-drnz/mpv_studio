@@ -277,6 +277,68 @@ void main() {
         findsNWidgets(3),
       );
     });
+
+    group('with Find on, the keys keep to the rows shown', () {
+      List<Object?> picked() => [
+        for (final m in selection.value) m.extras!['title'],
+      ];
+
+      Future<void> find1(WidgetTester tester) async {
+        await pump(tester);
+        await tester.enterText(find.byType(TextField).first, 'song 1');
+        await tester.pump();
+        // Shown: Song 1, Song 10, Song 11.
+        await tester.tap(row('Song 1'));
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      testWidgets('Ctrl+A and Delete take the rows shown only', (tester) async {
+        await find1(tester);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pump();
+        expect(find.text('3 selected'), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+        await tester.pumpAndSettle();
+        final left = [
+          for (final m in player.state.playback.playlist.items)
+            m.extras!['title'],
+        ];
+        expect(left, hasLength(9));
+        expect(left, isNot(contains('Song 10')));
+        expect(left, contains('Song 2'));
+        // The note with its undo goes by itself.
+        await tester.pump(const Duration(seconds: 9));
+      });
+
+      testWidgets('a Shift range skips the rows hidden', (tester) async {
+        await find1(tester);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.tap(row('Song 11'));
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pump();
+        expect(picked(), ['Song 1', 'Song 10', 'Song 11']);
+      });
+
+      testWidgets('the arrows, Home and End move among the rows shown', (
+        tester,
+      ) async {
+        await find1(tester);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+        expect(picked(), ['Song 10']);
+        await tester.sendKeyEvent(LogicalKeyboardKey.end);
+        await tester.pump();
+        expect(picked(), ['Song 11']);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await tester.pump();
+        expect(picked(), ['Song 10']);
+        await tester.sendKeyEvent(LogicalKeyboardKey.home);
+        await tester.pump();
+        expect(picked(), ['Song 1']);
+      });
+    });
   });
 }
 

@@ -168,6 +168,8 @@ class PlexServer extends MediaServer {
     await p.remove(_kSection);
     await p.remove(_kUserName);
     await p.remove(_kSectionName);
+    _userName = null;
+    _sectionName = null;
     _formats = null;
   }
 
@@ -216,7 +218,9 @@ class PlexServer extends MediaServer {
     String query = '',
     bool favourites = false,
   }) async {
-    if (query.isNotEmpty) {
+    // A search among the favourites stays one filtered server query, on
+    // the title alone: the merged search would bring every song back.
+    if (query.isNotEmpty && !favourites) {
       return _trackSearch.page(
         query,
         startIndex: startIndex,
@@ -231,7 +235,10 @@ class PlexServer extends MediaServer {
       size: pageSize,
       sort: PlexSort.titleSort,
       // A favourite is a full rating: 10 of 10.
-      filters: [if (favourites) PlexFilter.ratingAbove(9)],
+      filters: [
+        if (favourites) PlexFilter.ratingAbove(9),
+        if (query.isNotEmpty) PlexFilter.titleContains(query),
+      ],
     );
     return LibraryPage([for (final m in res.items) _track(m)], res.totalSize);
   }
@@ -283,7 +290,9 @@ class PlexServer extends MediaServer {
     AlbumSort sort = AlbumSort.name,
     AlbumFilter filter = AlbumFilter.none,
   }) async {
-    if (query.isNotEmpty) {
+    // With a filter on, a search stays one filtered server query, on the
+    // title alone: the merged search knows no filters.
+    if (query.isNotEmpty && filter == AlbumFilter.none) {
       return _albumSearch.page(
         query,
         startIndex: startIndex,
@@ -309,6 +318,7 @@ class PlexServer extends MediaServer {
         if (filter.genre case final g?)
           if (int.tryParse(g.key) case final id?) PlexFilter.genre(id),
         if (filter.year case final y?) PlexFilter.year(y),
+        if (query.isNotEmpty) PlexFilter.titleContains(query),
       ],
     );
     return LibraryPage([for (final m in res.items) _album(m)], res.totalSize);

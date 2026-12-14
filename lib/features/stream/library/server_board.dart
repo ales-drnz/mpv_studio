@@ -192,6 +192,9 @@ class _ServerBoardState extends State<ServerBoard> {
     fetchPage: (start) => _guarded(() async {
       final reading = _reading;
       if (_formatFilter) {
+        // Lossless and hi-res need the formats index: until it is read
+        // the albums stay loading, not empty.
+        await _formatsRead();
         final all = _kept ?? await _allAlbums();
         if (reading == _reading) _kept ??= all;
         return all.skip(start).take(_pageSize).toList();
@@ -207,6 +210,32 @@ class _ServerBoardState extends State<ServerBoard> {
       return page.items;
     }),
   );
+
+  /// Completes when [ServerLibraryState.formats] covers the library.
+  Completer<void>? _formatsWait;
+
+  Future<void> _formatsRead() {
+    final s = widget.state;
+    if (s.formatsReady) return Future.value();
+    if (s.formatsFailed) {
+      return Future.error(const _FormatsUnread());
+    }
+    return (_formatsWait ??= Completer<void>()).future;
+  }
+
+  /// Lets a reading waiting in [_formatsRead] go on, once it can.
+  void _checkFormats() {
+    final wait = _formatsWait;
+    if (wait == null) return;
+    final s = widget.state;
+    if (s.formatsReady) {
+      _formatsWait = null;
+      wait.complete();
+    } else if (s.formatsFailed) {
+      _formatsWait = null;
+      wait.completeError(const _FormatsUnread());
+    }
+  }
 
   Future<List<ServerAlbum>> _allAlbums() async {
     // The search as it was asked, not as it is when a page comes back.
@@ -238,13 +267,14 @@ class _ServerBoardState extends State<ServerBoard> {
       return have;
     },
     fetchPage: (start) => _guarded(() async {
+      final reading = _reading;
       final page = await _server.fetchTracks(
         startIndex: start,
         pageSize: _pageSize,
         query: _query,
         favourites: widget.view == BoardView.favourites,
       );
-      _songTotal = page.total;
+      if (reading == _reading) _songTotal = page.total;
       return page.items;
     }),
   );
@@ -258,12 +288,13 @@ class _ServerBoardState extends State<ServerBoard> {
       return have;
     },
     fetchPage: (start) => _guarded(() async {
+      final reading = _reading;
       final page = await _server.fetchArtists(
         startIndex: start,
         pageSize: _pageSize,
         query: _query,
       );
-      _artistTotal = page.total;
+      if (reading == _reading) _artistTotal = page.total;
       return page.items;
     }),
   );
@@ -277,14 +308,44 @@ class _ServerBoardState extends State<ServerBoard> {
       return have;
     },
     fetchPage: (start) => _guarded(() async {
+      final reading = _reading;
+      if (_query.isNotEmpty) {
+        final all = _keptPlaylists ?? await _matchingPlaylists();
+        if (reading == _reading) {
+          _keptPlaylists ??= all;
+          _playlistTotal = all.length;
+        }
+        return all.skip(start).take(_pageSize).toList();
+      }
       final page = await _server.fetchPlaylists(
         startIndex: start,
         pageSize: _pageSize,
       );
-      _playlistTotal = page.total;
+      if (reading == _reading) _playlistTotal = page.total;
       return page.items;
     }),
   );
+
+  /// The playlists whose name holds the search, read whole: the servers
+  /// do not search playlists, so the name is matched on this side.
+  List<ServerPlaylist>? _keptPlaylists;
+
+  Future<List<ServerPlaylist>> _matchingPlaylists() async {
+    final query = _query.toLowerCase();
+    final all = <ServerPlaylist>[];
+    for (var start = 0; ; start += 500) {
+      final page = await _server.fetchPlaylists(
+        startIndex: start,
+        pageSize: 500,
+      );
+      all.addAll(page.items);
+      if (page.items.isEmpty || all.length >= page.total) break;
+    }
+    return [
+      for (final p in all)
+        if (p.name.toLowerCase().contains(query)) p,
+    ];
+  }
 
   Future<T> _guarded<T>(Future<T> Function() load) async {
     try {
@@ -306,6 +367,7 @@ class _ServerBoardState extends State<ServerBoard> {
     _artistTotal = null;
     _playlistTotal = null;
     _kept = null;
+    _keptPlaylists = null;
     _albums.refresh();
     _songs.refresh();
     _artists.refresh();
@@ -318,15 +380,10 @@ class _ServerBoardState extends State<ServerBoard> {
     widget.state.addListener(_onState);
   }
 
-  bool _hadFormats = false;
-
   void _onState() {
-    // The formats index arrives late: a format filter already on reads
-    // again with it, and the tiles learn their formats.
-    if (!_hadFormats && widget.state.formatsReady) {
-      _hadFormats = true;
-      if (_formatFilter) _refresh();
-    }
+    // The formats index arrives late: a format filter waiting for it
+    // goes on, and the tiles learn their formats.
+    _checkFormats();
     if (mounted) setState(() {});
   }
 
@@ -336,8 +393,8 @@ class _ServerBoardState extends State<ServerBoard> {
     if (old.state != widget.state) {
       old.state.removeListener(_onState);
       widget.state.addListener(_onState);
-      // Another server's formats: wait for them again.
-      _hadFormats = widget.state.formatsReady;
+      // Another server's formats: a filter waiting reads with them.
+      _checkFormats();
     }
     if (old.view != widget.view) {
       _openAlbum = null;
@@ -363,7 +420,16 @@ class _ServerBoardState extends State<ServerBoard> {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 350), () {
       if (!mounted || text.trim() == _query) return;
-      setState(() => _query = text.trim());
+      setState(() {
+        _query = text.trim();
+        // The results show: an artist or a playlist open (or an album
+        // that covers the list) closes over them.
+        _openArtist = null;
+        _openPlaylist = null;
+        if (widget.phone || widget.view == BoardView.artists) {
+          _openAlbum = null;
+        }
+      });
       _refresh();
     });
   }
@@ -443,7 +509,9 @@ class _ServerBoardState extends State<ServerBoard> {
       BoardView.albums || BoardView.recent => _albumPane(),
       BoardView.songs || BoardView.favourites => _songList(),
       BoardView.artists =>
-        _openArtist == null ? _artistGrid() : _artistAlbums(_openArtist!),
+        _openArtist == null
+            ? _artistGrid()
+            : _withAlbum(_artistAlbums(_openArtist!)),
       BoardView.playlists =>
         _openPlaylist == null
             ? _playlistGrid()
@@ -460,6 +528,7 @@ class _ServerBoardState extends State<ServerBoard> {
               ? () => setState(() {
                   _openArtist = null;
                   _openPlaylist = null;
+                  _openAlbum = null;
                 })
               : null,
           search: _search,
@@ -507,6 +576,7 @@ class _ServerBoardState extends State<ServerBoard> {
               onFavourites: (v) => _set(() => _favouritesOnly = v),
               onGenre: (g) => _set(() => _genre = g),
               onYear: (y) => _set(() => _year = y),
+              onFailure: _onFailure,
               summary: _summary(),
             ),
           ),
@@ -583,6 +653,7 @@ class _ServerBoardState extends State<ServerBoard> {
                     onTap: () => setState(() {
                       _openArtist = null;
                       _openPlaylist = null;
+                      _openAlbum = null;
                     }),
                   )
                 : null,
@@ -689,8 +760,14 @@ class _ServerBoardState extends State<ServerBoard> {
               onAction: (act) => _albumAction(a, act),
             ),
           );
-    if (album == null) return grid;
-    // A phone: the album over the grid, its arrow or Back to leave it.
+    return _withAlbum(grid);
+  }
+
+  /// [list] with the open album: beside it on a desktop, over it on a
+  /// phone (its arrow or Back goes back to [list]).
+  Widget _withAlbum(Widget list) {
+    final album = _openAlbum;
+    if (album == null) return list;
     if (widget.phone) {
       return PopScope(
         canPop: false,
@@ -713,7 +790,7 @@ class _ServerBoardState extends State<ServerBoard> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(child: grid),
+        Expanded(child: list),
         SizedBox(
           width: 380,
           child: Padding(
@@ -803,11 +880,8 @@ class _ServerBoardState extends State<ServerBoard> {
               AlbumTile(
                 album: a,
                 format: widget.state.formats[a.id],
-                selected: false,
-                onOpen: () => setState(() {
-                  _openArtist = null;
-                  _openAlbum = a;
-                }),
+                selected: a.id == _openAlbum?.id,
+                onOpen: () => setState(() => _openAlbum = a),
                 onPlay: () => _albumAction(a, RowAction.playNow),
                 onAction: (act) => _albumAction(a, act),
               ),
@@ -1602,4 +1676,13 @@ class FillingGrid extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The formats index could not be read, so Lossless and Hi-res cannot
+/// filter. An [Exception], so the list shows it as its error.
+class _FormatsUnread implements Exception {
+  const _FormatsUnread();
+
+  @override
+  String toString() => 'The album formats could not be read';
 }

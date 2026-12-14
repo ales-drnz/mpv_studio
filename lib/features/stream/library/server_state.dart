@@ -31,6 +31,9 @@ class ServerLibraryState extends ChangeNotifier {
   /// Whether [formats] covers the whole library.
   bool formatsReady = false;
 
+  /// Whether reading [formats] failed (they stay empty until a restart).
+  bool formatsFailed = false;
+
   Timer? _timer;
   bool _started = false;
   bool _disposed = false;
@@ -61,6 +64,7 @@ class ServerLibraryState extends ChangeNotifier {
     unreachable = false;
     formats = const {};
     formatsReady = false;
+    formatsFailed = false;
     _notify();
     start();
   }
@@ -92,6 +96,9 @@ class ServerLibraryState extends ChangeNotifier {
       _notify();
     } catch (e) {
       _log('formats', e);
+      if (!still()) return;
+      formatsFailed = true;
+      _notify();
     }
   }
 

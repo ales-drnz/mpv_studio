@@ -142,6 +142,25 @@ class FakeServer extends MediaServer {
   bool holdAlbums = false;
   final albumGates = <Completer<void>>[];
 
+  /// While set, each track read waits for its own gate, in [trackGates].
+  bool holdTracks = false;
+  final trackGates = <Completer<void>>[];
+
+  /// Where each track read started.
+  final trackStarts = <int>[];
+
+  /// The formats index waits for it when set.
+  Completer<void>? formatsGate;
+
+  /// Thrown by [fetchAlbumFormats]; null answers.
+  Object? formatsError;
+
+  /// How many album pages were asked for.
+  int albumReads = 0;
+
+  /// Thrown by [fetchGenres]; null answers.
+  Object? genresError;
+
   @override
   final ServerKind kind;
   bool connected;
@@ -205,7 +224,13 @@ class FakeServer extends MediaServer {
     String query = '',
     bool favourites = false,
   }) async {
+    trackStarts.add(startIndex);
     await trackGate?.future;
+    if (holdTracks) {
+      final gate = Completer<void>();
+      trackGates.add(gate);
+      await gate.future;
+    }
     final e = fetchError;
     if (e != null) throw e;
     final hits = tracks
@@ -230,6 +255,7 @@ class FakeServer extends MediaServer {
     if (e != null) throw e;
     lastSort = sort;
     lastFilter = filter;
+    albumReads++;
     if (holdAlbums) {
       final gate = Completer<void>();
       albumGates.add(gate);
@@ -277,7 +303,11 @@ class FakeServer extends MediaServer {
   ) async => playlistTracks[playlist.id] ?? const [];
 
   @override
-  Future<List<ServerGenre>> fetchGenres() async => genres;
+  Future<List<ServerGenre>> fetchGenres() async {
+    final e = genresError;
+    if (e != null) throw e;
+    return genres;
+  }
 
   @override
   Future<List<int>> fetchYears() async => years;
@@ -298,7 +328,12 @@ class FakeServer extends MediaServer {
   Future<void> pingOnce() async {}
 
   @override
-  Future<Map<String, ServerFormat>> fetchAlbumFormats() async => formats;
+  Future<Map<String, ServerFormat>> fetchAlbumFormats() async {
+    await formatsGate?.future;
+    final e = formatsError;
+    if (e != null) throw e;
+    return formats;
+  }
 
   @override
   Future<List<ServerTrack>> fetchAlbumTracks(ServerAlbum album) async =>

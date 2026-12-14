@@ -650,10 +650,15 @@ class FilterRow extends StatelessWidget {
     required this.onFavourites,
     required this.onGenre,
     required this.onYear,
+    required this.onFailure,
     this.summary,
   });
 
   final MediaServer server;
+
+  /// Told when the genres or years cannot be read (an expired session
+  /// signs in again).
+  final ValueChanged<Object> onFailure;
   final bool lossless, hiRes, favourites;
   final ServerGenre? genre;
   final int? year;
@@ -699,7 +704,13 @@ class FilterRow extends StatelessWidget {
                       dropdown: true,
                       onTap: () async {
                         final at = _below(context);
-                        final genres = await server.fetchGenres();
+                        final List<ServerGenre> genres;
+                        try {
+                          genres = await server.fetchGenres();
+                        } catch (e) {
+                          onFailure(e);
+                          return;
+                        }
                         if (!context.mounted) return;
                         final picked = await showStudioMenu<int>(
                           context,
@@ -727,7 +738,13 @@ class FilterRow extends StatelessWidget {
                       dropdown: true,
                       onTap: () async {
                         final at = _below(context);
-                        final years = await server.fetchYears();
+                        final List<int> years;
+                        try {
+                          years = await server.fetchYears();
+                        } catch (e) {
+                          onFailure(e);
+                          return;
+                        }
                         if (!context.mounted) return;
                         final picked = await showStudioMenu<int>(
                           context,
