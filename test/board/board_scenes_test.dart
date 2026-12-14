@@ -25,7 +25,10 @@ import 'package:mpv_studio/features/effects/saved_chains.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
 import 'package:mpv_studio/features/onboarding/onboarding.dart';
 import 'package:mpv_studio/features/queue/queue_details.dart';
+import 'package:mpv_studio/features/stream/lab/lab_board.dart';
+import 'package:mpv_studio/features/stream/lab/lab_parts.dart';
 import 'package:mpv_studio/features/stream/library/library_board.dart';
+import 'package:mpv_studio/features/stream/stream_catalog.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/features/stream/stream_actions.dart';
 import 'package:mpv_studio/features/stream/stream_page.dart';
@@ -553,6 +556,98 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
     }
     await shot('library-desktop-dark');
+  });
+
+  testWidgets('lab dark: streams, a row hovered, the probe', (tester) async {
+    final item = labStreams[1].items[2];
+    final player = PlaybackFake(
+      PlayerState(
+        playback: PlaybackState(
+          playlist: Playlist([streamMedia(item)], index: 0),
+          playWhenReady: true,
+          playing: true,
+          duration: const Duration(minutes: 5, seconds: 37),
+          position: const Duration(minutes: 2, seconds: 3),
+        ),
+        settings: const PlayerSettings(
+          volume: 79.4,
+          demuxer: DemuxerSettings(readahead: Duration(seconds: 10)),
+        ),
+        file: const FileState(
+          currentDemuxer: 'aac',
+          metadata: {
+            'icy-name': 'Radiomast reference',
+            'icy-title': 'Radiomast reference tone',
+          },
+          audioBitrate: 63800,
+          audioParams: AudioParams(
+            codecName: 'aac',
+            format: Format.float32Planar,
+            sampleRate: 48000,
+            channelCount: 2,
+          ),
+          currentAudioTrack: MpvTrack(
+            id: 1,
+            type: 'audio',
+            selected: true,
+            codec: 'aac',
+            codecProfile: 'HE-AACv2',
+            sampleRate: 48000,
+            channelCount: 2,
+          ),
+        ),
+        network: const NetworkState(
+          bufferDuration: Duration(milliseconds: 8200),
+          demuxerViaNetwork: true,
+          cacheSpeed: 16000,
+          cacheBufferingState: 100,
+        ),
+        output: const OutputState(
+          audioOutParams: AudioParams(
+            format: Format.float32,
+            sampleRate: 48000,
+            hrChannels: 'stereo',
+          ),
+          audioOutputState: AudioOutputState.active,
+          currentAo: 'pipewire',
+        ),
+      ),
+    );
+    await pumpBoard(
+      tester,
+      section: Section.lab,
+      palette: Palette.dark,
+      dock: false,
+      given: player,
+      pageFor: (s, _, _) => s != Section.lab
+          ? null
+          : LabBoard(
+              actions: StreamActions(player: player, guard: unguarded),
+              resolver: SignedUrlResolver(),
+              recent: LabRecent(),
+            ),
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    final row = tester.getCenter(find.text('HE-AAC v1 64k Stereo (SBR)'));
+    await mouse.addPointer(location: row);
+    await mouse.moveTo(row);
+    await tester.pump(const Duration(milliseconds: 300));
+    await shot('lab-desktop-dark');
+    // The HTTP options open, a header with a space in its name.
+    await tester.tap(find.text('HTTP options'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Add a header'));
+    await tester.pump();
+    await tester.enterText(find.byType(EditableText).at(1), 'X-Debug');
+    await tester.pump(const Duration(milliseconds: 300));
+    await shot('lab-http-desktop-dark');
+    await tester.tap(find.text('Resolver'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await shot('lab-resolver-desktop-dark');
+    await tester.tap(find.text('Live PCM'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await shot('lab-pcm-desktop-dark');
   });
 
   testWidgets('command palette dark, "loud"', (tester) async {

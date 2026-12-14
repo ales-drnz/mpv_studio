@@ -643,6 +643,14 @@ abstract final class Glyphs {
       'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.4-3.4a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z',
     ),
   ]);
+  static const lock = Glyph([
+    GlyphRect(5, 11, 14, 10, r: 2.5),
+    GlyphPath('M8 11V8a4 4 0 0 1 8 0v3'),
+  ]);
+  static const stack = Glyph([
+    GlyphPath('M12 3l9 5-9 5-9-5z'),
+    GlyphPath('M3 13l9 5 9-5'),
+  ]);
   static const book = Glyph([
     GlyphPath('M5 19.5A2.5 2.5 0 0 1 7.5 17H19V3H7.5A2.5 2.5 0 0 0 5 5.5z'),
     GlyphPath('M5 19.5A2.5 2.5 0 0 0 7.5 22H19v-5'),

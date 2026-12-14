@@ -14,6 +14,8 @@ import '../../shell/ui_memory.dart';
 import 'chapters_tab.dart';
 import 'library/library_board.dart';
 import 'favorites_controller.dart';
+import 'lab/lab_board.dart';
+import 'lab/lab_parts.dart' show LabRecent;
 import 'lab_tab.dart';
 import 'library/server_library_tab.dart';
 import 'media_server.dart';
@@ -148,7 +150,11 @@ class StreamView extends StatefulWidget {
     this.tabs = StreamTab.values,
     this.title = 'Stream',
     this.memoryKey = 'streamTab',
+    this.labRecent,
   });
+
+  /// The URLs the Lab opened; the app's when null (a test passes its own).
+  final LabRecent? labRecent;
 
   /// The tabs this page shows, in order.
   final List<StreamTab> tabs;
@@ -259,8 +265,29 @@ class _StreamViewState extends State<StreamView> {
       (context.layout.isCompact ||
           TransportPresence.of(context) && context.layout.isPointer);
 
+  /// The Lab's tools on a desktop with a pointer and the transport bar,
+  /// wide enough for the board.
+  bool get _labBoard {
+    final layout = context.layout;
+    return widget.tabs.every((t) => !t.isSource) &&
+        TransportPresence.of(context) &&
+        layout.isPointer &&
+        !layout.width.below(WidthClass.expanded);
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_labBoard) {
+      return LabBoard(
+        actions: widget.actions,
+        resolver: widget.resolver,
+        hasGlobalUserAgent: widget.hasGlobalUserAgent,
+        initialTab: widget.initialTab,
+        tabRequest: widget.tabRequest,
+        memoryKey: widget.memoryKey,
+        recent: widget.labRecent,
+      );
+    }
     if (_board) {
       return LibraryBoard(
         jellyfin: widget.jellyfin,

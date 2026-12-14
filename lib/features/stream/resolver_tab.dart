@@ -15,21 +15,29 @@ import 'widgets/reference_list.dart';
 import 'widgets/stream_row.dart';
 
 /// Reference streams played through the demo resolver.
-const _signedExamples = [
+const signedExamples = [
   StreamCategory(
     name: 'Signed links',
     items: [
       StreamItem(
         label: 'MP3 128k Stereo, signed',
         url: 'https://streams.radiomast.io/ref-128k-mp3-stereo',
+        live: true,
+        codec: 'MP3',
+        kbps: 128,
       ),
       StreamItem(
         label: 'Ogg Opus 64k Stereo, signed',
         url: 'https://streams.radiomast.io/ref-64k-ogg-opus-stereo',
+        live: true,
+        codec: 'Opus',
+        kbps: 64,
       ),
       StreamItem(
         label: 'Auphonic chapters demo, signed',
         url: 'https://auphonic.com/media/blog/auphonic_chapters_demo.mp3',
+        codec: 'MP3',
+        chapters: true,
       ),
     ],
   ),
@@ -171,7 +179,7 @@ class _ResolverControlsState extends State<_ResolverControls> {
             ),
           const SizedBox(height: Tokens.s16),
           ...referenceRows(
-            categories: _signedExamples,
+            categories: signedExamples,
             actions: actions,
             origin: playingOrigin(pl),
             mediaFor: (item) => signedMedia(item.url, title: item.label),
