@@ -143,6 +143,24 @@ void main() {
     expect(bass.frequency, isNot(120));
   });
 
+  testWidgets('a choice row shows every choice in its cell', (tester) async {
+    await pump(tester);
+    await openStage(tester, 'Bass');
+    final cell = tester.getRect(
+      find
+          .ancestor(
+            of: find.text('Width type'),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    for (final unit in ['Hz', 'Q', 'oct', 's', 'kHz']) {
+      final r = tester.getRect(find.text(unit).hitTestable().last);
+      // Inside the cell's padding, not cut at its edge.
+      expect(r.right, lessThanOrEqualTo(cell.right - 12), reason: unit);
+    }
+  });
+
   testWidgets('the system Back closes the stage, not the page', (tester) async {
     await pump(tester);
     await openStage(tester, 'Bass');

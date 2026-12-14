@@ -1099,8 +1099,11 @@ class _ParamCell extends StatelessWidget {
           onSelect: (v) => onChange(b.set(e, v)),
         );
       case EnumParam en:
-        below = SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
+        // A little smaller when the cell is narrow, every choice in view:
+        // a sideways scroll cut the last one at the cell's edge ("kH").
+        below = FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
           child: FxSegments<Object>(
             label: label,
             mono: monoOptions(p),
