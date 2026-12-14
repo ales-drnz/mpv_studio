@@ -132,9 +132,32 @@ class _SettingsBoardState extends State<SettingsBoard> {
     widget.query.addListener(_refresh);
   }
 
+  /// Whether the pointer is on the outline.
+  bool _inOutline = false;
+
+  /// The groups opened while the pointer was on the outline: they stay
+  /// open until it leaves, so the group clicked does not move up under
+  /// it when one above it closes.
+  final _lingering = <SettingsGroupId>{};
+
+  /// Whether the group at [index] of the outline is the open one, in its
+  /// frame.
+  bool _framed(int index) =>
+      index >= 0 &&
+      index < SettingsGroupId.values.length &&
+      !_filtering &&
+      SettingsGroupId.values[index] == widget.group;
+
+  void _leaveOutline() {
+    _inOutline = false;
+    if (_lingering.isNotEmpty) setState(_lingering.clear);
+  }
+
   @override
   void didUpdateWidget(SettingsBoard old) {
     super.didUpdateWidget(old);
+    if (old.group != widget.group && _inOutline) _lingering.add(old.group);
+    _lingering.remove(widget.group);
     if (old.group != widget.group || old.phoneList != widget.phoneList) {
       _current = null;
       _licenses = false;
@@ -280,6 +303,21 @@ class _SettingsBoardState extends State<SettingsBoard> {
       if (top <= 24) best = s;
     }
     if (best != _current) setState(() => _current = best);
+  }
+
+  /// Shows [group], at [section] when one is given.
+  void _openGroup(SettingsGroupId group, {String? section}) {
+    widget.query.clear();
+    setState(() {
+      _modifiedOnly = false;
+      _restartOnly = false;
+    });
+    widget.onGroup(group);
+    if (section != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _goTo(section);
+      });
+    }
   }
 
   void _goTo(String section) {
@@ -530,47 +568,52 @@ class _SettingsBoardState extends State<SettingsBoard> {
           ),
           const SizedBox(height: 14),
           Expanded(
-            child: ListView(
-              key: const ValueKey('settings-outline'),
-              padding: EdgeInsets.zero,
-              children: [
-                for (final g in SettingsGroupId.values) ...[
-                  _OpenGroup(
-                    open: !_filtering && g == widget.group,
-                    children: [
-                      _GroupItem(
-                        group: g,
-                        current: !_filtering && g == widget.group,
-                        changed: SettingsCatalog.all
-                            .where((e) => e.group == g && _modified(e.id))
-                            .length,
-                        onTap: () {
-                          widget.query.clear();
-                          setState(() {
-                            _modifiedOnly = false;
-                            _restartOnly = false;
-                          });
-                          widget.onGroup(g);
-                        },
-                      ),
-                      if (!_filtering && g == widget.group)
-                        for (final s in g.sections) ...[
-                          const SizedBox(height: 2),
-                          _SectionItem(
-                            label: s,
-                            current: s == current,
-                            changed: SettingsCatalog.all.any(
-                              (e) => e.section == s && _modified(e.id),
+            child: MouseRegion(
+              onEnter: (_) => _inOutline = true,
+              onExit: (_) => _leaveOutline(),
+              child: ListView(
+                key: const ValueKey('settings-outline'),
+                padding: EdgeInsets.zero,
+                children: [
+                  for (final (i, g) in SettingsGroupId.values.indexed) ...[
+                    // Groups 4 apart, as the sidebar's items; the open
+                    // group's frame takes its padding from the gaps
+                    // around it, so no header moves as groups open.
+                    SizedBox(height: _framed(i) || _framed(i - 1) ? 0 : 4),
+                    _OpenGroup(
+                      open: _framed(i),
+                      children: [
+                        _GroupItem(
+                          group: g,
+                          current: !_filtering && g == widget.group,
+                          changed: SettingsCatalog.all
+                              .where((e) => e.group == g && _modified(e.id))
+                              .length,
+                          onTap: () => _openGroup(g),
+                        ),
+                        if (!_filtering &&
+                            (g == widget.group || _lingering.contains(g)))
+                          for (final s in g.sections) ...[
+                            const SizedBox(height: 2),
+                            _SectionItem(
+                              label: s,
+                              current: g == widget.group && s == current,
+                              changed: SettingsCatalog.all.any(
+                                (e) => e.section == s && _modified(e.id),
+                              ),
+                              onTap: () => g == widget.group
+                                  ? _goTo(s)
+                                  : _openGroup(g, section: s),
                             ),
-                            onTap: () => _goTo(s),
-                          ),
-                        ],
-                    ],
+                          ],
+                      ],
+                    ),
+                  ],
+                  SizedBox(
+                    height: _framed(SettingsGroupId.values.length - 1) ? 0 : 4,
                   ),
-                  // Groups 4 apart, as the sidebar's items.
-                  const SizedBox(height: 4),
                 ],
-              ],
+              ),
             ),
           ),
           // The licenses change nothing: no word on undo under them.
@@ -1034,7 +1077,8 @@ class _OpenGroup extends StatelessWidget {
     if (!open) return column;
     return Container(
       key: const ValueKey('open-group'),
-      padding: const EdgeInsets.all(4),
+      // 4 in all, with the 1 of the line: the gaps around the frame.
+      padding: const EdgeInsets.all(3),
       decoration: ShapeDecoration(
         color: Tokens.fg.withValues(alpha: 0.04),
         shape: RoundedRectangleBorder(

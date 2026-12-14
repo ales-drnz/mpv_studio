@@ -31,6 +31,7 @@ A new frame and no dialogs, every page redrawn as the design boards draw it, on 
 - Roboto and Roboto Mono are bundled.
 
 ### Fixed
+- Settings: a group clicked in the list stays under the mouse. The group open before keeps its sections until the mouse leaves the list, instead of closing and pulling the clicked one up under it.
 - Drag and drop from KDE on Wayland: `desktop_drop` 0.8.4 is vendored with the upstream fix for the portal transfer.
 - A track a Plex server plays directly says Direct, not Transcoded.
 - Pages fit windows of about 1000 px: the Library's toolbar, the Console's toolbar and the welcome no longer overflow.

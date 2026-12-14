@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -96,6 +97,80 @@ void main() {
     expect(find.text('Network timeout'), findsOneWidget);
     expect(find.text('Connection'), findsWidgets);
     expect(find.text('Demuxer'), findsWidgets);
+    await end(tester);
+  });
+
+  testWidgets('a group clicked stays under the mouse; the last closes '
+      'when it leaves the list', (tester) async {
+    await pump(tester);
+    Finder item(String g) => find.descendant(
+      of: find.byKey(const ValueKey('settings-outline')),
+      matching: find.bySemanticsLabel(RegExp('^$g')),
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: tester.getCenter(item('General')));
+    await mouse.moveTo(tester.getCenter(item('General')));
+    await tester.pump();
+    // General is open; Loudness, below it, is clicked.
+    expect(find.bySemanticsLabel('Appearance'), findsWidgets);
+    final at = tester.getCenter(item('Loudness').first);
+    final top = tester.getTopLeft(item('Loudness').first);
+    await mouse.moveTo(at);
+    await mouse.down(at);
+    await mouse.up();
+    await tester.pump(const Duration(milliseconds: 400));
+    // It did not move: General's sections stay while the mouse is here,
+    // Loudness's open under it.
+    expect(tester.getTopLeft(item('Loudness').first).dy, top.dy);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('settings-outline')),
+        matching: find.bySemanticsLabel('Appearance'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('settings-outline')),
+        matching: find.bySemanticsLabel('ReplayGain'),
+      ),
+      findsOneWidget,
+    );
+    // A section of the group left open goes to it.
+    await mouse.moveTo(
+      tester.getCenter(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('settings-outline')),
+              matching: find.bySemanticsLabel('Resume'),
+            )
+            .first,
+      ),
+    );
+    await mouse.down(
+      tester.getCenter(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('settings-outline')),
+              matching: find.bySemanticsLabel('Resume'),
+            )
+            .first,
+      ),
+    );
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(find.text('Resume from last position'), findsWidgets);
+    // Out of the list, the groups no longer current close.
+    await mouse.moveTo(const Offset(900, 450));
+    await tester.pump();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('settings-outline')),
+        matching: find.bySemanticsLabel('ReplayGain'),
+      ),
+      findsNothing,
+    );
     await end(tester);
   });
 
