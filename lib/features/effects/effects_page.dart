@@ -475,9 +475,15 @@ class _SignalChainViewState extends State<SignalChainView> {
             final width = math.min(c.maxWidth - 2 * gutter, Breakpoints.wide);
             final mode = _mode = RackMode.of(layout, width, c.maxHeight);
             // A phone has the board's page too.
+            // The board's three columns (the rack, the inspector, the
+            // meters) need 940 of the page, more with larger text: in a
+            // narrower window the split stands in for it.
+            final room =
+                c.maxWidth >= MediaQuery.textScalerOf(context).scale(940);
             final board = _board =
                 layout.isCompact ||
                 mode == RackMode.split &&
+                    room &&
                     layout.isPointer &&
                     TransportPresence.of(context);
             if (board) {

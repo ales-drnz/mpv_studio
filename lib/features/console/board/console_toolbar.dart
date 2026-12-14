@@ -188,7 +188,9 @@ class LogSearchBox extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) => ListenableBuilder(
         listenable: focus,
-        builder: (context, _) => _box(style, narrow: box.maxWidth < 200),
+        // Squeezed below its width, the box drops the step buttons:
+        // Enter and F3 step through the hits.
+        builder: (context, _) => _box(style, narrow: box.maxWidth < 312),
       ),
     );
   }

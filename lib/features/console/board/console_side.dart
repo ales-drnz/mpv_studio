@@ -54,30 +54,36 @@ class ConsoleSide extends StatelessWidget {
         Container(
           height: 48,
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(
-            spacing: 2,
-            children: [
-              _Tab(
-                glyph: Glyphs.book,
-                label: 'Reference',
-                on: tab == ConsoleSideTab.reference,
-                onTap: () => onTab(ConsoleSideTab.reference),
-              ),
-              _Tab(
-                glyph: Glyphs.history,
-                label: 'History',
-                count: history,
-                on: tab == ConsoleSideTab.history,
-                onTap: () => onTab(ConsoleSideTab.history),
-              ),
-              _Tab(
-                glyph: Glyphs.eye,
-                label: 'Watches',
-                count: watches,
-                on: tab == ConsoleSideTab.watches,
-                onTap: () => onTab(ConsoleSideTab.watches),
-              ),
-            ],
+          child: FittedBox(
+            // With larger text the tabs shrink to the panel rather than overflow it.
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 2,
+              children: [
+                _Tab(
+                  glyph: Glyphs.book,
+                  label: 'Reference',
+                  on: tab == ConsoleSideTab.reference,
+                  onTap: () => onTab(ConsoleSideTab.reference),
+                ),
+                _Tab(
+                  glyph: Glyphs.history,
+                  label: 'History',
+                  count: history,
+                  on: tab == ConsoleSideTab.history,
+                  onTap: () => onTab(ConsoleSideTab.history),
+                ),
+                _Tab(
+                  glyph: Glyphs.eye,
+                  label: 'Watches',
+                  count: watches,
+                  on: tab == ConsoleSideTab.watches,
+                  onTap: () => onTab(ConsoleSideTab.watches),
+                ),
+              ],
+            ),
           ),
         ),
         Container(height: 1, color: Tokens.line),

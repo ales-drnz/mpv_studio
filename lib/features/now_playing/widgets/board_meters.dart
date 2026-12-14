@@ -523,12 +523,19 @@ class _BoardSpectrumState extends State<BoardSpectrum> {
                       MeterReadout(
                         '${_hz(reading.$1)} · ${_minus(reading.$2)} dB',
                       ),
-                    const Spacer(),
-                    Text(
-                      'FFT ${spec.fftSize} · ${_fall(spec.releaseSmoothing)}',
-                      style: Tokens.numeric.copyWith(
-                        fontSize: 11,
-                        color: Tokens.fgFaint,
+                    // Right-aligned in the room left, the first to give way
+                    // in a narrow window.
+                    Expanded(
+                      child: Text(
+                        'FFT ${spec.fftSize} · ${_fall(spec.releaseSmoothing)}',
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: Tokens.numeric.copyWith(
+                          fontSize: 11,
+                          color: Tokens.fgFaint,
+                        ),
                       ),
                     ),
                     _SettingsButton(player: player),

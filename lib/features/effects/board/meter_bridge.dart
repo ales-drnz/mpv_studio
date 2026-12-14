@@ -63,8 +63,36 @@ class MeterBridge extends StatefulWidget {
 class _MeterBridgeState extends State<MeterBridge> {
   bool _file = true;
 
+  /// The bars' height: 206, less in a low window, down to 110.
+  double _bars = 206;
+
+  /// What the column holds besides the bars, at the text's size: the
+  /// bars give up what it lacks.
+  static const _rest = 414.0;
+
   @override
   Widget build(BuildContext context) {
+    if (widget.phone) return _build(context);
+    return LayoutBuilder(
+      builder: (context, c) {
+        final rest = MediaQuery.textScalerOf(context).scale(_rest);
+        _bars = c.hasBoundedHeight
+            ? (c.maxHeight - rest - 17).clamp(110, 206).toDouble()
+            : 206;
+        // Lower still, the column scrolls rather than overflow.
+        return SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: c.hasBoundedHeight ? c.maxHeight : 0,
+            ),
+            child: IntrinsicHeight(child: _build(context)),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _build(BuildContext context) {
     final r = widget.reading;
     final st = r?.shortTerm;
     final has = st != null && st > -70;
@@ -78,7 +106,7 @@ class _MeterBridgeState extends State<MeterBridge> {
     final meters = <Widget>[
       ExcludeSemantics(
         child: SizedBox(
-          height: 206 + 4 + 13,
+          height: _bars + 4 + 13,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -185,7 +213,7 @@ class _MeterBridgeState extends State<MeterBridge> {
       ],
     );
 
-    return Container(
+    final column = Container(
       width: widget.phone ? null : 216,
       padding: const EdgeInsets.all(12),
       decoration: ShapeDecoration(
@@ -263,6 +291,7 @@ class _MeterBridgeState extends State<MeterBridge> {
         ],
       ),
     );
+    return column;
   }
 
   TextStyle get _mono =>
@@ -283,7 +312,7 @@ class _MeterBridgeState extends State<MeterBridge> {
           : CrossAxisAlignment.center,
       spacing: 4,
       children: [
-        SizedBox(height: 206, width: bars.width, child: bars),
+        SizedBox(height: _bars, width: bars.width, child: bars),
         Padding(
           padding: EdgeInsets.only(left: labels ? 8 : 0),
           child: Text(

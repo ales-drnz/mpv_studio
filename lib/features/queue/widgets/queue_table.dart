@@ -452,7 +452,10 @@ class _QueueTableRowState extends State<QueueTableRow> {
         child: GestureDetector(
           onSecondaryTapUp: (d) => w.onMore(d.globalPosition),
           child: Container(
-            height: QueueTable.rowHeight,
+            // Taller with larger text: the title and the artist in it.
+            height: MediaQuery.textScalerOf(
+              context,
+            ).scale(QueueTable.rowHeight).clamp(QueueTable.rowHeight, 88),
             foregroundDecoration: w.lineAbove
                 ? _Hairline(Tokens.line, top: true)
                 : null,

@@ -537,8 +537,10 @@ class _SettingsBoardState extends State<SettingsBoard> {
             count: SettingsCatalog.all.length,
           ),
           const SizedBox(height: 10),
-          Row(
+          // Two lines rather than past the edge, with larger text.
+          Wrap(
             spacing: 6,
+            runSpacing: 6,
             children: [
               _FilterChip(
                 label: 'Modified',
@@ -680,21 +682,34 @@ class _SettingsBoardState extends State<SettingsBoard> {
                 style: Tokens.heading.copyWith(fontSize: 18),
               ),
               GlyphIcon(Glyphs.chevronRight, size: 16, color: Tokens.fgFaint),
+              // Narrow, the counts give way first, then the section.
               if (current != null)
-                Text(
-                  current,
-                  style: Tokens.body.copyWith(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: Tokens.fgDim,
+                Flexible(
+                  flex: 3,
+                  child: Text(
+                    current,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: Tokens.body.copyWith(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: Tokens.fgDim,
+                    ),
                   ),
                 ),
-              const Spacer(),
-              Text(
-                '${widget.group.sections.length} sections · $inGroup settings',
-                style: Tokens.body.copyWith(
-                  fontSize: 12.5,
-                  color: Tokens.fgFaint,
+              Expanded(
+                child: Text(
+                  '${widget.group.sections.length} sections · '
+                  '$inGroup settings',
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: Tokens.body.copyWith(
+                    fontSize: 12.5,
+                    color: Tokens.fgFaint,
+                  ),
                 ),
               ),
             ],

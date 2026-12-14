@@ -476,39 +476,44 @@ class KindTag extends StatelessWidget {
       ),
       StreamKind.file => (Tokens.fgFaint, Colors.transparent, Tokens.line2),
     };
-    return Align(
+    // A narrow cell, larger text: the tag shrinks to it.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
-      child: Container(
-        height: 20,
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        decoration: ShapeDecoration(
-          color: fill,
-          shape: Tokens.shape(
-            6,
-            side: BorderSide(
-              color: edge,
-              strokeAlign: BorderSide.strokeAlignInside,
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          height: 20,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          decoration: ShapeDecoration(
+            color: fill,
+            shape: Tokens.shape(
+              6,
+              side: BorderSide(
+                color: edge,
+                strokeAlign: BorderSide.strokeAlignInside,
+              ),
             ),
           ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 5,
-          children: [
-            if (kind == StreamKind.live)
-              Container(
-                width: 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: Tokens.red,
-                  shape: BoxShape.circle,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 5,
+            children: [
+              if (kind == StreamKind.live)
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: Tokens.red,
+                    shape: BoxShape.circle,
+                  ),
                 ),
+              Text(
+                kind.label,
+                style: Tokens.numeric.copyWith(fontSize: 11, color: fg),
               ),
-            Text(
-              kind.label,
-              style: Tokens.numeric.copyWith(fontSize: 11, color: fg),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

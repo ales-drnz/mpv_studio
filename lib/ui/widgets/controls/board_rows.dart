@@ -1491,105 +1491,113 @@ class BoardSegments<T> extends StatelessWidget {
     return Semantics(
       container: true,
       label: label,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 2,
-        children: [
-          for (final (i, (v, text)) in options.indexed)
-            Builder(
-              builder: (context) {
-                final on = v == selected;
-                final out = !on && (excluded?.call(v) ?? false);
-                final base = on
-                    ? Tokens.pill
-                    : connectedSegmentShape(
-                        first: i == 0,
-                        last: i == n - 1,
-                        outer: 16,
-                      );
-                final shape = out
-                    ? (base as OutlinedBorder).copyWith(
-                        side: BorderSide(
-                          color: Tokens.line2,
-                          strokeAlign: BorderSide.strokeAlignInside,
-                        ),
-                      )
-                    : base;
-                void tap() {
-                  if (onAlt != null && HardwareKeyboard.instance.isAltPressed) {
-                    onAlt!(v);
-                  } else {
-                    onPick(v);
+      child: FittedBox(
+        // Squeezed, the segments shrink rather than overflow.
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 2,
+          children: [
+            for (final (i, (v, text)) in options.indexed)
+              Builder(
+                builder: (context) {
+                  final on = v == selected;
+                  final out = !on && (excluded?.call(v) ?? false);
+                  final base = on
+                      ? Tokens.pill
+                      : connectedSegmentShape(
+                          first: i == 0,
+                          last: i == n - 1,
+                          outer: 16,
+                        );
+                  final shape = out
+                      ? (base as OutlinedBorder).copyWith(
+                          side: BorderSide(
+                            color: Tokens.line2,
+                            strokeAlign: BorderSide.strokeAlignInside,
+                          ),
+                        )
+                      : base;
+                  void tap() {
+                    if (onAlt != null &&
+                        HardwareKeyboard.instance.isAltPressed) {
+                      onAlt!(v);
+                    } else {
+                      onPick(v);
+                    }
                   }
-                }
 
-                final figure = count?.call(v);
-                final segment = Semantics(
-                  container: true,
-                  button: true,
-                  selected: on,
-                  label: figure == null ? text : '$text, $figure',
-                  excludeSemantics: true,
-                  onTap: enabled ? tap : null,
-                  child: Material(
-                    color: on
-                        ? Tokens.accent
-                        : out
-                        ? Colors.transparent
-                        : Tokens.tonal,
-                    shape: shape,
-                    child: InkWell(
-                      onTap: enabled ? tap : null,
-                      customBorder: shape,
-                      child: Container(
-                        height: 32,
-                        padding: rich
-                            ? EdgeInsets.only(
-                                left: i == 0 ? 12 : 9,
-                                right: i == n - 1 ? 12 : 9,
-                              )
-                            : const EdgeInsets.symmetric(horizontal: 12),
-                        alignment: Alignment.center,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: 6,
-                          children: [
-                            ?lead?.call(v, on),
-                            if (!(compact && lead != null))
-                              Text(
-                                text,
-                                style: Tokens.body.copyWith(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: on
-                                      ? Tokens.onAccent
-                                      : out
-                                      ? Tokens.fgFaint
-                                      : Tokens.onTonal,
+                  final figure = count?.call(v);
+                  final segment = Semantics(
+                    container: true,
+                    button: true,
+                    selected: on,
+                    label: figure == null ? text : '$text, $figure',
+                    excludeSemantics: true,
+                    onTap: enabled ? tap : null,
+                    child: Material(
+                      color: on
+                          ? Tokens.accent
+                          : out
+                          ? Colors.transparent
+                          : Tokens.tonal,
+                      shape: shape,
+                      child: InkWell(
+                        onTap: enabled ? tap : null,
+                        customBorder: shape,
+                        child: Container(
+                          height: 32,
+                          padding: rich
+                              ? EdgeInsets.only(
+                                  left: i == 0 ? 12 : 9,
+                                  right: i == n - 1 ? 12 : 9,
+                                )
+                              : const EdgeInsets.symmetric(horizontal: 12),
+                          alignment: Alignment.center,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 6,
+                            children: [
+                              ?lead?.call(v, on),
+                              if (!(compact && lead != null))
+                                Text(
+                                  text,
+                                  style: Tokens.body.copyWith(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: on
+                                        ? Tokens.onAccent
+                                        : out
+                                        ? Tokens.fgFaint
+                                        : Tokens.onTonal,
+                                  ),
                                 ),
-                              ),
-                            if (figure != null)
-                              Text(
-                                figure,
-                                style: Tokens.numeric.copyWith(
-                                  fontSize: 11.5,
-                                  color: on
-                                      ? Tokens.onAccent.withValues(alpha: 0.75)
-                                      : Tokens.fgDim,
+                              if (figure != null)
+                                Text(
+                                  figure,
+                                  style: Tokens.numeric.copyWith(
+                                    fontSize: 11.5,
+                                    color: on
+                                        ? Tokens.onAccent.withValues(
+                                            alpha: 0.75,
+                                          )
+                                        : Tokens.fgDim,
+                                  ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                );
-                return compact && lead != null
-                    ? Tooltip(message: text, child: segment)
-                    : segment;
-              },
-            ),
-        ],
+                  );
+                  return compact && lead != null
+                      ? Tooltip(message: text, child: segment)
+                      : segment;
+                },
+              ),
+          ],
+        ),
       ),
     );
   }

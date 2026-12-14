@@ -733,7 +733,29 @@ extension _Board on _ConsoleViewState {
   }
 
   Widget _toolbar(_BoardModel model, bool sideOn, double width) {
-    return Container(
+    // A narrow page gives the search a line of its own under the bar,
+    // where it has the room to be typed in.
+    final lowSearch = width < 900;
+    final search = LogSearchBox(
+      controller: _search,
+      focus: _searchFocus,
+      search: _find,
+      current: model.hit,
+      total: model.matches.length,
+      onPrevious: () => _step(-1),
+      onNext: () => _step(1),
+      onCase: () => _update(() {
+        _find = _find.copyWith(caseSensitive: !_find.caseSensitive);
+        _hit = 0;
+        _hitOn = null;
+      }),
+      onRegex: () => _update(() {
+        _find = _find.copyWith(regex: !_find.regex);
+        _hit = 0;
+        _hitOn = null;
+      }),
+    );
+    final bar = Container(
       height: 56,
       padding: const EdgeInsets.only(left: 24, right: 12),
       child: Row(
@@ -767,29 +789,7 @@ extension _Board on _ConsoleViewState {
                   onPick: _pickLevel,
                   onOnly: _pickOnly,
                 ),
-                Flexible(
-                  child: LogSearchBox(
-                    controller: _search,
-                    focus: _searchFocus,
-                    search: _find,
-                    current: model.hit,
-                    total: model.matches.length,
-                    onPrevious: () => _step(-1),
-                    onNext: () => _step(1),
-                    onCase: () => _update(() {
-                      _find = _find.copyWith(
-                        caseSensitive: !_find.caseSensitive,
-                      );
-                      _hit = 0;
-                      _hitOn = null;
-                    }),
-                    onRegex: () => _update(() {
-                      _find = _find.copyWith(regex: !_find.regex);
-                      _hit = 0;
-                      _hitOn = null;
-                    }),
-                  ),
-                ),
+                if (!lowSearch) Flexible(child: search),
                 ModuleChip(
                   modules: _moduleNames(),
                   shown: _modules,
@@ -814,6 +814,17 @@ extension _Board on _ConsoleViewState {
           ),
         ],
       ),
+    );
+    if (!lowSearch) return bar;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        bar,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 12, 10),
+          child: Align(alignment: Alignment.centerLeft, child: search),
+        ),
+      ],
     );
   }
 

@@ -112,32 +112,38 @@ class _LabSideState extends State<LabSide> {
           Container(
             height: 48,
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              spacing: 2,
-              children: [
-                LabPanelTab(
-                  glyph: Glyphs.eye,
-                  label: 'Probe',
-                  on: widget.tab == LabSideTab.probe,
-                  onTap: () => widget.onTab(LabSideTab.probe),
-                ),
-                LabPanelTab(
-                  glyph: Glyphs.book,
-                  label: 'Chapters',
-                  count: playing && chapters.isNotEmpty
-                      ? '${chapters.length}'
-                      : '—',
-                  on: widget.tab == LabSideTab.chapters,
-                  onTap: () => widget.onTab(LabSideTab.chapters),
-                ),
-                LabPanelTab(
-                  glyph: Glyphs.history,
-                  label: 'Recent',
-                  count: '${widget.recent.entries.length}',
-                  on: widget.tab == LabSideTab.recent,
-                  onTap: () => widget.onTab(LabSideTab.recent),
-                ),
-              ],
+            child: FittedBox(
+              // With larger text the tabs shrink to the panel rather than overflow it.
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 2,
+                children: [
+                  LabPanelTab(
+                    glyph: Glyphs.eye,
+                    label: 'Probe',
+                    on: widget.tab == LabSideTab.probe,
+                    onTap: () => widget.onTab(LabSideTab.probe),
+                  ),
+                  LabPanelTab(
+                    glyph: Glyphs.book,
+                    label: 'Chapters',
+                    count: playing && chapters.isNotEmpty
+                        ? '${chapters.length}'
+                        : '—',
+                    on: widget.tab == LabSideTab.chapters,
+                    onTap: () => widget.onTab(LabSideTab.chapters),
+                  ),
+                  LabPanelTab(
+                    glyph: Glyphs.history,
+                    label: 'Recent',
+                    count: '${widget.recent.entries.length}',
+                    on: widget.tab == LabSideTab.recent,
+                    onTap: () => widget.onTab(LabSideTab.recent),
+                  ),
+                ],
+              ),
             ),
           ),
           Container(height: 1, color: Tokens.line),
