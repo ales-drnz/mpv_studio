@@ -50,7 +50,7 @@ class CacheView extends StatelessWidget {
                 'playhead',
             excludeSemantics: true,
             child: SizedBox(
-              height: 112,
+              height: CacheBarPainter.heightFor(geometry),
               child: CustomPaint(
                 painter: CacheBarPainter(
                   scaler: chartTextScaler(context),

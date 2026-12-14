@@ -378,4 +378,22 @@ void main() {
       }
     });
   }
+
+  testWidgets('one stage: no lone page dot; no settings, a note', (
+    tester,
+  ) async {
+    engine = FakeEngine([const EarwaxEffect()]);
+    await pumpRack(
+      tester,
+      engine,
+      size: const Size(412, 915),
+      input: InputMode.touch,
+      padding: phoneInsets(const Size(412, 915)),
+    );
+    await tester.tap(find.text('earwax'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Stage 1 of 1'), findsNothing);
+    final note = tester.getRect(find.textContaining('has no settings'));
+    expect(note.center.dx, moreOrLessEquals(206, epsilon: 1));
+  });
 }

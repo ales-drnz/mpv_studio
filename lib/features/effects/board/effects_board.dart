@@ -1227,7 +1227,8 @@ class _EffectsBoardState extends State<EffectsBoard> {
                   ],
                 ),
               ),
-              _PageDots(count: shown.length, at: i),
+              // One stage has no pages to show: no lone dot at the edge.
+              if (shown.length > 1) _PageDots(count: shown.length, at: i),
             ],
           ),
         ),

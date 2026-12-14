@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -128,10 +129,14 @@ void main() {
     var chain = <AudioEffect>[];
     var bypass = false;
 
-    Future<void> pump(WidgetTester tester) async {
+    Future<void> pump(
+      WidgetTester tester, {
+      Size size = const Size(1440, 900),
+      PlayerState state = playing,
+    }) async {
       chain = [];
       bypass = false;
-      player = FakePlayer(playing);
+      player = FakePlayer(state);
       session = EngineSession(
         player,
         clock: () => ClockStopwatch(() => tester.binding.clock.now()),
@@ -152,7 +157,7 @@ void main() {
             bypassed: () => bypass,
           ),
         ),
-        size: const Size(1440, 900),
+        size: size,
       );
     }
 
@@ -266,6 +271,64 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Prefetch settings'));
       await tester.tap(find.bySemanticsLabel('Open Effects'));
       expect(opened, ['device', 'prefetch', 'effects']);
+      await end(tester);
+    });
+
+    testWidgets('the prefetch link keeps to the end beside the next track', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        state: playing.copyWith(
+          playback: const PlaybackState(
+            playlist: Playlist([
+              Media('/music/a.flac'),
+              Media('/music/b.flac'),
+            ], index: 0),
+          ),
+        ),
+      );
+      expect(find.textContaining('Next: '), findsOneWidget);
+      final link = tester.getRect(find.bySemanticsLabel('Prefetch settings'));
+      // The link ends at the card's far side, under the window buttons,
+      // not in the middle of the card.
+      final windows = tester.getRect(find.text('10 min'));
+      expect(link.right, moreOrLessEquals(windows.right, epsilon: 24));
+      await end(tester);
+    });
+
+    testWidgets('a narrow window: the figures and steps take two rows', (
+      tester,
+    ) async {
+      await pump(tester, size: const Size(1000, 900));
+      final source = tester.getRect(find.text('Source'));
+      final volume = tester.getRect(find.text('Volume'));
+      final output = tester.getRect(find.text('Output'));
+      // Volume starts the second row, under Source.
+      expect(volume.top, greaterThan(source.bottom + 60));
+      expect(volume.left, moreOrLessEquals(source.left, epsilon: 1));
+      expect(output.top, moreOrLessEquals(volume.top, epsilon: 1));
+      // The names read whole: each label as wide as its text.
+      for (final name in ['Filter chain', 'Resampler', 'Decoder']) {
+        final t = tester.renderObject<RenderParagraph>(find.text(name));
+        expect(t.didExceedMaxLines, isFalse, reason: name);
+      }
+      final rate = tester.getRect(find.text('Output rate'));
+      final runs = tester.getRect(find.text('Underruns'));
+      expect(runs.top, greaterThan(rate.bottom + 40));
+      expect(tester.takeException(), isNull);
+      await end(tester);
+    });
+
+    testWidgets('a wide window keeps one row of each', (tester) async {
+      await pump(tester);
+      final source = tester.getRect(find.text('Source'));
+      final volume = tester.getRect(find.text('Volume'));
+      expect(volume.top, moreOrLessEquals(source.top, epsilon: 1));
+      expect(
+        tester.getRect(find.text('Underruns')).top,
+        moreOrLessEquals(tester.getRect(find.text('Output rate')).top),
+      );
       await end(tester);
     });
   });

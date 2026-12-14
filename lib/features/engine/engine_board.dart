@@ -66,6 +66,14 @@ class EngineBoard extends StatefulWidget {
   /// The narrowest the board lays out, at the normal text size.
   static const double minWidth = 740;
 
+  /// Below this body width, at the normal text size, the figures and the
+  /// signal path each take two rows.
+  static const double twoRowWidth = 1100;
+
+  /// The height the second rows add: a row of figures and one of steps,
+  /// each with its gap.
+  static const double secondRows = 88 + 8 + 138 + 8;
+
   /// Whether the Engine page shows the board in [width]: on a desktop
   /// with a pointer and the transport bar, in a window wide enough for
   /// its columns at the text size; else the panel stands in for it.
@@ -228,15 +236,21 @@ class _EngineBoardState extends State<EngineBoard> {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, c) {
+                  final scale = MediaQuery.textScalerOf(context).scale;
+                  // A narrow window (about 1000 wide with the sidebar): the
+                  // figures and the steps of the path take two rows, so
+                  // their names and values are not cut to a letter.
+                  final narrow = c.maxWidth < scale(EngineBoard.twoRowWidth);
                   final body = Padding(
                     padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _Kpis(frame: f),
+                        _Kpis(frame: f, narrow: narrow),
                         const SizedBox(height: 8),
                         _PathCard(
                           path: path,
+                          narrow: narrow,
                           onSetting: widget.onSetting,
                           onLink: widget.onLink,
                         ),
@@ -269,9 +283,10 @@ class _EngineBoardState extends State<EngineBoard> {
                   );
                   // A low window: the page scrolls, the cards keep the
                   // height they need.
-                  final least = MediaQuery.textScalerOf(
-                    context,
-                  ).scale(EngineBoard.minBodyHeight);
+                  final least = scale(
+                    EngineBoard.minBodyHeight +
+                        (narrow ? EngineBoard.secondRows : 0),
+                  );
                   if (c.maxHeight >= least) return body;
                   return SingleChildScrollView(
                     child: SizedBox(height: least, child: body),
@@ -765,9 +780,17 @@ Widget _heading(String text) => Semantics(
 );
 
 class _PathCard extends StatelessWidget {
-  const _PathCard({required this.path, this.onSetting, this.onLink});
+  const _PathCard({
+    required this.path,
+    this.narrow = false,
+    this.onSetting,
+    this.onLink,
+  });
 
   final SignalPath path;
+
+  /// Two rows of steps, three in each.
+  final bool narrow;
   final ValueChanged<String>? onSetting;
   final ValueChanged<EngineLink>? onLink;
 
@@ -784,6 +807,11 @@ class _PathCard extends StatelessWidget {
         ),
       ],
     );
+    final nodes = path.nodes;
+    final half = (nodes.length + 1) ~/ 2;
+    final rows = narrow && nodes.length > 3
+        ? [nodes.sublist(0, half), nodes.sublist(half)]
+        : [nodes];
     return _Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -803,38 +831,41 @@ class _PathCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          SizedBox(
-            // Taller with larger text, so the lines of a step still fit.
-            height: MediaQuery.textScalerOf(context).scale(138),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (i, n) in path.nodes.indexed) ...[
-                  if (i > 0)
-                    SizedBox(
-                      width: 28,
-                      child: Center(
-                        child: GlyphIcon(
-                          Glyphs.arrowRight,
-                          size: 18,
-                          color: Tokens.fgFaint,
+          for (final (r, row) in rows.indexed) ...[
+            if (r > 0) const SizedBox(height: Tokens.s8),
+            SizedBox(
+              // Taller with larger text, so the lines of a step still fit.
+              height: MediaQuery.textScalerOf(context).scale(138),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (i, n) in row.indexed) ...[
+                    if (i > 0)
+                      SizedBox(
+                        width: 28,
+                        child: Center(
+                          child: GlyphIcon(
+                            Glyphs.arrowRight,
+                            size: 18,
+                            color: Tokens.fgFaint,
+                          ),
                         ),
                       ),
+                    Expanded(
+                      child: _Node(
+                        node: n,
+                        onTap: n.setting != null
+                            ? () => onSetting?.call(n.setting!)
+                            : n.link != null
+                            ? () => onLink?.call(n.link!)
+                            : null,
+                      ),
                     ),
-                  Expanded(
-                    child: _Node(
-                      node: n,
-                      onTap: n.setting != null
-                          ? () => onSetting?.call(n.setting!)
-                          : n.link != null
-                          ? () => onLink?.call(n.link!)
-                          : null,
-                    ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -984,9 +1015,12 @@ class _Node extends StatelessWidget {
 // ---- Figures ----------------------------------------------------------
 
 class _Kpis extends StatelessWidget {
-  const _Kpis({required this.frame});
+  const _Kpis({required this.frame, this.narrow = false});
 
   final _Frame frame;
+
+  /// Two rows of figures, three over two.
+  final bool narrow;
 
   @override
   Widget build(BuildContext context) {
@@ -1015,58 +1049,62 @@ class _Kpis extends StatelessWidget {
         : f.underruns < 5
         ? Tokens.amber
         : Tokens.red;
-    return SizedBox(
-      height: MediaQuery.textScalerOf(context).scale(88),
-      child: Row(
-        spacing: 8,
-        children: [
-          _Kpi(
-            glyph: Glyphs.speaker,
-            label: 'Output rate',
-            value: _k(rate),
-            unit: 'kHz',
-            sub: [
-              _fmt(out.format),
-              if (out.channelCount != null) '${out.channelCount} ch',
-              if (src.sampleRate != null && src.sampleRate != rate)
-                'from ${_k(src.sampleRate)} kHz',
-            ].join(' · '),
-          ),
-          _Kpi(
-            glyph: Glyphs.clock,
-            label: 'Output buffer',
-            value: '${buffer.inMilliseconds}',
-            unit: 'ms',
-            sub: smp == null ? 'audio-buffer' : 'AO buffer $smp smp',
-          ),
-          _Kpi(
-            glyph: Glyphs.buffer,
-            label: 'Buffer ahead',
-            value: ahead.toStringAsFixed(1),
-            unit: 's',
-            sub:
-                'target ${secondsOf(s.settings.demuxer.readahead).round()} s'
-                ' · demuxer',
-            spark: [for (final x in recent) x.ahead],
-          ),
-          _Kpi(
-            glyph: Glyphs.pulse,
-            label: 'Underruns',
-            value: '${f.underruns}',
-            valueColor: stallColor,
-            dot: stallColor,
-            sub: 'session ${_uptime(f.uptime)}',
-          ),
-          _Kpi(
-            glyph: Glyphs.chip,
-            label: 'CPU',
-            value: f.cpu == null ? Tokens.noValue : f.cpu!.toStringAsFixed(1),
-            unit: f.cpu == null ? null : '%',
-            sub: cores == null ? 'the app' : 'the app · $cores cores',
-            spark: [for (final x in recent) ?x.cpu],
-          ),
-        ],
+    final kpis = <Widget>[
+      _Kpi(
+        glyph: Glyphs.speaker,
+        label: 'Output rate',
+        value: _k(rate),
+        unit: 'kHz',
+        sub: [
+          _fmt(out.format),
+          if (out.channelCount != null) '${out.channelCount} ch',
+          if (src.sampleRate != null && src.sampleRate != rate)
+            'from ${_k(src.sampleRate)} kHz',
+        ].join(' · '),
       ),
+      _Kpi(
+        glyph: Glyphs.clock,
+        label: 'Output buffer',
+        value: '${buffer.inMilliseconds}',
+        unit: 'ms',
+        sub: smp == null ? 'audio-buffer' : 'AO buffer $smp smp',
+      ),
+      _Kpi(
+        glyph: Glyphs.buffer,
+        label: 'Buffer ahead',
+        value: ahead.toStringAsFixed(1),
+        unit: 's',
+        sub:
+            'target ${secondsOf(s.settings.demuxer.readahead).round()} s'
+            ' · demuxer',
+        spark: [for (final x in recent) x.ahead],
+      ),
+      _Kpi(
+        glyph: Glyphs.pulse,
+        label: 'Underruns',
+        value: '${f.underruns}',
+        valueColor: stallColor,
+        dot: stallColor,
+        sub: 'session ${_uptime(f.uptime)}',
+      ),
+      _Kpi(
+        glyph: Glyphs.chip,
+        label: 'CPU',
+        value: f.cpu == null ? Tokens.noValue : f.cpu!.toStringAsFixed(1),
+        unit: f.cpu == null ? null : '%',
+        sub: cores == null ? 'the app' : 'the app · $cores cores',
+        spark: [for (final x in recent) ?x.cpu],
+      ),
+    ];
+    final height = MediaQuery.textScalerOf(context).scale(88);
+    Widget row(List<Widget> cards) => SizedBox(
+      height: height,
+      child: Row(spacing: 8, children: cards),
+    );
+    if (!narrow) return row(kpis);
+    return Column(
+      spacing: 8,
+      children: [row(kpis.sublist(0, 3)), row(kpis.sublist(3))],
     );
   }
 }
@@ -1379,8 +1417,10 @@ class _BuffersCard extends StatelessWidget {
             children: [
               if (lastChange != null)
                 Text('track change ${ago(lastChange)} ago', style: fxCap()),
+              // The next track takes the room between; without it the
+              // link still keeps to the end.
               if (next != null)
-                Flexible(
+                Expanded(
                   child: Text(
                     'Next: ${titleOf(next)}'
                     '${stringExtra(next, 'artist') == null ? '' : ' · ${stringExtra(next, 'artist')}'}',
@@ -1388,8 +1428,9 @@ class _BuffersCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: fxCap(),
                   ),
-                ),
-              const Spacer(),
+                )
+              else
+                const Spacer(),
               _LinkText(
                 label: 'Prefetch settings',
                 glyph: Glyphs.gear,

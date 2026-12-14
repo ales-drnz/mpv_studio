@@ -93,6 +93,12 @@ class CacheBarPainter extends CustomPainter {
   static const double _top = 18;
   static const double _barH = 44;
 
+  /// The height the painter needs for [g]: the bar, and under it the
+  /// behind and ahead brackets and the cache-secs label when there are
+  /// any. A local file has neither, so no empty band under the bar.
+  static double heightFor(CacheGeometry g) =>
+      g.current != null || g.cacheSecs != null ? 112 : _top + _barH + 8;
+
   @override
   void paint(Canvas canvas, Size size) {
     final g = geometry;
