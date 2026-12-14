@@ -984,8 +984,48 @@ class BoardToolbar extends StatelessWidget {
   /// and the account take a line, the search and the rest the next.
   static const double oneLine = 800;
 
+  static final _title = Tokens.heading.copyWith(
+    fontSize: 20,
+    fontWeight: FontWeight.w600,
+  );
+
+  /// Each crumb's width as written.
+  List<double> _widths(BuildContext context, TextStyle up) {
+    final scaler = MediaQuery.textScalerOf(context);
+    return [
+      for (final (i, c) in crumbs.indexed)
+        () {
+          final p = TextPainter(
+            text: TextSpan(
+              text: c,
+              style: i == crumbs.length - 1 ? _title : up,
+            ),
+            textDirection: TextDirection.ltr,
+            textScaler: scaler,
+            maxLines: 1,
+          )..layout();
+          final w = p.width;
+          p.dispose();
+          return w;
+        }(),
+    ];
+  }
+
   Widget _bar(double width, TextStyle up) {
-    final crumbRow = Row(
+    final crumbRow = Builder(
+      builder: (context) => _crumbs(up, _widths(context, up)),
+    );
+    return _layout(width, crumbRow);
+  }
+
+  /// The crumbs share the room as their text does: a row's loose flexes
+  /// share it equally, which cut "Albums" beside a short "Jellyfin" though
+  /// both fit. Weighted by width, each is whole when all fit and each
+  /// gives way as much as the others when they do not.
+  Widget _crumbs(TextStyle up, List<double> widths) {
+    Widget give(int i, Widget child) =>
+        Flexible(flex: math.max(1, (widths[i] * 10).round()), child: child);
+    return Row(
       spacing: 4,
       children: [
         for (final (i, c) in crumbs.indexed) ...[
@@ -994,8 +1034,9 @@ class BoardToolbar extends StatelessWidget {
           // Every crumb gives way on a narrow pane, the last
           // one too, each with an ellipsis.
           if (i < crumbs.length - 1)
-            Flexible(
-              child: i == crumbs.length - 2 && onBack != null
+            give(
+              i,
+              i == crumbs.length - 2 && onBack != null
                   ? InkWell(
                       onTap: onBack,
                       customBorder: Tokens.shape(Tokens.rXs),
@@ -1014,17 +1055,15 @@ class BoardToolbar extends StatelessWidget {
                     ),
             )
           else
-            Flexible(
-              child: Semantics(
+            give(
+              i,
+              Semantics(
                 header: true,
                 child: Text(
                   c,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Tokens.heading.copyWith(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: _title,
                 ),
               ),
             ),
@@ -1043,6 +1082,9 @@ class BoardToolbar extends StatelessWidget {
           ),
       ],
     );
+  }
+
+  Widget _layout(double width, Widget crumbRow) {
     Widget searchBox(double? searchWidth) => Container(
       width: searchWidth,
       height: 36,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/stream/library/server_board.dart';
 
@@ -83,6 +84,45 @@ void main() {
       ),
       size: const Size(1000, 600),
     );
+    expectNoOverflow(tester);
+  });
+
+  testWidgets('crumbs that fit are written whole, the title too', (
+    tester,
+  ) async {
+    final search = TextEditingController();
+    addTearDown(search.dispose);
+    await pumpStudio(
+      tester,
+      Scaffold(
+        body: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 840,
+            child: BoardToolbar(
+              crumbs: const ['Jellyfin', 'Albums'],
+              count: 15,
+              search: search,
+              searchHint: 'Search home-server',
+              onSearch: (_) {},
+              // The sort, the views and the account: a 176 wide row for
+              // crumbs 170 wide, which equal shares cut.
+              trailing: const [SizedBox(width: 400, height: 36)],
+            ),
+          ),
+        ),
+      ),
+      size: const Size(1000, 600),
+    );
+    for (final crumb in ['Jellyfin', 'Albums']) {
+      expect(
+        tester
+            .renderObject<RenderParagraph>(find.text(crumb))
+            .didExceedMaxLines,
+        isFalse,
+        reason: crumb,
+      );
+    }
     expectNoOverflow(tester);
   });
 }
