@@ -264,6 +264,20 @@ void main() {
       expect(find.textContaining('after the playing one'), findsNothing);
     });
 
+    testWidgets('Find in queue draws no ring inside its pill', (tester) async {
+      await pump(tester);
+      await tester.tap(find.text('Find in queue'));
+      await tester.pump();
+      final field = tester.widget<InputDecorator>(
+        find.ancestor(
+          of: find.text('Find in queue'),
+          matching: find.byType(InputDecorator),
+        ),
+      );
+      expect(field.isFocused, isTrue);
+      expect(field.decoration.focusedBorder, InputBorder.none);
+    });
+
     testWidgets('Find in queue keeps the rows that match', (tester) async {
       await pump(tester);
       await tester.enterText(find.byType(TextField).first, 'song 1');

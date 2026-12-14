@@ -294,4 +294,40 @@ void main() {
     expect(find.byType(LibraryBoard), findsOneWidget);
     expect(find.byType(PhoneSearchBar), findsOneWidget);
   });
+
+  testWidgets('the sign in sits inset as the row of sources above it', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.text('Plex'));
+    await tester.pumpAndSettle();
+    final chip = tester.getRect(find.byType(PhoneSourceChip).first);
+    final card = tester.getRect(
+      find
+          .ancestor(
+            of: find.text('Connect to Plex'),
+            matching: find.byType(ConstrainedBox),
+          )
+          .first,
+    );
+    expect(chip.left, 16);
+    expect(card.left, chip.left);
+    expect(card.right, 412 - 16);
+  });
+
+  testWidgets('the search pill draws no ring of its own inside it', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.text('Search library'));
+    await tester.pump();
+    final field = tester.widget<InputDecorator>(
+      find.descendant(
+        of: find.byType(PhoneSearchBar),
+        matching: find.byType(InputDecorator),
+      ),
+    );
+    expect(field.isFocused, isTrue);
+    expect(field.decoration.focusedBorder, InputBorder.none);
+  });
 }

@@ -1057,13 +1057,18 @@ class BoardToolbar extends StatelessWidget {
               controller: search,
               onChanged: onSearch,
               style: Tokens.body.copyWith(fontSize: 13),
-              decoration: InputDecoration.collapsed(
-                hintText: searchHint,
-                hintStyle: Tokens.body.copyWith(
-                  fontSize: 13,
-                  color: Tokens.fgFaint,
-                ),
-              ),
+              decoration:
+                  InputDecoration.collapsed(
+                    hintText: searchHint,
+                    hintStyle: Tokens.body.copyWith(
+                      fontSize: 13,
+                      color: Tokens.fgFaint,
+                    ),
+                  ).copyWith(
+                    // Not the theme's focus ring: the box is the field.
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
             ),
           ),
         ],

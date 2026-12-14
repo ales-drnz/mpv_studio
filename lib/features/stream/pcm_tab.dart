@@ -494,6 +494,9 @@ class _Knob extends StatelessWidget {
       fontWeight: FontWeight.w400,
       color: Tokens.fgFaint,
     );
+    // One line height whatever the glyphs ("−48" takes its minus from
+    // another face, a line taller): the two cards stand level, as tall.
+    final line = StrutStyle.fromTextStyle(faint, forceStrutHeight: true);
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: ShapeDecoration(
@@ -532,9 +535,9 @@ class _Knob extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(ends.$1, style: faint),
-              Text(ends.$2, style: faint),
-              Text(ends.$3, style: faint),
+              Text(ends.$1, style: faint, strutStyle: line),
+              Text(ends.$2, style: faint, strutStyle: line),
+              Text(ends.$3, style: faint, strutStyle: line),
             ],
           ),
         ],

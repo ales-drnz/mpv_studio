@@ -173,14 +173,19 @@ class _LabUrlFieldState extends State<LabUrlField> {
                 fontWeight: FontWeight.w400,
                 color: Tokens.fg,
               ),
-              decoration: InputDecoration.collapsed(
-                hintText: widget.hint,
-                hintStyle: Tokens.numeric.copyWith(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w400,
-                  color: Tokens.fgFaint,
-                ),
-              ),
+              decoration:
+                  InputDecoration.collapsed(
+                    hintText: widget.hint,
+                    hintStyle: Tokens.numeric.copyWith(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w400,
+                      color: Tokens.fgFaint,
+                    ),
+                  ).copyWith(
+                    // Not the theme's focus ring: the box is the field.
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
             ),
           ),
           if (empty && widget.shortcut && !focused)

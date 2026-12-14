@@ -13,6 +13,7 @@ import '../favorites_controller.dart';
 import '../lab_tab.dart' show UrlEntry;
 import '../media_server.dart';
 import '../stream_actions.dart';
+import '../widgets/stream_form.dart' show CentredSignIn;
 import 'phone_library.dart';
 import 'server_board.dart';
 import 'server_library_tab.dart';
@@ -187,29 +188,34 @@ class _LibraryBoardState extends State<LibraryBoard> {
     final server = _serverOf(_source);
     if (server != null) {
       final state = _states[_source]!;
-      return ServerLibraryTab(
-        key: ValueKey(_source),
-        server: server,
-        actions: widget.actions,
-        favorites: widget.favorites,
-        onSession: (_) {
-          state.restart();
-          setState(() {});
-        },
-        browser: (signOut, expired) => ServerBoard(
+      // A signed-out server's panel holds only its sign in: centred there.
+      return CentredSignIn(
+        child: ServerLibraryTab(
+          key: ValueKey(_source),
           server: server,
-          state: state,
           actions: widget.actions,
           favorites: widget.favorites,
-          view: _views[_source]!,
-          phone: _phone,
-          sources: _phone ? _phoneSources() : null,
-          onView: (v) => _open(_source, v),
-          onSignOut: signOut,
-          onSessionExpired: expired,
-          onManage: widget.onManage == null
-              ? null
-              : () => widget.onManage!(server),
+          // The card off the page's sides, as the row of sources above it.
+          signInPadding: EdgeInsets.symmetric(horizontal: _side),
+          onSession: (_) {
+            state.restart();
+            setState(() {});
+          },
+          browser: (signOut, expired) => ServerBoard(
+            server: server,
+            state: state,
+            actions: widget.actions,
+            favorites: widget.favorites,
+            view: _views[_source]!,
+            phone: _phone,
+            sources: _phone ? _phoneSources() : null,
+            onView: (v) => _open(_source, v),
+            onSignOut: signOut,
+            onSessionExpired: expired,
+            onManage: widget.onManage == null
+                ? null
+                : () => widget.onManage!(server),
+          ),
         ),
       );
     }
@@ -217,15 +223,20 @@ class _LibraryBoardState extends State<LibraryBoard> {
       // The share's browser inset as the URL page is, off the divider.
       LibrarySource.samba => Padding(
         padding: EdgeInsets.fromLTRB(_side, 12, _side, 0),
-        child: widget.samba,
+        child: CentredSignIn(child: widget.samba),
       ),
       _ => SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(_side, 20, _side, 24),
+        padding: EdgeInsets.fromLTRB(_side, _phone ? 20 : 0, _side, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
+            // On a desktop, in a head as high as a server's toolbar: the
+            // title level with "Sources" and the field with its filters.
+            Container(
+              height: _phone ? null : 64,
+              alignment: AlignmentDirectional.centerStart,
+              padding: EdgeInsets.only(bottom: _phone ? 16 : 0),
+              margin: EdgeInsets.only(bottom: _phone ? 0 : 4),
               child: Semantics(
                 header: true,
                 child: Text(

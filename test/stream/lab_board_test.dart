@@ -711,4 +711,44 @@ void main() {
       );
     }, skip: skipGoldens);
   }
+
+  testWidgets('the URL and find fields draw only their own box', (
+    tester,
+  ) async {
+    await pump(tester);
+    for (final type in [LabUrlField, LabFindField]) {
+      final input = find.descendant(
+        of: find.byType(type),
+        matching: find.byType(EditableText),
+      );
+      await tester.tap(input);
+      await tester.pump();
+      final field = tester.widget<InputDecorator>(
+        find.descendant(
+          of: find.byType(type),
+          matching: find.byType(InputDecorator),
+        ),
+      );
+      expect(field.isFocused, isTrue, reason: '$type');
+      expect(field.decoration.focusedBorder, InputBorder.none);
+    }
+  });
+
+  testWidgets('Live PCM: Frequency and Level stand level, as tall', (
+    tester,
+  ) async {
+    await pump(tester, tab: StreamTab.pcm);
+    Rect card(String name) => tester.getRect(
+      find
+          .ancestor(of: find.text(name), matching: find.byType(Container))
+          .first,
+    );
+    final f = card('Frequency'), l = card('Level');
+    expect(l.top, f.top);
+    expect(l.height, f.height);
+    expect(
+      tester.getTopLeft(find.text('Level')).dy,
+      tester.getTopLeft(find.text('Frequency')).dy,
+    );
+  });
 }
