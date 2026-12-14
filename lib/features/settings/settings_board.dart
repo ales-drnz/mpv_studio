@@ -17,6 +17,7 @@ import '../../ui/tokens.dart';
 import '../../ui/undo.dart';
 import '../../ui/widgets/controls/board_rows.dart';
 import '../../ui/widgets/controls/phone_rows.dart';
+import '../../ui/widgets/empty_state.dart';
 import '../../ui/widgets/focus_ring.dart';
 import 'licenses_panel.dart';
 import 'setting_anchor.dart';
@@ -721,6 +722,42 @@ class _SettingsBoardState extends State<SettingsBoard> {
     return p == TargetPlatform.macOS || p == TargetPlatform.iOS;
   }
 
+  /// What the search and the filters say when they leave no setting: the
+  /// app's empty state, its words after what emptied the list.
+  Widget _noResults({bool scrolls = true, EdgeInsetsGeometry? padding}) {
+    final (icon, title, message) = _q.isNotEmpty
+        ? (
+            Icons.search_off_rounded,
+            'No setting matches',
+            _modifiedOnly || _restartOnly
+                ? 'Nothing the filters keep matches "$_q".'
+                : 'Nothing in Settings matches "$_q".',
+          )
+        : _restartOnly
+        ? (
+            Icons.restart_alt_rounded,
+            'Nothing waits for a restart',
+            'Every change so far already applies.',
+          )
+        : (
+            Icons.tune_rounded,
+            'No setting changed',
+            'Every setting is at its default.',
+          );
+    return Semantics(
+      liveRegion: true,
+      child: EmptyState(
+        key: const ValueKey('settings-no-results'),
+        compact: true,
+        scrolls: scrolls,
+        padding: padding,
+        icon: icon,
+        title: title,
+        message: message,
+      ),
+    );
+  }
+
   Widget _content(
     List<String> sections,
     String? current,
@@ -745,31 +782,45 @@ class _SettingsBoardState extends State<SettingsBoard> {
               ),
             ],
           )
+        // The crumb on the left, the counts at the right edge, what the two
+        // leave free between them; narrow, the counts give way first.
         : Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             spacing: 10,
             children: [
-              Text(
-                widget.group.title,
-                style: Tokens.heading.copyWith(fontSize: 18),
-              ),
-              GlyphIcon(Glyphs.chevronRight, size: 16, color: Tokens.fgFaint),
-              // Narrow, the counts give way first, then the section.
-              if (current != null)
-                Flexible(
-                  flex: 3,
-                  child: Text(
-                    current,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: Tokens.body.copyWith(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: Tokens.fgDim,
+              Flexible(
+                flex: 3,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 10,
+                  children: [
+                    Text(
+                      widget.group.title,
+                      style: Tokens.heading.copyWith(fontSize: 18),
                     ),
-                  ),
+                    GlyphIcon(
+                      Glyphs.chevronRight,
+                      size: 16,
+                      color: Tokens.fgFaint,
+                    ),
+                    if (current != null)
+                      Flexible(
+                        child: Text(
+                          current,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: Tokens.body.copyWith(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: Tokens.fgDim,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-              Expanded(
+              ),
+              Flexible(
                 child: Text(
                   '${widget.group.sections.length} sections · '
                   '$inGroup settings',
@@ -805,30 +856,30 @@ class _SettingsBoardState extends State<SettingsBoard> {
             ),
             Container(height: 1, color: Tokens.line),
             Expanded(
-              child: FocusTraversalGroup(
-                child: SingleChildScrollView(
-                  controller: _scroll,
-                  padding: EdgeInsets.fromLTRB(
-                    24,
-                    0,
-                    32,
-                    pending.isEmpty ? PageEnd.of(context) : 104,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ...body,
-                      if (_filtering && count == 0)
-                        Padding(
-                          padding: const EdgeInsets.all(32),
-                          child: Text(
-                            'No setting matches.',
-                            style: Tokens.body.copyWith(color: Tokens.fgDim),
-                          ),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: FocusTraversalGroup(
+                      child: SingleChildScrollView(
+                        controller: _scroll,
+                        padding: EdgeInsets.fromLTRB(
+                          24,
+                          0,
+                          32,
+                          pending.isEmpty ? PageEnd.of(context) : 104,
                         ),
-                    ],
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: body,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                  // Nothing left: said in the middle of the panel, over
+                  // the hidden sections that stay built.
+                  if (_filtering && count == 0)
+                    Positioned.fill(child: _noResults()),
+                ],
               ),
             ),
           ],
@@ -1043,20 +1094,30 @@ class _FilterChip extends StatelessWidget {
                 spacing: 6,
                 children: [
                   lead,
-                  Text(
-                    label,
-                    style: Tokens.body.copyWith(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: fg,
-                    ),
-                  ),
-                  Text(
-                    '$count',
-                    style: Tokens.numeric.copyWith(
-                      fontSize: 11.5,
-                      color: on ? Tokens.onAccentContainer : Tokens.fg,
-                    ),
+                  // The count in mono on the label's baseline, as text
+                  // runs on, not centred on its own box.
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    spacing: 6,
+                    children: [
+                      Text(
+                        label,
+                        style: Tokens.body.copyWith(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: fg,
+                        ),
+                      ),
+                      Text(
+                        '$count',
+                        style: Tokens.numeric.copyWith(
+                          fontSize: 11.5,
+                          color: on ? Tokens.onAccentContainer : Tokens.fg,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

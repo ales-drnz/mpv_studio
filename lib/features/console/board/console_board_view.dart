@@ -821,8 +821,9 @@ extension _Board on _ConsoleViewState {
       children: [
         bar,
         Padding(
+          // The whole line, its right edge under the bar's last button.
           padding: const EdgeInsets.fromLTRB(24, 0, 12, 10),
-          child: Align(alignment: Alignment.centerLeft, child: search),
+          child: search,
         ),
       ],
     );

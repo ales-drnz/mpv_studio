@@ -310,13 +310,24 @@ class _EngineOptionsEditorState extends State<EngineOptionsEditor> {
                     ],
                   );
                 }
+                // The counts on the left, the reason and the buttons at the
+                // field's right edge: what the two leave free goes between.
                 return Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   spacing: 10,
                   children: [
                     Flexible(child: counts),
-                    const Spacer(),
-                    if (fix != null) Flexible(flex: 2, child: fix),
-                    ...buttons,
+                    Flexible(
+                      flex: 3,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 10,
+                        children: [
+                          if (fix != null) Flexible(child: fix),
+                          ...buttons,
+                        ],
+                      ),
+                    ),
                   ],
                 );
               }(),

@@ -589,4 +589,15 @@ void main() {
     );
     expect(log.backlog.single.at, DateTime(2026, 11, 30, 16, 42, 7, 112));
   });
+
+  testWidgets('on a narrow page the search runs the line under the bar', (
+    tester,
+  ) async {
+    await pump(tester, size: const Size(860, 700));
+    final box = tester.getRect(find.byType(LogSearchBox));
+    // 24 in on the left as the bar, 12 on the right under its last button.
+    expect(box.left, 24);
+    expect(box.right, 860 - 12);
+    await end(tester);
+  });
 }

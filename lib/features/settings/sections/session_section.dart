@@ -127,10 +127,65 @@ class _SessionSectionState extends State<SessionSection> {
     ];
   });
 
-  Widget _caption(String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(Tokens.s4, 0, Tokens.s4, Tokens.s12),
+  /// The inset of the editor's headings and captions: on the Settings
+  /// board as its section labels (8 on a desktop, 12 on a phone), in the
+  /// older layout as [SectionHeader].
+  double _inset(BuildContext context) {
+    final board = SettingsBoardRows.maybeOf(context);
+    if (board == null) return Tokens.s16;
+    return board.phone ? Tokens.s12 : Tokens.s8;
+  }
+
+  Widget _caption(BuildContext context, String text) => Padding(
+    padding: EdgeInsets.fromLTRB(
+      _inset(context),
+      0,
+      _inset(context),
+      Tokens.s12,
+    ),
     child: Text(text, style: Tokens.caption),
   );
+
+  /// A heading of the editor: the board's section label on the board, the
+  /// app's [SectionHeader] elsewhere.
+  Widget _heading(BuildContext context, String text) {
+    if (SettingsBoardRows.maybeOf(context) == null) return SectionHeader(text);
+    final inset = _inset(context);
+    return Padding(
+      // As [SettingsGroup]'s labels: 20 above on a desktop, 16 on a phone.
+      padding: EdgeInsets.fromLTRB(
+        inset,
+        inset == Tokens.s8 ? 20 : Tokens.s16,
+        inset,
+        Tokens.s8,
+      ),
+      child: Semantics(
+        header: true,
+        child: Text(
+          text,
+          style: Tokens.body.copyWith(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: Tokens.fgDim,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The editor as wide as the cards above it: 880 at most on a desktop
+  /// board, as [SettingsGroup] has them.
+  Widget _width(BuildContext context, Widget child) {
+    final board = SettingsBoardRows.maybeOf(context);
+    if (board == null || board.phone) return child;
+    return Align(
+      alignment: Alignment.topLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 880),
+        child: child,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -170,62 +225,70 @@ class _SessionSectionState extends State<SessionSection> {
         // Editing the set while the session is off is meaningless: dim it.
         // The search and the filters keep the editor only when it matches.
         if (_controlsShown(context))
-          Opacity(
-            opacity: _on ? 1 : 0.4,
-            child: IgnorePointer(
-              ignoring: !_on,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SettingAnchor(
-                    entry: SettingsCatalog.sessionControls,
-                    child: SectionHeader(SettingsCatalog.sessionControls.title),
-                  ),
-                  _caption(
-                    'Drag to reorder; the system decides how many it shows.',
-                  ),
-                  _shownList(),
-                  if (_availableSupported.isNotEmpty) ...[
-                    const SizedBox(height: Tokens.s16),
-                    const SectionHeader('More actions'),
-                    Wrap(
-                      spacing: Tokens.s8,
-                      runSpacing: Tokens.s8,
-                      children: [
-                        for (final a in _availableSupported)
-                          SessionActionChip(
-                            action: a,
-                            onTap: () => _enable(a),
-                            unsupported: false,
-                            platform: _platform,
-                          ),
-                      ],
+          _width(
+            context,
+            Opacity(
+              opacity: _on ? 1 : 0.4,
+              child: IgnorePointer(
+                ignoring: !_on,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SettingAnchor(
+                      entry: SettingsCatalog.sessionControls,
+                      child: _heading(
+                        context,
+                        SettingsCatalog.sessionControls.title,
+                      ),
                     ),
-                  ],
-                  if (_allUnsupported.isNotEmpty) ...[
-                    const SizedBox(height: Tokens.s16),
-                    SectionHeader('Not shown on $_platform'),
                     _caption(
-                      "$_platform's media UI won't draw these, but you can "
-                      'still advertise them; they may appear on your other '
-                      'devices. Tap to toggle.',
+                      context,
+                      'Drag to reorder; the system decides how many it shows.',
                     ),
-                    Wrap(
-                      spacing: Tokens.s8,
-                      runSpacing: Tokens.s8,
-                      children: [
-                        for (final a in _allUnsupported)
-                          SessionActionChip(
-                            action: a,
-                            onTap: () => _toggle(a),
-                            unsupported: true,
-                            advertised: _shown.contains(a),
-                            platform: _platform,
-                          ),
-                      ],
-                    ),
+                    _shownList(),
+                    if (_availableSupported.isNotEmpty) ...[
+                      const SizedBox(height: Tokens.s16),
+                      _heading(context, 'More actions'),
+                      Wrap(
+                        spacing: Tokens.s8,
+                        runSpacing: Tokens.s8,
+                        children: [
+                          for (final a in _availableSupported)
+                            SessionActionChip(
+                              action: a,
+                              onTap: () => _enable(a),
+                              unsupported: false,
+                              platform: _platform,
+                            ),
+                        ],
+                      ),
+                    ],
+                    if (_allUnsupported.isNotEmpty) ...[
+                      const SizedBox(height: Tokens.s16),
+                      _heading(context, 'Not shown on $_platform'),
+                      _caption(
+                        context,
+                        "$_platform's media UI won't draw these, but you can "
+                        'still advertise them; they may appear on your other '
+                        'devices. Tap to toggle.',
+                      ),
+                      Wrap(
+                        spacing: Tokens.s8,
+                        runSpacing: Tokens.s8,
+                        children: [
+                          for (final a in _allUnsupported)
+                            SessionActionChip(
+                              action: a,
+                              onTap: () => _toggle(a),
+                              unsupported: true,
+                              advertised: _shown.contains(a),
+                              platform: _platform,
+                            ),
+                        ],
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),

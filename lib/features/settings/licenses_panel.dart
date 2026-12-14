@@ -10,6 +10,7 @@ import '../../ui/tokens.dart';
 import '../../ui/widgets/controls/board_rows.dart';
 import '../../ui/widgets/empty_state.dart';
 import '../../ui/widgets/focus_ring.dart';
+import '../../ui/widgets/studio_spinner.dart';
 import 'sections/engine_options_editor.dart' show saySetting;
 
 /// One package of the licenses: its name, the texts that apply to it, and
@@ -277,7 +278,21 @@ class _LicensesPanelState extends State<LicensesPanel> {
     }
     final all = _all;
     if (all == null) {
-      return Text('Reading the licenses…', style: Tokens.caption);
+      // Waiting in the middle of the viewer, as its other states.
+      return Semantics(
+        liveRegion: true,
+        child: Center(
+          key: const ValueKey('licenses-loading'),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const StudioSpinner(size: 24),
+              const SizedBox(height: Tokens.s12),
+              Text('Reading the licenses…', style: Tokens.caption),
+            ],
+          ),
+        ),
+      );
     }
     if (all.isEmpty) {
       return const EmptyState(
@@ -509,7 +524,9 @@ class _FilterField extends StatelessWidget {
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
                 contentPadding: EdgeInsets.zero,
-                hintText: 'Filter $count packages',
+                hintText: count == 0
+                    ? 'Filter packages'
+                    : 'Filter $count packages',
                 hintStyle: style.copyWith(color: Tokens.fgFaint),
               ),
             ),
