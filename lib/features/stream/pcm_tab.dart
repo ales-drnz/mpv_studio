@@ -199,9 +199,8 @@ class _PcmTabState extends State<PcmTab> {
     return StreamTabBody(
       children: [
         Text(
-          'Samples made in Dart and played as they are made, through '
-          'openPcmStream: no file, no URL. The effects and the meters see a '
-          'signal whose every value is known.',
+          'Samples made in Dart, played through openPcmStream: no '
+          'file, no URL.',
           style: Tokens.body.copyWith(color: Tokens.fgDim),
         ),
         const SizedBox(height: Tokens.s16),

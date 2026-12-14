@@ -171,10 +171,7 @@ class _LabSideState extends State<LabSide> {
   Widget _probe(PlayerState state) {
     final media = state.playback.playlist.current;
     if (media == null) {
-      return _quiet(
-        'Play a stream to see what the engine reads of it: the demuxer, '
-        'the codec, the bitrate and the cache.',
-      );
+      return _quiet('Play a stream to see what the engine reads of it.');
     }
     _rate(null);
     final f = state.file;
@@ -392,10 +389,7 @@ class _LabSideState extends State<LabSide> {
   Widget _chapters(PlayerState state) {
     final chapters = state.file.chapters;
     if (state.playback.playlist.current == null || chapters.isEmpty) {
-      return _quiet(
-        'The stream playing has no chapters. The Chapters filter lists '
-        'three that do.',
-      );
+      return _quiet('No chapters in this stream.');
     }
     final now = state.playback.currentChapter;
     return ListView(

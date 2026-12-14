@@ -117,8 +117,7 @@ class _HttpOptionsPanelState extends State<HttpOptionsPanel> {
               SettingTile(
                 title: 'User agent',
                 description:
-                    'Sent with this URL only. Proxy, cookies and '
-                    'certificates for every stream are in Settings, Network.',
+                    'For this URL only; the rest is in Settings, Network.',
                 below: AppTextField(
                   controller: _userAgent,
                   onChanged: (_) => _emit(),
@@ -157,8 +156,7 @@ class _HttpOptionsPanelState extends State<HttpOptionsPanel> {
                 child: ChoiceRow<int?>(
                   label: 'Chunk size',
                   description:
-                      'Fetches the stream in bounded range requests, for '
-                      'servers that slow down one long request.',
+                      'Range requests, for servers that throttle one long one.',
                   selected: _chunkSize,
                   choices: [
                     for (final size in [null, ...HttpOptions.chunkSizes])
@@ -175,10 +173,7 @@ class _HttpOptionsPanelState extends State<HttpOptionsPanel> {
               ),
               SwitchRow(
                 label: 'Reconnect a live stream',
-                subtitle:
-                    'Reopens a radio when its connection drops. For live '
-                    'streams only: a file would start over. A chunk size '
-                    'turns it on by itself.',
+                subtitle: 'Reopens a radio when it drops. Live streams only.',
                 value: _reconnect,
                 onChanged: (v) {
                   setState(() => _reconnect = v);

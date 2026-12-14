@@ -377,16 +377,16 @@ abstract final class SettingsCatalog {
     'normalize',
     SettingsSections.loudness,
     'Normalize volume',
-    'Measure each track on load and steer it to the target loudness. '
-        'Works without ReplayGain tags.',
+    'Steer each track to the target loudness, without ReplayGain '
+        'tags',
     keywords: ['ebu', 'r128', 'lufs', 'loudness', 'level'],
   );
   static const normalizeTarget = SettingEntry(
     'normalizeTarget',
     SettingsSections.loudness,
     'Target loudness',
-    'Integrated loudness target. -18 LUFS is the ReplayGain 2.0 '
-        'reference; streaming services sit around -14',
+    '-18 LUFS is the ReplayGain 2.0 reference; streaming uses '
+        'about -14',
     keywords: ['lufs', 'level'],
   );
   static const replayGainMode = SettingEntry(
@@ -421,8 +421,8 @@ abstract final class SettingsCatalog {
     'normalizeDownmix',
     SettingsSections.downmix,
     'Normalize downmix',
-    'Scale surround down when it is mixed to fewer channels, so 5.1 '
-        'played on stereo does not clip',
+    'Scale surround down when downmixed, so 5.1 on stereo does '
+        'not clip',
     keywords: ['surround', '5.1', 'stereo', 'clipping'],
   );
   static const audioTrack = SettingEntry(
@@ -685,8 +685,8 @@ abstract final class SettingsCatalog {
     'forceSeeking',
     SettingsSections.streaming,
     'Force seeking',
-    'Allow seeking in the cache on streams mpv reports as not seekable '
-        '(direct HTTP or HLS audio)',
+    'Seek in the cache on streams mpv calls unseekable (HTTP, '
+        'HLS)',
     keywords: ['seekable', 'scrub', 'hls'],
   );
   static const hlsVariant = SettingEntry(
@@ -737,8 +737,8 @@ abstract final class SettingsCatalog {
     'userAgent',
     SettingsSections.connection,
     'User agent',
-    'The name sent to servers as User-Agent, for every stream without its '
-        'own header. Empty keeps the engine default.',
+    'Sent to every stream without its own. Empty: the engine\'s '
+        'default.',
     keywords: ['http', 'header', 'browser'],
   );
 
@@ -776,8 +776,8 @@ abstract final class SettingsCatalog {
     'reset',
     SettingsSections.player,
     'Reset all settings',
-    'Restore every engine, effect and network setting to its default. '
-        'The theme is kept',
+    'Every engine, effect and network setting to its default; '
+        'the theme stays',
     keywords: ['defaults', 'factory', 'clear'],
   );
   static const about = SettingEntry(
@@ -791,8 +791,8 @@ abstract final class SettingsCatalog {
     'licenses',
     SettingsSections.about,
     'Open source licenses',
-    'The licenses of libmpv, mpv, FFmpeg and the libraries they link, '
-        'and of the Dart packages',
+    'Of libmpv, mpv, FFmpeg, their libraries and the Dart '
+        'packages',
     keywords: [
       'license',
       'licence',

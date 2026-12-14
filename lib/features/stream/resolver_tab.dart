@@ -139,11 +139,8 @@ class _ResolverControlsState extends State<_ResolverControls> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Tokens.s16),
             child: Text(
-              'A source resolver runs right before each stream opens, and '
-              'once more after a failed open with isRetry set, so an expired '
-              'link can be renewed. Any resolver plugs into setSourceResolver '
-              'the same way. This one signs links on '
-              'the device; the app chains it after the Plex resolver.',
+              'Runs before each stream opens, and again after a failed '
+              'open, so an expired link is renewed.',
               style: Tokens.body.copyWith(color: Tokens.fgDim),
             ),
           ),
@@ -207,9 +204,7 @@ class _ExpirySwitch extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: Tokens.s16),
         child: SwitchRow(
           label: 'Simulate expiry',
-          subtitle:
-              'The first link handed out is already expired, so the open '
-              'fails and the retry gets a fresh one.',
+          subtitle: 'The first link fails; the retry gets a fresh one.',
           value: value,
           onChanged: onChanged,
         ),

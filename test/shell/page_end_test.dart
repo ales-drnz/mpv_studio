@@ -628,13 +628,12 @@ void main() {
           await revealGroup(tester, group);
           await tester.tap(find.text(group).first);
           await tester.pumpAndSettle();
-          // Visuals is short: nothing to scroll; on a phone the rows are
-          // 52 high, and Loudness fits too.
-          final phone = tester.view.physicalSize.width < 600;
+          // Visuals and Loudness are short: they may fit, nothing to
+          // scroll.
           await expectScrollEnds(
             tester,
             group,
-            mustScroll: group != 'Visuals' && !(phone && group == 'Loudness'),
+            mustScroll: group != 'Visuals' && group != 'Loudness',
           );
           await tester.pump(const Duration(seconds: 1));
         });

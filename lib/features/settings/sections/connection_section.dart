@@ -57,8 +57,7 @@ class ConnectionSection extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: Tokens.s16),
             child: Text(
-              'In a browser, TLS, certificates, proxies and cookies are the '
-              'browser\'s: the engine\'s settings for them have no effect.',
+              'In a browser, TLS, proxies and cookies are the browser\'s.',
               style: Tokens.label,
             ),
           )

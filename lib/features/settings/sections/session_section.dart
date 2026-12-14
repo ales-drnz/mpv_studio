@@ -182,8 +182,7 @@ class _SessionSectionState extends State<SessionSection> {
                     child: SectionHeader(SettingsCatalog.sessionControls.title),
                   ),
                   _caption(
-                    'Capabilities advertised to the system. Drag to reorder; '
-                    'each OS decides how many to show and where.',
+                    'Drag to reorder; the system decides how many it shows.',
                   ),
                   _shownList(),
                   if (_availableSupported.isNotEmpty) ...[

@@ -470,7 +470,7 @@ void main() {
     expect(find.textContaining('Play a stream to see'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel(RegExp('^Chapters, —')));
     await tester.pump();
-    expect(find.textContaining('has no chapters'), findsOneWidget);
+    expect(find.text('No chapters in this stream.'), findsOneWidget);
   });
 
   testWidgets('the Chapters tab lists them and jumps', (tester) async {

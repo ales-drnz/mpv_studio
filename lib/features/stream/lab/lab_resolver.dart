@@ -154,11 +154,8 @@ class _LabResolverState extends State<LabResolver> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 12, 20, 0),
                 child: Text(
-                  'A resolver runs right before each stream opens, and once '
-                  'more after a failed open with isRetry set, so an expired '
-                  'link can be renewed. The amber bar marks the retry. This '
-                  'one signs links on the device; the app chains it after '
-                  'the Plex resolver.',
+                  'Runs before each open, and again after a failed one: the '
+                  'amber bar.',
                   style: Tokens.body.copyWith(
                     fontSize: 12.5,
                     height: 1.5,

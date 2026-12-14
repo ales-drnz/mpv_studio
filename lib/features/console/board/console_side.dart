@@ -1000,9 +1000,7 @@ class _WatchesPaneState extends State<WatchesPane> {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
             child: Text(
-              'Values refresh four times a second. A value that just changed '
-              'flashes green for 600 ms; right-click a value to copy it or '
-              'set it.',
+              'Right-click a value to copy or set it.',
               style: Tokens.body.copyWith(
                 fontSize: 12,
                 height: 1.5,
