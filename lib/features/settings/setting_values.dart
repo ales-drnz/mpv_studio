@@ -34,12 +34,12 @@ class SettingValue {
   String show(Object? v) => format?.call(v) ?? '$v';
 }
 
-/// Whether [a] and [b] are the same value: doubles within 1e-9, an empty
-/// string as null, lists and sets element by element.
 /// Whether two values of a setting are the same, as "modified" reads
 /// them.
 bool sameSettingValue(Object? a, Object? b) => _same(a, b);
 
+/// Whether [a] and [b] are the same value: doubles within 1e-9, an empty
+/// string as null, lists and sets element by element.
 bool _same(Object? a, Object? b) {
   if (a == '') a = null;
   if (b == '') b = null;

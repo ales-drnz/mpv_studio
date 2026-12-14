@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/settings/setting_anchor.dart';
 import 'package:mpv_studio/features/settings/settings_board.dart';
+import 'package:mpv_studio/features/settings/settings_catalog.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
 import 'package:mpv_studio/shell/status_notes.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
@@ -298,6 +300,99 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(shown(tester), ['Force seeking']);
     expect(kRestartIds, contains('forceSeeking'));
+    await end(tester);
+  });
+
+  group('a row asked for shows through the search and the filters', () {
+    Future<void> modifiedOn(WidgetTester tester) async {
+      await pump(
+        tester,
+        before: (h) => h.player.setNetworkTimeout(const Duration(seconds: 30)),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.bySemanticsLabel(RegExp('^Modified')));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(shown(tester), isNot(contains(SettingsCatalog.logLevel.title)));
+    }
+
+    testWidgets('More, Reset all settings', (tester) async {
+      await modifiedOn(tester);
+      await tester.tap(find.bySemanticsLabel('More'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.text('Reset all settings…'));
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      // The filter let go: Advanced shows whole, the reset among it.
+      expect(shown(tester), contains(SettingsCatalog.logLevel.title));
+      expect(find.bySemanticsLabel('Reset').hitTestable(), findsOneWidget);
+      expect(SettingsFocus.requested.value, isNull);
+      await end(tester);
+    });
+
+    testWidgets('from the palette or the Console', (tester) async {
+      await modifiedOn(tester);
+      await tester.enterText(find.byType(TextField).first, 'proxy');
+      await tester.pump(const Duration(milliseconds: 300));
+      SettingsFocus.requested.value = 'cookies';
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(shown(tester), contains('Cookies'));
+      expect(shown(tester), contains('Network timeout'));
+      expect(find.text('Results'), findsNothing);
+      await end(tester);
+    });
+  });
+
+  testWidgets('the note undoes its own change, only while it is the last', (
+    tester,
+  ) async {
+    await pump(tester);
+    await network(tester);
+    await h.player.setNetworkTimeout(const Duration(seconds: 30));
+    await tester.pump(const Duration(milliseconds: 400));
+    await h.player.setHttpProxy('http://10.0.0.2:3128');
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(notes.note?.message, startsWith('HTTP proxy'));
+    // Undone from the toolbar: the note has nothing left to undo.
+    await tester.tap(find.bySemanticsLabel(RegExp('^Undo')).first);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(h.player.state.settings.httpProxy, '');
+    notes.undo();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(h.player.state.settings.networkTimeout, const Duration(seconds: 30));
+    expect(notes.note, isNull);
+    await end(tester);
+  });
+
+  testWidgets('the note goes with the board', (tester) async {
+    await pump(tester);
+    await network(tester);
+    await h.player.setNetworkTimeout(const Duration(seconds: 30));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(notes.note, isNotNull);
+    await tester.pumpWidget(const SizedBox());
+    expect(notes.note, isNull);
+    expect(notes.undo(), isFalse);
+  });
+
+  testWidgets('an undo the player shows late is not a new change', (
+    tester,
+  ) async {
+    await pump(tester);
+    await network(tester);
+    (h.player as LiveStudioPlayer).lag = const Duration(milliseconds: 700);
+    await h.player.setNetworkTimeout(const Duration(seconds: 30));
+    await tester.pump(const Duration(seconds: 1));
+    expect(notes.note?.message, 'Network timeout 60 → 30 s');
+    await tester.tap(find.bySemanticsLabel(RegExp('^Undo')).first);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    expect(h.player.state.settings.networkTimeout, const Duration(seconds: 60));
+    // Neither a note nor a new entry: the redo is still there.
+    expect(notes.note, isNull);
+    expect(find.bySemanticsLabel(RegExp('^Redo: ')), findsOneWidget);
     await end(tester);
   });
 }

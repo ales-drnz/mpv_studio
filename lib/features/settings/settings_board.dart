@@ -113,10 +113,21 @@ class _SettingsBoardState extends State<SettingsBoard> {
 
   late SettingsScope _scope;
 
+  /// The row asked to be revealed (search, the palette, the Console, More).
+  SettingsFocus? _focus;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _scope = SettingsScope.of(context);
+    final focus = SettingsFocusScope.maybeOf(context);
+    if (focus != _focus) {
+      _focus?.removeListener(_onFocus);
+      _focus = focus?..addListener(_onFocus);
+      if (focus?.value != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _onFocus());
+      }
+    }
     if (_snap.isEmpty) {
       for (final MapEntry(:key, :value) in kSettingValues.entries) {
         _snap[key] = value.read(_scope);
@@ -128,6 +139,7 @@ class _SettingsBoardState extends State<SettingsBoard> {
   void initState() {
     super.initState();
     _poll = Timer.periodic(widget.poll, (_) => _check());
+    _history.addListener(_noteFollows);
     _scroll.addListener(_spy);
     widget.query.addListener(_refresh);
   }
@@ -170,6 +182,9 @@ class _SettingsBoardState extends State<SettingsBoard> {
   void dispose() {
     _poll?.cancel();
     _seal?.cancel();
+    _focus?.removeListener(_onFocus);
+    // The note's Undo is this board's: it goes with it.
+    if (_note != null && identical(_notes?.note, _note)) _notes!.clear();
     _scroll.dispose();
     _openRow.dispose();
     _licensesFocus.dispose();
@@ -186,6 +201,27 @@ class _SettingsBoardState extends State<SettingsBoard> {
   /// built, hidden).
   bool _shown = true;
 
+  /// The status bar's note this board showed, and the entry its Undo
+  /// takes back.
+  StatusNotes? _notes;
+  StatusNote? _note;
+  UndoEntry? _noted;
+
+  /// Undo and redo write a value the player shows a moment later: until
+  /// it does (or [_settle] passes) the poll leaves that row alone, so the
+  /// old value is not taken for a new change.
+  final _writes = <String, ({Object? value, DateTime until})>{};
+  static const _settle = Duration(seconds: 2);
+
+  /// The note goes once its change is no longer the one to undo (undone
+  /// from the toolbar, or with Ctrl+Z).
+  void _noteFollows() {
+    if (_noted == null || identical(_history.latest, _noted)) return;
+    _noted = null;
+    if (_note != null && identical(_notes?.note, _note)) _notes!.clear();
+    _note = null;
+  }
+
   /// Reads every value: a change is recorded for undo and said in the
   /// status bar.
   void _check() {
@@ -194,6 +230,18 @@ class _SettingsBoardState extends State<SettingsBoard> {
     for (final MapEntry(:key, :value) in kSettingValues.entries) {
       final now = value.read(_scope);
       final before = _snap[key];
+      if (_writes[key] case final w?) {
+        if (sameSettingValue(now, w.value)) {
+          _writes.remove(key);
+        } else if (DateTime.now().isBefore(w.until)) {
+          continue;
+        } else {
+          // Never landed (refused): the value stays as the player has it.
+          _writes.remove(key);
+          _snap[key] = now;
+          continue;
+        }
+      }
       if (sameSettingValue(now, before)) continue;
       _snap[key] = now;
       // Changed elsewhere (the transport's shuffle, the speed) while
@@ -203,6 +251,7 @@ class _SettingsBoardState extends State<SettingsBoard> {
       final entry = SettingsCatalog.all.firstWhere((e) => e.id == key);
       void put(Object? v) {
         _snap[key] = v;
+        _writes[key] = (value: v, until: DateTime.now().add(_settle));
         _write(key, value, v);
       }
 
@@ -217,9 +266,18 @@ class _SettingsBoardState extends State<SettingsBoard> {
       );
       _seal?.cancel();
       _seal = Timer(const Duration(milliseconds: 700), _history.seal);
-      StatusNotesScope.read(
-        context,
-      )?.show('${entry.title} $change', onUndo: _history.undo);
+      final pushed = _history.latest;
+      final notes = StatusNotesScope.read(context);
+      notes?.show(
+        '${entry.title} $change',
+        onUndo: () {
+          // Only this change, and only while it is still the latest.
+          if (mounted && identical(_history.latest, pushed)) _history.undo();
+        },
+      );
+      _notes = notes;
+      _note = notes?.note;
+      _noted = pushed;
     }
     if (changed) _refresh();
   }
@@ -305,13 +363,27 @@ class _SettingsBoardState extends State<SettingsBoard> {
     if (best != _current) setState(() => _current = best);
   }
 
+  /// A row asked for: the search and the filters let go, so it shows.
+  void _onFocus() {
+    if (!mounted || _focus?.value == null) return;
+    _unfilter();
+  }
+
+  /// Clears the search and both filters.
+  void _unfilter() {
+    widget.query.clear();
+    if (_modifiedOnly || _restartOnly) {
+      setState(() {
+        _modifiedOnly = false;
+        _restartOnly = false;
+        _revision++;
+      });
+    }
+  }
+
   /// Shows [group], at [section] when one is given.
   void _openGroup(SettingsGroupId group, {String? section}) {
-    widget.query.clear();
-    setState(() {
-      _modifiedOnly = false;
-      _restartOnly = false;
-    });
+    _unfilter();
     widget.onGroup(group);
     if (section != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -468,8 +540,7 @@ class _SettingsBoardState extends State<SettingsBoard> {
       ],
     );
     if (picked == null || !mounted) return;
-    widget.query.clear();
-    widget.onGroup(SettingsGroupId.advanced);
+    _openGroup(SettingsGroupId.advanced);
     if (picked == 'licenses') {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _openLicenses();

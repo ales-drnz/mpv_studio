@@ -72,6 +72,9 @@ class LiveStudioPlayer extends StudioFakePlayer {
 
   late final _live = _LiveStudioStream(this);
 
+  /// How long a set value takes to show in [state]; none by default.
+  Duration lag = Duration.zero;
+
   @override
   PlayerStream get stream => _live;
 
@@ -104,9 +107,11 @@ class LiveStudioPlayer extends StudioFakePlayer {
       // After the call, and only for a change: a listener may set another
       // value as this one lands (the normalizer its gain).
       if (next(state) != state) {
-        scheduleMicrotask(() {
+        void land() {
           if (next(state) != state) emit(next);
-        });
+        }
+
+        lag == Duration.zero ? scheduleMicrotask(land) : Timer(lag, land);
       }
     }
     return result;

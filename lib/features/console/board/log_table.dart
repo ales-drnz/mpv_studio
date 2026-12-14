@@ -122,10 +122,16 @@ class LogTable extends StatefulWidget {
 
 class _LogTableState extends State<LogTable> {
   final _across = ScrollController();
-  late double _time =
-      UiMemory.recall<double>(context, 'consoleTimeWidth') ?? kTimeWidth;
-  late double _module =
-      UiMemory.recall<double>(context, 'consoleModuleWidth') ?? kModuleWidth;
+  // Kept widths within the drag's bounds, as the Lab's columns recall
+  // theirs.
+  late double _time = _recall('consoleTimeWidth', kTimeWidth);
+  late double _module = _recall('consoleModuleWidth', kModuleWidth);
+
+  double _recall(String key, double initial) =>
+      (UiMemory.recall<double>(context, key) ?? initial).clamp(
+        _minColumn,
+        _maxColumn,
+      );
 
   @override
   void dispose() {

@@ -15,7 +15,7 @@ import 'settings_groups.dart';
 import 'settings_scope.dart';
 import 'settings_search.dart';
 
-/// The full configuration, in four groups by purpose ([SettingsGroupId]).
+/// The full configuration, in seven groups by purpose ([SettingsGroupId]).
 /// Every control writes straight through to the live player; the
 /// `AppSettings` observer records each change, so the configuration is
 /// restored on the next launch.
@@ -204,7 +204,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 }
 
-/// The four groups, each with its summary.
+/// The seven groups, each with its summary.
 class _GroupList extends StatelessWidget {
   const _GroupList({required this.selected, required this.onOpen});
 

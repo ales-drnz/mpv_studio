@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/console/console_page.dart';
 import 'package:mpv_studio/features/console/console_runner.dart';
 
 import '../queue/queue_fake.dart';
@@ -72,6 +73,26 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pumpAndSettle();
       expect(fieldText(tester), 'get vol');
+    });
+
+    testWidgets('keeps the newest commands, each once', (tester) async {
+      final player = consolePlayer();
+      await pumpConsole(tester, player, consoleLog(player));
+      const n = ConsoleView.historyMax + 1;
+      for (var i = 0; i < n; i++) {
+        await tester.enterText(find.byType(TextField).last, 'get v$i');
+        await tester.testTextInput.receiveAction(TextInputAction.send);
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(TextField).last);
+      await tester.pumpAndSettle();
+      for (var i = 0; i < n + 5; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await tester.pump();
+      }
+      // The oldest went; the next oldest is the first.
+      expect(fieldText(tester), 'get v1');
     });
 
     testWidgets('a phone recalls the history from a button', (tester) async {

@@ -114,6 +114,8 @@ class LoggingSection extends StatelessWidget {
 }
 
 /// Raw mpv options applied on every launch, one `name=value` per line.
+/// As on the board, Apply keeps them for the next start: the running
+/// player is left as it is, and the restart banner names them.
 class EngineOptionsSection extends StatefulWidget {
   const EngineOptionsSection({super.key});
 
@@ -161,7 +163,7 @@ class _EngineOptionsSectionState extends State<EngineOptionsSection> {
     super.dispose();
   }
 
-  Future<void> _apply() async {
+  void _apply() {
     final scope = SettingsScope.of(context);
     final errors = <String>[];
     final options = EngineOptionsSection.parse(_text.text, errors);
@@ -172,23 +174,11 @@ class _EngineOptionsSectionState extends State<EngineOptionsSection> {
       );
       return;
     }
-    scope.settings.recordRawOptions(options);
-    var refused = 0;
-    for (final (name, value) in options) {
-      final ok = await scope.guard(() async {
-        await scope.player.setRawProperty(name, value);
-        return true;
-      });
-      if (ok != true) refused++;
-    }
-    if (!mounted) return;
+    scope.settings.recordRawOptionsText(_text.text, options);
     showSettingsMessage(
       context,
-      refused == 0
-          ? 'Applied ${options.length} engine options. They apply on every '
-                'launch.'
-          : 'Saved; the engine refused $refused of ${options.length} '
-                'options.',
+      'Saved ${options.length} engine options. They apply when the player '
+      'restarts.',
     );
   }
 
@@ -225,9 +215,9 @@ class _EngineOptionsSectionState extends State<EngineOptionsSection> {
                 ),
                 const SizedBox(height: Tokens.s8),
                 TileButton(
-                  label: 'Apply',
+                  label: 'Apply on restart',
                   accent: true,
-                  tooltip: 'Apply and keep the engine options',
+                  tooltip: 'Keep the engine options for the next start',
                   onPressed: _apply,
                 ),
               ],
@@ -244,7 +234,9 @@ class PlayerSection extends StatelessWidget {
   const PlayerSection({super.key});
 
   /// Resets every setting. The button asks for a second press itself
-  /// (an [InlineConfirm]): there is no dialog, and nothing undoes it.
+  /// (a [BoardResetRow] on the board, an [InlineConfirm] elsewhere), with
+  /// no dialog. The settings before it are kept ([SettingsRestore]): the
+  /// restarted studio offers them back for the rest of the session.
   static Future<void> _reset(BuildContext context, SettingsScope scope) async {
     final snapshot = scope.settings.snapshot();
     await scope.settings.resetToDefaults();

@@ -49,8 +49,8 @@ class ConsoleFilterBar extends StatelessWidget {
   }
 }
 
-/// The level filter: a button naming the level, opening a menu (a sheet on
-/// touch) of the levels.
+/// The level filter: a button naming the level, opening a menu of the
+/// levels that hangs from it.
 class _LevelButton extends StatelessWidget {
   const _LevelButton({required this.level, required this.onLevel});
 

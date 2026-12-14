@@ -8,6 +8,7 @@ import '../../shell/command_palette.dart' show KeyCap;
 import '../../ui/glyphs.dart';
 import '../../ui/tokens.dart';
 import '../../ui/widgets/controls/board_rows.dart';
+import '../../ui/widgets/empty_state.dart';
 import '../../ui/widgets/focus_ring.dart';
 import 'sections/engine_options_editor.dart' show saySetting;
 
@@ -225,23 +226,67 @@ class _LicensesPanelState extends State<LicensesPanel> {
   List<LicensedPackage>? _all;
   String? _picked;
 
+  /// Why the licenses could not be read; null while they load or once
+  /// they have.
+  Object? _error;
+
   @override
   void initState() {
     super.initState();
     _filter.addListener(() => setState(() {}));
+    _load();
+  }
+
+  void _load() {
     unawaited(
-      widget.load().then((all) {
-        if (!mounted) return;
-        setState(() {
-          _all = all;
-          _picked = all
-              .where((p) => p.name == 'FFmpeg')
-              .followedBy(all)
-              .firstOrNull
-              ?.name;
-        });
-      }),
+      widget.load().then(
+        (all) {
+          if (!mounted) return;
+          setState(() {
+            _all = all;
+            _picked = all
+                .where((p) => p.name == 'FFmpeg')
+                .followedBy(all)
+                .firstOrNull
+                ?.name;
+          });
+        },
+        onError: (Object e) {
+          if (mounted) setState(() => _error = e);
+        },
+      ),
     );
+  }
+
+  void _retry() {
+    setState(() => _error = null);
+    _load();
+  }
+
+  /// In place of the text: why there is none.
+  Widget? _state() {
+    if (_error case final e?) {
+      return EmptyState(
+        compact: true,
+        tone: EmptyTone.error,
+        icon: Icons.error_outline_rounded,
+        title: "Couldn't read the licenses",
+        details: '$e',
+        actions: [BoardTextButton(label: 'Try again', onTap: _retry)],
+      );
+    }
+    final all = _all;
+    if (all == null) {
+      return Text('Reading the licenses…', style: Tokens.caption);
+    }
+    if (all.isEmpty) {
+      return const EmptyState(
+        compact: true,
+        icon: Icons.description_outlined,
+        title: 'No licenses found',
+      );
+    }
+    return null;
   }
 
   @override
@@ -311,7 +356,7 @@ class _LicensesPanelState extends State<LicensesPanel> {
               child: _Card(
                 padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
                 child: picked == null
-                    ? const SizedBox.shrink()
+                    ? _state() ?? const SizedBox.shrink()
                     : _viewer(context, picked),
               ),
             ),

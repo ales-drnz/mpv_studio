@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/settings/sections/advanced_sections.dart';
 import 'package:mpv_studio/features/settings/settings_catalog.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
+import 'package:mpv_studio/studio/app_settings.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/widgets/controls.dart';
 
@@ -138,6 +140,41 @@ void main() {
     );
     await tester.tap(buttonWithText<TextButton>('Restart player'));
     expect(h.restarts, 1);
+    await drain(tester);
+  });
+
+  testWidgets('engine options wait for the restart, as on the board', (
+    tester,
+  ) async {
+    final h = await pumpSettings(tester);
+    // The running player started with none.
+    await h.settings.applyTo(h.player);
+    h.player.calls.clear();
+    await tester.tap(find.text('Advanced').first);
+    await tester.pumpAndSettle();
+    final editor = find.descendant(
+      of: find.byType(EngineOptionsSection),
+      matching: find.byType(EditableText),
+    );
+    await tester.ensureVisible(editor);
+    await tester.enterText(editor, 'audio-pitch-correction=no');
+    await tester.pumpAndSettle();
+    await tapVisible(
+      tester,
+      find.byWidgetPredicate(
+        (w) => w is TileButton && w.label.startsWith('Apply'),
+      ),
+    );
+    expect(h.settings.rawOptions, [('audio-pitch-correction', 'no')]);
+    expect(
+      h.player.calls.where((c) => c.startsWith('setRawProperty')),
+      isEmpty,
+    );
+    expect(h.settings.rawOptionsPending, isTrue);
+    expect(
+      find.text('Applies after a player restart: Engine options.'),
+      findsOneWidget,
+    );
     await drain(tester);
   });
 

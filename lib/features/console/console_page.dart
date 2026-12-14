@@ -106,6 +106,9 @@ class ConsoleView extends StatefulWidget {
   /// The time of the commands and their answers; now when not given.
   final DateTime Function()? clock;
 
+  /// The most commands the history keeps.
+  static const historyMax = 200;
+
   @override
   State<ConsoleView> createState() => _ConsoleViewState();
 }
@@ -187,7 +190,8 @@ class _ConsoleViewState extends State<ConsoleView>
   int _selected = 0;
   int _computeSeq = 0;
 
-  /// Earlier lines, recalled with Up and Down when the popup is closed.
+  /// Earlier lines, recalled with Up and Down when the popup is closed:
+  /// each once, the newest [historyMax].
   final _history = <String>[];
 
   /// `_history.length` stands for the line being typed.
@@ -364,9 +368,9 @@ class _ConsoleViewState extends State<ConsoleView>
     _say('Log copied · ${lines.length} lines');
   }
 
-  /// The history newest first, in a menu; the line picked goes to the
-  /// field. For the layouts without the side panel's history.
-  /// The earlier lines in a menu hanging from [button].
+  /// The history newest first, in a menu hanging from [button]; the line
+  /// picked goes to the field. For the layouts without the side panel's
+  /// history.
   Future<void> _pickHistory(BuildContext button) async {
     final picked = await showStudioMenu<String>(
       button,
@@ -396,6 +400,9 @@ class _ConsoleViewState extends State<ConsoleView>
     _history
       ..remove(text)
       ..add(text);
+    if (_history.length > ConsoleView.historyMax) {
+      _history.removeRange(0, _history.length - ConsoleView.historyMax);
+    }
     _historyIndex = _history.length;
     _input.clear();
     _closePopup();
