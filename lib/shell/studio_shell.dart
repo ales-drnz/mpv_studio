@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../features/now_playing/widgets/info_sheet.dart';
 import '../ui/commands.dart';
+import '../ui/glyphs.dart';
 import '../ui/layout/layout.dart';
 import '../ui/theme_host.dart';
 import '../ui/tokens.dart';
@@ -130,6 +131,7 @@ class _StudioShellState extends State<StudioShell> {
             label: 'Go to ${section.title}',
             group: 'Go to',
             icon: section.icon,
+            glyph: section.glyph,
             shortcut: i < _digits.length
                 ? SingleActivator(_digits[i], control: !_apple, meta: _apple)
                 : null,
@@ -159,6 +161,7 @@ class _StudioShellState extends State<StudioShell> {
           label: 'Show or hide the side panel',
           group: 'View',
           icon: Icons.view_sidebar_outlined,
+          glyph: Glyphs.dock,
           shortcut: SingleActivator(
             LogicalKeyboardKey.keyI,
             control: !_apple,
@@ -177,6 +180,11 @@ class _StudioShellState extends State<StudioShell> {
               DockTab.upNext => Icons.queue_music_rounded,
               DockTab.info => Icons.info_outline_rounded,
               DockTab.chapters => Icons.bookmarks_outlined,
+            },
+            glyph: switch (t) {
+              DockTab.upNext => Glyphs.queue,
+              DockTab.info => Glyphs.notice,
+              DockTab.chapters => Glyphs.chapters,
             },
             keywords: [
               if (t == DockTab.info) 'track info',
@@ -198,6 +206,7 @@ class _StudioShellState extends State<StudioShell> {
             label: 'Switch the theme (system, light, dark)',
             group: 'App',
             icon: Icons.contrast_rounded,
+            glyph: Glyphs.themeSystem,
             keywords: ['dark', 'light', 'appearance'],
             run: theme.cycle,
           ),

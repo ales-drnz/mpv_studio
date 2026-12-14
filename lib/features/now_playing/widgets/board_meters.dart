@@ -258,9 +258,15 @@ class _BoardPpmState extends State<BoardPpm>
                 ),
               ),
             ),
-            Text(
-              hold <= _StereoLevels.minDb ? '−∞' : _minus(hold),
-              style: small,
+            // One line however wide: −10.0 and lower is wider than the
+            // column, and scales down instead of wrapping.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                hold <= _StereoLevels.minDb ? '−∞' : _minus(hold),
+                style: small,
+                maxLines: 1,
+              ),
             ),
             Text(name, style: small.copyWith(color: Tokens.fgFaint)),
           ],
@@ -347,6 +353,28 @@ class _PpmBarPainter extends CustomPainter {
       old.db != db || old.hold != hold || old.palette != palette;
 }
 
+/// The marks of the PPM's scale that a scale [height] high can label
+/// with [labelHeight] high text without two labels touching: all of
+/// [BoardPpm.marks] on a tall card; on a short one, from the top, each
+/// mark clear of the last kept, and −60 at the foot always.
+@visibleForTesting
+List<int> ppmScaleMarks(double height, double labelHeight) {
+  const gap = 2.0;
+  final kept = <int>[];
+  double y(int d) => ppmShareFromTop(d.toDouble()) * height;
+  for (final d in BoardPpm.marks) {
+    if (kept.isEmpty || y(d) - y(kept.last) >= labelHeight + gap) {
+      kept.add(d);
+    } else if (d == BoardPpm.marks.last) {
+      // The foot of the scale wins over the mark above it.
+      kept
+        ..removeLast()
+        ..add(d);
+    }
+  }
+  return kept;
+}
+
 class _PpmScalePainter extends CustomPainter {
   _PpmScalePainter(this.color);
 
@@ -354,14 +382,16 @@ class _PpmScalePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    for (final d in BoardPpm.marks) {
-      final tp = TextPainter(
-        text: TextSpan(
-          text: d == 0 ? '0' : '−${-d}',
-          style: Tokens.numeric.copyWith(fontSize: 10, color: color),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
+    TextPainter painter(int d) => TextPainter(
+      text: TextSpan(
+        text: d == 0 ? '0' : '−${-d}',
+        style: Tokens.numeric.copyWith(fontSize: 10, color: color),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final probe = painter(0);
+    for (final d in ppmScaleMarks(size.height, probe.height)) {
+      final tp = painter(d);
       tp.paint(
         canvas,
         Offset(
@@ -369,7 +399,9 @@ class _PpmScalePainter extends CustomPainter {
           ppmShareFromTop(d.toDouble()) * size.height - tp.height / 2,
         ),
       );
+      tp.dispose();
     }
+    probe.dispose();
   }
 
   @override
@@ -381,7 +413,15 @@ class _PpmScalePainter extends CustomPainter {
 /// effect chain when it has one; the integrated falls back to the scan of
 /// the whole track.
 class BoardLoudness extends StatelessWidget {
-  const BoardLoudness({super.key});
+  const BoardLoudness({super.key, this.dense = false});
+
+  /// A short card's boxes: the label and the reading on one line, so the
+  /// three still show without scrolling.
+  final bool dense;
+
+  /// The height the three boxes take stacked as the board draws them;
+  /// a card with less room for them sets them dense.
+  static const double fullHeight = 3 * 52 + 2 * 6;
 
   @override
   Widget build(BuildContext context) {
@@ -395,12 +435,16 @@ class BoardLoudness extends StatelessWidget {
         builder: (context, scan) {
           final l = live.data;
           return Column(
-            spacing: 6,
+            spacing: dense ? 4 : 6,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _LufsBox('Momentary', l?.momentary),
-              _LufsBox('Short-term', l?.shortTerm),
-              _LufsBox('Integrated', l?.integrated ?? scan?.integrated),
+              _LufsBox('Momentary', l?.momentary, dense: dense),
+              _LufsBox('Short-term', l?.shortTerm, dense: dense),
+              _LufsBox(
+                'Integrated',
+                l?.integrated ?? scan?.integrated,
+                dense: dense,
+              ),
             ],
           );
         },
@@ -410,56 +454,72 @@ class BoardLoudness extends StatelessWidget {
 }
 
 class _LufsBox extends StatelessWidget {
-  const _LufsBox(this.label, this.value);
+  const _LufsBox(this.label, this.value, {this.dense = false});
 
   final String label;
   final double? value;
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
     final v = value;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: ShapeDecoration(
-        color: Tokens.surface2,
-        shape: Tokens.shape(Tokens.rSm),
+    // A dense box names the reading as EBU R 128 does, M, S and I,
+    // beside it: the full name does not fit the line with the value.
+    final name = Semantics(
+      label: label,
+      excludeSemantics: true,
+      child: Text(
+        dense ? label.substring(0, 1) : label,
+        maxLines: 1,
+        style: Tokens.label.copyWith(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: Tokens.fgFaint,
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    );
+    final reading = Text.rich(
+      TextSpan(
         children: [
-          Text(
-            label,
-            style: Tokens.label.copyWith(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: Tokens.fgFaint,
-            ),
-          ),
-          Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: v == null || !v.isFinite ? Tokens.noValue : _minus(v),
-                ),
-                TextSpan(
-                  text: ' LUFS',
-                  style: Tokens.numeric.copyWith(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: Tokens.fgDim,
-                  ),
-                ),
-              ],
-            ),
+          TextSpan(text: v == null || !v.isFinite ? Tokens.noValue : _minus(v)),
+          TextSpan(
+            text: ' LUFS',
             style: Tokens.numeric.copyWith(
-              fontSize: 17,
+              fontSize: 11,
               fontWeight: FontWeight.w500,
-              letterSpacing: -0.3,
-              color: Tokens.fg,
+              color: Tokens.fgDim,
             ),
           ),
         ],
       ),
+      style: Tokens.numeric.copyWith(
+        fontSize: dense ? 15 : 17,
+        fontWeight: FontWeight.w500,
+        letterSpacing: -0.3,
+        color: Tokens.fg,
+      ),
+    );
+    return Container(
+      constraints: dense ? const BoxConstraints(minHeight: 30) : null,
+      padding: EdgeInsets.symmetric(horizontal: 10, vertical: dense ? 4 : 6),
+      alignment: dense ? Alignment.centerLeft : null,
+      decoration: ShapeDecoration(
+        color: Tokens.surface2,
+        shape: Tokens.shape(Tokens.rSm),
+      ),
+      child: dense
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Expanded(child: name),
+                reading,
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [name, reading],
+            ),
     );
   }
 }

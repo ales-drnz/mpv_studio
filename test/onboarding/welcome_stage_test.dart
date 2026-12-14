@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -8,6 +9,7 @@ import 'package:mpv_studio/features/onboarding/welcome_stage.dart';
 import 'package:mpv_studio/shell/nav_parts.dart';
 import 'package:mpv_studio/shell/status_bar.dart';
 import 'package:mpv_studio/shell/transport_bar.dart';
+import 'package:mpv_studio/ui/glyphs.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 
 import '../now_playing/playback_fake.dart';
@@ -248,6 +250,15 @@ void main() {
       );
       // Not the Library: no note on what it holds.
       expect(find.textContaining('Your library is empty'), findsNothing);
+      // In the middle of the page, as much room above it as below.
+      final page = tester.getRect(find.byType(PhoneWelcome));
+      final top = tester.getTopLeft(find.text('Welcome to MPV Studio')).dy;
+      final bottom = tester.getBottomLeft(find.text('Try a demo stream')).dy;
+      expect(top - page.top, greaterThan(page.height / 6));
+      expect(
+        ((top - page.top) - (page.bottom - bottom)).abs(),
+        lessThan(page.height / 4),
+      );
       player.emit(
         (s) => s.copyWith(playlist: Playlist([const Media('/m/a.flac')])),
       );
@@ -255,7 +266,7 @@ void main() {
       expect(find.byType(PhoneWelcome), findsNothing);
     });
 
-    testWidgets('asked for again, Back to the library leaves it', (
+    testWidgets('asked for again, Back to the player leaves it', (
       tester,
     ) async {
       final player = emptyPlayer()
@@ -265,7 +276,9 @@ void main() {
       WelcomeRequest.shown.value = true;
       await pumpTablet(tester, player);
       expect(find.byType(PhoneWelcome), findsOneWidget);
-      await tester.tap(find.text('Back to the library'));
+      // Now Playing's welcome goes back to the player, not the Library.
+      expect(find.text('Back to the library'), findsNothing);
+      await tester.tap(find.text('Back to the player'));
       await tester.pump();
       expect(find.byType(PhoneWelcome), findsNothing);
     });
@@ -277,5 +290,54 @@ void main() {
       await tester.pump();
       expect(player.calls.last, startsWith('open'));
     });
+  });
+
+  group('a narrow page', () {
+    // The page of a 1024 by 700 window, with the sidebar.
+    for (final size in const [Size(784, 595), Size(900, 700)]) {
+      testWidgets('sets the ways in two by two, none cut, at $size', (
+        tester,
+      ) async {
+        await pumpStudio(
+          tester,
+          Scaffold(
+            body: TransportPresence(
+              barShown: true,
+              child: NowPlayingPage(player: emptyPlayer()),
+            ),
+          ),
+          size: size,
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        for (final t in const [
+          'Open audio files',
+          'Open a folder',
+          'Connect a server',
+          'Try a demo stream',
+        ]) {
+          final p = tester.renderObject<RenderParagraph>(find.text(t));
+          expect(p.didExceedMaxLines, isFalse, reason: t);
+        }
+        // The key of a way clears its icon.
+        final key = tester.getRect(find.text('Ctrl Shift O'));
+        final folder = find.ancestor(
+          of: find.text('Open a folder'),
+          matching: find.byType(InkWell),
+        );
+        // The icon's 48 tile round its 22 glyph.
+        final icon = tester
+            .getRect(
+              find.descendant(of: folder, matching: find.byType(GlyphIcon)),
+            )
+            .inflate(13);
+        expect(key.overlaps(icon), isFalse);
+        // Two rows: the folder beside the files, the server under them.
+        final files = tester.getRect(find.text('Open audio files'));
+        final server = tester.getRect(find.text('Connect a server'));
+        expect(tester.getRect(find.text('Open a folder')).top, files.top);
+        expect(server.top, greaterThan(files.bottom));
+      });
+    }
   });
 }

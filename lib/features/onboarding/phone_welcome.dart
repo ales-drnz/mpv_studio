@@ -73,6 +73,10 @@ class PhoneWelcome extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // Without the Library's note at its foot (a tablet's
+                  // Now Playing), the welcome sits in the middle of the
+                  // page, not at its top.
+                  if (!libraryNote) const Spacer(),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
                     child: Column(
@@ -177,7 +181,11 @@ class PhoneWelcome extends StatelessWidget {
                               alignment: Alignment.centerLeft,
                               child: TextButton(
                                 onPressed: close,
-                                child: const Text('Back to the library'),
+                                child: Text(
+                                  libraryNote
+                                      ? 'Back to the library'
+                                      : 'Back to the player',
+                                ),
                               ),
                             ),
                     ),
