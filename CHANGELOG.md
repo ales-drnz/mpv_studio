@@ -1,27 +1,35 @@
-## [0.5.0] - 29-11-2026
+## [0.5.0] - 14-12-2026
 
-A new frame and no dialogs: the controls stay in one place, the engine's state is always in view, and what used to open a dialog or a bottom sheet now opens where it is asked for.
+A new frame and no dialogs, every page redrawn as the design boards draw it, on desktops and phones. The controls stay in one place, the engine's state is always in view, and what used to open a dialog or a bottom sheet now opens where it is asked for.
 
 ### Added
-- Command palette (Ctrl+K, Cmd+K on Apple): every section, the playback actions, the side panel and the theme, searchable, with their keys shown.
-- Status bar along the foot of wide windows: the output state, the signal path from the decoded format to the audio driver, the network cache ahead and new log errors, which open the Console.
-- Side panel on windows from 1200 wide (Ctrl+I): Up next, the track report and the chapters, resizable and remembered.
+- Command palette (Ctrl+K, Cmd+K on Apple) over the sidebar's search field: the sections, the commands with their keys and values, the connected server's albums and tracks (Enter plays, Ctrl+Enter queues), the settings by name, and mpv commands after ">", each run in the Console. New commands: Toggle loudness normalization (Ctrl+L), Show loudness meters (Ctrl+M), ReplayGain mode with its choices in place.
+- Status bar along the foot of wide windows: the output state, the signal path from the decoded format to the audio driver, the cache ahead, the memory in use and new log errors, which open the Console. What a change did is said there, with Undo.
+- Side panel on windows from 1200 wide (Ctrl+I): Up next, Track info as cards (source, loudness, output, stream) with Copy, and the chapters, resizable and remembered.
 - Lab, a section of its own under Tools (Ctrl+8): the Lab, Chapters, Resolver and Live PCM stream tools.
-- The rack has a history: every change to the chain undoes and redoes with Ctrl+Z and Ctrl+Shift+Z or the header's arrows, a run of edits to one stage as one step.
-- Several queue entries at once: Ctrl or Shift click, or Ctrl+A, then remove them under one undo from a floating toolbar.
+- Engine page: the state, the builds and the uptime with Freeze (F) and Copy diagnostics; output rate, buffer, buffer ahead, underruns and CPU; the signal path with its verdict and a link from each step to its setting; cache, prefetch and network on one time axis; the session's counts since the app started.
+- Effects: every change to the chain undoes and redoes (Ctrl+Z, Ctrl+Shift+Z), a run of edits to one stage as one step. The rack is a wire of live tiles with micro meters; the inspector has presets, A/B, an EQ node to drag over the spectrum and the compressor's transfer curve; Add stage opens a browser in the rack with search, categories and what each filter does.
+- Queue: several entries at once (Ctrl or Shift click, Ctrl+A) with Play next, Move, Save as playlist and Remove; Find in queue (Ctrl+F); the entries grouped by where they came from; the format the engine read for each one; Remove failed, Remove duplicates and Shuffle once, each with its undo.
+- Library: a column of sources with each server's state and its views and counts (Songs, Albums, Artists, Playlists, Favourites, Recently added); quick filters (Lossless, Hi-res, Favourites, Genre, Year); the order, grid or rows and the quality kept per server; an account popover with the server's version, the connection and Sign out; Open URL (Ctrl+U).
+- Console: a table of time, level, module and message with a level row and its counts, a search with case and regular expressions that finds without filtering, a module filter, resizable columns, and a side panel with the Reference following the caret, the History with pins, and Watches of live values.
+- Settings in seven groups (General, Playback, Loudness, Output, Network, Visuals, Advanced) with undo and redo, a search, Modified and Needs restart filters and a dot on every changed row. The raw engine options are an editor that checks each line as it is typed. The open source licenses open as a page inside Settings.
 - Speed presets (0.5x to 2x) one tap away, beside the speed and pitch sliders.
 
 ### Changed
-- The sidebar opens with a search field into the palette, groups the sections under Listen, Process and Tools, and keeps Settings at its foot.
-- One name per section: Playback is Now Playing, FX is Effects, Stream is Library.
-- On wide windows the transport bar stays on every section, Now Playing included, with the speed, the volume and the side panel switch; Now Playing keeps only its modes.
-- On phones the tabs are Library, Queue, Effects and More; Now Playing opens full screen from the mini-player, and More is a page.
-- Speed and pitch, the spectrum's settings, the Console's help and a server's playback options open in a popover beside their control.
-- Track info opens in the side panel, or on a page of its own on narrower windows; a queue entry's details and the keyboard shortcuts are pages too, closed with Back or Escape.
-- Chains: a popover that saves under a name typed in place, loads and deletes with an undo, and pastes straight from the clipboard.
-- Add stage shows its catalog in the page, beside the chain or over it.
-- Reset all settings asks for a second press on its own button.
-- Menus and dropdowns open where they are asked for on touch too, never as a bottom sheet.
+- The sidebar groups the sections under Listen, Process and Tools, with Settings at its foot. One name per section: Playback is Now Playing, FX is Effects, Stream is Library.
+- On wide windows the transport bar runs the whole window under the sidebar and the page, on every section, with the speed, the volume and the side panel switch.
+- Now Playing on a wide window: the cover, the title and the technical chips across the top, the chapters as a lane over the waveform, the spectrum, the PPM with its peaks and the live loudness.
+- Phones: the tabs are Library, Queue, Effects and More. Now Playing opens full screen from the mini-player, with a cookie cover, a wavy seek line and speed and pitch in place. More opens in place over the page. Library, Track info, Effects and Settings each have a phone page of their own.
+- The first run is no longer a screen of its own: on a desktop it is Now Playing's empty state, on a phone it stands in the Library, until something is queued or a server is chosen. Settings › Getting started shows it again.
+- Speed and pitch, the spectrum's settings, the Console's help, chains and a server's playback options open in a popover beside their control. Menus and dropdowns open where they are asked for on touch too, never as a bottom sheet.
+- Reset all settings arms in place and asks for a second press on its own button; the settings are kept, and after the restart the status bar offers to restore them.
+- Raw engine options apply when the player starts again, instead of on the running player too.
+- Roboto and Roboto Mono are bundled.
+
+### Fixed
+- Drag and drop from KDE on Wayland: `desktop_drop` 0.8.4 is vendored with the upstream fix for the portal transfer.
+- A track a Plex server plays directly says Direct, not Transcoded.
+- Pages fit windows of about 1000 px: the Library's toolbar, the Console's toolbar and the welcome no longer overflow.
 
 ## [0.4.12] - 29-11-2026
 
