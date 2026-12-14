@@ -1,10 +1,14 @@
 @Tags(['showcase'])
 library;
 
+import 'dart:ui' as ui;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/queue/queue_page.dart';
+import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/shell/sections.dart';
 import 'package:mpv_studio/studio/playback_issues.dart';
 
@@ -14,10 +18,38 @@ import 'showcase_app.dart';
 import 'showcase_covers.dart';
 import 'showcase_library.dart';
 import 'showcase_player.dart';
+import 'showcase_servers.dart';
 
-/// The phone Queue showcase (imgs/mobile-queue.gif): the list flicks by
+/// Puts [covers] (PNG bytes by URL) in the image cache as the queue's
+/// rows ask for them, a network image resized to their 40 pixels, so
+/// they draw from the first frame and nothing reaches the network.
+Future<void> _cacheThumbs(
+  WidgetTester tester,
+  Map<String, Uint8List> covers,
+) async {
+  for (final MapEntry(key: url, value: bytes) in covers.entries) {
+    late final ui.Image image;
+    await tester.runAsync(() async {
+      final codec = await ui.instantiateImageCodec(bytes, targetWidth: 40);
+      image = (await codec.getNextFrame()).image;
+      codec.dispose();
+    });
+    final provider = ResizeImage(NetworkImage(url), width: 40);
+    final key = await provider.obtainKey(ImageConfiguration.empty);
+    PaintingBinding.instance.imageCache.putIfAbsent(
+      key,
+      () => OneFrameImageStreamCompleter(
+        SynchronousFuture(ImageInfo(image: image)),
+      ),
+    );
+  }
+}
+
+/// The phone Queue showcase (imgs/mobile-queue.gif), a queue of albums
+/// from Jellyfin and Plex with their covers: the list flicks by
 /// behind the mini-player and back; a long press opens a track's actions;
-/// a swipe removes a track and Undo brings it back; a tap starts the
+/// a swipe removes a track and Undo brings it back; a track held by its
+/// handle moves up a place and back; a tap starts the
 /// playing track over, which is where the scene began.
 ///
 /// Rendered by `tool/showcase/render.sh mobile_queue`; skipped otherwise.
@@ -32,13 +64,52 @@ void main() {
       }
     });
     final scene = Scene(tester, outDir: showcaseOut, touch: true);
-    final queue = [
-      ...showcaseAlbum('Night Ferry').files,
-      ...showcaseAlbum('Glass Orchard').files,
-      ...showcaseAlbum('Static Bloom').files,
+    // Two albums from Jellyfin and one from Plex, with their covers.
+    final from = [
+      (showcaseAlbum('Night Ferry'), ServerKind.jellyfin),
+      (showcaseAlbum('Glass Orchard'), ServerKind.jellyfin),
+      (showcaseAlbum('Static Bloom'), ServerKind.plex),
     ];
-    final player = ShowcasePlayer.queue(queue, covers: covers, index: 1);
+    for (final kind in [ServerKind.jellyfin, ServerKind.plex]) {
+      await _cacheThumbs(
+        tester,
+        await paintServerCovers(tester, kind, [
+          for (final (a, k) in from)
+            if (k == kind) a,
+        ]),
+      );
+    }
+    final queue = [
+      for (final (a, kind) in from)
+        for (final t in a.files)
+          (
+            t.streamedFrom(
+              'https://${kind.name}.example.test/Audio/'
+              '${a.title.toLowerCase().replaceAll(' ', '-')}-${t.number}'
+              '/stream',
+            ),
+            kind,
+            ShowcaseServer.artUrl(kind, a),
+          ),
+    ];
+    final player = ShowcasePlayer.queue(
+      [for (final (t, _, _) in queue) t],
+      covers: covers,
+      index: 1,
+    );
     addTearDown(player.close);
+    // The entries as the Library queues them: their server and cover.
+    player.emit(
+      (s) => s.copyWith(
+        playlist: Playlist([
+          for (final (t, kind, art) in queue)
+            Media(
+              t.media.uri,
+              extras: {...?t.media.extras, 'server': kind.name, 'art': art},
+            ),
+        ], index: 1),
+      ),
+    );
     final details = player.details();
     addTearDown(details.dispose);
 
@@ -61,7 +132,7 @@ void main() {
     // The warm-up starts the playing track as the scene's end does.
     await scene.wait(300);
     await scene.tapOn(row('Paper Lanterns'));
-    await scene.wait(2500);
+    await scene.wait(900);
     await scene.settleImages();
 
     scene.record();
@@ -99,6 +170,28 @@ void main() {
     await scene.wait(900);
     await scene.tapOn(find.text('Undo'));
     await scene.wait(900);
+
+    // Held by its handle, Sundial moves up past Northbound, then back.
+    Offset handle(String title) => Offset(
+      tester.getCenter(find.byIcon(Icons.drag_indicator_rounded).first).dx,
+      tester.getCenter(row(title)).dy,
+    );
+    final sundial = handle('Sundial');
+    final northbound = handle('Northbound');
+    await scene.longPress(
+      sundial,
+      holdMs: 550,
+      then: northbound - const Offset(0, 12),
+      ms: 500,
+    );
+    await scene.wait(700);
+    await scene.longPress(
+      northbound,
+      holdMs: 550,
+      then: sundial + const Offset(0, 12),
+      ms: 500,
+    );
+    await scene.wait(600);
 
     // A tap starts the playing track over.
     await scene.tapOn(row('Paper Lanterns'));

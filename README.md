@@ -42,15 +42,16 @@ In the browser a few things are not available:
 ## Contents
 
 - [Guide](#guide)
-  - [1. Playback](#1-playback)
-  - [2. Queue](#2-queue)
-  - [3. Stream](#3-stream)
+  - [1. Now Playing](#1-now-playing)
+  - [2. Library](#2-library)
+  - [3. Queue](#3-queue)
   - [4. Effects](#4-effects)
   - [5. Engine](#5-engine)
   - [6. Settings](#6-settings)
   - [7. Console](#7-console)
-  - [8. Desktop and mobile](#8-desktop-and-mobile)
-  - [9. Building from source](#9-building-from-source)
+  - [8. Lab](#8-lab)
+  - [9. Desktop and mobile](#9-desktop-and-mobile)
+  - [10. Building from source](#10-building-from-source)
 - [License](#license)
 - [Project background](#project-background)
 
@@ -58,59 +59,130 @@ In the browser a few things are not available:
 
 ## Guide
 
-### 1. Playback
+The sidebar groups the sections under **Listen** (Now Playing, Library, Queue), **Process** (Effects) and **Tools** (Engine, Console, Lab), with Settings at its foot; Ctrl+1 to Ctrl+8 open them in that order. On wide windows the transport bar runs along the whole window, the status bar under it shows the signal path from the decoded format to the audio driver, and a side panel (Ctrl+I) keeps Up next, the track info and the chapters in view. Ctrl+K opens the command palette: the sections, every command with its key, the server's albums and tracks, the settings by name, and mpv commands after `>`.
+
+### 1. Now Playing
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/playback.gif" width="100%">
 </p>
 
-The home screen: cover art, track info and transport controls that stay steady while you scrub.
+The cover, the title and the technical chips (format, rate, channels, loudness, how the track is delivered) across the top, then:
 
-#### 1.1 Now playing
+- **Waveform**: the seekbar, with zoom, follow, an A-B loop with a repeat count, and the chapters as a lane over it. It fills in as a network track decodes.
+- **Spectrum**: a smooth real-time curve with its FFT settings.
+- **PPM**: the stereo peak meter with held peaks and clip lights.
+- **Loudness**: momentary, short-term and integrated, live.
 
-- A scrubbable waveform with chapters and their titles.
-- An A-B loop with a repeat count.
-- Speed and volume.
-- Next and previous tell you when there is nowhere to go.
-
-#### 1.2 Visualizers
-
-- **Spectrum**: a smooth real-time curve.
-- **VU meter**: the live level.
-- **Waveform**: the seekbar, which fills in as a network track decodes.
+Speed and pitch, with presets from 0.5x to 2x, and the volume sit in the transport bar.
 
 ---
 
-### 2. Queue
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/queue.gif" width="100%">
-</p>
-
-A reorderable queue. Each row shows the track's tags and source, and whether it played, was skipped or failed (and why).
-
-- **Desktop**: a details pane beside the list, right-click menus, and the keyboard to move and play the selection.
-- **Phones**: long press for actions, swipe to remove (with undo).
-
----
-
-### 3. Stream
+### 2. Library
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/stream.gif" width="100%">
 </p>
 
-Network sources, one tab each: Lab, Chapters, Resolver, Jellyfin, Plex and Samba.
+A column of sources, Jellyfin, Plex and Samba, each with its state, its views and their counts: Songs, Albums, Artists, Playlists, Favourites and Recently added.
 
-#### 3.1 Lab and chapters
+- Albums as a grid or as rows, with the format each one is in, and quick filters: Lossless, Hi-res, Favourites, Genre and Year.
+- Search, order and quality are kept per server. Playback is reported back to the server.
+- **Samba**: browse a share. The password is kept in the system keychain.
+- **Open URL** (Ctrl+U) plays any address.
 
-**Lab** has reference streams in every common codec, and plays any URL with its own user agent, headers and chunk size (`Media.httpHeaders`, `Media.httpChunkSize`).
+---
 
-**Chapters** plays streams with embedded chapters.
+### 3. Queue
 
-#### 3.2 Source resolver
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/queue.gif" width="100%">
+</p>
 
-The **Resolver** tab shows `setSourceResolver` renewing signed links that expire. Turn on Simulate expiry and the first link fails, so the retry (`isRetry`) fetches a fresh one. A live log shows every call.
+A table of what plays next, grouped by where it came from, with the format the engine read for each entry and whether it played, was skipped or failed (and why).
+
+- Several entries at once (Ctrl or Shift click, Ctrl+A): Play next, Move, Save as playlist, Remove.
+- Find in queue (Ctrl+F), drag to reorder, Remove duplicates and Shuffle once, each with its undo.
+
+---
+
+### 4. Effects
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/effects.gif" width="100%">
+</p>
+
+A signal chain you edit while the music plays: a wire of live tiles, each with its meters, and an inspector for the stage picked.
+
+- Quick editors for the 18-band equalizer, compressor, bass, treble, sub boost, stereo width, crossfeed, clarity and loudness; beyond those, the whole lavfi catalog and raw lavfi stages, from a browser with search, categories and what each filter does.
+- An EQ node to drag over the live spectrum, the compressor's transfer curve, presets and A/B.
+- Every change undoes and redoes (Ctrl+Z, Ctrl+Shift+Z). Chains are saved by name; a global bypass compares the chain on and off.
+
+---
+
+### 5. Engine
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/engine.gif" width="100%">
+</p>
+
+What the engine is doing right now:
+
+- the state, the library builds and the uptime, with Freeze (F) and Copy diagnostics
+- output rate, buffer, buffer ahead, underruns and CPU
+- the signal path, with its verdict (bit-perfect or what alters it) and a link from each step to its setting
+- cache, prefetch and network on one time axis
+- the waveform and loudness scans
+
+---
+
+### 6. Settings
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/settings.gif" width="100%">
+</p>
+
+| Group | What it holds |
+| :--- | :--- |
+| **General** | Theme, the session and resume |
+| **Playback** | Playback, volume and audio tracks |
+| **Loudness** | Normalization, ReplayGain and downmix |
+| **Output** | Device, driver, passthrough and the output's state |
+| **Network** | Connection, streaming, cache and demuxer |
+| **Visuals** | The visualizers and cover art |
+| **Advanced** | Logging, raw engine options, restart, reset and about |
+
+A search finds any setting; Modified and Needs restart filter the list, and every change undoes and redoes. The raw engine options are an editor that checks each line as it is typed. Settings read only at startup apply with **Restart player**, which keeps the queue and the position.
+
+**Open source licenses**, under Advanced, opens as a page inside Settings: the license texts of every Dart package and, from libmpv-r20 on, those of the bundled libmpv, which `mpv_audio_kit` registers: mpv, FFmpeg and the libraries they link, each under its own license. libmpv as built by [libmpv-scripts](https://github.com/ales-drnz/libmpv-scripts) is LGPL, version 3 or later; the `README.txt` of its release's `licenses.zip` names the sources it was built from. The app also bundles libsmb2 (LGPL, version 2.1 or later) through `dart_smb2` on Android, iOS, macOS, Windows and Linux: the page lists it under libsmb2, with where the source of that build is and the texts of its COPYING and of the LGPL 2.1, and lists under OpenSSL the license (Apache 2.0) of the libcrypto linked into it.
+
+---
+
+### 7. Console
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/console.gif" width="100%">
+</p>
+
+An mpv command console with the live engine log since launch.
+
+- The log as a table of time, level, module and message, with counts per level, a module filter and a search with case and regular expressions that finds without filtering.
+- A command line with a catalog, autocomplete and mpv's own quoting rules; a side panel with the reference for the command being typed, the history with pins, and watches of live values.
+- Commands that change what plays keep the app's controls in step. Credentials in URLs never show in the log.
+
+---
+
+### 8. Lab
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/lab.gif" width="100%">
+</p>
+
+A workbench for the engine's network side, in three tools:
+
+- **Streams**: reference streams in every common codec, grouped by what they test, with filters (Live, HLS, Lossless, Chapters). One URL field plays any address with its own user agent, headers and chunk size (`Media.httpHeaders`, `Media.httpChunkSize`). The side panel probes the stream playing: demuxer, codec, formats, live bitrate, cache, the ICY title and the headers sent.
+- **Resolver**: `setSourceResolver` renewing signed links that expire. Turn on the expiry and the first link fails, so the retry (`isRetry`) fetches a fresh one; every call shows in a table.
+- **Live PCM**: a signal generated in Dart and played as raw PCM.
 
 Any resolver plugs in the same way, for example one that finds the audio behind a web page:
 
@@ -131,117 +203,38 @@ await player.open(Media('page:track-42', extras: {
 }));
 ```
 
-#### 3.3 Jellyfin, Plex and Samba
-
-- **Jellyfin** and **Plex**: sign in, then browse and search songs and albums. Playback is reported back to the server.
-- **Samba**: browse a share. The password is kept in the system keychain.
-
 ---
 
-### 4. Effects
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/effects.gif" width="100%">
-</p>
-
-A signal chain you edit while the music plays: add, drag, duplicate, switch off and remove stages.
-
-#### 4.1 The signal chain rack
-
-Quick editors for:
-
-- 18-band equalizer, compressor, bass, treble, sub boost
-- stereo width, crossfeed, clarity, loudness
-
-Beyond those, the whole lavfi catalog and raw lavfi stages. A global bypass compares the chain on and off, and the chain is saved in order.
-
-#### 4.2 Interactive editors
-
-Each stage draws its own live view: a compressor curve, a frequency response, a crossfeed diagram, a stereo scope or a loudness gauge. Before and after meters show what the stage does to the signal.
-
----
-
-### 5. Engine
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/engine.gif" width="100%">
-</p>
-
-What the engine is doing right now:
-
-- playback and audio state
-- the cache around the playhead, and prefetch
-- the waveform and loudness scans
-- decoder and output formats
-- the effects chain
-- the library builds
-
----
-
-### 6. Settings
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/settings.gif" width="100%">
-</p>
-
-| Group | What it holds |
-| :--- | :--- |
-| **Listening** | Playback, volume, normalization, tracks, visuals and theme |
-| **Output** | Device, driver, sample format and buffer |
-| **Network** | Cache, streaming, proxy, cookies, certificates and user agent |
-| **Advanced** | Logging, engine options, restart, reset and about |
-
-A search finds any setting and jumps to it. Settings read only at startup apply with **Restart player**, which keeps the queue and the position. Your choices are saved.
-
-**Open source licenses**, under About, opens Flutter's license page: the license texts of every Dart package and, from libmpv-r20 on, those of the bundled libmpv, which `mpv_audio_kit` registers: mpv, FFmpeg and the libraries they link, each under its own license. libmpv as built by [libmpv-scripts](https://github.com/ales-drnz/libmpv-scripts) is LGPL, version 3 or later; the `README.txt` of its release's `licenses.zip` names the sources it was built from. The app also bundles libsmb2 (LGPL, version 2.1 or later) through `dart_smb2` on Android, iOS, macOS, Windows and Linux: the page lists it under libsmb2, with where the source of that build is and the texts of its COPYING and of the LGPL 2.1, and lists under OpenSSL the license (Apache 2.0) of the libcrypto linked into it.
-
----
-
-### 7. Console
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/console.gif" width="100%">
-</p>
-
-An mpv command console with the live engine log since launch.
-
-- A command catalog with autocomplete and history.
-- mpv's own quoting rules.
-- Commands that change what plays keep the app's controls in step.
-- Credentials in URLs never show in the log.
-
----
-
-### 8. Desktop and mobile
+### 9. Desktop and mobile
 
 <table>
 <tr>
-<td width="25%"><img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/mobile-playback.gif" width="100%" alt="Playback on a phone"></td>
+<td width="25%"><img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/mobile-playback.gif" width="100%" alt="Now Playing on a phone"></td>
+<td width="25%"><img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/mobile-stream.gif" width="100%" alt="Library on a phone"></td>
 <td width="25%"><img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/mobile-queue.gif" width="100%" alt="Queue on a phone"></td>
 <td width="25%"><img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/mobile-effects.gif" width="100%" alt="Effects on a phone"></td>
-<td width="25%"><img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/mobile-stream.gif" width="100%" alt="Stream on a phone"></td>
 </tr>
 </table>
 
 | Window | Layout |
 | :--- | :--- |
-| **Phone** | Bottom tabs, sheets, gestures and the Android back button |
+| **Phone** | Tabs for Library, Queue, Effects and More; Now Playing full screen from the mini-player; the Android back button |
 | **Tablet, phone in landscape** | A navigation rail |
-| **Desktop** | A collapsible sidebar, right-click menus and keyboard shortcuts (press **?** or **F1** for the list) |
+| **Desktop** | A collapsible sidebar, the transport and status bars, the side panel, right-click menus and keyboard shortcuts (press **?** or **F1** for the list) |
 
-The theme is dark, light or follows the system. A welcome screen helps you start on first launch.
+The theme is dark, light or follows the system. On first launch Now Playing (on a phone, the Library) shows how to start, until something is queued.
 
 ---
 
-### 9. Building from source
+### 10. Building from source
 
-#### 9.1 Requirements
+#### 10.1 Requirements
 
 - **Flutter** 3.47 or newer (3.47.4 or newer for iOS).
 - The toolchain for your target: Xcode for Apple, the Android SDK and NDK, or the desktop build tools for Linux and Windows.
 - **Linux**: `libsecret-1-dev` to build. At runtime, ALSA, plus PipeWire or PulseAudio when installed. To save the Samba password you need a secret service such as GNOME Keyring or KWallet; without one it is kept for the session only.
 
-#### 9.2 Run
+#### 10.2 Run
 
 ```bash
 flutter pub get
@@ -261,7 +254,7 @@ The page must be cross-origin isolated. Where the server cannot send the COOP an
 
 While the app depends on `mpv_audio_kit` by path, get the library's web files by running `scripts/update_libmpv.sh <release>` (for example `scripts/update_libmpv.sh r20`) in its checkout.
 
-#### 9.3 Continuous integration
+#### 10.3 Continuous integration
 
 GitHub Actions analyzes the code on the oldest supported Flutter and on the current stable, checks formatting, runs the widget and golden tests, and builds the Linux app, an Android APK and the web app, checking with `tool/web_smoke.sh` that the web app boots in Chromium, on every push to main and every pull request. Pushes to main also build Windows, macOS and iOS. That workflow publishes nothing: each run keeps its Linux, Android, Windows and macOS builds as artifacts for a week. A separate workflow, `pages.yml`, makes the same web build and publishes it on GitHub Pages.
 

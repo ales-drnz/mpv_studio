@@ -8,7 +8,12 @@ import 'package:mpv_studio/features/effects/rack_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_meter.dart';
+import 'package:mpv_studio/features/stream/favorites_controller.dart';
+import 'package:mpv_studio/shell/desktop_shell.dart';
+import 'package:mpv_studio/shell/inspector_dock.dart';
 import 'package:mpv_studio/shell/mini_player.dart';
+import 'package:mpv_studio/shell/status_bar.dart';
+import 'package:mpv_studio/shell/ui_memory.dart';
 import 'package:mpv_studio/shell/playback_shortcuts.dart';
 import 'package:mpv_studio/shell/router.dart';
 import 'package:mpv_studio/shell/sections.dart';
@@ -24,7 +29,7 @@ import '../support/layout_harness.dart';
 import 'showcase_player.dart';
 
 /// The desktop showcase window, as the README's GIFs show it.
-const Size desktopShowcaseSize = Size(1280, 953);
+const Size desktopShowcaseSize = Size(1440, 900);
 
 /// The phone showcase screen.
 const Size phoneShowcaseSize = Size(412, 915);
@@ -45,6 +50,8 @@ Future<ShowcaseApp> pumpShowcaseApp(
   Palette palette = Palette.dark,
   RackController? rack,
   Widget Function(Section section)? page,
+  bool dock = false,
+  Map<String, Object> memory = const {},
 }) async {
   final input = size.width < 1024 ? InputMode.touch : InputMode.pointer;
   setStudioView(
@@ -65,6 +72,30 @@ Future<ShowcaseApp> pumpShowcaseApp(
       enabled: input == InputMode.pointer,
       child: StudioShell(
         navigationShell: navigationShell,
+        // As the app's: the status bar on wide windows, the side panel,
+        // the queue's count and the effects' dot in the sidebar.
+        statusBar: (context) => StudioStatusBar(
+          player: player,
+          unseenErrors: ValueNotifier(0),
+          activeFilters: () => rack?.chain.stages.length ?? 0,
+          onShowLog: () {},
+          memoryBytes: () => 96 << 20,
+        ),
+        dock: (context, controller) => InspectorDock(
+          controller: controller,
+          player: player,
+          onOpenQueue: () => navigationShell.goBranch(Section.queue.index),
+        ),
+        sidebarTrailing: (context, s) => switch (s) {
+          Section.queue when player.state.playback.playlist.items.isEmpty =>
+            null,
+          Section.queue => SidebarCount(
+            player.state.playback.playlist.items.length,
+          ),
+          Section.effects when (rack?.chain.stages.isEmpty ?? true) => null,
+          Section.effects => const SidebarDot(),
+          _ => null,
+        },
         miniPlayer: (context, variant) => MiniPlayer(
           player: player,
           rack: rack,
@@ -76,6 +107,7 @@ Future<ShowcaseApp> pumpShowcaseApp(
     page: (s) => s == Section.nowPlaying
         ? NowPlayingPage(
             player: player,
+            favorites: FavoritesController(const {}),
             onOpenFiles: () {},
             onOpenStream: () {},
           )
@@ -85,15 +117,18 @@ Future<ShowcaseApp> pumpShowcaseApp(
   await tester.pumpWidget(
     ShowcaseStage(
       scene: scene,
-      child: StudioThemeHost(
-        controller: theme,
-        builder: (context, active) => MaterialApp.router(
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.of(active, input: input),
-          themeAnimationDuration: Duration.zero,
-          routerConfig: router,
-          builder: (context, child) =>
-              LayoutScope(inputMode: input, child: child!),
+      child: MapUiMemory(
+        values: {'dockOpen': dock, ...memory},
+        child: StudioThemeHost(
+          controller: theme,
+          builder: (context, active) => MaterialApp.router(
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.of(active, input: input),
+            themeAnimationDuration: Duration.zero,
+            routerConfig: router,
+            builder: (context, child) =>
+                LayoutScope(inputMode: input, child: child!),
+          ),
         ),
       ),
     ),

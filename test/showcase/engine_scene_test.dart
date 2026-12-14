@@ -1,38 +1,100 @@
 @Tags(['showcase'])
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
-import 'package:mpv_studio/features/engine/engine_page.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
+import 'package:mpv_studio/features/engine/engine_board.dart';
+import 'package:mpv_studio/features/engine/engine_session.dart';
 import 'package:mpv_studio/shell/sections.dart';
+import 'package:mpv_studio/shell/status_notes.dart';
 
 import '../../tool/showcase/showcase.dart';
 import '../support/layout_harness.dart';
-import 'effects_scene_test.dart' show showcaseChain;
 import 'showcase_app.dart';
 import 'showcase_covers.dart';
 import 'showcase_library.dart';
 import 'showcase_player.dart';
 
-/// The scene's length: the A-B loop under it repeats the playback
-/// exactly, so every chart and readout is the same one loop later.
-const Duration _loop = Duration(seconds: 13);
+/// The scene's length, and the period of everything the charts draw: an
+/// A-B loop as long replays the same stretch of the track, and the cache
+/// drains and refills once a loop, so one loop later every chart, figure
+/// and meter is where it was.
+const Duration _loop = Duration(seconds: 14);
+final double _period = _loop.inMicroseconds / 1e6;
 
-/// The Engine showcase (imgs/engine.gif): a track streaming over the
-/// network, the demuxer cache draining and refilling in bursts on the
-/// bar and the chart, the analysis done, the next entry prefetched; the
-/// effects chain goes dry with the mini-player's FX button and back.
-///
-/// Under the hood an A-B loop as long as the scene replays the same
-/// stretch of the track, so the last frame runs into the first.
+/// The chain the engine runs.
+const List<AudioEffect> _chain = [
+  BassEffect(gain: 4.5, frequency: 120, width: 0.71),
+  AcompressorEffect(ratio: 4, threshold: 0.125, attack: 12, release: 180),
+  TrebleEffect(gain: -1.5, frequency: 8000),
+];
+
+/// How long the session has run when the scene opens.
+const Duration _age = Duration(hours: 2, minutes: 14, seconds: 6);
+
+/// How long of each period the cache drains before the refill's burst.
+final double _drain = _period - 3;
+
+/// The cache ahead at session time [t]: playback drains it a second a
+/// second from 20 s down, then the demuxer refills it in a burst.
+double _ahead(double t) {
+  final p = t % _period;
+  final low = 20 - _drain;
+  return p < _drain ? 20 - p : low + (p - _drain) / (_period - _drain) * _drain;
+}
+
+/// The network's speed at [t], in bytes a second: the refill's burst,
+/// a trickle between.
+double _speed(double t) {
+  final p = t % _period;
+  if (p < _drain) return 0.06e6 + 0.04e6 * math.sin(p * 2.1);
+  return 3.1e6 + 0.5e6 * math.sin((p - _drain) * 2.3);
+}
+
+/// The app's share of the processor at [t], in percent.
+double _cpu(double t) {
+  final w = 2 * math.pi / _period;
+  return 3.1 + 1.1 * math.sin(w * t) + 0.4 * math.sin(3 * w * t);
+}
+
+/// The processor time used by [t] for [_cpu] on [cores], its integral.
+Duration _cpuUsed(double t, int cores) {
+  final w = 2 * math.pi / _period;
+  final pctSecs =
+      3.1 * t +
+      1.1 / w * (1 - math.cos(w * t)) +
+      0.4 / (3 * w) * (1 - math.cos(3 * w * t));
+  return Duration(microseconds: (pctSecs / 100 * cores * 1e6).round());
+}
+
+/// The Engine showcase (imgs/engine.gif), on the design board's page: a
+/// track streaming from a server, the figures and the signal path live,
+/// the cache draining and refilling in bursts on the buffers chart. The
+/// diagnostics are copied; the board is frozen and let go; the last
+/// 30 s close up, back to two minutes, and a glide along the signal
+/// path from the source to the output.
 ///
 /// Rendered by `tool/showcase/render.sh engine`; skipped otherwise.
 void main() {
   setUpAll(loadStudioFonts);
 
   testWidgets('engine scene', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async => null,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
     late final Uint8List cover;
     await tester.runAsync(() async => cover = await paintCover(7));
     final scene = Scene(tester, outDir: showcaseOut);
@@ -49,21 +111,31 @@ void main() {
       at: a,
     );
     addTearDown(player.close);
-    final b = a + _loop;
     player
       ..emit(
         (s) => s.copyWith(
           abLoopA: a,
-          abLoopB: b,
-          audioEffects: showcaseChain,
+          abLoopB: a + _loop,
+          audioEffects: _chain,
           streamOpenFilename: '${tracks[1].url}?token=…',
           demuxerViaNetwork: true,
+          audioBuffer: const Duration(milliseconds: 42),
           cache: const CacheSettings(
-            secs: Duration(seconds: 60),
+            secs: Duration(seconds: 120),
             pause: true,
             pauseWait: Duration(seconds: 3),
           ),
+          demuxer: const DemuxerSettings(
+            maxBytes: 64 << 20,
+            readahead: Duration(seconds: 20),
+          ),
           prefetchPlaylist: true,
+          audioOutParams: const AudioParams(
+            format: Format.float32,
+            sampleRate: 48000,
+            channelCount: 2,
+            hrChannels: 'stereo',
+          ),
           audioOutputState: AudioOutputState.active,
           currentAo: 'pipewire',
           audioDevice: const Device(
@@ -83,33 +155,81 @@ void main() {
     final rack = RackController(PlayerEffectsEngine(player));
     addTearDown(rack.dispose);
 
-    EnginePanel.debugStopwatch = () =>
-        ClockStopwatch(() => tester.binding.clock.now());
-    addTearDown(() => EnginePanel.debugStopwatch = Stopwatch.new);
+    // Session time, from the test's clock: what the charts are drawn on.
+    final start = tester.binding.clock.now();
+    final age = _age.inMicroseconds / 1e6;
+    double sessionTime() =>
+        age + tester.binding.clock.now().difference(start).inMicroseconds / 1e6;
+    const cores = 16;
+    // A sample a second, not two: the charts step half as often, which
+    // keeps the GIF small.
+    final session = EngineSession(
+      player,
+      interval: const Duration(seconds: 1),
+      clock: () => ClockStopwatch(() => tester.binding.clock.now()),
+      cpu: () => (used: _cpuUsed(sessionTime(), cores), cores: cores),
+    );
+    // The history: the same bursts for the last few minutes; before, a
+    // stall on a slow stretch of network, and the prefetch at work.
+    session.debugSeed(
+      age: _age,
+      cores: cores,
+      stalls: 1,
+      stalledFor: 3.4,
+      tracksPlayed: 23,
+      changes: (now) => const [],
+      marks: (now) => [
+        (t: now - 590, state: PrefetchState.ready),
+        (t: now - 455, state: PrefetchState.idle),
+        (t: now - 300, state: PrefetchState.loading),
+        (t: now - 284, state: PrefetchState.ready),
+      ],
+      samples: (now) => [
+        for (var k = -600; k < 0; k++)
+          () {
+            final t = now + k.toDouble();
+            final back = now - t;
+            // The stall: the network slows, the cache runs dry, the
+            // playback waits 3.4 s, then the cache fills again.
+            final slow = back > 420 && back < 470;
+            final dry = back > 400 && back <= 420;
+            final paused = back > 416.6 && back <= 420;
+            final ahead = slow
+                ? math.max(0.2, 20 - (470 - back) * 0.4)
+                : dry
+                ? (paused ? 0.2 : math.min(20.0, (420 - back) * 1.2))
+                : _ahead(t);
+            return (
+              t: t,
+              ahead: ahead,
+              paused: paused,
+              speed: slow
+                  ? 0.12e6
+                  : dry && !paused
+                  ? 5.4e6
+                  : _speed(t),
+              cpu: _cpu(t),
+            );
+          }(),
+      ],
+    );
 
-    // The cache as a function of where the loop is: twice a loop it
-    // drains as the track plays, then refills in a burst.
+    // The cache the player reports, at the session's time.
     void cache() {
-      final into = player.playhead - a;
-      final half = _loop.inMicroseconds / 2;
-      final phase = (into.inMicroseconds % half) / half;
-      const full = 52.0;
-      final drained = half / 1e6 * 0.72;
-      final ahead = phase < 0.72
-          ? full - phase * half / 1e6
-          : full - drained + (phase - 0.72) / 0.28 * drained;
-      final aheadD = Duration(microseconds: (ahead * 1e6).round());
+      final t = sessionTime();
+      final ahead = Duration(microseconds: (_ahead(t) * 1e6).round());
       final pos = player.playhead;
       player.emit(
         (s) => s.copyWith(
           demuxerCacheState: DemuxerCacheState(
             seekableRanges: [
-              CacheRange(pos - const Duration(seconds: 24), pos + aheadD),
+              CacheRange(pos - const Duration(seconds: 64), pos + ahead),
             ],
+            rawInputRate: _speed(t),
           ),
-          buffer: pos + aheadD,
-          bufferDuration: aheadD,
-          cacheSpeed: phase < 0.72 ? 0 : 3.1e6 + 0.4e6 * (phase - 0.72),
+          buffer: pos + ahead,
+          bufferDuration: ahead,
+          cacheSpeed: _speed(t),
           percentPos:
               pos.inMilliseconds / s.playback.duration.inMilliseconds * 100,
           playtimeRemaining: s.playback.duration - pos,
@@ -117,6 +237,7 @@ void main() {
       );
     }
 
+    cache();
     await pumpShowcaseApp(
       tester,
       player,
@@ -124,7 +245,15 @@ void main() {
       size: desktopShowcaseSize,
       section: Section.engine,
       rack: rack,
-      page: (s) => EnginePanel(player: player, rack: rack),
+      page: (s) => Builder(
+        builder: (context) => EngineBoard(
+          player: player,
+          session: session,
+          chain: () => rack.chain.effects,
+          bypassed: () => rack.bypass,
+          onSay: (m) => StatusNotesScope.read(context)?.show(m),
+        ),
+      ),
     );
     drivePlayer(scene, player);
     final drive = scene.onFrame!;
@@ -132,12 +261,11 @@ void main() {
       drive(t, dt);
       cache();
     };
-    const rest = Offset(1010, 650);
+    const rest = Offset(800, 470);
     await scene.showPointer(rest);
 
-    // The warm-up fills the charts' last minute, and stops where the loop
-    // starts over.
-    await scene.wait(63000);
+    // The warm-up stops where the loop starts over.
+    await scene.wait(1000);
     while (player.playhead != a) {
       await scene.frame();
     }
@@ -146,27 +274,32 @@ void main() {
     scene.record();
     await scene.wait(500);
 
-    // Down to the cache chart, three wheel notches.
-    await scene.moveTo(const Offset(520, 640));
-    await scene.scroll(const Offset(0, 120), steps: 3, ms: 450);
+    // The diagnostics, copied: the status bar says so.
+    await scene.moveOnto(find.text('Copy diagnostics'));
+    await scene.click();
     await scene.wait(900);
 
-    // A stage of the chain says which filter it is.
-    await scene.moveOnto(find.text('Compressor').last);
-    await scene.wait(1000);
-
-    // The mini-player's FX button plays the track dry, then the chain
-    // again.
-    await scene.moveOnto(find.text('FX'));
+    // Frozen, a look, and live again.
+    await scene.moveOnto(find.text('Freeze'));
     await scene.click();
-    await scene.wait(1500);
+    await scene.wait(1900);
     await scene.click();
     await scene.wait(600);
 
-    // Back up, and home.
-    await scene.moveTo(const Offset(520, 560));
-    await scene.scroll(const Offset(0, -120), steps: 3, ms: 450);
+    // The last 30 s up close, then two minutes again.
+    await scene.moveOnto(find.text('30 s'));
+    await scene.click();
+    await scene.wait(1600);
+    await scene.moveOnto(find.text('120 s'));
+    await scene.click();
+    await scene.wait(400);
+
+    // Along the signal path, from the source to the output.
+    await scene.moveOnto(find.text('Source'));
     await scene.wait(300);
+    await scene.moveOnto(find.text('Output').last, ms: 1100);
+    await scene.wait(300);
+
     await scene.moveTo(rest);
     expect(scene.written, lessThan(frames));
     while (scene.written < frames) {
@@ -174,6 +307,7 @@ void main() {
     }
     expect(player.playhead, a, reason: 'the loop must close');
 
+    session.dispose();
     await scene.finish();
     debugPrint('showcase engine: $frames frames at ${scene.fps} fps');
   });

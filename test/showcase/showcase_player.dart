@@ -111,6 +111,12 @@ class ShowcasePlayer extends QueueFakePlayer {
             channelCount: 2,
             hrChannels: 'stereo',
           ),
+          audioOutputState: AudioOutputState.active,
+          currentAo: 'pipewire',
+          audioDevice: const Device(
+            name: 'pipewire',
+            description: 'Built-in Audio',
+          ),
         ),
       ),
       tracks: {
