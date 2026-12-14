@@ -83,3 +83,19 @@ String shareableLocation(Media media) {
   );
   return clean.toString();
 }
+
+/// The audio driver as people name it: PipeWire, PulseAudio, WASAPI...
+String driverLabel(String ao) => switch (ao.toLowerCase()) {
+  'pipewire' => 'PipeWire',
+  'pulse' => 'PulseAudio',
+  'alsa' => 'ALSA',
+  'jack' => 'JACK',
+  'wasapi' => 'WASAPI',
+  'coreaudio' => 'Core Audio',
+  'audiotrack' => 'AudioTrack',
+  'aaudio' => 'AAudio',
+  'opensles' => 'OpenSL ES',
+  'avfoundation' => 'AVFoundation',
+  'webaudio' => 'Web Audio',
+  final other => other,
+};

@@ -140,19 +140,6 @@ class DockInfoState extends State<DockInfo> {
     return words.isEmpty ? Tokens.noValue : words.join(' ');
   }
 
-  static String _driver(String ao) => switch (ao.toLowerCase()) {
-    'pipewire' => 'PipeWire',
-    'pulse' => 'PulseAudio',
-    'alsa' => 'ALSA',
-    'jack' => 'JACK',
-    'wasapi' => 'WASAPI',
-    'coreaudio' => 'Core Audio',
-    'audiotrack' => 'AudioTrack',
-    'aaudio' => 'AAudio',
-    'opensles' => 'OpenSL ES',
-    final other => other,
-  };
-
   /// The cards as they stand, for the panel and for Copy.
   List<InfoCard> cards() {
     final st = widget.player.state;
@@ -251,7 +238,8 @@ class DockInfoState extends State<DockInfo> {
           (
             'Device',
             [
-              if (st.output.currentAo.isNotEmpty) _driver(st.output.currentAo),
+              if (st.output.currentAo.isNotEmpty)
+                driverLabel(st.output.currentAo),
               if (device.isNotEmpty && device != st.output.currentAo) device,
             ].join(' · ').ifEmpty(Tokens.noValue),
           ),

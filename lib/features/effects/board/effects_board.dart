@@ -12,6 +12,7 @@ import '../../../ui/layout/adaptive_menu.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/undo.dart';
 import '../../../ui/widgets/studio_popover.dart';
+import '../../../util/media_labels.dart' show driverLabel;
 import '../../../generated/filter_catalog.dart';
 import '../rack_catalog.dart';
 import '../rack_chain.dart';
@@ -49,6 +50,56 @@ class BoardSignal {
   final double target;
   final VoidCallback? onResetIntegrated;
   final VoidCallback? onLoudnessSettings;
+}
+
+/// The rack's ports for [s]: the source as the Input chip writes it
+/// ("FLAC 44.1k/16", "2 ch · float"), the output after the volume
+/// ("→ volume → PipeWire 48k") and the rate the filters run at.
+RackPorts rackPortsOf(PlayerState s) {
+  String k(int hz) {
+    final v = hz / 1000;
+    return v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);
+  }
+
+  final playing = s.playback.playlist.current != null;
+  final src = s.file.audioParams;
+  final codec = src.codecName ?? src.codec;
+  final rate = src.sampleRate ?? 0;
+  final bits = switch (src.format) {
+    Format.u8 || Format.u8Planar => 8,
+    Format.s16 || Format.s16Planar => 16,
+    Format.s32 || Format.s32Planar => 32,
+    _ => null,
+  };
+  final float = switch (src.format) {
+    Format.float32 ||
+    Format.float32Planar ||
+    Format.float64 ||
+    Format.float64Planar => true,
+    _ => false,
+  };
+  final detail = [
+    if (src.channelCount case final n? when n > 0) '$n ch',
+    if (float) 'float',
+  ].join(' · ');
+  final ao = s.output.currentAo;
+  final outRate = s.output.audioOutParams.sampleRate ?? 0;
+  return RackPorts(
+    input: !playing || codec == null || codec.isEmpty
+        ? null
+        : [
+            codec.toUpperCase(),
+            if (rate > 0) '${k(rate)}k${bits == null ? '' : '/$bits'}',
+          ].join(' '),
+    inputDetail: !playing || detail.isEmpty ? null : detail,
+    output: ao.isEmpty
+        ? null
+        : [
+            '→ volume → ${driverLabel(ao)}',
+            if (outRate > 0) '${k(outRate)}k',
+          ].join(' '),
+    rate: playing && rate > 0 ? rate : null,
+  );
 }
 
 /// The Effects page on a desktop, as the design board draws it: the
@@ -279,6 +330,13 @@ class _EffectsBoardState extends State<EffectsBoard> {
     } else if (!open && _browser != null) {
       final b = _browser!;
       _browser = null;
+      // Its keys go with it: the note on them too, not its 8 seconds on.
+      final notes = StatusNotesScope.read(context);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (notes?.note?.message.startsWith('Browsing ') ?? false) {
+          notes!.clear();
+        }
+      });
       WidgetsBinding.instance.addPostFrameCallback((_) => b.dispose());
     }
   }

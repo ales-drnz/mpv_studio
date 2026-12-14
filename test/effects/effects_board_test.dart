@@ -388,6 +388,20 @@ void main() {
       await tester.pump(const Duration(seconds: 9));
     });
 
+    testWidgets('its note on the keys goes when it closes', (tester) async {
+      await pump(tester);
+      await open(tester);
+      expect(notes.note?.message, startsWith('Browsing '));
+      await tester.enterText(find.byType(TextField).last, 'comp');
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(StageBrowser), findsNothing);
+      expect(notes.note, isNull);
+      await tester.pump(const Duration(seconds: 9));
+    });
+
     testWidgets('Replace swaps the stage before the slot', (tester) async {
       addTearDown(() => recentStages.value = const []);
       await pump(tester);

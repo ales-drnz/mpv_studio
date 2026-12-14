@@ -11,6 +11,7 @@ import '../ui/widgets/mono_text.dart';
 import '../shell/command_palette.dart' show KeyCap;
 import 'status_notes.dart';
 import '../ui/widgets/focus_ring.dart';
+import '../util/media_labels.dart' show driverLabel;
 
 /// The status bar at the foot of a wide window: the engine's state at a
 /// glance, always in view, so nothing a professional user watches hides
@@ -34,7 +35,7 @@ String engineLine(PlayerState state, int filters) {
     if (mpv != null) 'mpv $mpv',
     if (ao.isNotEmpty)
       [
-        _StudioStatusBarState._driver(ao),
+        driverLabel(ao),
         if (hz != null && hz > 0)
           '${_StudioStatusBarState._rateK(hz).replaceAll('k', '')} kHz',
       ].join(' '),
@@ -164,22 +165,6 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
     return k == k.roundToDouble() ? '${k.round()}k' : '${k}k';
   }
 
-  /// The driver as people name it: PipeWire, PulseAudio, WASAPI...
-  static String _driver(String ao) => switch (ao.toLowerCase()) {
-    'pipewire' => 'PipeWire',
-    'pulse' => 'PulseAudio',
-    'alsa' => 'ALSA',
-    'jack' => 'JACK',
-    'wasapi' => 'WASAPI',
-    'coreaudio' => 'Core Audio',
-    'audiotrack' => 'AudioTrack',
-    'aaudio' => 'AAudio',
-    'opensles' => 'OpenSL ES',
-    'avfoundation' => 'AVFoundation',
-    'webaudio' => 'Web Audio',
-    final other => other,
-  };
-
   @override
   Widget build(BuildContext context) {
     final state = widget.player.state;
@@ -208,7 +193,7 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
       if (filters > 0) filters == 1 ? '1 filter' : '$filters filters',
       if (driver.isNotEmpty)
         [
-          _driver(driver),
+          driverLabel(driver),
           _rateK(out.sampleRate),
         ].where((e) => e.isNotEmpty).join(' '),
     ];
@@ -283,7 +268,7 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
                               seg(
                                 Text(
                                   [
-                                    _driver(driver),
+                                    driverLabel(driver),
                                     _rateK(out.sampleRate),
                                     if (out.format case final f?
                                         when f != Format.auto)

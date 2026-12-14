@@ -7,7 +7,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import 'package:go_router/go_router.dart';
+
+import '../../shell/sections.dart';
+import '../../studio/loudness_normalizer.dart';
 import '../../studio/player_scope.dart';
+import '../settings/setting_anchor.dart';
 import '../../ui/layout/layout.dart';
 import '../../ui/undo.dart';
 import '../../ui/tokens.dart';
@@ -55,29 +60,104 @@ class EffectsPage extends StatelessWidget {
         pcm: player.stream.pcm,
         spectrum: spectrum,
         loudness: player.stream.loudnessMeter,
-        child: SignalChainView(
-          rack: rack,
-          chains: MemoryChainLibrary(
-            initial: settings.savedChains,
-            onChanged: settings.recordSavedChains,
-          ),
-          footer: ListenableBuilder(
-            listenable: Listenable.merge([rack, normalizer]),
-            builder: (context, _) => LoudnessPanel(
-              meterOn: rack.meterOn,
-              onMeterChanged: rack.setMeter,
-              readings: player.stream.loudnessMeter,
-              scan: normalizer.lastScan,
-              normalizationOn: normalizer.enabled,
-              appliedGainDb: normalizer.appliedGainDb,
-              targetLufs: normalizer.targetLufs,
-              bypassed: rack.bypass,
+        child: BoardSignalOf(
+          player: player,
+          normalizer: normalizer,
+          onLoudnessSettings: () {
+            SettingsFocus.requested.value = 'normalizeTarget';
+            StatefulNavigationShell.maybeOf(
+              context,
+            )?.goBranch(Section.settings.index);
+          },
+          builder: (context, signal) => SignalChainView(
+            rack: rack,
+            signal: signal,
+            chains: MemoryChainLibrary(
+              initial: settings.savedChains,
+              onChanged: settings.recordSavedChains,
+            ),
+            footer: ListenableBuilder(
+              listenable: Listenable.merge([rack, normalizer]),
+              builder: (context, _) => LoudnessPanel(
+                meterOn: rack.meterOn,
+                onMeterChanged: rack.setMeter,
+                readings: player.stream.loudnessMeter,
+                scan: normalizer.lastScan,
+                normalizationOn: normalizer.enabled,
+                appliedGainDb: normalizer.appliedGainDb,
+                targetLufs: normalizer.targetLufs,
+                bypassed: rack.bypass,
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Builds the board's [BoardSignal] from the player as it plays: the
+/// rack's ports from the file and the output, the meter bridge's scan
+/// and target from the normalizer.
+class BoardSignalOf extends StatefulWidget {
+  const BoardSignalOf({
+    super.key,
+    required this.player,
+    required this.normalizer,
+    required this.builder,
+    this.onLoudnessSettings,
+  });
+
+  final PlayerApi player;
+  final LoudnessNormalizer normalizer;
+  final VoidCallback? onLoudnessSettings;
+  final Widget Function(BuildContext context, BoardSignal signal) builder;
+
+  @override
+  State<BoardSignalOf> createState() => _BoardSignalOfState();
+}
+
+class _BoardSignalOfState extends State<BoardSignalOf> {
+  final _subs = <StreamSubscription<Object?>>[];
+  late RackPorts _ports = rackPortsOf(widget.player.state);
+
+  @override
+  void initState() {
+    super.initState();
+    final s = widget.player.stream;
+    void update(Object? _) {
+      final next = rackPortsOf(widget.player.state);
+      if (mounted && next != _ports) setState(() => _ports = next);
+    }
+
+    _subs
+      ..add(s.audioParams.listen(update))
+      ..add(s.audioOutParams.listen(update))
+      ..add(s.currentAo.listen(update))
+      ..add(s.playlist.listen(update));
+  }
+
+  @override
+  void dispose() {
+    for (final sub in _subs) {
+      sub.cancel();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.normalizer,
+    builder: (context, _) => widget.builder(
+      context,
+      BoardSignal(
+        ports: _ports,
+        scan: widget.normalizer.lastScan,
+        target: widget.normalizer.targetLufs,
+        onLoudnessSettings: widget.onLoudnessSettings,
+      ),
+    ),
+  );
 }
 
 /// The rack page: a header with the global bypass and "Add stage", the

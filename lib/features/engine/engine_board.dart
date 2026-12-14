@@ -689,7 +689,7 @@ class SignalPath {
         main: '${_fmt(out.format)} · ${_k(out.sampleRate)} kHz',
         lines: [
           [
-            if (ao.isNotEmpty) _driver(ao),
+            if (ao.isNotEmpty) driverLabel(ao),
             if (device.description.isNotEmpty) device.description,
           ].join(' · '),
           s.settings.audioExclusive ? 'exclusive' : 'shared',
@@ -716,20 +716,6 @@ class SignalPath {
     ], lossy: codec != null && !lossless);
   }
 }
-
-String _driver(String ao) => switch (ao.toLowerCase()) {
-  'pipewire' => 'PipeWire',
-  'pulse' => 'PulseAudio',
-  'alsa' => 'ALSA',
-  'jack' => 'JACK',
-  'wasapi' => 'WASAPI',
-  'coreaudio' => 'Core Audio',
-  'audiotrack' => 'AudioTrack',
-  'aaudio' => 'AAudio',
-  'opensles' => 'OpenSL ES',
-  'avfoundation' => 'AVFoundation',
-  final other => other,
-};
 
 class _Card extends StatelessWidget {
   const _Card({required this.child});
