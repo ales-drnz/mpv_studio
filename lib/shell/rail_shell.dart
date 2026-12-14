@@ -14,7 +14,7 @@ import 'snack_clearance.dart';
 ///
 /// The rail lists icons in pill indicators with short labels, in two
 /// groups set apart by a short round divider; on a low window it shows
-/// bare pills with tooltips and folds the tools into a More sheet, as the
+/// bare pills with tooltips and folds the tools into a More page, as the
 /// phone bar does. It scrolls when it runs out of height. The body
 /// sits in a rounded [StagePanel] on the tonal chrome. A [miniPlayer]
 /// runs along the bottom of the body; a [railMiniPlayer] sits at the foot

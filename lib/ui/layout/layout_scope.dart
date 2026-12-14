@@ -5,7 +5,7 @@ import 'window_class.dart';
 
 /// How the shell navigates between sections at a given [StudioLayout].
 enum ShellNavigation {
-  /// A bottom tab bar with a More sheet (phones in portrait).
+  /// A bottom tab bar with a More page (phones in portrait).
   bottomBar,
 
   /// A slim icon rail on the left (narrow windows, phones in landscape).
@@ -80,9 +80,9 @@ class StudioLayout {
   EdgeInsets get pagePadding =>
       EdgeInsets.fromLTRB(gutter, Tokens.s8, gutter, gutter);
 
-  /// Whether menus and pickers open as bottom sheets instead of popups:
-  /// on touch, and on any compact window.
-  bool get prefersSheets => isTouch || isCompact;
+  /// Whether a detail takes the whole page instead of sitting beside its
+  /// list: on touch, and on any compact window.
+  bool get prefersFullPages => isTouch || isCompact;
 
   @override
   bool operator ==(Object other) =>
@@ -101,8 +101,8 @@ class StudioLayout {
 }
 
 /// Computes the [StudioLayout] from the enclosing [MediaQuery] and hands
-/// it down. The app installs one above its navigator, so pages, dialogs
-/// and sheets all see it; tests install one to force an [inputMode].
+/// it down. The app installs one above its navigator, so pages, popovers
+/// and menus all see it; tests install one to force an [inputMode].
 class LayoutScope extends StatelessWidget {
   const LayoutScope({super.key, this.inputMode, required this.child});
 

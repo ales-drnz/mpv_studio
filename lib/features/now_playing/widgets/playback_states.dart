@@ -54,8 +54,8 @@ class EmptyPlayback extends StatelessWidget {
           ),
         OutlinedButton.icon(
           onPressed: onOpenStream,
-          icon: const Icon(Icons.podcasts_rounded),
-          label: const Text('Go to Stream'),
+          icon: const Icon(Icons.library_music_outlined),
+          label: const Text('Go to Library'),
         ),
       ],
     );

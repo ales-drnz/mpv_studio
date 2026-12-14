@@ -24,7 +24,9 @@ void main() {
     ('1280x500', const Size(1280, 500), InputMode.pointer),
     // 1280x500 with the desktop sidebar beside the page.
     ('1080x500', const Size(1080, 500), InputMode.pointer),
-    for (final s in studioSizes) (s.name, s.size, inputFor(s)),
+    // Phones open a stage as a page of the board's rack (phone_effects_test).
+    for (final s in studioSizes)
+      if (s.size.width >= 600) (s.name, s.size, inputFor(s)),
   ];
 
   Finder within(Type type) => find

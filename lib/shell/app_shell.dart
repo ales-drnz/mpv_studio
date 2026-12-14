@@ -1,13 +1,29 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../features/now_playing/transport_actions.dart';
+import '../features/now_playing/now_playing_page.dart' show NowPlayingRequests;
 import '../features/queue/queue_controller.dart';
 import '../studio/player_scope.dart';
+import '../studio/settings_restore.dart';
+import '../ui/layout/layout.dart';
+import '../util/memory_in_use.dart';
+import '../util/reactive.dart';
+import 'desktop_shell.dart';
 import 'file_drop_host.dart';
 import 'mini_player.dart';
+import 'palette_wiring.dart';
 import 'playback_notice_host.dart';
 import 'playback_shortcuts.dart';
+import 'phone_more.dart';
 import 'sections.dart';
+import 'shell_commands.dart';
+import 'inspector_dock.dart';
+import 'status_bar.dart';
+import 'status_notes.dart';
 import 'studio_shell.dart';
 import 'ui_memory.dart';
 
@@ -23,6 +39,34 @@ class AppShell extends StatelessWidget {
   final StatefulNavigationShell navigationShell;
 
   const AppShell({super.key, required this.navigationShell});
+
+  /// After "Reset all settings": the settings before it, to put back.
+  static void _offerRestore(BuildContext context, StatusNotes? notes) {
+    final held = SettingsRestore.take();
+    if (held == null) return;
+    final settings = PlayerScope.settingsOf(context);
+    final restart = PlayerScope.restartOf(context);
+    Future<void> restore() async {
+      await settings.restore(held);
+      await restart?.call();
+    }
+
+    const label = 'Restore previous settings';
+    if (notes != null) {
+      notes.show(
+        'Settings reset',
+        undoLabel: label,
+        sticky: true,
+        onUndo: () => unawaited(restore()),
+      );
+    } else {
+      PlayerScope.issuesOf(context).offer(
+        'Settings reset',
+        actionLabel: label,
+        onAction: () => unawaited(restore()),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +106,109 @@ class AppShell extends StatelessWidget {
           },
           child: StudioShell(
             navigationShell: navigationShell,
+            onStart: _offerRestore,
+            sidebarTrailing: (context, section) => switch (section) {
+              Section.queue => Live<Playlist>(
+                stream: player.stream.playlist,
+                initial: player.state.playback.playlist,
+                builder: (context, pl) => pl.items.isEmpty
+                    ? const SizedBox.shrink()
+                    : SidebarCount(pl.items.length),
+              ),
+              Section.effects => ListenableBuilder(
+                listenable: rack,
+                builder: (context, _) =>
+                    !rack.bypass &&
+                        rack.chain.stages.any((s) => s.effect.enabled)
+                    ? const SidebarDot(tooltip: 'Effects on')
+                    : const SizedBox.shrink(),
+              ),
+              Section.console => ValueListenableBuilder<int>(
+                valueListenable: issues.unseenLogErrors,
+                builder: (context, n, _) =>
+                    n == 0 ? const SizedBox.shrink() : SidebarBadge(n),
+              ),
+              _ => null,
+            },
+            moreNotes: (context, section) => section != Section.engine
+                ? null
+                : ListenableBuilder(
+                    listenable: rack,
+                    builder: (context, _) => Live<AudioParams>(
+                      stream: player.stream.audioOutParams,
+                      initial: player.state.output.audioOutParams,
+                      builder: (context, _) {
+                        final line = engineLine(
+                          player.state,
+                          rack.bypass
+                              ? 0
+                              : rack.chain.stages
+                                    .where((s) => s.effect.enabled)
+                                    .length,
+                        );
+                        return line.isEmpty
+                            ? Text(PhoneMore.noteOf(section))
+                            : Text(line);
+                      },
+                    ),
+                  ),
+            dock: (context, dock) => InspectorDock(
+              controller: dock,
+              player: player,
+              guard: guard,
+              loudnessSeed: () => PlayerScope.normalizerOf(context).lastScan,
+              details: PlayerScope.queueDetailsOf(context).details,
+              onOpenQueue: () => navigationShell.goBranch(Section.queue.index),
+            ),
+            statusBar: (context) {
+              final settings = PlayerScope.settingsOf(context);
+              return ListenableBuilder(
+                listenable: settings.changes,
+                builder: (context, _) => StudioStatusBar(
+                  player: player,
+                  activeFilters: () => rack.bypass
+                      ? 0
+                      : rack.chain.stages.where((s) => s.effect.enabled).length,
+                  unseenErrors: issues.unseenLogErrors,
+                  onShowLog: () =>
+                      navigationShell.goBranch(Section.console.index),
+                  memoryBytes: memoryInUse,
+                  firstRun: !settings.onboarded,
+                ),
+              );
+            },
+            commands: (context) {
+              final normalizer = PlayerScope.normalizerOf(context);
+              return [
+                ...playbackCommands(
+                  player: player,
+                  guard: guard,
+                  rack: rack,
+                  notify: feedbackFor(context),
+                  showShortcuts: () => showShortcutHelp(context),
+                ),
+                ...loudnessCommands(
+                  player: player,
+                  guard: guard,
+                  normalizing: () => normalizer.enabled,
+                  setNormalizing: normalizer.setEnabled,
+                  consoleShown: () =>
+                      GoRouter.maybeOf(
+                        context,
+                      )?.routerDelegate.currentConfiguration.uri.path ==
+                      Section.console.path,
+                  // Only the desktop's Now Playing has the meter card.
+                  metersShown: () =>
+                      context.layout.navigation == ShellNavigation.sidebar,
+                  toggleMeters: () {
+                    navigationShell.goBranch(Section.nowPlaying.index);
+                    NowPlayingRequests.toggleMeters.value++;
+                  },
+                ),
+              ];
+            },
+            paletteSources: (context) =>
+                appPaletteSources(context, player, guard, navigationShell),
             miniPlayer: (context, variant) => MiniPlayer(
               player: player,
               rack: rack,

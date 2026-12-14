@@ -409,7 +409,8 @@ class _SambaTabState extends State<SambaTab> {
             ListView.separated(
               padding: PageEnd.padding(context),
               itemCount: entries.length,
-              separatorBuilder: (_, _) => const SizedBox(height: StreamRow.gap),
+              // Rows 8 apart: a folder list reads as separate places.
+              separatorBuilder: (_, _) => const SizedBox(height: Tokens.s8),
               itemBuilder: (context, i) {
                 final e = entries[i];
                 if (e.isDirectory) {
@@ -466,4 +467,11 @@ String formatFileSize(int bytes) {
     u++;
   }
   return '${b.toStringAsFixed(b >= 10 || u == 0 ? 0 : 1)} ${units[u]}';
+}
+
+/// The share the user last opened ("smb://nas/music"), or null.
+Future<String?> savedSambaPlace() async {
+  final login = await SambaLoginStore.shared.load();
+  if (login == null || login.host.isEmpty) return null;
+  return 'smb://${login.host}/${login.share}';
 }

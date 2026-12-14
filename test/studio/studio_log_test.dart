@@ -10,9 +10,10 @@ void main() {
     StudioLog.write('first', level: LogLevel.warn);
     StudioLog.detach(log);
     StudioLog.write('second');
-    expect(log.backlog.map((e) => (e.prefix, e.level, e.text)), [
-      ('studio', LogLevel.warn, 'first'),
-    ]);
+    expect(
+      log.backlog.map((e) => (e.entry.prefix, e.entry.level, e.entry.text)),
+      [('studio', LogLevel.warn, 'first')],
+    );
   });
 
   test('redactUri drops the query and the credentials', () {

@@ -5,6 +5,7 @@ import '../../layout/layout_scope.dart';
 import '../../tokens.dart';
 import '../focus_ring.dart';
 import 'control_metrics.dart';
+import 'board_rows.dart';
 
 /// One selectable option in a [SegmentedControl].
 class SegmentOption<T> {
@@ -50,6 +51,15 @@ class SegmentedControl<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (boardRows(context)) {
+      return BoardSegments<T>(
+        label: options.map((o) => o.label).join(', '),
+        options: [for (final o in options) (o.value, o.label)],
+        selected: selected,
+        onPick: onSelect,
+        enabled: enabled,
+      );
+    }
     final pill = _pill(context);
     if (!expand || context.layout.isCompact) return pill;
     return LayoutBuilder(

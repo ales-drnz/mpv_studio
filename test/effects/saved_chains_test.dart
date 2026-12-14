@@ -24,6 +24,11 @@ void main() {
     expect(chainFromText('{}'), isNull);
   });
 
+  Future<void> closeChains(WidgetTester tester) async {
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('save the chain under a name and load it back with an undo', (
     tester,
   ) async {
@@ -31,8 +36,8 @@ void main() {
     final library = MemoryChainLibrary();
     final rack = await pumpRack(tester, engine, chains: library);
     await _openChains(tester);
-    await tester.tap(find.text('Save as…'));
-    await tester.pumpAndSettle();
+    // Named in place, in the panel: no dialog.
+    expect(find.byType(Dialog), findsNothing);
     await tester.enterText(find.byType(TextField).last, 'Late night');
     await tester.tap(buttonWithText<FilledButton>('Save'));
     await tester.pumpAndSettle();
@@ -40,6 +45,8 @@ void main() {
       'Late night': [_bass, _comp],
     });
     expect(find.text('Saved "Late night"'), findsOneWidget);
+    expect(find.text('Late night'), findsOneWidget, reason: 'listed at once');
+    await closeChains(tester);
 
     rack.remove(rack.chain.stages.first.id);
     await tester.pumpAndSettle();
@@ -53,13 +60,26 @@ void main() {
     expect(engine.current, [_comp]);
   });
 
-  testWidgets('copy as text and paste it back', (tester) async {
-    String? copied;
+  testWidgets('a chain needs a name', (tester) async {
+    final library = MemoryChainLibrary();
+    await pumpRack(tester, FakeEngine([_bass]), chains: library);
+    await _openChains(tester);
+    await tester.tap(buttonWithText<FilledButton>('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Give the chain a name.'), findsOneWidget);
+    expect(library.chains, isEmpty);
+  });
+
+  testWidgets('copy as text and paste it from the clipboard', (tester) async {
+    String? clipboard;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform,
       (call) async {
         if (call.method == 'Clipboard.setData') {
-          copied = (call.arguments as Map)['text'] as String;
+          clipboard = (call.arguments as Map)['text'] as String;
+        }
+        if (call.method == 'Clipboard.getData') {
+          return {'text': clipboard};
         }
         return null;
       },
@@ -75,23 +95,19 @@ void main() {
     await _openChains(tester);
     await tester.tap(find.text('Copy as text'));
     await tester.pumpAndSettle();
-    expect(chainFromText(copied!), [_bass]);
+    expect(chainFromText(clipboard!), [_bass]);
 
+    clipboard = chainToText([_comp]);
     await _openChains(tester);
-    await tester.tap(find.text('Paste a chain…'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, chainToText([_comp]));
-    await tester.tap(buttonWithText<FilledButton>('Load'));
+    await tester.tap(find.text('Paste a chain'));
     await tester.pumpAndSettle();
     expect(engine.current, [_comp]);
 
+    clipboard = 'hello';
     await _openChains(tester);
-    await tester.tap(find.text('Paste a chain…'));
+    await tester.tap(find.text('Paste a chain'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, 'hello');
-    await tester.tap(buttonWithText<FilledButton>('Load'));
-    await tester.pumpAndSettle();
-    expect(find.text('That text is not an effects chain.'), findsOneWidget);
+    expect(find.text('The clipboard holds no effects chain.'), findsOneWidget);
     expect(engine.current, [_comp]);
   });
 
@@ -99,8 +115,6 @@ void main() {
     final library = MemoryChainLibrary()..save('Warm', [_bass]);
     await pumpRack(tester, FakeEngine(), chains: library);
     await _openChains(tester);
-    await tester.tap(find.text('Delete a saved chain…'));
-    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Delete "Warm"'));
     await tester.pumpAndSettle();
     expect(library.chains, isEmpty);

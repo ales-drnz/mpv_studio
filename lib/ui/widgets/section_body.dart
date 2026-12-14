@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../tokens.dart';
 import 'controls.dart';
+import 'controls/board_rows.dart';
+import 'controls/phone_rows.dart';
 import 'section_header.dart';
 
 /// A labelled group of settings rows inside a single tonal card (radius
@@ -16,6 +18,8 @@ class SettingsGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final board = SettingsBoardRows.maybeOf(context);
+    if (board != null) return _board(context, board);
     // Each row carries its own horizontal padding and vertical rhythm; the
     // rows sit flush in the surface card with no separating lines.
     final rows = <Widget>[
@@ -42,6 +46,107 @@ class SettingsGroup extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+extension on SettingsGroup {
+  /// The section on a phone: its label, then its rows as a segmented
+  /// list (each row its own surface, 2 apart).
+  Widget _phone(BuildContext context, SettingsBoardRows board) {
+    final first = board.isFirstSection(label);
+    return KeyedSubtree(
+      key: board.sectionKey(label),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(12, first ? 4 : 16, 12, 8),
+            child: Semantics(
+              header: true,
+              child:
+                  board.sectionLabel?.call(label) ??
+                  Text(
+                    label,
+                    style: Tokens.body.copyWith(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Tokens.fgDim,
+                    ),
+                  ),
+            ),
+          ),
+          for (final (i, c) in children.indexed)
+            PhoneSegment(
+              first: i == 0,
+              last: i == children.length - 1,
+              child: c,
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// The card as the design board draws it: the section's name above
+  /// (but for the first of a group, which the sticky heading names), the
+  /// rows flush with hairlines between them, 880 at most.
+  Widget _board(BuildContext context, SettingsBoardRows board) {
+    // A section the search or a filter empties hides but stays built, so
+    // its rows keep their state and their subscriptions.
+    final hidden = board.firstVisible(label) == null && board.hidesEmpty;
+    return Visibility(
+      visible: !hidden,
+      maintainState: true,
+      child: board.phone ? _phone(context, board) : _desktop(context, board),
+    );
+  }
+
+  Widget _desktop(BuildContext context, SettingsBoardRows board) {
+    final heading = !board.isFirstSection(label);
+    return KeyedSubtree(
+      key: board.sectionKey(label),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 880),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (heading)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 20, 8, 8),
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      label,
+                      style: Tokens.body.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Tokens.fgDim,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                decoration: ShapeDecoration(
+                  color: Tokens.surface,
+                  shape: Tokens.shape(Tokens.rMd),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (i, c) in children.indexed)
+                      i == 0 ? SettingFirstRow(child: c) : c,
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

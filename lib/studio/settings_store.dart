@@ -48,6 +48,18 @@ class SettingsStore extends ChangeNotifier {
 
   bool containsKey(String k) => _data.containsKey(k);
 
+  /// Every value, copied: what [replaceAll] puts back.
+  Map<String, Object?> copy() =>
+      jsonDecode(jsonEncode(_data)) as Map<String, Object?>;
+
+  /// Drops every value and writes [values] in their place.
+  void replaceAll(Map<String, Object?> values) {
+    _data
+      ..clear()
+      ..addAll(values);
+    _changed();
+  }
+
   // The typed readers fall back to the default for a value of the wrong
   // type (a hand-edited or damaged blob), so one bad value never stops the
   // launch.

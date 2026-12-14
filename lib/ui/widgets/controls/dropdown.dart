@@ -6,6 +6,8 @@ import '../focus_ring.dart';
 import '../pill_menu_item.dart';
 import 'control_metrics.dart';
 import 'setting_tile.dart';
+import 'board_rows.dart';
+import 'phone_rows.dart';
 
 /// Title (+ description) with a full-width [AppDropdown] beneath.
 class DropdownRow<T> extends StatelessWidget {
@@ -20,12 +22,16 @@ class DropdownRow<T> extends StatelessWidget {
   final String? hint;
 
   /// When false the control is dimmed and won't open.
+  /// Over the choices in the board's menu.
+  final String? heading;
+
   final bool enabled;
 
   const DropdownRow({
     super.key,
     required this.label,
     required this.value,
+    this.heading,
     required this.items,
     required this.onChanged,
     this.description,
@@ -33,8 +39,60 @@ class DropdownRow<T> extends StatelessWidget {
     this.enabled = true,
   });
 
+  /// The text of an item's widget, for the board's menu.
+  static (String, String?) _textOf(Widget w) => switch (w) {
+    DropdownOption o => (o.label, o.caption),
+    Text t => (t.data ?? t.textSpan?.toPlainText() ?? '', null),
+    _ => ('$w', null),
+  };
+
+  static String? _raw(Object? v) {
+    try {
+      return (v as dynamic).mpvValue as String?;
+    } on Object {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (boardRows(context)) {
+      final choices = <BoardChoice<T>>[
+        for (final i in items)
+          if (i.value case final T v)
+            (
+              value: v,
+              label: _textOf(i.child).$1,
+              detail: _textOf(i.child).$2,
+              raw: _raw(v),
+            ),
+      ];
+      return SettingTile(
+        title: label,
+        description: description,
+        enabled: enabled,
+        phoneValue:
+            choices.where((c) => c.value == value).firstOrNull?.label ??
+            hint ??
+            '',
+        phoneMenu: true,
+        phoneBody: PhoneChoices<T>(
+          choices: choices,
+          value: value,
+          onPick: onChanged,
+          enabled: enabled,
+        ),
+        trailing: BoardDropdown<T>(
+          label: label,
+          value: value,
+          hint: hint,
+          enabled: enabled,
+          heading: heading,
+          choices: choices,
+          onPick: onChanged,
+        ),
+      );
+    }
     return SettingTile(
       title: label,
       description: description,
@@ -52,7 +110,7 @@ class DropdownRow<T> extends StatelessWidget {
 }
 
 /// A choice of an [AppDropdown] with a second, smaller line under its
-/// [label] in the menu and the sheet, such as the device id under a device
+/// [label] in the menu, such as the device id under a device
 /// name, to tell apart choices that read the same. The closed control
 /// shows the [label] alone.
 class DropdownOption extends StatelessWidget {
@@ -82,8 +140,8 @@ class DropdownOption extends StatelessWidget {
 }
 
 /// A flat dropdown: a pill trigger that opens the options as a menu
-/// under it with a pointer, and as a bottom sheet with full size rows on
-/// touch and on compact windows (see `LayoutScope`). Reuses
+/// anchored under it, with full size rows on touch, never a bottom
+/// sheet. Reuses
 /// [DropdownMenuItem] purely as a (value, child) pair so call sites stay
 /// plain; none of Material's dropdown chrome is used.
 ///
@@ -99,7 +157,7 @@ class AppDropdown<T> extends StatefulWidget {
   /// no longer needs its own `Opacity` / `IgnorePointer` wrapper).
   final bool enabled;
 
-  /// What the control picks, for screen readers and the sheet's title.
+  /// What the control picks, for screen readers.
   final String? label;
 
   const AppDropdown({
@@ -135,8 +193,8 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
 
   Future<void> _show() async {
     setState(() => _open = true);
-    final sheets = context.layout.prefersSheets;
-    final picked = sheets ? await _sheet() : await _menu();
+    // A menu anchored under the field on every input, never a sheet.
+    final picked = await _menu();
     if (!mounted) return;
     setState(() => _open = false);
     if (picked != null) widget.onChanged(picked.value);
@@ -144,8 +202,10 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
 
   Future<_Pick<T>?> _menu() {
     final box = context.findRenderObject()! as RenderBox;
+    // On the root navigator: its barrier covers the whole window.
     final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
+        Overlay.of(context, rootOverlay: true).context.findRenderObject()!
+            as RenderBox;
     final rect = Rect.fromPoints(
       box.localToGlobal(Offset(0, box.size.height), ancestor: overlay),
       box.localToGlobal(box.size.bottomRight(Offset.zero), ancestor: overlay),
@@ -153,6 +213,7 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
     final width = box.size.width;
     return showMenu<_Pick<T>>(
       context: context,
+      useRootNavigator: true,
       position: RelativeRect.fromRect(rect, Offset.zero & overlay.size),
       color: Tokens.tonal,
       surfaceTintColor: Colors.transparent,
@@ -174,46 +235,6 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
             ),
           ),
       ],
-    );
-  }
-
-  Future<_Pick<T>?> _sheet() {
-    return showStudioSheet<_Pick<T>>(
-      context,
-      builder: (context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (widget.label != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                Tokens.s16,
-                0,
-                Tokens.s16,
-                Tokens.s8,
-              ),
-              child: Text(widget.label!, style: Tokens.heading),
-            ),
-          for (final item in widget.items)
-            FocusRing(
-              inside: true,
-              child: InkWell(
-                onTap: item.enabled
-                    ? () => Navigator.of(context).pop(_Pick<T>(item.value))
-                    : null,
-                customBorder: Tokens.pill,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: _MenuRow(
-                    active: item.value == widget.value,
-                    enabled: item.enabled,
-                    child: item.child,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
     );
   }
 
@@ -275,7 +296,7 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
   }
 }
 
-/// One option row of the menu and the sheet: the current choice on the
+/// One option row of the menu: the current choice on the
 /// accent fill in its own content tone (14.8:1 in both themes), the rest
 /// in the tonal surface's text tone, a disabled one greyed.
 class _MenuRow extends StatelessWidget {

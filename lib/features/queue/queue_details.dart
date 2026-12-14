@@ -16,7 +16,11 @@ class LoadedDetails {
     this.artist,
     this.album,
     this.duration,
+    this.format,
   });
+
+  /// The format as the queue's column says it ("FLAC 44.1/16", "MP3 320").
+  final String? format;
 
   /// The title tag.
   final String? title;
@@ -41,10 +45,12 @@ class LoadedDetails {
       other.mediaTitle == mediaTitle &&
       other.artist == artist &&
       other.album == album &&
-      other.duration == duration;
+      other.duration == duration &&
+      other.format == format;
 
   @override
-  int get hashCode => Object.hash(title, mediaTitle, artist, album, duration);
+  int get hashCode =>
+      Object.hash(title, mediaTitle, artist, album, duration, format);
 }
 
 /// How a queue entry's last play ended.
@@ -157,6 +163,8 @@ typedef LoadedSnapshot = ({
   Map<String, String> metadata,
   String mediaTitle,
   Duration duration,
+  AudioParams? audio,
+  double? bitrate,
 });
 
 /// Follows the queue for the Queue page: what the engine read from each
@@ -182,6 +190,7 @@ class QueueDetails {
     required Stream<void> loaded,
     required List<Stream<Object?>> changes,
     required LoadedSnapshot Function() snapshot,
+    Stream<Object?> bitrate = const Stream.empty(),
     Stream<MpvFileEndedEvent> endFile = const Stream.empty(),
     Stream<PlayerError> errors = const Stream.empty(),
   }) : _snapshot = snapshot {
@@ -189,6 +198,7 @@ class QueueDetails {
       playlist.listen(_onPlaylist),
       loaded.listen((_) => _onLoaded()),
       for (final s in changes) s.listen((_) => _onChange()),
+      bitrate.listen((_) => _onBitrate()),
       endFile.listen(_onEndFile),
       errors.listen(_onError),
     ];
@@ -202,11 +212,15 @@ class QueueDetails {
       player.stream.metadata,
       player.stream.mediaTitle,
       player.stream.duration,
+      player.stream.audioParams,
     ],
+    bitrate: player.stream.audioBitrate,
     snapshot: () => (
       metadata: player.state.file.metadata,
       mediaTitle: player.state.file.mediaTitle,
       duration: player.state.playback.duration,
+      audio: player.state.file.audioParams,
+      bitrate: player.state.file.audioBitrate,
     ),
     endFile: player.stream.endFile,
     errors: player.stream.error,
@@ -260,6 +274,7 @@ class QueueDetails {
     final entry = _current;
     if (entry == null) return;
     _loaded = true;
+    _hasBitrate = false;
     _playing = entry;
     if (_outcomes.value.containsKey(entry)) {
       _outcomes.value = {..._outcomes.value}..remove(entry);
@@ -269,6 +284,16 @@ class QueueDetails {
 
   void _onChange() {
     if (_loaded) _record();
+  }
+
+  /// Whether the current entry's format was read with a bitrate.
+  bool _hasBitrate = false;
+
+  /// The bitrate comes in after the codec: the first one fills a lossy
+  /// format's number. The ones after it (a variable bitrate) are left
+  /// out, so the queue does not redraw with each.
+  void _onBitrate() {
+    if (_loaded && !_hasBitrate) _record();
   }
 
   void _onEndFile(MpvFileEndedEvent event) {
@@ -331,12 +356,14 @@ class QueueDetails {
     final entry = _current;
     if (entry == null) return;
     final s = _snapshot();
+    _hasBitrate = (s.bitrate ?? 0) > 0;
     final next = LoadedDetails(
       title: tagOf(s.metadata, 'title'),
       mediaTitle: _informative(s.mediaTitle, entry),
       artist: tagOf(s.metadata, 'artist'),
       album: tagOf(s.metadata, 'album'),
       duration: s.duration > Duration.zero ? s.duration : null,
+      format: s.audio == null ? null : formatOfParams(s.audio!, s.bitrate),
     );
     if (_details.value[entry] == next) return;
     _details.value = {..._details.value, entry: next};
@@ -368,6 +395,92 @@ class QueueDetails {
     _details.dispose();
     _outcomes.dispose();
   }
+}
+
+/// A codec as the queue names it.
+String codecLabel(String codec) => switch (codec.toLowerCase()) {
+  'flac' => 'FLAC',
+  'mp3' || 'mp3float' => 'MP3',
+  'opus' || 'libopus' => 'Opus',
+  'vorbis' || 'libvorbis' => 'Vorbis',
+  'aac' || 'aac_latm' => 'AAC',
+  'alac' => 'ALAC',
+  'wavpack' => 'WavPack',
+  'ape' => 'APE',
+  'ac3' => 'AC-3',
+  'eac3' => 'E-AC-3',
+  'dts' => 'DTS',
+  'truehd' => 'TrueHD',
+  final c when c.startsWith('pcm') => 'PCM',
+  final c => c.toUpperCase(),
+};
+
+/// What the engine read of an entry's audio, short: a lossless codec
+/// with its rate and, when the sample format pins it, its depth
+/// ("FLAC 44.1/16", "FLAC 96"); a lossy one with its bitrate ("MP3 320").
+String? formatOfParams(AudioParams p, double? bitrate) {
+  final codec = p.codec ?? p.codecName;
+  if (codec == null || codec.isEmpty) return null;
+  final name = codecLabel(codec);
+  final lossless = const {
+    'FLAC',
+    'ALAC',
+    'WavPack',
+    'APE',
+    'PCM',
+    'TrueHD',
+  }.contains(name);
+  if (lossless) {
+    final hz = p.sampleRate;
+    if (hz == null || hz <= 0) return name;
+    final k = hz / 1000;
+    final rate = k == k.roundToDouble() ? '${k.round()}' : '$k';
+    final bits = switch (p.format) {
+      Format.s16 || Format.s16Planar => '16',
+      Format.u8 || Format.u8Planar => '8',
+      _ => null,
+    };
+    return bits == null ? '$name $rate' : '$name $rate/$bits';
+  }
+  if (bitrate != null && bitrate > 0) {
+    return '$name ${(bitrate / 1000).round()}';
+  }
+  return name;
+}
+
+/// The format column of a queue entry: what the engine read once it
+/// opened, else its file's extension, else its source.
+String entryFormat(Media media, LoadedDetails? loaded) {
+  if (loaded?.format case final f?) return f;
+  final path = media.uri.split('?').first;
+  final dot = path.lastIndexOf('.');
+  final slash = path.lastIndexOf('/');
+  if (dot > slash && dot < path.length - 1) {
+    final ext = path.substring(dot + 1).toLowerCase();
+    return switch (ext) {
+      'flac' || 'mp3' || 'wav' || 'aac' || 'ape' || 'dsf' => ext.toUpperCase(),
+      'opus' => 'Opus',
+      'ogg' || 'oga' => 'Ogg',
+      'm4a' || 'mp4' => 'AAC',
+      'wv' => 'WavPack',
+      'aif' || 'aiff' => 'AIFF',
+      _ => ext.toUpperCase(),
+    };
+  }
+  return switch (originOf(media)) {
+    MediaOrigin.http => 'Stream',
+    final o => o.label,
+  };
+}
+
+/// A failure, as short as the format column: "HTTP 404" for a refused
+/// request, else "Failed".
+String failureShort(EntryOutcome outcome) {
+  final m = RegExp(r'\b([45]\d\d)\b').firstMatch(outcome.message ?? '');
+  if (m != null && (outcome.message ?? '').toLowerCase().contains('http')) {
+    return 'HTTP ${m.group(1)}';
+  }
+  return 'Failed';
 }
 
 /// The value of tag [key] in [metadata], ignoring case, or null when it is

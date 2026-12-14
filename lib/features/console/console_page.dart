@@ -1,12 +1,32 @@
+import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
+import 'dart:math' as math;
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../shell/sections.dart';
+import '../../shell/status_notes.dart';
 import '../../studio/player_scope.dart';
+import '../../ui/glyphs.dart';
+import '../../ui/undo.dart' show isEditingText;
+import '../settings/setting_anchor.dart';
+import '../settings/settings_catalog.dart';
+import 'board/command_line.dart';
+import 'board/console_side.dart';
+import 'board/console_toolbar.dart';
+import 'board/log_table.dart';
+import 'command_catalog.dart';
+import 'console_tokenizer.dart';
+import 'log_search.dart';
+import 'property_reference.dart';
 import '../../ui/layout/layout.dart';
 import '../../ui/tokens.dart';
+import '../../ui/widgets/studio_popover.dart';
 import '../../ui/widgets/round_icon_button.dart';
 import '../../util/reactive.dart';
 import 'completion_engine.dart';
@@ -18,6 +38,8 @@ import 'widgets/console_controls.dart';
 import 'widgets/console_log_view.dart';
 import 'widgets/console_side_panel.dart';
 import '../../ui/widgets/studio_snack.dart';
+
+part 'board/console_board_view.dart';
 
 /// The engine console of the app's player.
 class ConsolePage extends StatelessWidget {
@@ -35,6 +57,12 @@ class ConsolePage extends StatelessWidget {
         log: PlayerScope.consoleLogOf(context),
         level: settings.logLevel,
         onLevel: settings.recordLogLevel,
+        onSetting: (id) {
+          SettingsFocus.requested.value = id;
+          StatefulNavigationShell.maybeOf(
+            context,
+          )?.goBranch(Section.settings.index);
+        },
       ),
     );
   }
@@ -56,6 +84,8 @@ class ConsoleView extends StatefulWidget {
     required this.log,
     this.level = LogLevel.info,
     this.onLevel,
+    this.onSetting,
+    this.clock,
   });
 
   final PlayerApi player;
@@ -69,6 +99,16 @@ class ConsoleView extends StatefulWidget {
   /// Records a level picked here, the app's single log level setting.
   final ValueChanged<LogLevel>? onLevel;
 
+  /// Opens a setting by its id: the Reference's link to the setting that
+  /// changes a property.
+  final ValueChanged<String>? onSetting;
+
+  /// The time of the commands and their answers; now when not given.
+  final DateTime Function()? clock;
+
+  /// The most commands the history keeps.
+  static const historyMax = 200;
+
   @override
   State<ConsoleView> createState() => _ConsoleViewState();
 }
@@ -81,9 +121,58 @@ class _ConsoleViewState extends State<ConsoleView>
   late final ConsoleRunner _runner;
 
   final _lines = Queue<ConsoleLine>();
+
+  /// What [_lines] held when the board last counted them, and the counts.
+  (int, ConsoleLine?, ConsoleLine?) _talliedFor = (-1, null, null);
+  Map<LogLevel, int> _tally = const {};
+  List<String> _modulesSeen = const [];
   final _scroll = ScrollController();
   final _input = TextEditingController();
   final _search = TextEditingController();
+  late final DateTime Function() _clock = widget.clock ?? DateTime.now;
+
+  // ---- the board's state -----------------------------------------
+  final _searchFocus = FocusNode(debugLabel: 'console search');
+  final _logFocus = FocusNode(debugLabel: 'console log');
+  LogSearch _find = LogSearch.none;
+  int _hit = 0;
+
+  /// The hit stepped to, by its line: it stays when old lines drop off
+  /// the top and the hits' numbers move.
+  ({ConsoleLine line, LogField field, TextRange range})? _hitOn;
+  bool _onlyMatching = false;
+  bool _wrap = false;
+  Set<String>? _modules;
+  LogLevel? _only;
+  ConsoleLine? _anchor;
+  ConsoleLine? _extent;
+
+  /// The side panel: shown, hidden, or as the width decides (null).
+  bool? _side;
+  ConsoleSideTab _tab = ConsoleSideTab.reference;
+  bool _help = false;
+  final _runs = <HistoryItem>[];
+  final _pinned = <String>[];
+  final _historyFilter = TextEditingController();
+  final _gists = <String, PropertyGist>{};
+  ReferenceInfo? _reference;
+  String? _referenceFor;
+  int _referenceSeq = 0;
+  final _watches = <String>[
+    'time-pos',
+    'audio-params',
+    'demuxer-cache-duration',
+    'cache-buffering-state',
+    'volume',
+  ];
+  final _watched = <String, ({String value, double? fraction, DateTime at})>{};
+  Timer? _watchTimer;
+
+  /// A reading of the watches is on its way: the next tick waits for it.
+  bool _watchReading = false;
+  final _fieldKey = GlobalKey();
+  final _logBoxKey = GlobalKey();
+  bool _boardShown = false;
   late final FocusNode _inputFocus = FocusNode(onKeyEvent: _onKey);
 
   // Shared by the command field and the popup so a tap on either counts
@@ -101,7 +190,8 @@ class _ConsoleViewState extends State<ConsoleView>
   int _selected = 0;
   int _computeSeq = 0;
 
-  /// Earlier lines, recalled with Up and Down when the popup is closed.
+  /// Earlier lines, recalled with Up and Down when the popup is closed:
+  /// each once, the newest [historyMax].
   final _history = <String>[];
 
   /// `_history.length` stands for the line being typed.
@@ -114,10 +204,23 @@ class _ConsoleViewState extends State<ConsoleView>
   /// A popup from a click or a recalled line leaves them to the history.
   bool _typed = false;
 
+  void _takeRequest() {
+    final line = ConsoleRequest.pending.value;
+    if (line == null) return;
+    ConsoleRequest.pending.value = null;
+    _run(line);
+  }
+
   @override
   void onSubscribe() {
     _completion = CompletionEngine(widget.player)..warmUp();
     _runner = ConsoleRunner(widget.player);
+    ConsoleRequest.pending.removeListener(_takeRequest);
+    ConsoleRequest.pending.addListener(_takeRequest);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _takeRequest();
+    });
+    _search.addListener(_onFind);
     for (final e in widget.log.backlog) {
       _lines.addLast(ConsoleLine.log(e));
     }
@@ -151,10 +254,15 @@ class _ConsoleViewState extends State<ConsoleView>
 
   @override
   void dispose() {
+    ConsoleRequest.pending.removeListener(_takeRequest);
     _scroll.dispose();
     _input.dispose();
     _search.dispose();
     _inputFocus.dispose();
+    _searchFocus.dispose();
+    _logFocus.dispose();
+    _historyFilter.dispose();
+    _watchTimer?.cancel();
     super.dispose();
   }
 
@@ -199,6 +307,11 @@ class _ConsoleViewState extends State<ConsoleView>
     }
   }
 
+  /// Updates the board's state; for the part's extension.
+  void _update(VoidCallback f) {
+    if (mounted) setState(f);
+  }
+
   bool _visible(ConsoleLine l) {
     if (l.kind == ConsoleLineKind.log &&
         logSeverity(l.level) > logSeverity(_level)) {
@@ -219,12 +332,13 @@ class _ConsoleViewState extends State<ConsoleView>
   void _clear() {
     if (_lines.isEmpty) return;
     final cleared = List.of(_lines);
-    setState(_lines.clear);
-    showStudioSnack(
-      context,
-      'Log cleared',
-      actionLabel: 'Undo',
-      onAction: () {
+    setState(() {
+      _lines.clear();
+      _anchor = _extent = null;
+    });
+    _say(
+      'Log cleared · ${cleared.length} lines',
+      onUndo: () {
         if (!mounted) return;
         setState(() {
           final since = List.of(_lines);
@@ -241,29 +355,25 @@ class _ConsoleViewState extends State<ConsoleView>
   }
 
   Future<void> _copyAll() async {
-    final text = _lines.where(_visible).map((l) => l.plain).join('\n');
+    final lines = _boardShown
+        ? _boardModel().lines
+        : _lines.where(_visible).toList();
+    final text = lines.map((l) => l.plain).join('\n');
     if (text.isEmpty) {
-      showStudioSnack(
-        context,
-        'Nothing to copy',
-        duration: const Duration(seconds: 2),
-      );
+      _say('Nothing to copy');
       return;
     }
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
-    showStudioSnack(
-      context,
-      'Log copied',
-      duration: const Duration(seconds: 2),
-    );
+    _say('Log copied · ${lines.length} lines');
   }
 
-  /// The history newest first, in a menu; the line picked goes to the
-  /// field. For the layouts without the side panel's history.
-  Future<void> _pickHistory() async {
+  /// The history newest first, in a menu hanging from [button]; the line
+  /// picked goes to the field. For the layouts without the side panel's
+  /// history.
+  Future<void> _pickHistory(BuildContext button) async {
     final picked = await showStudioMenu<String>(
-      context,
+      button,
       title: 'Command history',
       items: [
         for (final line in _history.reversed.toSet())
@@ -281,57 +391,39 @@ class _ConsoleViewState extends State<ConsoleView>
     _recompute();
   }
 
-  Future<void> _showHelp() => showStudioDialog<void>(
-    context,
-    title: 'Console help',
-    maxWidth: 640,
-    builder: (context) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final p in kConsoleHelp)
-          Padding(
-            padding: const EdgeInsets.only(bottom: Tokens.s12),
-            child: Text(p, style: Tokens.body),
-          ),
-        // The keys are the most used part: the label size, not a
-        // caption.
-        Text(
-          'Keys: Enter runs, Tab completes, Up and Down recall, Escape '
-          'closes the suggestions, Ctrl+L clears the log.',
-          style: Tokens.label,
-        ),
-      ],
-    ),
-    actions: (context) => [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Close'),
-      ),
-    ],
-  );
-
   // ---- commands ----------------------------------------------------
 
   Future<void> _run(String raw) async {
     final text = raw.trim();
     if (text.isEmpty) return;
-    _add(ConsoleLine(ConsoleLineKind.input, '› $text'));
+    _add(ConsoleLine(ConsoleLineKind.input, text, at: _clock()));
     _history
       ..remove(text)
       ..add(text);
+    if (_history.length > ConsoleView.historyMax) {
+      _history.removeRange(0, _history.length - ConsoleView.historyMax);
+    }
     _historyIndex = _history.length;
     _input.clear();
     _closePopup();
     _inputFocus.requestFocus();
-    for (final r in await _runner.run(text)) {
+    final at = _clock();
+    final results = await _runner.run(text);
+    for (final r in results) {
       _add(
-        ConsoleLine(switch (r.kind) {
-          ConsoleResultKind.output => ConsoleLineKind.output,
-          ConsoleResultKind.routed => ConsoleLineKind.routed,
-          ConsoleResultKind.error => ConsoleLineKind.error,
-        }, r.text),
+        ConsoleLine(
+          switch (r.kind) {
+            ConsoleResultKind.output => ConsoleLineKind.output,
+            ConsoleResultKind.routed => ConsoleLineKind.routed,
+            ConsoleResultKind.error => ConsoleLineKind.error,
+          },
+          r.text,
+          at: _clock(),
+        ),
       );
     }
+    if (!mounted) return;
+    setState(() => _record(text, at, results));
   }
 
   // ---- completion --------------------------------------------------
@@ -348,6 +440,8 @@ class _ConsoleViewState extends State<ConsoleView>
     // Empty input is valid: it lists every command.
     final result = await _completion.compute(text, cursor);
     if (!mounted || seq != _computeSeq) return; // a newer keystroke won
+    _fetchGists(result);
+    _follow(text, cursor, result);
     if (onNone != null && result.suggestions.isEmpty) {
       onNone();
       return;
@@ -384,6 +478,7 @@ class _ConsoleViewState extends State<ConsoleView>
     final n = _result.suggestions.length;
     if (n == 0) return;
     setState(() => _selected = (_selected + delta) % n);
+    _follow(_input.text, _input.selection.baseOffset, _result);
   }
 
   void _accept(int index) {
@@ -473,6 +568,15 @@ class _ConsoleViewState extends State<ConsoleView>
 
   @override
   Widget build(BuildContext context) {
+    final layout = context.layout;
+    // The design board's page: wide, with a pointer and the transport bar.
+    _boardShown =
+        TransportPresence.of(context) &&
+        layout.isPointer &&
+        !layout.width.below(WidthClass.expanded);
+    if (_boardShown) return _board(context);
+    // Only the board has the watches.
+    _keepWatching(false);
     final visible = _lines.where(_visible).toList(growable: false);
     return CallbackShortcuts(
       bindings: {
@@ -513,12 +617,7 @@ class _ConsoleViewState extends State<ConsoleView>
                 icon: Icons.delete_outline_rounded,
                 size: Tokens.iconMd,
               ),
-              RoundIconButton(
-                onTap: _showHelp,
-                tooltip: 'Console help',
-                icon: Icons.help_outline_rounded,
-                size: Tokens.iconMd,
-              ),
+              const _HelpButton(),
             ],
             bottom: ConsoleFilterBar(
               search: _search,
@@ -663,4 +762,65 @@ class _ConsoleViewState extends State<ConsoleView>
       ],
     );
   }
+}
+
+/// The Console's help in a popover beside its button: what the console
+/// does and its keys. Not a dialog: the log and the field stay in use.
+class _HelpButton extends StatefulWidget {
+  const _HelpButton();
+
+  @override
+  State<_HelpButton> createState() => _HelpButtonState();
+}
+
+class _HelpButtonState extends State<_HelpButton> {
+  final _popover = StudioPopoverController();
+
+  @override
+  void dispose() {
+    _popover.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => StudioPopover(
+    controller: _popover,
+    maxWidth: 480,
+    semanticLabel: 'Console help',
+    builder: (context) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final p in kConsoleHelp)
+          Padding(
+            padding: const EdgeInsets.only(bottom: Tokens.s12),
+            child: Text(p, style: Tokens.body),
+          ),
+        // The keys are the most used part: the label size, not a
+        // caption.
+        Text(
+          'Keys: Enter runs, Tab completes, Up and Down recall, Escape '
+          'closes the suggestions, Ctrl+L clears the log.',
+          style: Tokens.label,
+        ),
+      ],
+    ),
+    child: ListenableBuilder(
+      listenable: _popover,
+      builder: (context, _) => RoundIconButton(
+        onTap: _popover.toggle,
+        tooltip: 'Console help',
+        icon: Icons.help_outline_rounded,
+        size: Tokens.iconMd,
+        selected: _popover.isOpen,
+      ),
+    ),
+  );
+}
+
+/// A line for the Console to run, from elsewhere (the command palette's
+/// ">" commands): the Console runs it, in its history and its log, as
+/// soon as it shows.
+abstract final class ConsoleRequest {
+  static final pending = ValueNotifier<String?>(null);
 }

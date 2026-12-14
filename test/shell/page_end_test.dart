@@ -2,17 +2,25 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpv_studio/features/now_playing/widgets/board_parts.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/console/board/log_table.dart';
 import 'package:mpv_studio/features/console/console_page.dart';
 import 'package:mpv_studio/features/console/widgets/console_log_view.dart';
+import 'package:mpv_studio/features/effects/board/effects_board.dart';
+import 'package:mpv_studio/features/effects/board/inspector.dart';
+import 'package:mpv_studio/features/effects/board/meter_bridge.dart';
+import 'package:mpv_studio/features/effects/board/rack_column.dart';
 import 'package:mpv_studio/features/effects/effects_page.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
 import 'package:mpv_studio/features/effects/rack_environment.dart';
 import 'package:mpv_studio/features/engine/engine_page.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
+import 'package:mpv_studio/features/now_playing/phone/phone_now_playing.dart';
 import 'package:mpv_studio/features/now_playing/widgets/spectrum_curve.dart';
-import 'package:mpv_studio/features/onboarding/onboarding.dart';
+import 'package:mpv_studio/features/onboarding/welcome_stage.dart';
 import 'package:mpv_studio/features/queue/queue_page.dart';
+import 'package:mpv_studio/features/settings/settings_board.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/features/stream/samba/samba_share.dart';
@@ -71,10 +79,19 @@ void main() {
   }
 
   /// The visible bottom edge of the page: the inside of the stage panel,
-  /// or the top of the mini-player and tab bar on a phone.
+  /// or the top of the mini-player and tab bar on a phone, or the top of
+  /// the home indicator on the phone's full-screen Now Playing.
   double edgeOf(WidgetTester tester) {
     final mobile = find.byType(MobileShell);
     if (mobile.evaluate().isNotEmpty) {
+      final chrome = find.descendant(
+        of: mobile,
+        matching: find.byType(SnackObstacle),
+      );
+      if (chrome.evaluate().isEmpty) {
+        return tester.view.physicalSize.height / tester.view.devicePixelRatio -
+            tester.view.viewPadding.bottom / tester.view.devicePixelRatio;
+      }
       return tester
           .getRect(
             find.descendant(of: mobile, matching: find.byType(SnackObstacle)),
@@ -101,8 +118,37 @@ void main() {
     return edgeOf(tester);
   }
 
+  /// The page: its frame, or the desktop Queue, which has its own
+  /// toolbar and no frame (the design board's).
+  Finder pageOf() => find.byType(PageFrame).evaluate().isNotEmpty
+      ? find.byType(PageFrame)
+      : find.byType(SettingsBoard).evaluate().isNotEmpty
+      ? find.byType(SettingsBoard)
+      // The phone's Effects: the board's page, without a frame.
+      : find.byType(EffectsBoard).evaluate().isNotEmpty
+      ? find.byType(EffectsBoard)
+      : find.byType(QueueView);
+
   double gutterOf(WidgetTester tester) =>
-      tester.element(find.byType(PageFrame)).layout.gutter;
+      tester.element(pageOf()).layout.gutter;
+
+  /// Scrolls the list of groups to [group]: seven run past a low window.
+  Future<void> revealGroup(WidgetTester tester, String group) async {
+    final list = find.ancestor(
+      of: find.text('General').first,
+      matching: find.byType(Scrollable),
+    );
+    if (list.evaluate().isNotEmpty) {
+      final p = tester.state<ScrollableState>(list.first).position;
+      while (find.text(group).evaluate().isEmpty &&
+          p.pixels < p.maxScrollExtent) {
+        p.jumpTo(p.pixels + 120);
+        await tester.pump();
+      }
+    }
+    await tester.ensureVisible(find.text(group).first);
+    await tester.pumpAndSettle();
+  }
 
   /// Scroll chrome, painted over the whole view: not an item.
   bool chrome(CustomPainter? p) =>
@@ -169,17 +215,22 @@ void main() {
     final edge = edgeOf(tester);
     final viewEdge = viewEdgeOf(tester);
     final gutter = gutterOf(tester);
-    final skip = except == null
-        ? const <Element>{}
-        : find
-              .descendant(of: except, matching: find.byType(Scrollable))
-              .evaluate()
-              .toSet();
+    final skip = {
+      if (except != null)
+        ...find
+            .descendant(of: except, matching: find.byType(Scrollable))
+            .evaluate(),
+      // The Settings outline ends above its note, by design.
+      ...find
+          .descendant(
+            of: find.byKey(const ValueKey('settings-outline')),
+            matching: find.byType(Scrollable),
+            matchRoot: true,
+          )
+          .evaluate(),
+    };
     final scrollables = find
-        .descendant(
-          of: find.byType(PageFrame),
-          matching: find.byType(Scrollable),
-        )
+        .descendant(of: pageOf(), matching: find.byType(Scrollable))
         .evaluate()
         .where((e) => !skip.contains(e))
         .map((e) => (e as StatefulElement).state as ScrollableState)
@@ -232,6 +283,15 @@ void main() {
         NowPlayingPage(player: player, onOpenFiles: () {}, onOpenStream: () {}),
         player: player,
       );
+      // A phone shows the board's own page, checked on its own.
+      if (find.byType(PhoneNowPlaying).evaluate().isNotEmpty) return;
+      // A desktop shows the design board: its meter card ends 16 above
+      // the stage panel's edge, as its padding does.
+      if (find.byType(MeterCard).evaluate().isNotEmpty) {
+        final card = tester.getRect(find.byType(MeterCard));
+        expect(card.bottom, moreOrLessEquals(edgeOf(tester) - 16, epsilon: 1));
+        return;
+      }
       // The spectrum is the full-bleed exception: it reaches the edge;
       // everything else ends at least the gutter above it.
       // On a phone the column scrolls: to its end, where the spectrum is.
@@ -468,8 +528,30 @@ void main() {
         return rack;
       }
 
+      /// On a desktop, the design board: the rack, the inspector and the
+      /// meter bridge end 8 above the stage panel's edge, as its padding
+      /// does. Whether it did.
+      bool boardEnds(WidgetTester tester) {
+        final board = find.byType(EffectsBoard);
+        // A phone's rack and stage page scroll to the end like any page.
+        if (board.evaluate().isEmpty ||
+            tester.widget<EffectsBoard>(board).phone) {
+          return false;
+        }
+        final edge = edgeOf(tester);
+        for (final panel in [RackColumn, StageInspector, MeterBridge]) {
+          expect(
+            tester.getRect(find.byType(panel)).bottom,
+            moreOrLessEquals(edge - 8, epsilon: 1),
+            reason: '$panel ends 8 above the edge',
+          );
+        }
+        return true;
+      }
+
       testWidgets('chain', (tester) async {
         await rack(tester);
+        if (boardEnds(tester)) return;
         await expectScrollEnds(tester, 'chain');
       });
 
@@ -477,6 +559,15 @@ void main() {
         final r = await rack(tester);
         r.open(r.chain.stages.last.id);
         await tester.pumpAndSettle();
+        // A phone opens a stage from its tile, as a page.
+        if (find.byType(EffectsBoard).evaluate().isNotEmpty &&
+            tester.widget<EffectsBoard>(find.byType(EffectsBoard)).phone) {
+          await tester.ensureVisible(find.text('Compressor'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Compressor'));
+          await tester.pumpAndSettle();
+        }
+        if (boardEnds(tester)) return;
         await expectScrollEnds(tester, 'stage editor');
       });
     });
@@ -523,18 +614,39 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
       });
 
-      for (final group in ['Listening', 'Output', 'Network', 'Advanced']) {
+      for (final group in [
+        'General',
+        'Playback',
+        'Loudness',
+        'Output',
+        'Network',
+        'Visuals',
+        'Advanced',
+      ]) {
         testWidgets(group, (tester) async {
           await settings(tester);
+          await revealGroup(tester, group);
           await tester.tap(find.text(group).first);
           await tester.pumpAndSettle();
-          await expectScrollEnds(tester, group);
+          // Visuals and Loudness are short: they may fit, nothing to
+          // scroll.
+          await expectScrollEnds(
+            tester,
+            group,
+            mustScroll: group != 'Visuals' && group != 'Loudness',
+          );
           await tester.pump(const Duration(seconds: 1));
         });
       }
 
       testWidgets('search results', (tester) async {
         await settings(tester);
+        // A phone's list opens the search from its pill.
+        final pill = find.bySemanticsLabel(RegExp(r'^Search \d+ settings'));
+        if (pill.evaluate().isNotEmpty) {
+          await tester.tap(pill.first);
+          await tester.pump(const Duration(milliseconds: 300));
+        }
         await tester.enterText(find.byType(TextField).first, 'a');
         await tester.pumpAndSettle();
         await expectScrollEnds(tester, 'search');
@@ -563,6 +675,7 @@ void main() {
 
       testWidgets('Advanced', (tester) async {
         await settings(tester);
+        await revealGroup(tester, 'Advanced');
         await tester.tap(find.text('Advanced').first);
         await tester.pumpAndSettle();
         await expectScrollEnds(tester, 'Advanced');
@@ -575,7 +688,13 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Restart player').first);
         await tester.pumpAndSettle();
-        await expectScrollEnds(tester, 'search jump');
+        // The board keeps the few results in place, with no jump: they
+        // may fit.
+        await expectScrollEnds(
+          tester,
+          'search jump',
+          mustScroll: find.byType(SettingsBoard).evaluate().isEmpty,
+        );
         await tester.pump(const Duration(seconds: 1));
       });
     });
@@ -599,6 +718,18 @@ void main() {
         );
       }
       await tester.pumpAndSettle();
+      // The design board's page fills the stage: its command bar ends it,
+      // and following the tail keeps the newest row inside the log.
+      if (find.byType(LogTable).evaluate().isNotEmpty) {
+        final table = find.byType(LogTable);
+        final list = tester.state<ScrollableState>(
+          find.descendant(of: table, matching: find.byType(Scrollable)),
+        );
+        expect(list.position.pixels, list.position.maxScrollExtent);
+        final last = tester.getRect(find.text('line 199'));
+        expect(last.bottom, lessThanOrEqualTo(tester.getRect(table).bottom));
+        return;
+      }
       // The command line ends the page, the gutter above the edge.
       expectPageEnds(tester, 'console');
       // Following the tail, the newest line sits inside the card, above
@@ -621,20 +752,23 @@ void main() {
       );
     });
 
-    testWidgets('Onboarding at $size', (tester) async {
+    testWidgets('the first run at $size', (tester) async {
       final s = studioSize(size);
       final input = inputFor(s);
-      final insets = input == InputMode.touch
-          ? phoneInsets(s.size)
-          : EdgeInsets.zero;
-      final card = input == InputMode.pointer;
+      // A pointer window has the desktop's welcome in Now Playing.
+      if (input == InputMode.pointer) return;
+      final insets = phoneInsets(s.size);
       await pumpStudio(
         tester,
-        OnboardingView(
-          card: card,
-          actions: OnboardingActions(
-            player: StudioFakePlayer(),
-            guard: <T>(call) async => call(),
+        // Clear of the home indicator, as the shell keeps its pages.
+        Scaffold(
+          body: SafeArea(
+            child: PhoneWelcome(
+              onOpenFiles: () {},
+              onOpenFolder: () {},
+              onServer: (_) {},
+              onDemo: () {},
+            ),
           ),
         ),
         size: s.size,
@@ -643,17 +777,16 @@ void main() {
         // Large text, so the page has to scroll.
         textScale: 2,
       );
-      final gutter = tester.element(find.byType(OnboardingView)).layout.gutter;
+      final gutter = tester.element(find.byType(PhoneWelcome)).layout.gutter;
       final scrollable = find.descendant(
-        of: find.byType(OnboardingView),
+        of: find.byType(PhoneWelcome),
         matching: find.byType(Scrollable),
       );
       final scroll = tester.state<ScrollableState>(scrollable);
       expect(scroll.position.maxScrollExtent, greaterThan(0));
       await scrollToEnd(tester, scroll);
       final gap = s.height - insets.bottom - contentBottom(tester, scrollable);
-      // The card has its own padding inside; the full page ends on the
-      // Skip button.
+      // It ends on the Library's note, the gutter under it.
       expect(gap, moreOrLessEquals(gutter, epsilon: 1));
     });
   }

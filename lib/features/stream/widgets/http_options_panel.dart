@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../ui/glyphs.dart';
 import '../../../ui/tokens.dart';
+import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/controls.dart';
+import '../../../ui/widgets/controls/board_rows.dart';
 import '../../../ui/widgets/section_header.dart';
 import '../http_options.dart';
 import 'choice_row.dart';
@@ -16,7 +19,12 @@ class HttpOptionsPanel extends StatefulWidget {
     required this.initial,
     required this.onChanged,
     this.globalUserAgent = false,
+    this.board = false,
   });
+
+  /// The Lab board's layout: the names in a column on the left, no
+  /// header, no card of its own (the board puts it in one).
+  final bool board;
 
   final HttpOptions initial;
   final ValueChanged<HttpOptions> onChanged;
@@ -89,6 +97,7 @@ class _HttpOptionsPanelState extends State<HttpOptionsPanel> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.board) return _board();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -108,8 +117,7 @@ class _HttpOptionsPanelState extends State<HttpOptionsPanel> {
               SettingTile(
                 title: 'User agent',
                 description:
-                    'Sent with this URL only. Proxy, cookies and '
-                    'certificates for every stream are in Settings, Network.',
+                    'For this URL only; the rest is in Settings, Network.',
                 below: AppTextField(
                   controller: _userAgent,
                   onChanged: (_) => _emit(),
@@ -148,8 +156,7 @@ class _HttpOptionsPanelState extends State<HttpOptionsPanel> {
                 child: ChoiceRow<int?>(
                   label: 'Chunk size',
                   description:
-                      'Fetches the stream in bounded range requests, for '
-                      'servers that slow down one long request.',
+                      'Range requests, for servers that throttle one long one.',
                   selected: _chunkSize,
                   choices: [
                     for (final size in [null, ...HttpOptions.chunkSizes])
@@ -166,10 +173,7 @@ class _HttpOptionsPanelState extends State<HttpOptionsPanel> {
               ),
               SwitchRow(
                 label: 'Reconnect a live stream',
-                subtitle:
-                    'Reopens a radio when its connection drops. For live '
-                    'streams only: a file would start over. A chunk size '
-                    'turns it on by itself.',
+                subtitle: 'Reopens a radio when it drops. Live streams only.',
                 value: _reconnect,
                 onChanged: (v) {
                   setState(() => _reconnect = v);
@@ -190,6 +194,147 @@ class _HttpOptionsPanelState extends State<HttpOptionsPanel> {
             ],
           ),
         ),
+      ],
+    );
+  }
+
+  // ---- the Lab board's layout ------------------------------------------
+
+  Widget _boardRow(String name, Widget value, {bool top = false}) => Row(
+    crossAxisAlignment: top
+        ? CrossAxisAlignment.start
+        : CrossAxisAlignment.center,
+    children: [
+      SizedBox(
+        width: 120,
+        child: Padding(
+          padding: EdgeInsets.only(top: top ? 10 : 0),
+          child: Text(
+            name,
+            style: Tokens.body.copyWith(fontSize: 13, color: Tokens.fgDim),
+          ),
+        ),
+      ),
+      const SizedBox(width: 10),
+      Expanded(child: value),
+    ],
+  );
+
+  Widget _boardSwitch(String name, bool value, ValueChanged<bool> onChanged) {
+    final shape = Tokens.shape(8);
+    return _boardRow(
+      name,
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Semantics(
+          toggled: value,
+          label: name,
+          excludeSemantics: true,
+          onTap: () => onChanged(!value),
+          child: FocusRing(
+            child: Material(
+              type: MaterialType.transparency,
+              shape: shape,
+              child: InkWell(
+                onTap: () => onChanged(!value),
+                customBorder: shape,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: BoardSwitch(value: value),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _board() {
+    final hint = Tokens.body.copyWith(fontSize: 12, color: Tokens.fgFaint);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [
+        _boardRow(
+          'User agent',
+          AppTextField(
+            controller: _userAgent,
+            onChanged: (_) => _emit(),
+            label: 'User agent',
+            autocorrect: false,
+            enableSuggestions: false,
+            monospace: true,
+            hint: widget.globalUserAgent
+                ? 'Default (Settings, Network)'
+                : 'Default (libmpv)',
+          ),
+        ),
+        _boardRow(
+          'Headers',
+          top: true,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 6,
+            children: [
+              for (var i = 0; i < _rows.length; i++) _headerRow(i),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: BoardTextButton(
+                  label: 'Add a header',
+                  glyph: Glyphs.plus,
+                  onTap: _addRow,
+                ),
+              ),
+            ],
+          ),
+        ),
+        _boardRow(
+          'Chunk size',
+          Row(
+            spacing: 10,
+            children: [
+              SizedBox(
+                width: 132,
+                child: BoardDropdown<int>(
+                  label: 'Chunk size',
+                  value: _chunkSize ?? 0,
+                  choices: [
+                    for (final size in [0, ...HttpOptions.chunkSizes])
+                      (
+                        value: size,
+                        label: size == 0 ? 'Off' : formatChunkSize(size),
+                        detail: null,
+                        raw: null,
+                      ),
+                  ],
+                  onPick: (size) {
+                    setState(() => _chunkSize = size == 0 ? null : size);
+                    _emit();
+                  },
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  _chunkSize == null
+                      ? 'One open-ended request: fastest on fast servers'
+                      : 'Bounded range requests, for servers that slow '
+                            'down one long request',
+                  maxLines: 2,
+                  style: hint,
+                ),
+              ),
+            ],
+          ),
+        ),
+        _boardSwitch('Reconnect', _reconnect, (v) {
+          setState(() => _reconnect = v);
+          _emit();
+        }),
+        _boardSwitch('Fail fast', _failFast, (v) {
+          setState(() => _failFast = v);
+          _emit();
+        }),
       ],
     );
   }

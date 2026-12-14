@@ -110,14 +110,16 @@ void main() {
   testWidgets('without a mini-player the toast keeps its base margin', (
     tester,
   ) async {
+    // A tablet's Now Playing has the full transport and no bar.
     await pumpShell(
       tester,
-      size: const Size(1440, 900),
+      size: const Size(800, 1280),
+      input: InputMode.touch,
       section: Section.nowPlaying,
     );
     expect(find.byType(MiniPlayer), findsNothing);
     final toast = await _showToast(tester);
-    expect(toast.bottom, 900 - 8);
+    expect(toast.bottom, 1280 - 8);
     await _dismiss(tester);
   });
 

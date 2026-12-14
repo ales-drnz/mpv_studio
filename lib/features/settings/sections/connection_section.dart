@@ -57,8 +57,7 @@ class ConnectionSection extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: Tokens.s16),
             child: Text(
-              'In a browser, TLS, certificates, proxies and cookies are the '
-              'browser\'s: the engine\'s settings for them have no effect.',
+              'In a browser, TLS, proxies and cookies are the browser\'s.',
               style: Tokens.label,
             ),
           )
@@ -79,6 +78,8 @@ class ConnectionSection extends StatelessWidget {
               SettingsCatalog.tlsCaFile,
               path: settings.tlsCaFile,
               unset: 'The system certificates are used.',
+              placeholder: 'System certificates',
+              phoneEmpty: 'System',
               pick: pickCertificateFile,
               onChanged: (path) {
                 settings.recordTlsCaFile(path);
@@ -134,6 +135,7 @@ class ConnectionSection extends StatelessWidget {
                   'Press Enter to apply.',
               value: settings.userAgent,
               hint: engineUserAgent,
+              emptyText: engineUserAgent,
               onSubmitted: (agent) {
                 final value = agent.trim();
                 settings.recordUserAgent(value);

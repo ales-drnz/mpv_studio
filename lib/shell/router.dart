@@ -47,6 +47,18 @@ GoRouter createAppRouter({
               routes: [
                 GoRoute(
                   path: section.path,
+                  // The stream tools moved from Stream to the Lab: an old
+                  // link to one of them opens it there.
+                  redirect: section == Section.stream
+                      ? (context, state) {
+                          final tab = StreamTab.byName(
+                            state.uri.queryParameters['tab'],
+                          );
+                          return tab != null && !tab.isSource
+                              ? '${Section.lab.path}?tab=${tab.name}'
+                              : null;
+                        }
+                      : null,
                   builder: (context, state) =>
                       buildPage?.call(section) ?? _pageFor(section, state),
                 ),
@@ -80,5 +92,11 @@ Widget _pageFor(Section section, GoRouterState state) {
       return const SettingsPage();
     case Section.console:
       return const ConsolePage();
+    case Section.lab:
+      return StreamPage(
+        lab: true,
+        initialTab: StreamTab.byName(state.uri.queryParameters['tab']),
+        tabRequest: state,
+      );
   }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpv_studio/features/settings/licenses_panel.dart';
 import 'package:mpv_studio/features/settings/settings_catalog.dart';
 import 'package:mpv_studio/studio/app_licenses.dart';
 import 'package:mpv_studio/studio/app_info.dart';
@@ -35,6 +36,36 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('libmpv'), findsWidgets);
+  });
+
+  testWidgets('licenses that fail to load say so and try again', (
+    tester,
+  ) async {
+    var calls = 0;
+    Future<List<LicensedPackage>> load() async {
+      if (++calls == 1) throw StateError('no registry');
+      return const [
+        LicensedPackage('FFmpeg', ['FFmpeg: LGPL-2.1-or-later']),
+      ];
+    }
+
+    await pumpStudio(tester, Scaffold(body: LicensesPanel(load: load)));
+    await tester.pump();
+    expect(find.text("Couldn't read the licenses"), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Try again'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text("Couldn't read the licenses"), findsNothing);
+    expect(find.text('LGPL-2.1-or-later'), findsOneWidget);
+  });
+
+  testWidgets('no licenses at all says so', (tester) async {
+    await pumpStudio(
+      tester,
+      Scaffold(body: LicensesPanel(load: () async => const [])),
+    );
+    await tester.pump();
+    expect(find.text('No licenses found'), findsOneWidget);
   });
 
   test(

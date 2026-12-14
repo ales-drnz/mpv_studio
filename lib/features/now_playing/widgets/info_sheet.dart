@@ -5,52 +5,98 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
+import '../../../ui/widgets/escape_closes.dart';
+import '../../../ui/widgets/round_icon_button.dart';
 import '../../../ui/widgets/section_header.dart';
 import '../../../util/reactive.dart';
 import '../playback_scope.dart';
 import '../track_identity.dart';
+import '../phone/phone_now_playing.dart' show PhoneTrackInfo;
+
+/// Asks the shell to show the track report in its side panel; an
+/// enabled action answers true when it did.
+class ShowTrackInfoIntent extends Intent {
+  const ShowTrackInfoIntent();
+}
 
 /// Shows the read-only diagnostics of the current track and playback:
 /// container, codec, bitrate, bit depth, channels, loudness, the output
-/// format, the source paths and the timing. The signal facts are a grid
-/// of small stat cells; paths and timing are dense key and value rows. A
-/// bottom sheet on touch and phones, a dialog with a pointer.
-Future<void> showInfoSheet(BuildContext context) {
+/// format, the source paths and the timing. In the side panel's Info tab
+/// on a wide window, on a page of its own elsewhere: never a dialog or a
+/// sheet.
+Future<void> openTrackInfo(BuildContext context) async {
+  final shown = Actions.maybeInvoke(context, const ShowTrackInfoIntent());
+  if (shown == true) return;
   final scope = PlaybackScope.of(context);
-  final body = _InfoBody(
-    player: scope.player,
-    loudnessSeed: scope.loudnessSeed?.call(),
+  await Navigator.of(context, rootNavigator: true).push(
+    MaterialPageRoute<void>(
+      settings: const RouteSettings(name: 'track-info'),
+      // A phone has the design board's page.
+      builder: (context) => context.layout.isCompact
+          ? PhoneTrackInfo(
+              player: scope.player,
+              loudnessSeed: scope.loudnessSeed?.call(),
+            )
+          : TrackInfoPage(
+              player: scope.player,
+              loudnessSeed: scope.loudnessSeed?.call(),
+            ),
+    ),
   );
-  if (context.layout.prefersSheets) {
-    // The same title as the dialog's.
-    return showStudioSheet<void>(
-      context,
-      builder: (_) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            header: true,
-            child: Text('Track info', style: Tokens.titleSm),
-          ),
-          const SizedBox(height: Tokens.s16),
-          body,
-        ],
+}
+
+/// The track report on a page of its own, with a back arrow.
+class TrackInfoPage extends StatelessWidget {
+  const TrackInfoPage({super.key, required this.player, this.loudnessSeed});
+
+  final PlayerApi player;
+  final LoudnessScan? loudnessSeed;
+
+  @override
+  Widget build(BuildContext context) => EscapeCloses(
+    child: Scaffold(
+      backgroundColor: Tokens.bg,
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(Tokens.s16),
+          children: [
+            Row(
+              children: [
+                RoundIconButton(
+                  icon: Icons.arrow_back_rounded,
+                  tooltip: 'Back',
+                  onTap: () => Navigator.of(context).pop(),
+                ),
+                const SizedBox(width: Tokens.s8),
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    namesRoute: true,
+                    child: Text('Track info', style: Tokens.title),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: Tokens.s16),
+            TrackInfoReport(player: player, loudnessSeed: loudnessSeed),
+          ],
+        ),
       ),
-    );
-  }
-  return showStudioDialog<void>(
-    context,
-    title: 'Track info',
-    // A report: as wide as its sections need, side by side.
-    maxWidth: Breakpoints.report,
-    builder: (_) => body,
-    actions: (context) => [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Close'),
-      ),
-    ],
+    ),
   );
+}
+
+/// The track report of [TrackInfoPage]: signal facts, loudness, output,
+/// the source and the timing.
+class TrackInfoReport extends StatelessWidget {
+  const TrackInfoReport({super.key, required this.player, this.loudnessSeed});
+
+  final PlayerApi player;
+  final LoudnessScan? loudnessSeed;
+
+  @override
+  Widget build(BuildContext context) =>
+      _InfoBody(player: player, loudnessSeed: loudnessSeed);
 }
 
 class _InfoBody extends StatelessWidget {
@@ -517,14 +563,13 @@ class _InfoBody extends StatelessWidget {
 }
 
 /// The tonal fill of the stat cells and the row boxes, one step off the
-/// sheet and dialog chrome ([Tokens.surface2]) in both themes: the card
-/// tone on the dark chrome, the stage tone on the white light chrome,
+/// page around them in both themes: the card tone on the dark chrome, the stage tone on the white light chrome,
 /// where the white card tone would vanish. The text keeps its contrast
 /// (light: fg 12.8:1, the caption 6.7:1 on the stage).
 Color get _boxFill => Tokens.cardOnChrome;
 
 /// A small stat cell: a caption label over a numeric value, in a tonal
-/// box that reads on the sheet and dialog chrome in both themes.
+/// box that reads on the page in both themes.
 class _StatCell extends StatelessWidget {
   final String label;
   final String value;

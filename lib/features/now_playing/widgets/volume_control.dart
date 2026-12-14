@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+
+import '../../../studio/playback_issues.dart';
 
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/controls.dart';
@@ -18,7 +21,18 @@ import '../transport_actions.dart';
 /// calls run through the page's guard.
 class VolumeControl extends StatelessWidget {
   final Axis axis;
-  const VolumeControl({super.key, this.axis = Axis.horizontal});
+
+  /// The player and its guard; those of the [PlaybackScope] when null
+  /// (the transport bar has no scope).
+  final PlayerApi? player;
+  final CallGuard? guard;
+
+  const VolumeControl({
+    super.key,
+    this.axis = Axis.horizontal,
+    this.player,
+    this.guard,
+  });
 
   IconData _icon(bool muted, double vol, double max) => muted
       ? Icons.volume_off_rounded
@@ -30,9 +44,9 @@ class VolumeControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scope = PlaybackScope.of(context);
-    final player = scope.player;
-    final guard = scope.guard;
+    final scope = this.player == null ? PlaybackScope.of(context) : null;
+    final player = this.player ?? scope!.player;
+    final guard = this.guard ?? scope?.guard ?? unguarded;
     return Live<bool>(
       stream: player.stream.mute,
       initial: player.state.settings.mute,

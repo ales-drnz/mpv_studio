@@ -59,7 +59,7 @@ class QueueEmpty extends StatelessWidget {
           OutlinedButton.icon(
             onPressed: onBrowseStreams,
             icon: const Icon(Icons.podcasts_rounded, size: 18),
-            label: const Text('Browse streams'),
+            label: const Text('Browse the library'),
             style: _outlined(buttonSize),
           ),
       ],

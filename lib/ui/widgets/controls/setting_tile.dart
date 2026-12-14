@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../layout/layout_scope.dart';
 import '../../tokens.dart';
 import '../focus_ring.dart';
+import 'board_rows.dart';
 
 /// The uniform settings row: a title, an optional description, and then the
 /// interaction. Compact controls (switch, value readout, button) sit at the
@@ -30,6 +31,12 @@ class SettingTile extends StatelessWidget {
   /// (a switch's on or off state, for one).
   final bool? toggled;
 
+  /// The design board's phone rows: the value on the right, and what the
+  /// row opens to in place ([phoneMenu]: a list of choices).
+  final String? phoneValue;
+  final Widget? phoneBody;
+  final bool phoneMenu;
+
   const SettingTile({
     super.key,
     required this.title,
@@ -39,10 +46,52 @@ class SettingTile extends StatelessWidget {
     this.enabled = true,
     this.onTap,
     this.toggled,
+    this.phoneValue,
+    this.phoneBody,
+    this.phoneMenu = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    if (SettingsBoardRows.maybeOf(context)?.phone ?? false) {
+      // A wide control the row has no phone form for opens in place.
+      return BoardSettingRow(
+        title: title,
+        description: description,
+        enabled: enabled,
+        onTap: onTap,
+        toggled: toggled,
+        phoneValue: phoneValue,
+        phoneBody:
+            phoneBody ??
+            (below == null
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 12, 6),
+                    child: below,
+                  )),
+        phoneMenu: phoneMenu,
+        controls: trailing ?? const SizedBox.shrink(),
+      );
+    }
+    if (boardRows(context)) {
+      return BoardSettingRow(
+        title: title,
+        description: description,
+        enabled: enabled,
+        onTap: onTap,
+        toggled: toggled,
+        phoneValue: phoneValue,
+        phoneBody: phoneBody,
+        phoneMenu: phoneMenu,
+        controls: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          spacing: 8,
+          children: [?trailing, ?below],
+        ),
+      );
+    }
     final header = Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [

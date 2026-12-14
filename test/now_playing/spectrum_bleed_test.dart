@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpv_studio/features/now_playing/widgets/board_meters.dart';
+import 'package:mpv_studio/features/now_playing/widgets/board_parts.dart';
+import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/now_playing/widgets/spectrum_curve.dart';
 import 'package:mpv_studio/features/now_playing/widgets/volume_control.dart';
@@ -13,8 +16,8 @@ import 'playback_harness.dart';
 
 /// The Playback spectrum runs full bleed: out of the page gutters to the
 /// left, right and bottom edges of the stage panel, or of the screen
-/// sides and the top of the bottom chrome on a phone. Phones in
-/// landscape show no spectrum, nor does the empty page.
+/// sides and the top of the bottom chrome on a tall tablet. Phones show
+/// no spectrum, nor does the empty page.
 void main() {
   setUpAll(loadStudioFonts);
 
@@ -23,10 +26,23 @@ void main() {
   Rect containerOf(WidgetTester tester) {
     final mobile = find.byType(MobileShell);
     if (mobile.evaluate().isNotEmpty) {
-      final chrome = tester.getRect(
-        find.descendant(of: mobile, matching: find.byType(SnackObstacle)),
+      final width = tester.view.physicalSize.width;
+      final chrome = find.descendant(
+        of: mobile,
+        matching: find.byType(SnackObstacle),
       );
-      return Rect.fromLTRB(0, 0, tester.view.physicalSize.width, chrome.top);
+      // The full-screen Now Playing ends at the home indicator.
+      if (chrome.evaluate().isEmpty) {
+        final ratio = tester.view.devicePixelRatio;
+        return Rect.fromLTRB(
+          0,
+          0,
+          width,
+          (tester.view.physicalSize.height - tester.view.viewPadding.bottom) /
+              ratio,
+        );
+      }
+      return Rect.fromLTRB(0, 0, width, tester.getRect(chrome).top);
     }
     return tester.getRect(
       find
@@ -39,13 +55,27 @@ void main() {
   }
 
   for (final s in studioSizes) {
-    final landscapePhone = s.height < 480;
+    // A phone shows the design board's page, with no spectrum; nor does
+    // one on its side.
+    final landscapePhone = s.height < 480 || s.width < 600;
     testWidgets(
       landscapePhone
           ? 'no spectrum at ${s.name}'
           : 'the spectrum meets the edges at ${s.name}',
       (tester) async {
         await pumpPlayback(tester, playingTrack(), size: s);
+        // A desktop has the design board's meter card: the spectrum sits
+        // in it, not full bleed.
+        if (find.byType(MeterCard).evaluate().isNotEmpty) {
+          expect(
+            find.descendant(
+              of: find.byType(MeterCard),
+              matching: find.byType(BoardSpectrum),
+            ),
+            findsOneWidget,
+          );
+          return;
+        }
         if (landscapePhone) {
           expect(find.byType(SpectrumCurve), findsNothing);
           return;
@@ -66,8 +96,14 @@ void main() {
         expect(spectrum.right, moreOrLessEquals(box.right, epsilon: 0.5));
         expect(spectrum.bottom, moreOrLessEquals(box.bottom, epsilon: 0.5));
         expect(spectrum.height, greaterThan(40));
-        // The rest keeps to the gutters: the volume control sits inside.
-        final volume = tester.getRect(find.byType(VolumeControl));
+        // The rest keeps to the gutters: the volume control sits inside
+        // (the page's own; a desktop has it in the transport bar).
+        final own = find.descendant(
+          of: find.byType(NowPlayingPage),
+          matching: find.byType(VolumeControl),
+        );
+        if (own.evaluate().isEmpty) return;
+        final volume = tester.getRect(own);
         expect(volume.left, greaterThan(box.left + 8));
         expect(volume.right, lessThan(box.right - 8));
       },

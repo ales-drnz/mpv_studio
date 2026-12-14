@@ -79,8 +79,8 @@ class StageEditor extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.symmetric(vertical: Tokens.s8),
           child: Text(
-            'Feeds the live loudness meter. It measures the audio at this '
-            'point of the chain and leaves it unchanged.',
+            'Measures here for the loudness meter; the audio is '
+            'unchanged.',
             style: Tokens.caption,
           ),
         ),

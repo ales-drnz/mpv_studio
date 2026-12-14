@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:flutter/foundation.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../util/redact.dart';
@@ -20,37 +21,41 @@ import '../../util/redact.dart';
 /// [backlog] on open, then follows [entries]. Credentials in URLs are taken
 /// out of every line on the way in.
 class ConsoleLog {
-  ConsoleLog({this.maxLines = 2000});
+  ConsoleLog({this.maxLines = 2000, DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
+
+  final DateTime Function() _clock;
 
   /// Backlog cap, matches the Console's own scrollback limit.
   final int maxLines;
 
-  final Queue<MpvLogEntry> _buffer = Queue<MpvLogEntry>();
-  final StreamController<MpvLogEntry> _controller =
-      StreamController<MpvLogEntry>.broadcast();
+  final Queue<LoggedEntry> _buffer = Queue<LoggedEntry>();
+  final StreamController<LoggedEntry> _controller =
+      StreamController<LoggedEntry>.broadcast();
   final List<StreamSubscription<MpvLogEntry>> _subs = [];
 
   /// A snapshot of the buffered backlog, oldest first.
-  List<MpvLogEntry> get backlog => List.unmodifiable(_buffer);
+  List<LoggedEntry> get backlog => List.unmodifiable(_buffer);
 
   /// New entries as they arrive. Does not replay the backlog, pair it with
   /// [backlog] when seeding a fresh view.
-  Stream<MpvLogEntry> get entries => _controller.stream;
+  Stream<LoggedEntry> get entries => _controller.stream;
 
   /// Begin capturing from [player]. Call once, as early as possible after
   /// the player is created so the earliest startup logs are retained.
   void attach(PlayerApi player) {
     if (_subs.isNotEmpty) return; // already attached
     for (final s in [player.stream.log, player.stream.internalLog]) {
-      _subs.add(s.listen(_onEntry));
+      _subs.add(s.listen((e) => _onEntry(e)));
     }
   }
 
   /// Appends a line the app logs itself (a refused setting, an uncaught
-  /// error) to the backlog and the live Console.
-  void add(MpvLogEntry entry) => _onEntry(entry);
+  /// error) to the backlog and the live Console, at [at] (now when not
+  /// given).
+  void add(MpvLogEntry entry, {DateTime? at}) => _onEntry(entry, at);
 
-  void _onEntry(MpvLogEntry raw) {
+  void _onEntry(MpvLogEntry raw, [DateTime? at]) {
     // mpv logs the URLs it opens, credentials and tokens included (an SMB
     // share's smb2://user:password@host, a Jellyfin ApiKey, a Plex
     // X-Plex-Token): the Console never shows them.
@@ -58,11 +63,12 @@ class ConsoleLog {
     final entry = text == raw.text
         ? raw
         : MpvLogEntry(prefix: raw.prefix, level: raw.level, text: text);
-    _buffer.addLast(entry);
+    final logged = LoggedEntry(entry, at ?? _clock());
+    _buffer.addLast(logged);
     while (_buffer.length > maxLines) {
       _buffer.removeFirst();
     }
-    if (!_controller.isClosed) _controller.add(entry);
+    if (!_controller.isClosed) _controller.add(logged);
   }
 
   Future<void> dispose() async {
@@ -72,4 +78,13 @@ class ConsoleLog {
     _subs.clear();
     await _controller.close();
   }
+}
+
+/// A log entry and the time it reached the app.
+@immutable
+class LoggedEntry {
+  const LoggedEntry(this.entry, this.at);
+
+  final MpvLogEntry entry;
+  final DateTime at;
 }

@@ -247,4 +247,18 @@ void main() {
     expect(rack.error, 'No model file');
     rack.dispose();
   });
+
+  test('swap puts a stage in the place of another in one change', () {
+    final rack = RackController(FakeEngine([bass, comp]));
+    addTearDown(rack.dispose);
+    final first = rack.chain.stages.first.id;
+    var changes = 0;
+    rack.addListener(() => changes++);
+    final id = rack.swap(first, const TrebleEffect(gain: 2));
+    expect(changes, 1);
+    expect(rack.chain.effects.first, isA<TrebleEffect>());
+    expect(rack.chain.effects[1], comp);
+    expect(rack.chain.stages.first.id, id);
+    expect(rack.swap(-1, bass), isNull);
+  });
 }

@@ -9,8 +9,8 @@ import '../../transport_actions.dart';
 enum _MeterAction { seek, setA, setB, clearLoop, previousChapter, nextChapter }
 
 /// The waveform's context menu for the point at media time [at]: seek
-/// there, set loop A or B there, clear the loop, and step chapters. A
-/// popup at [position] with a pointer, a bottom sheet on touch.
+/// there, set loop A or B there, clear the loop, and step chapters: a
+/// menu anchored at [position].
 Future<void> showWaveformMenu(
   BuildContext context, {
   required PlayerApi player,

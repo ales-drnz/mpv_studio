@@ -1,0 +1,302 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+
+import '../../../../ui/tokens.dart';
+import '../../../../util/duration_format.dart';
+import 'waveform_painter.dart' show rulerTicks;
+import 'waveform_viewport.dart';
+
+/// The waveform as the design board draws it: thin bars, 2 wide and 1
+/// apart, the played ones in the accent and the rest in the faint tone at
+/// half strength; the A-B loop washed between two labelled handles; the
+/// playhead with its triangle; the pointer as a dashed line with the time
+/// and the level beside it.
+class BoardWavePainter extends CustomPainter {
+  BoardWavePainter({
+    required this.view,
+    required this.position,
+    required this.palette,
+    this.hoverX,
+    this.abA,
+    this.abB,
+    this.top = 4,
+  });
+
+  final WaveformViewport view;
+  final Duration position;
+  final Palette palette;
+  final double? hoverX;
+  final Duration? abA;
+  final Duration? abB;
+
+  /// Room above the bars for the playhead's triangle.
+  final double top;
+
+  static const double bar = 2, gap = 1;
+
+  /// The loudest peak, 0 to 1, of the envelope between [t0] and [t1]
+  /// (absolute seconds); null where nothing is known yet.
+  double? peakBetween(double t0, double t1) {
+    final wv = view.wave;
+    if (wv == null || wv.bins == 0 || wv.duration <= Duration.zero) {
+      return null;
+    }
+    final start = wv.start.inMicroseconds / 1e6;
+    final binSecs = wv.duration.inMicroseconds / 1e6 / wv.bins;
+    // Rounded edges: a bar as wide as a bin takes that one bin, not a
+    // sliver of its neighbours.
+    var i0 = ((t0 - start) / binSecs).round();
+    var i1 = ((t1 - start) / binSecs).round();
+    i0 = i0.clamp(0, wv.bins - 1);
+    i1 = i1.clamp(i0 + 1, wv.bins);
+    double? peak;
+    for (var i = i0; i < i1; i++) {
+      if (i < wv.filled.length && wv.filled[i] == 0) continue;
+      final p = math.max(wv.max[i].abs(), wv.min[i].abs());
+      peak = peak == null ? p : math.max(peak, p);
+    }
+    return peak;
+  }
+
+  TextPainter _text(String text, TextStyle style) => TextPainter(
+    textDirection: TextDirection.ltr,
+    text: TextSpan(text: text, style: style),
+  )..layout();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final waveH = h - top;
+    if (w <= 0 || waveH <= 0 || view.visibleSecs <= 0) return;
+    final tLeft = view.viewStartAbs;
+    final pxPerSec = w / view.visibleSecs;
+    final mid = top + waveH / 2;
+    final xa = abA == null ? null : view.xOf(abA!, w);
+    final xb = abB == null ? null : view.xOf(abB!, w);
+
+    // The loop region, under the bars.
+    if (xa != null && xb != null) {
+      canvas.drawRect(
+        Rect.fromLTRB(xa, top, xb, h),
+        Paint()..color = palette.accentWash,
+      );
+    }
+
+    final playedX = view.xOf(position, w);
+    final played = Paint()..color = palette.accent;
+    final rest = Paint()..color = palette.fgFaint.withValues(alpha: 0.5);
+    final unknown = Paint()..color = palette.line;
+    final n = (w / (bar + gap)).floor();
+    for (var i = 0; i < n; i++) {
+      final x = i * (bar + gap);
+      final t0 = tLeft + x / pxPerSec;
+      final t1 = tLeft + (x + bar + gap) / pxPerSec;
+      final peak = peakBetween(t0, t1);
+      if (peak == null) {
+        canvas.drawRect(Rect.fromLTWH(x, mid - 0.5, bar, 1), unknown);
+        continue;
+      }
+      final half = math.max(0.5, peak.clamp(0.0, 1.0) * waveH * 0.46);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x, mid - half, bar, 2 * half),
+          const Radius.circular(1),
+        ),
+        x < playedX ? played : rest,
+      );
+    }
+
+    // The loop handles: a 2 wide line in the foreground, its letter on a
+    // tab at the top, A's to the right of it and B's to the left.
+    final tab = Tokens.numeric.copyWith(
+      fontSize: 11,
+      fontWeight: FontWeight.w700,
+      color: palette.bg,
+      height: 18 / 11,
+    );
+    void handle(double x, String letter, {required bool left}) {
+      if (x < -20 || x > w + 20) return;
+      final ink = Paint()..color = palette.fg;
+      canvas.drawRect(Rect.fromLTWH(x, top, 2, waveH), ink);
+      final tp = _text(letter, tab);
+      final tw = tp.width + 12;
+      final r = left
+          ? Rect.fromLTWH(x + 1 - tw, top, tw, 18)
+          : Rect.fromLTWH(x + 1, top, tw, 18);
+      canvas.drawRRect(
+        left
+            ? RRect.fromRectAndCorners(
+                r,
+                topLeft: const Radius.circular(6),
+                bottomLeft: const Radius.circular(6),
+              )
+            : RRect.fromRectAndCorners(
+                r,
+                topRight: const Radius.circular(6),
+                bottomRight: const Radius.circular(6),
+              ),
+        ink,
+      );
+      tp.paint(canvas, Offset(r.left + 6, r.top + (18 - tp.height) / 2));
+      tp.dispose();
+    }
+
+    if (xa != null) handle(xa, 'A', left: false);
+    if (xb != null) handle(xb, 'B', left: true);
+
+    // The pointer: a dashed line and, at its foot, the time and the level.
+    final hx = hoverX;
+    if (hx != null && hx >= 0 && hx <= w) {
+      final dash = Paint()..color = palette.fgDim;
+      for (var y = top; y < h; y += 6) {
+        canvas.drawRect(Rect.fromLTWH(hx, y, 1, math.min(3, h - y)), dash);
+      }
+      final t = tLeft + hx / pxPerSec;
+      final peak = peakBetween(t - 0.5 / pxPerSec, t + 0.5 / pxPerSec);
+      final at = Duration(microseconds: (t * 1e6).round());
+      final db = peak == null || peak <= 0
+          ? null
+          : 20 * math.log(peak) / math.ln10;
+      final label = [
+        formatDurationMs(at),
+        if (db != null) '${db < 0 ? '−' : ''}${db.abs().toStringAsFixed(1)} dB',
+      ].join(' · ');
+      final tp = _text(
+        label,
+        Tokens.numeric.copyWith(fontSize: 11, color: palette.fg),
+      );
+      final bw = tp.width + 12, bh = tp.height + 4;
+      var bx = hx + 6;
+      if (bx + bw > w) bx = hx - 6 - bw;
+      final r = RRect.fromRectAndRadius(
+        Rect.fromLTWH(bx, h - 4 - bh - 2, bw + 2, bh + 2),
+        const Radius.circular(6),
+      );
+      canvas.drawRRect(r, Paint()..color = palette.surface2);
+      canvas.drawRRect(
+        r.deflate(0.5),
+        Paint()
+          ..color = palette.line2
+          ..style = PaintingStyle.stroke,
+      );
+      tp
+        ..paint(canvas, Offset(bx + 7, h - 4 - bh + 1))
+        ..dispose();
+    }
+
+    // The playhead: a 2 wide line from above the bars, under a triangle.
+    if (playedX >= -6 && playedX <= w + 6) {
+      final ph = Paint()..color = palette.accent;
+      canvas.drawRect(Rect.fromLTWH(playedX - 1, top - 6, 2, h - top + 6), ph);
+      canvas.drawPath(
+        Path()
+          ..moveTo(playedX - 6, top - 6)
+          ..lineTo(playedX + 6, top - 6)
+          ..lineTo(playedX, top + 1)
+          ..close(),
+        ph,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(BoardWavePainter old) =>
+      old.view != view ||
+      old.position != position ||
+      old.palette != palette ||
+      old.hoverX != hoverX ||
+      old.abA != abA ||
+      old.abB != abB ||
+      old.top != top;
+}
+
+/// The board's time ruler: 18 high over a hairline, a label every round
+/// step at least 60 px apart, each with a short line at its left.
+class BoardRulerPainter extends CustomPainter {
+  BoardRulerPainter({
+    required this.view,
+    required this.palette,
+    this.cached = const [],
+  });
+
+  final WaveformViewport view;
+  final Palette palette;
+
+  /// What the engine holds in its cache, as a band along the ruler's
+  /// foot; empty for a source that is all there (a local file).
+  final List<CacheRange> cached;
+
+  static const height = 18.0;
+
+  static double step(double visibleSecs, double width) {
+    const steps = <double>[1, 2, 5, 10, 15, 20, 30, 60, 120, 300, 600, 1800];
+    for (final s in steps) {
+      if (s * width / visibleSecs >= 60) return s;
+    }
+    return steps.last;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    if (w <= 0 || view.visibleSecs <= 0) return;
+    canvas.drawRect(
+      Rect.fromLTWH(0, size.height - 1, w, 1),
+      Paint()..color = palette.line,
+    );
+    final band = Paint()..color = palette.accentDim;
+    for (final r in cached) {
+      final x0 = view.xOf(r.start, w).clamp(0.0, w);
+      final x1 = view.xOf(r.end, w).clamp(0.0, w);
+      if (x1 - x0 < 1) continue;
+      canvas.drawRect(
+        Rect.fromLTRB(x0, size.height - 3, x1, size.height),
+        band,
+      );
+    }
+    final tLeft = view.viewStartAbs;
+    final pxPerSec = w / view.visibleSecs;
+    final mark = Paint()..color = palette.line2;
+    final style = Tokens.numeric.copyWith(
+      fontSize: 10,
+      color: palette.fgFaint,
+      height: 16 / 10,
+    );
+    for (final t in rulerTicks(
+      viewStart: tLeft,
+      viewEnd: tLeft + view.visibleSecs,
+      step: step(view.visibleSecs, w),
+      start: view.originSecs,
+      end: view.originSecs + view.timelineSecs,
+    )) {
+      final x = ((t - tLeft) * pxPerSec).roundToDouble();
+      canvas.drawRect(Rect.fromLTWH(x, 1, 1, 16), mark);
+      final tp = TextPainter(
+        textDirection: TextDirection.ltr,
+        text: TextSpan(
+          text: formatDuration(Duration(microseconds: (t * 1e6).round())),
+          style: style,
+        ),
+      )..layout();
+      if (x + 5 + tp.width <= w) tp.paint(canvas, Offset(x + 5, 1));
+      tp.dispose();
+    }
+  }
+
+  @override
+  bool shouldRepaint(BoardRulerPainter old) =>
+      old.view != view ||
+      old.palette != palette ||
+      !listEquals(old.cached, cached);
+}
+
+/// [d] as m:ss.mmm.
+String formatDurationMs(Duration d) {
+  final m = d.inMinutes;
+  final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+  final ms = d.inMilliseconds.remainder(1000).toString().padLeft(3, '0');
+  return '$m:$s.$ms';
+}

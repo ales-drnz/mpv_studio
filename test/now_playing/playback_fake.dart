@@ -18,6 +18,15 @@ class PlaybackFake extends FakePlayer {
   /// The spectrum frame the fft stream hands over, or none.
   FftFrame? spectrum;
 
+  /// What the fft stream hands over, over [spectrum] when set.
+  Stream<FftFrame> Function()? fftSource;
+
+  /// What the pcm stream hands over, or nothing.
+  Stream<PcmFrame> Function()? pcmSource;
+
+  /// The live loudness reading, or none.
+  Loudness? loudness;
+
   @override
   late final PlayerStream stream = PlaybackFakeStream(this);
 
@@ -31,6 +40,18 @@ class PlaybackFake extends FakePlayer {
   Future<bool> previous({bool force = false}) async {
     calls.add(force ? 'previous force' : 'previous');
     return previousResult;
+  }
+
+  @override
+  Future<void> setShuffle(bool shuffle) async {
+    calls.add('setShuffle $shuffle');
+    emit((s) => s.copyWith(shuffle: shuffle));
+  }
+
+  @override
+  Future<void> setLoop(Loop loop) async {
+    calls.add('setLoop ${loop.name}');
+    emit((s) => s.copyWith(loop: loop));
   }
 
   @override
@@ -90,6 +111,61 @@ class PlaybackFake extends FakePlayer {
 
   @override
   Future<void> jump(int index) async => calls.add('jump $index');
+
+  @override
+  Future<void> add(Media media) async {
+    calls.add('add ${media.uri}');
+    emit(
+      (s) => s.copyWith(
+        playlist: Playlist([
+          ...s.playback.playlist.items,
+          media,
+        ], index: s.playback.playlist.index),
+      ),
+    );
+  }
+
+  @override
+  Future<void> open(Media media, {bool? play}) async {
+    calls.add('open ${media.uri} play $play');
+    emit((s) => s.copyWith(playlist: Playlist([media])));
+  }
+
+  @override
+  Future<void> openAll(List<Media> medias, {bool? play, int index = 0}) async {
+    calls.add('openAll ${medias.length} play $play');
+    emit((s) => s.copyWith(playlist: Playlist(medias, index: index)));
+  }
+
+  /// Records the command; refuses `af` as the engine does.
+  @override
+  Future<void> sendRawCommand(List<String> args) async {
+    calls.add('sendRawCommand ${args.join(' ')}');
+    if (args.contains('af')) {
+      throw ArgumentError.value(
+        'af',
+        'args',
+        'Command `af` is owned by the effects chain. Use '
+            'Player.setAudioEffects',
+      );
+    }
+  }
+
+  /// What [getRawProperty] answers, by name; [setRawProperty] writes it.
+  final rawProperties = <String, String>{};
+
+  @override
+  Future<String?> getRawProperty(String name) async => rawProperties[name];
+
+  @override
+  Future<void> setRawProperty(String name, String value) async {
+    calls.add('setRawProperty $name $value');
+    rawProperties[name] = value;
+  }
+
+  @override
+  void setLogLevel(LogLevel level) =>
+      calls.add('setLogLevel ${level.mpvValue}');
 }
 
 /// The streams of a [PlaybackFake]: the shared fake's, plus the ones the
@@ -137,11 +213,11 @@ class PlaybackFakeStream extends FakePlayerStream {
   @override
   Stream<String> get fileFormat => _s((s) => s.file.fileFormat);
   @override
-  Stream<double?> get audioBitrate => _s((s) => s.file.audioBitrate);
-  @override
   Stream<double> get volumeGain => _s((s) => s.settings.volumeGain);
   @override
   Stream<String> get streamPath => _s((s) => s.file.streamPath);
+  @override
+  Stream<String> get playlistPath => _s((s) => s.file.playlistPath);
   @override
   Stream<String> get path => _s((s) => s.file.path);
   @override
@@ -159,9 +235,16 @@ class PlaybackFakeStream extends FakePlayerStream {
   @override
   Stream<void> get seekCompleted => const Stream.empty();
   @override
-  Stream<PcmFrame> get pcm => const Stream.empty();
+  Stream<PcmFrame> get pcm => _fake.pcmSource?.call() ?? const Stream.empty();
+  @override
+  Stream<Loudness> get loudnessMeter {
+    final l = _fake.loudness;
+    return l == null ? const Stream.empty() : Stream.value(l);
+  }
+
   @override
   Stream<FftFrame> get fft {
+    if (_fake.fftSource case final source?) return source();
     final frame = _fake.spectrum;
     return frame == null ? const Stream.empty() : Stream.value(frame);
   }
@@ -191,6 +274,11 @@ PlaybackFake playingTrack() {
       ),
       settings: PlayerSettings(volume: 80, volumeMax: 130),
       file: FileState(
+        audioParams: AudioParams(
+          codec: 'flac',
+          sampleRate: 96000,
+          hrChannels: 'stereo',
+        ),
         chapters: [
           Chapter(time: Duration.zero, title: 'Intro'),
           Chapter(time: Duration(minutes: 1, seconds: 40), title: 'Theme'),

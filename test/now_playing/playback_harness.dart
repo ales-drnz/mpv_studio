@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
+import 'package:mpv_studio/features/stream/favorites_controller.dart';
 import 'package:mpv_studio/shell/mini_player.dart';
 import 'package:mpv_studio/shell/playback_shortcuts.dart';
 import 'package:mpv_studio/shell/router.dart';
@@ -25,6 +26,7 @@ Future<void> pumpPlayback(
   double textScale = 1,
   VoidCallback? onOpenFiles,
   VoidCallback? onOpenStream,
+  FavoritesController? favorites,
 }) async {
   final input = inputFor(size);
   setStudioView(
@@ -50,6 +52,7 @@ Future<void> pumpPlayback(
             player: player,
             onOpenFiles: onOpenFiles ?? () {},
             onOpenStream: onOpenStream ?? () {},
+            favorites: favorites,
           )
         : DemoPage(section: section),
   );

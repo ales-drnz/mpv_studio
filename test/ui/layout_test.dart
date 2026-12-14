@@ -34,9 +34,9 @@ void main() {
     );
     expect(at(360, 780, InputMode.touch).minTap, 48);
     expect(at(1440, 900, InputMode.pointer).minTap, 40);
-    expect(at(1440, 900, InputMode.pointer).prefersSheets, isFalse);
-    expect(at(1440, 900, InputMode.touch).prefersSheets, isTrue);
-    expect(at(500, 900, InputMode.pointer).prefersSheets, isTrue);
+    expect(at(1440, 900, InputMode.pointer).prefersFullPages, isFalse);
+    expect(at(1440, 900, InputMode.touch).prefersFullPages, isTrue);
+    expect(at(500, 900, InputMode.pointer).prefersFullPages, isTrue);
   });
 
   test('grid columns follow the width', () {
@@ -148,7 +148,7 @@ void main() {
       expect(picked, 2);
     });
 
-    testWidgets('long press opens a bottom sheet on touch', (tester) async {
+    testWidgets('long press opens an anchored menu on touch', (tester) async {
       int? picked;
       await pumpStudio(
         tester,
@@ -158,142 +158,11 @@ void main() {
       );
       await tester.longPress(find.text('target'));
       await tester.pumpAndSettle();
-      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(find.byType(BottomSheet), findsNothing);
       expect(find.text('Track'), findsOneWidget);
       await tester.tap(find.text('Rename'));
       await tester.pumpAndSettle();
       expect(picked, 1);
-    });
-  });
-
-  group('adaptive dialog', () {
-    Widget opener() => Builder(
-      builder: (context) => TextButton(
-        onPressed: () => showStudioDialog<void>(
-          context,
-          title: 'Remove server?',
-          builder: (_) => const Text('Its favourites stay.'),
-          actions: (context) => [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-          ],
-        ),
-        child: const Text('open'),
-      ),
-    );
-
-    testWidgets('is a dialog on a wide window', (tester) async {
-      await pumpStudio(tester, opener());
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
-      expect(find.byType(Dialog), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      expect(find.byType(Dialog), findsNothing);
-    });
-
-    // A dialog whose content shrinks when "Shrink" is pressed, as picking
-    // Direct hides the codec rows in the playback options.
-    Widget resizer() => Builder(
-      builder: (context) => TextButton(
-        onPressed: () => showStudioDialog<void>(
-          context,
-          title: 'Playback',
-          builder: (_) => StatefulBuilder(
-            builder: (context, setState) => Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextButton(
-                  onPressed: () => setState(() => tall = !tall),
-                  child: const Text('Shrink'),
-                ),
-                SizedBox(height: tall ? 300 : 40),
-              ],
-            ),
-          ),
-          actions: (context) => [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Done'),
-            ),
-          ],
-        ),
-        child: const Text('open'),
-      ),
-    );
-
-    testWidgets('a dialog keeps its top edge when its content shrinks', (
-      tester,
-    ) async {
-      tall = true;
-      await pumpStudio(tester, resizer());
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
-      Rect dialog() => tester.getRect(
-        find
-            .descendant(
-              of: find.byType(Dialog),
-              matching: find.byType(Material),
-            )
-            .first,
-      );
-      final before = dialog();
-      final title = tester.getTopLeft(find.text('Playback'));
-      expect(
-        before.top,
-        closeTo(
-          dialogTopInset(
-            tester.view.physicalSize.height / tester.view.devicePixelRatio,
-          ),
-          0.5,
-        ),
-      );
-      await tester.tap(find.text('Shrink'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 60));
-      expect(dialog().top, before.top, reason: 'mid animation');
-      expect(dialog().height, lessThan(before.height));
-      expect(dialog().height, greaterThan(before.height - 260));
-      await tester.pumpAndSettle();
-      expect(dialog().top, before.top);
-      expect(tester.getTopLeft(find.text('Playback')), title);
-      expect(dialog().height, closeTo(before.height - 260, 0.5));
-    });
-
-    testWidgets('a sheet keeps its buttons put when its content shrinks', (
-      tester,
-    ) async {
-      tall = true;
-      await pumpStudio(
-        tester,
-        resizer(),
-        size: const Size(360, 780),
-        input: InputMode.touch,
-      );
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
-      final done = tester.getCenter(find.text('Done'));
-      await tester.tap(find.text('Shrink'));
-      await tester.pumpAndSettle();
-      expect(tester.getCenter(find.text('Done')), done);
-      expectNoOverflow(tester);
-    });
-
-    testWidgets('is a bottom sheet on a phone', (tester) async {
-      await pumpStudio(
-        tester,
-        opener(),
-        size: const Size(360, 780),
-        input: InputMode.touch,
-        textScale: 1.3,
-      );
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
-      expect(find.byType(BottomSheet), findsOneWidget);
-      expect(find.text('Remove server?'), findsOneWidget);
-      expectNoOverflow(tester);
     });
   });
 }

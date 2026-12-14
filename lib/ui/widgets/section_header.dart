@@ -5,7 +5,7 @@ import '../tokens.dart';
 /// The app-wide label above a group of content, as written, in the
 /// accent, inset by the card padding ([Tokens.s16]) so it lines up with
 /// the rows of the card below. One widget so every group ("Featured",
-/// "All effects", settings categories, stream groups, info-sheet
+/// "All effects", settings categories, stream groups, track info
 /// sections) reads identically.
 class SectionHeader extends StatelessWidget {
   final String label;

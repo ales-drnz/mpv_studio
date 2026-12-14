@@ -18,8 +18,10 @@ void main() {
 
   testWidgets('a wide window shows the cards in two columns', (tester) async {
     await pumpSettings(tester, size: '2560x1080');
-    final first = card(tester, SettingsSections.playback);
-    final later = card(tester, SettingsSections.visualizer);
+    await tester.tap(find.text('Network').first);
+    await tester.pumpAndSettle();
+    final first = card(tester, SettingsSections.connection);
+    final later = card(tester, SettingsSections.cache);
     expect(later.left, greaterThan(first.right));
     expect(later.top, lessThan(first.bottom + 400));
     await drain(tester);
@@ -27,8 +29,10 @@ void main() {
 
   testWidgets('a laptop window keeps one column', (tester) async {
     await pumpSettings(tester, size: '1440x900');
-    final first = card(tester, SettingsSections.playback);
-    final later = card(tester, SettingsSections.visualizer);
+    await tester.tap(find.text('Network').first);
+    await tester.pumpAndSettle();
+    final first = card(tester, SettingsSections.connection);
+    final later = card(tester, SettingsSections.cache);
     expect(later.left, first.left);
     await drain(tester);
   });
@@ -37,10 +41,13 @@ void main() {
     tester,
   ) async {
     await pumpSettings(tester, size: '2560x1080');
-    final split = card(tester, SettingsSections.visualizer).left;
-    final cardsLeft = card(tester, SettingsSections.playback).left;
+    await tester.tap(find.text('Network').first);
+    await tester.pumpAndSettle();
+    final split = card(tester, SettingsSections.cache).left;
+    final cardsLeft = card(tester, SettingsSections.connection).left;
     final columns = <int>[];
-    for (var i = 0; i < 60; i++) {
+    // Less than a round of the Network group: Tab wraps after it.
+    for (var i = 0; i < 20; i++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
       final ctx = FocusManager.instance.primaryFocus?.context;

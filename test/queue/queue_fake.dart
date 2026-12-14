@@ -64,6 +64,14 @@ class QueueFakePlayer extends FakePlayer {
   }
 
   @override
+  Future<void> insert(int index, Media media) async {
+    calls.add('insert $index ${media.uri}');
+    final current = state.playback.playlist.index;
+    final next = [...items]..insert(index, media);
+    _set(next, current >= index && current >= 0 ? current + 1 : current);
+  }
+
+  @override
   Future<void> remove(int index) async {
     if (index < 0 || index >= items.length) {
       throw RangeError.index(index, items, 'index');
@@ -169,7 +177,17 @@ class QueueFakePlayer extends FakePlayer {
   }
 
   @override
-  Future<String?> getRawProperty(String name) async => rawProperties[name];
+  Future<String?> getRawProperty(String name) async {
+    rawReads.add(name);
+    await rawGate?.future;
+    return rawProperties[name];
+  }
+
+  /// While set, [getRawProperty] waits for it: a slow engine.
+  Completer<void>? rawGate;
+
+  /// The names [getRawProperty] was asked for, in order.
+  final List<String> rawReads = [];
 
   @override
   Future<Object?> getRawPropertyNode(String name) async => nodes[name];

@@ -9,7 +9,7 @@ import '../queue_details.dart';
 import 'queue_tile.dart';
 
 /// Everything known about one queue entry, with its main actions. The
-/// detail side of the Queue on wide windows, and a sheet elsewhere.
+/// detail side of the Queue on wide windows, and a page of its own elsewhere.
 class QueueEntryInfo extends StatelessWidget {
   const QueueEntryInfo({
     super.key,
@@ -81,6 +81,7 @@ class QueueEntryInfo extends StatelessWidget {
               player: player,
               size: 72,
               radius: Tokens.rLg,
+              seed: info.album ?? info.title,
             ),
             const SizedBox(width: Tokens.s16),
             Expanded(

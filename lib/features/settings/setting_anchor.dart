@@ -2,12 +2,17 @@ import 'package:flutter/material.dart';
 
 import '../../ui/layout/layout.dart';
 import '../../ui/tokens.dart';
+import '../../ui/widgets/controls/board_rows.dart';
 import 'settings_catalog.dart';
 
 /// The setting search jumped to, for the [SettingAnchor] with its id to
 /// scroll itself into view and flash. Cleared once revealed.
 class SettingsFocus extends ValueNotifier<String?> {
   SettingsFocus() : super(null);
+
+  /// A setting to reveal asked for from elsewhere (the command palette):
+  /// Settings opens its group and flashes it as soon as it shows.
+  static final requested = ValueNotifier<String?>(null);
 }
 
 /// Hands a [SettingsFocus] to the anchors below.
@@ -113,7 +118,15 @@ class _SettingAnchorState extends State<SettingAnchor>
           child: child,
         );
       },
-      child: Focus(focusNode: _node, child: widget.child),
+      child: Focus(
+        focusNode: _node,
+        child: SettingRowId(
+          id: widget.entry.id,
+          section: widget.entry.section,
+          description: widget.entry.description,
+          child: widget.child,
+        ),
+      ),
     );
   }
 }

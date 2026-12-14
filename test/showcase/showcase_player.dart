@@ -499,6 +499,8 @@ class ShowcaseStream extends QueueFakeStream {
   @override
   Stream<String> get streamPath => _s((s) => s.file.streamPath);
   @override
+  Stream<String> get playlistPath => _s((s) => s.file.playlistPath);
+  @override
   Stream<String> get path => _s((s) => s.file.path);
   @override
   Stream<String> get filename => _s((s) => s.file.filename);

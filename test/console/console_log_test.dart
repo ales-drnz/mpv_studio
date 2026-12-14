@@ -14,9 +14,9 @@ void main() {
         text: 'Playing: smb2://alex:secret@nas/Music/a.flac',
       ),
     );
-    expect(log.backlog.single.text, 'Playing: smb2://nas/Music/a.flac');
-    expect(log.backlog.single.prefix, 'cplayer');
-    expect((await live).text, isNot(contains('secret')));
+    expect(log.backlog.single.entry.text, 'Playing: smb2://nas/Music/a.flac');
+    expect(log.backlog.single.entry.prefix, 'cplayer');
+    expect((await live).entry.text, isNot(contains('secret')));
   });
 
   test('the Console never shows a server token', () async {
@@ -31,7 +31,7 @@ void main() {
             'https://pms.test/a.mp3?X-Plex-Token=k2',
       ),
     );
-    final text = log.backlog.single.text;
+    final text = log.backlog.single.entry.text;
     expect(text, isNot(contains('k1')));
     expect(text, isNot(contains('k2')));
     expect(text, contains('ApiKey=REDACTED'));

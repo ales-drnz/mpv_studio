@@ -217,6 +217,29 @@ List<String> _titles(LibraryPage<ServerTrack> page) => [
   for (final t in page.items) t.title,
 ];
 
+/// [route] with favourites: the server keeps [ids] when asked for them.
+Object? Function(String, Map<String, dynamic>) _favouring(
+  Object? Function(String, Map<String, dynamic>) route,
+  Set<String> ids,
+) => (path, q) {
+  final data = route(path, q);
+  final jellyfin = q['isFavorite'] == 'true';
+  final plex = q.keys.any((k) => k.startsWith('userRating'));
+  if (!jellyfin && !plex || data is! Map<String, dynamic>) return data;
+  if (jellyfin) {
+    final items = [
+      for (final it in data['Items'] as List)
+        if (ids.contains((it as Map)['Id'])) it as Map<String, Object>,
+    ];
+    return _jfPage(items);
+  }
+  final items = [
+    for (final it in (data['MediaContainer'] as Map)['Metadata'] as List)
+      if (ids.contains((it as Map)['ratingKey'])) it as Map<String, Object>,
+  ];
+  return _plexPage(items);
+};
+
 void main() {
   group('Jellyfin search', () {
     test('an artist name finds that artist\'s songs', () async {
@@ -284,6 +307,25 @@ void main() {
       expect(fake.requests, hasLength(1));
       expect(fake.requests.single.url.queryParameters['searchTerm'], isNull);
     });
+
+    test('a search among the favourites keeps to the favourites', () async {
+      final fake = _Fake(_favouring(_jellyfin, {'s1', 'al2'}));
+      final server = _jellyfinServer(fake);
+      final songs = await server.fetchTracks(
+        startIndex: 0,
+        pageSize: 50,
+        query: 'amber',
+        favourites: true,
+      );
+      expect(_titles(songs), ['Amber']);
+      final albums = await server.fetchAlbums(
+        startIndex: 0,
+        pageSize: 50,
+        query: 'l',
+        filter: const AlbumFilter(favourites: true),
+      );
+      expect([for (final a in albums.items) a.title], ['Loom']);
+    });
   });
 
   group('Plex search', () {
@@ -318,6 +360,25 @@ void main() {
         query: 'Lantern Coast',
       );
       expect([for (final a in page.items) a.title], ['Harbour Lights']);
+    });
+
+    test('a search among the favourites keeps to the favourites', () async {
+      final server = _plexServer(_Fake(_favouring(_plex, {'11', '22'})));
+      addTearDown(server.dispose);
+      final songs = await server.fetchTracks(
+        startIndex: 0,
+        pageSize: 50,
+        query: 'amber',
+        favourites: true,
+      );
+      expect(_titles(songs), ['Amber']);
+      final albums = await server.fetchAlbums(
+        startIndex: 0,
+        pageSize: 50,
+        query: 'o',
+        filter: const AlbumFilter(favourites: true),
+      );
+      expect([for (final a in albums.items) a.title], ['Loom']);
     });
   });
 

@@ -43,9 +43,17 @@ class FakePlayer implements PlayerApi {
     _changes.add(null);
   }
 
-  Stream<T> watch<T>(T Function(FakePlayer p) pick) async* {
-    yield pick(this);
-    yield* _changes.stream.map((_) => pick(this));
+  /// Whether a stream skips a value equal to the one before, as the
+  /// engine's do. Off by default: tests rely on every emit reaching them.
+  bool distinct = false;
+
+  Stream<T> watch<T>(T Function(FakePlayer p) pick) {
+    Stream<T> all() async* {
+      yield pick(this);
+      yield* _changes.stream.map((_) => pick(this));
+    }
+
+    return distinct ? all().distinct() : all();
   }
 
   @override
@@ -95,6 +103,28 @@ class FakePlayer implements PlayerApi {
   }
 
   @override
+  Future<void> jump(int index) async {
+    calls.add('jump $index');
+  }
+
+  @override
+  Future<void> setChapter(int index) async {
+    calls.add('setChapter $index');
+  }
+
+  @override
+  Future<void> setRate(double rate) async {
+    calls.add('setRate $rate');
+    emit((s) => s.copyWith(rate: rate));
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    calls.add('setVolume $volume');
+    emit((s) => s.copyWith(volume: volume));
+  }
+
+  @override
   Future<void> setMute(bool mute) async {
     calls.add('setMute $mute');
     emit((s) => s.copyWith(mute: mute));
@@ -135,6 +165,16 @@ class FakePlayerStream implements PlayerStream {
   @override
   Stream<bool> get mute => _s((s) => s.settings.mute);
   @override
+  Stream<Duration?> get abLoopA => _s((s) => s.playback.abLoopA);
+  @override
+  Stream<Duration?> get abLoopB => _s((s) => s.playback.abLoopB);
+  @override
+  Stream<PcmFrame> get pcm => const Stream.empty();
+  @override
+  Stream<double> get volume => _s((s) => s.settings.volume);
+  @override
+  Stream<double> get volumeMax => _s((s) => s.settings.volumeMax);
+  @override
   Stream<bool> get shuffle => _s((s) => s.playback.shuffle);
   @override
   Stream<Loop> get loop => _s((s) => s.playback.loop);
@@ -158,9 +198,24 @@ class FakePlayerStream implements PlayerStream {
   @override
   Stream<String> get currentAo => _s((s) => s.output.currentAo);
   @override
+  Stream<Device> get audioDevice => _s((s) => s.output.audioDevice);
+  @override
+  Stream<double?> get audioBitrate => _s((s) => s.file.audioBitrate);
+  @override
+  Stream<AudioParams> get audioParams => _s((s) => s.file.audioParams);
+  @override
+  Stream<AudioParams> get audioOutParams => _s((s) => s.output.audioOutParams);
+  @override
+  Stream<AudioOutputState> get audioOutputState =>
+      _s((s) => s.output.audioOutputState);
+  @override
   Stream<String> get audioDriver => _s((s) => s.settings.audioDriver);
   @override
   Stream<double> get pitch => _s((s) => s.settings.pitch);
+  @override
+  Stream<List<Chapter>> get chapters => _s((s) => s.file.chapters);
+  @override
+  Stream<int?> get currentChapter => _s((s) => s.playback.currentChapter);
   @override
   Stream<bool> get pitchCorrection => _s((s) => s.settings.pitchCorrection);
   @override

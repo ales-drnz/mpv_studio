@@ -1,15 +1,20 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
+import '../../../ui/widgets/button_group.dart';
 import '../../../ui/widgets/reorder_proxy.dart';
 import '../queue_controller.dart';
 import '../queue_details.dart';
+import '../../../ui/glyphs.dart';
+import '../queue_groups.dart';
+import 'queue_table.dart';
 import 'queue_tile.dart';
 
 /// What the row menu offers.
@@ -23,6 +28,9 @@ enum QueueAction {
   replace,
   remove,
 }
+
+/// What the selection's toolbar does to the picked entries.
+enum QueueBulk { playNext, toTop, toBottom, savePlaylist, remove }
 
 /// The menu items for the entry at [index] of a queue of [count] entries
 /// whose current entry is [current].
@@ -82,9 +90,10 @@ List<StudioMenuItem<QueueAction>> queueMenuItems({
 /// With a pointer: a click selects, a double click plays, right click
 /// opens the menu, the arrow keys move the selection, Alt with an arrow
 /// moves the selected entry, Enter plays it and Delete removes it (with
-/// undo). Keys typed on a focused row button go to that button. On touch: a tap plays, a long press opens the
-/// action sheet, a swipe removes (with undo) and the handle reorders after
-/// a long press.
+/// undo). Keys typed on a focused row button go to that button. With a
+/// filter on, the keys and the picks keep to the rows it shows. On touch:
+/// a tap plays, a long press opens the menu, a swipe removes (with undo)
+/// and the handle reorders after a long press.
 class QueueList extends StatefulWidget {
   const QueueList({
     super.key,
@@ -96,7 +105,35 @@ class QueueList extends StatefulWidget {
     required this.onSelect,
     required this.onAction,
     required this.onRemove,
+    this.table = false,
+    this.filter = '',
+    this.groups = const [],
+    this.groupHeader,
+    this.onPicked,
+    this.onBulk,
   });
+
+  /// The design board's dense table (a desktop): rows of 44 in columns,
+  /// a header for each run of [groups], the selection's toolbar with
+  /// Play next, Move, Save as playlist and Remove.
+  final bool table;
+
+  /// Shows only the entries whose title, artist or album holds it,
+  /// ignoring case; reordering waits while it is set.
+  final String filter;
+
+  /// The runs of entries from one source, in the table.
+  final List<QueueGroup> groups;
+
+  /// Builds a group's header in the table.
+  final Widget Function(QueueGroup group)? groupHeader;
+
+  /// The picked entries changed (Ctrl and Shift clicks, Ctrl+A), with the
+  /// single selection when nothing is picked.
+  final ValueChanged<List<int>>? onPicked;
+
+  /// Runs the selection toolbar's [QueueBulk] on the picked entries.
+  final Future<void> Function(QueueBulk action, List<int> picked)? onBulk;
 
   final Playlist playlist;
   final Map<Media, LoadedDetails> details;
@@ -133,6 +170,16 @@ class _QueueListState extends State<QueueList> {
     if (!identical(old.playlist, widget.playlist)) {
       _dismissed = null;
       _dismissedFrom = null;
+      // Indices move when the entries do (a move, a removal): a picked set
+      // from before would point at others. A new current entry keeps it.
+      if (!listEquals(old.playlist.items, widget.playlist.items)) {
+        _picked.clear();
+      }
+    }
+    // A narrower filter lets go of the rows it hides.
+    if (old.filter != widget.filter && _picked.isNotEmpty) {
+      final shown = _shown.toSet();
+      _picked.retainWhere(shown.contains);
     }
   }
 
@@ -141,7 +188,37 @@ class _QueueListState extends State<QueueList> {
   Timer? _clickTimer;
   int? _clickIndex;
 
+  /// The entries picked for a bulk action (Ctrl or Shift click, Ctrl+A),
+  /// beside the single [QueueList.selected]; empty for none.
+  final _picked = <int>{};
+
   void _click(int index) {
+    final keys = HardwareKeyboard.instance;
+    final anchor = widget.selected;
+    if (keys.isControlPressed || keys.isMetaPressed) {
+      setState(() {
+        if (_picked.isEmpty && anchor != null) _picked.add(anchor);
+        if (!_picked.remove(index)) _picked.add(index);
+      });
+      _focus.requestFocus();
+      return;
+    }
+    if (keys.isShiftPressed && anchor != null) {
+      // The range runs over the rows shown, not the ones a filter hides.
+      final rows = _shown;
+      final b = rows.indexOf(index);
+      final at = rows.indexOf(anchor);
+      final a = at < 0 ? b : at;
+      final (from, to) = a <= b ? (a, b) : (b, a);
+      setState(() {
+        _picked
+          ..clear()
+          ..addAll(rows.sublist(from, to + 1));
+      });
+      _focus.requestFocus();
+      return;
+    }
+    if (_picked.isNotEmpty) setState(_picked.clear);
     if ((_clickTimer?.isActive ?? false) && _clickIndex == index) {
       _clickTimer!.cancel();
       widget.onAction(QueueAction.play, index);
@@ -163,6 +240,13 @@ class _QueueListState extends State<QueueList> {
   }
 
   List<Media> get _items => widget.playlist.items;
+
+  /// The indices of the rows shown: in the table, those the filter keeps.
+  /// The keys and the Shift range pick and move among these only.
+  List<int> get _shown => [
+    for (var i = 0; i < _items.length; i++)
+      if (!widget.table || _matches(i)) i,
+  ];
 
   Future<void> _openMenu(int index, Offset? position) async {
     final picked = await showStudioMenu<QueueAction>(
@@ -206,14 +290,44 @@ class _QueueListState extends State<QueueList> {
       return KeyEventResult.ignored;
     }
     final count = _items.length;
-    if (count == 0) return KeyEventResult.ignored;
+    final rows = _shown;
+    if (rows.isEmpty) return KeyEventResult.ignored;
     final selected = widget.selected;
+    // Where the selection is among the rows shown; -1 when it is hidden.
+    final at = selected == null ? -1 : rows.indexOf(selected);
     final key = event.logicalKey;
     final onButton = !node.hasPrimaryFocus;
+    final keys = HardwareKeyboard.instance;
+    if (key == LogicalKeyboardKey.keyA &&
+        (keys.isControlPressed || keys.isMetaPressed) &&
+        !onButton) {
+      setState(
+        () => _picked
+          ..clear()
+          ..addAll(rows),
+      );
+      return KeyEventResult.handled;
+    }
+    if (_picked.isNotEmpty && key == LogicalKeyboardKey.escape) {
+      setState(_picked.clear);
+      return KeyEventResult.handled;
+    }
+    if (_picked.isNotEmpty &&
+        key == LogicalKeyboardKey.delete &&
+        event is KeyDownEvent &&
+        !onButton) {
+      _removePicked();
+      return KeyEventResult.handled;
+    }
     final up = key == LogicalKeyboardKey.arrowUp;
     final down = key == LogicalKeyboardKey.arrowDown;
     if ((up || down) && HardwareKeyboard.instance.isAltPressed) {
-      if (selected == null || selected >= count) return KeyEventResult.handled;
+      // Reordering waits while a filter hides rows.
+      if (selected == null ||
+          selected >= count ||
+          widget.filter.trim().isNotEmpty) {
+        return KeyEventResult.handled;
+      }
       final to = (selected + (up ? -1 : 1)).clamp(0, count - 1);
       // The selection follows its entry; the view follows the selection.
       if (to != selected) {
@@ -234,24 +348,23 @@ class _QueueListState extends State<QueueList> {
       if (onButton) _focus.requestFocus();
     }
     if (down) {
-      _select(selected == null ? 0 : (selected + 1).clamp(0, count - 1));
+      _select(at < 0 ? rows.first : rows[(at + 1).clamp(0, rows.length - 1)]);
       return KeyEventResult.handled;
     }
     if (up) {
-      _select(
-        selected == null ? count - 1 : (selected - 1).clamp(0, count - 1),
-      );
+      _select(at < 0 ? rows.last : rows[(at - 1).clamp(0, rows.length - 1)]);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.home) {
-      _select(0);
+      _select(rows.first);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.end) {
-      _select(count - 1);
+      _select(rows.last);
       return KeyEventResult.handled;
     }
-    if (selected == null || selected >= count) return KeyEventResult.ignored;
+    // Nothing runs on an entry the filter hides.
+    if (selected == null || at < 0) return KeyEventResult.ignored;
     // Enter and Delete belong to a focused row button: Enter runs it.
     if (onButton) return KeyEventResult.ignored;
     if (key == LogicalKeyboardKey.enter ||
@@ -275,6 +388,16 @@ class _QueueListState extends State<QueueList> {
     return KeyEventResult.ignored;
   }
 
+  /// Removes every picked entry, last first so the indices hold; the page
+  /// gathers them under one undo.
+  Future<void> _removePicked() async {
+    final picked = _picked.toList()..sort((a, b) => b.compareTo(a));
+    setState(_picked.clear);
+    for (final i in picked) {
+      await widget.onRemove(i);
+    }
+  }
+
   /// Removes a swiped row; the page offers to put it back.
   Future<void> _dismiss(int index) async {
     setState(() {
@@ -285,8 +408,253 @@ class _QueueListState extends State<QueueList> {
     if (mounted && !removed) setState(() => _dismissed = null);
   }
 
+  /// The picked set last told to [QueueList.onPicked].
+  List<int>? _told;
+
+  void _tellPicked() {
+    final now = _picked.isNotEmpty
+        ? (_picked.toList()..sort())
+        : [?widget.selected];
+    if (_told != null && listEquals(_told, now)) return;
+    _told = now;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onPicked?.call(now);
+    });
+  }
+
+  bool _matches(int i) {
+    final f = widget.filter.trim().toLowerCase();
+    if (f.isEmpty) return true;
+    final info = QueueRowInfo.of(_items[i], widget.details[_items[i]]);
+    return [
+      info.title,
+      ?info.artist,
+      ?info.album,
+    ].any((t) => t.toLowerCase().contains(f));
+  }
+
+  Future<void> _bulk(QueueBulk action) async {
+    final picked = _picked.toList()..sort();
+    if (action == QueueBulk.remove) {
+      await _removePicked();
+      return;
+    }
+    if (action != QueueBulk.savePlaylist) setState(_picked.clear);
+    await widget.onBulk?.call(action, picked);
+  }
+
+  Widget _table(BuildContext context) {
+    final items = _items;
+    final filtering = widget.filter.trim().isNotEmpty;
+    final rows = [
+      for (var i = 0; i < items.length; i++)
+        if (_matches(i)) i,
+    ];
+    final starts = {for (final g in widget.groups) g.start: g};
+    bool washed(int i) => i == widget.selected || _picked.contains(i);
+    final list = Focus(
+      focusNode: _focus,
+      onKeyEvent: _onKey,
+      child: ReorderableListView.builder(
+        scrollController: _scroll,
+        padding: PageEnd.padding(context),
+        buildDefaultDragHandles: false,
+        proxyDecorator: reorderProxy(shape: Tokens.shape(10)),
+        itemCount: rows.length,
+        onReorderItem: (from, to) {
+          if (!filtering) widget.controller.move(rows[from], rows[to]);
+        },
+        itemBuilder: (context, row) {
+          final i = rows[row];
+          final item = items[i];
+          final rowKey = _rowKeys.putIfAbsent(i, GlobalKey.new);
+          final outcome = widget.outcomes[item];
+          final failed = outcome?.end == EntryEnd.failed;
+          final group = filtering ? null : starts[i];
+          final prev = row > 0 ? rows[row - 1] : null;
+          final tile = QueueTableRow(
+            index: i,
+            row: row,
+            media: item,
+            info: QueueRowInfo.of(item, widget.details[item]),
+            format: failed
+                ? failureShort(outcome!)
+                : entryFormat(item, widget.details[item]),
+            player: widget.controller.player,
+            failed: failed,
+            current: i == widget.playlist.index,
+            selected: washed(i),
+            lineAbove:
+                prev != null && group == null && !washed(i) && !washed(prev),
+            onTap: () => _click(i),
+            onPlay: () => widget.onAction(QueueAction.play, i),
+            onMore: (at) => _openMenu(i, at),
+          );
+          return KeyedSubtree(
+            key: ValueKey('${item.uri}#$i'),
+            child: KeyedSubtree(
+              key: rowKey,
+              child: group == null || widget.groupHeader == null
+                  ? tile
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [widget.groupHeader!(group), tile],
+                    ),
+            ),
+          );
+        },
+      ),
+    );
+    final fg = Tokens.onAccent;
+    final n = _picked.length;
+    Widget action(Glyph g, String label, QueueBulk a, {bool danger = false}) {
+      final color = danger ? Tokens.onAccentRed : fg;
+      return _BarButton(
+        glyph: g,
+        label: label,
+        color: color,
+        onTap: () => _bulk(a),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const QueueTableHead(),
+        Expanded(
+          child: Stack(
+            children: [
+              Positioned.fill(child: list),
+              if (n > 0)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  // 20 over the foot of the table, as the board has it.
+                  bottom: 20,
+                  child: Center(
+                    child: FloatingToolbar(
+                      vibrant: true,
+                      semanticLabel: 'Selected tracks',
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(left: 6, right: 14),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 8,
+                            children: [
+                              Semantics(
+                                button: true,
+                                label: 'Clear the selection',
+                                excludeSemantics: true,
+                                onTap: () => setState(_picked.clear),
+                                child: Tooltip(
+                                  message: 'Clear the selection (Esc)',
+                                  child: InkWell(
+                                    onTap: () => setState(_picked.clear),
+                                    customBorder: const CircleBorder(),
+                                    child: Container(
+                                      width: 32,
+                                      height: 32,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: Tokens.onAccentWash,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: GlyphIcon(
+                                        Glyphs.close,
+                                        size: 18,
+                                        color: fg,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                n == 1 ? '1 selected' : '$n selected',
+                                style: Tokens.label.copyWith(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: fg,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          width: 1,
+                          height: 24,
+                          margin: const EdgeInsets.symmetric(horizontal: 4),
+                          color: fg.withValues(alpha: 0.2),
+                        ),
+                        action(
+                          Glyphs.playnext,
+                          'Play next',
+                          QueueBulk.playNext,
+                        ),
+                        Builder(
+                          builder: (context) => _BarButton(
+                            glyph: Glyphs.move,
+                            label: 'Move',
+                            trailing: Glyphs.chevronDown,
+                            color: fg,
+                            onTap: () async {
+                              final box =
+                                  context.findRenderObject() as RenderBox?;
+                              final at = box?.localToGlobal(
+                                box.size.topLeft(Offset.zero),
+                              );
+                              final picked = await showStudioMenu<QueueBulk>(
+                                context,
+                                position: at,
+                                items: const [
+                                  StudioMenuItem(
+                                    value: QueueBulk.toTop,
+                                    label: 'To the top',
+                                    icon: Icons.vertical_align_top_rounded,
+                                  ),
+                                  StudioMenuItem(
+                                    value: QueueBulk.playNext,
+                                    label: 'After the playing track',
+                                    icon: Icons.queue_play_next_rounded,
+                                  ),
+                                  StudioMenuItem(
+                                    value: QueueBulk.toBottom,
+                                    label: 'To the bottom',
+                                    icon: Icons.vertical_align_bottom_rounded,
+                                  ),
+                                ],
+                              );
+                              if (picked != null) await _bulk(picked);
+                            },
+                          ),
+                        ),
+                        action(
+                          Glyphs.playlistSave,
+                          'Save as playlist',
+                          QueueBulk.savePlaylist,
+                        ),
+                        action(
+                          Glyphs.trash,
+                          'Remove',
+                          QueueBulk.remove,
+                          danger: true,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    _tellPicked();
+    if (widget.table) return _table(context);
     final layout = context.layout;
     final touch = layout.isTouch;
     final items = _items;
@@ -298,7 +666,7 @@ class _QueueListState extends State<QueueList> {
         if (i != hidden) i,
     ];
 
-    return Focus(
+    final list = Focus(
       focusNode: _focus,
       onKeyEvent: _onKey,
       child: ReorderableListView.builder(
@@ -328,7 +696,7 @@ class _QueueListState extends State<QueueList> {
               info: QueueRowInfo.of(item, widget.details[item]),
               outcome: widget.outcomes[item],
               current: i == widget.playlist.index,
-              selected: !touch && i == widget.selected,
+              selected: !touch && (i == widget.selected || _picked.contains(i)),
               player: widget.controller.player,
               onTap: () =>
                   touch ? widget.onAction(QueueAction.play, i) : _click(i),
@@ -349,6 +717,49 @@ class _QueueListState extends State<QueueList> {
           );
         },
       ),
+    );
+    // A bulk selection is a mode: the vibrant toolbar floats over the
+    // list with what can be done to it. The list keeps its place in the
+    // tree either way, so its scroll stays put.
+    final fg = Tokens.onAccent;
+    return Stack(
+      children: [
+        Positioned.fill(child: list),
+        if (_picked.isNotEmpty)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: PageEnd.of(context) + Tokens.s16,
+            child: Center(
+              child: FloatingToolbar(
+                vibrant: true,
+                semanticLabel: 'Selected tracks',
+                children: [
+                  IconButton(
+                    tooltip: 'Clear the selection',
+                    color: fg,
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => setState(_picked.clear),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Tokens.s8),
+                    child: Text(
+                      _picked.length == 1
+                          ? '1 selected'
+                          : '${_picked.length} selected',
+                    ),
+                  ),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(foregroundColor: fg),
+                    onPressed: _removePicked,
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    label: const Text('Remove'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -379,6 +790,56 @@ class _SwipeBackground extends StatelessWidget {
               Text('Remove', style: Tokens.label.copyWith(color: Tokens.red)),
             ],
           ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// A button of the selection's toolbar: its icon, its label, maybe a
+/// chevron, in [color] on the accent.
+class _BarButton extends StatelessWidget {
+  const _BarButton({
+    required this.glyph,
+    required this.label,
+    required this.color,
+    required this.onTap,
+    this.trailing,
+  });
+
+  final Glyph glyph;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+  final Glyph? trailing;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: label,
+    excludeSemantics: true,
+    onTap: onTap,
+    child: InkWell(
+      onTap: onTap,
+      customBorder: Tokens.pill,
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            GlyphIcon(glyph, size: 18, color: color),
+            Text(
+              label,
+              style: Tokens.label.copyWith(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
+            ),
+            if (trailing case final t?) GlyphIcon(t, size: 16, color: color),
+          ],
         ),
       ),
     ),

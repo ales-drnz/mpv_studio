@@ -35,11 +35,11 @@ void main() {
           ? h.wrap(const SettingsPage())
           : DemoPage(section: s),
     );
-    await _ctrl(tester, LogicalKeyboardKey.digit6);
+    await _ctrl(tester, LogicalKeyboardKey.digit8);
     await _ctrl(tester, LogicalKeyboardKey.keyF);
     expect(_searchFocused(tester), isTrue);
     await _ctrl(tester, LogicalKeyboardKey.digit1);
-    await _ctrl(tester, LogicalKeyboardKey.digit6);
+    await _ctrl(tester, LogicalKeyboardKey.digit8);
     await _ctrl(tester, LogicalKeyboardKey.keyF);
     expect(_searchFocused(tester), isTrue);
   });
@@ -150,6 +150,6 @@ void main() {
 
   test('the help on the web says the section keys are the app ones', () {
     expect(sectionKeysLabel(web: true), contains('app'));
-    expect(sectionKeysLabel(web: false), 'Ctrl+1 to 7');
+    expect(sectionKeysLabel(web: false), 'Ctrl+1 to 8');
   });
 }

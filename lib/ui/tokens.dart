@@ -58,6 +58,19 @@ class Tokens {
   static Color get accentWash => Palette.active.accentWash;
   static Color get accentContainer => Palette.active.accentContainer;
   static Color get onAccentContainer => Palette.active.onAccentContainer;
+
+  /// A destructive action on the accent (the selection toolbar's Remove):
+  /// a deep red on dark's white accent, a light one on light's graphite.
+  static Color get onAccentRed =>
+      Palette.active.isDark ? const Color(0xFFB3261E) : const Color(0xFFFFB4AB);
+
+  /// A dark veil for a button over a cover (an album's menu), and its
+  /// ink: the same on any cover, in both themes.
+  static Color get coverScrim => const Color(0x99141619);
+  static Color get onScrim => const Color(0xFFFFFFFF);
+
+  /// A soft disc on the accent (the selection toolbar's close button).
+  static Color get onAccentWash => const Color(0x2E7F7F7F);
   static Color get tonal => Palette.active.tonal;
   static Color get onTonal => Palette.active.onTonal;
 
@@ -74,6 +87,19 @@ class Tokens {
   /// The one placeholder of a value that is not there (no reading yet,
   /// nothing decoding): an em dash, the same in every table and readout.
   static const String noValue = '\u2014';
+
+  /// The tones of a cover drawn where a track has none: a ground, a
+  /// shape and a shadow, each set a muted hue; the same in both themes.
+  static const List<(Color, Color, Color)> coverTones = [
+    (Color(0xFF4A5058), Color(0xFF6B737D), Color(0xFF2E3339)),
+    (Color(0xFF5A5148), Color(0xFF857868), Color(0xFF3A342E)),
+    (Color(0xFF3F4A52), Color(0xFF5F7280), Color(0xFF262E34)),
+    (Color(0xFF55565C), Color(0xFF8A8C94), Color(0xFF35363B)),
+    (Color(0xFF4B4F45), Color(0xFF737A66), Color(0xFF2F322B)),
+    (Color(0xFF584A50), Color(0xFF836C76), Color(0xFF382E33)),
+    (Color(0xFF40454F), Color(0xFF9BA2AE), Color(0xFF2A2E35)),
+    (Color(0xFF5C5A52), Color(0xFFA39F90), Color(0xFF3A3933)),
+  ];
 
   // ---- Shape ------------------------------------------------------
   // Circular arcs only. Small marks 8, inner tiles 12, rows and inset
@@ -131,9 +157,6 @@ class Tokens {
 
   /// Navigation and primary icons.
   static const double iconLg = 24;
-
-  /// The transport: skip and seek around the play button.
-  static const double iconXl = 28;
 
   // ---- Motion -----------------------------------------------------
   // Three durations. Pass them through [motion], which drops them to zero

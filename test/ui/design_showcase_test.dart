@@ -14,6 +14,8 @@ import 'package:mpv_studio/shell/mini_player.dart';
 import 'package:mpv_studio/shell/playback_shortcuts.dart';
 import 'package:mpv_studio/shell/router.dart';
 import 'package:mpv_studio/shell/sections.dart';
+import 'package:mpv_studio/shell/inspector_dock.dart';
+import 'package:mpv_studio/shell/status_bar.dart';
 import 'package:mpv_studio/shell/studio_shell.dart';
 import 'package:mpv_studio/studio/playback_issues.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
@@ -85,6 +87,13 @@ void main() {
             rack: rack,
             variant: variant,
             onOpen: () {},
+          ),
+          dock: (context, dock) =>
+              InspectorDock(controller: dock, player: mini),
+          statusBar: (context) => StudioStatusBar(
+            player: mini,
+            unseenErrors: ValueNotifier(2),
+            onShowLog: () {},
           ),
         ),
       ),
@@ -191,7 +200,7 @@ void main() {
     });
   }
 
-  // ---- Extras: the collapsed sidebar and the More sheet ----------------
+  // ---- Extras: the collapsed sidebar, the side panel, the More page ----
   testWidgets('collapsed sidebar 1440x900', (tester) async {
     await queue(tester, '1440x900', Palette.dark);
     await tester.tap(find.byTooltip('Collapse the sidebar'));
@@ -199,11 +208,21 @@ void main() {
     await shot('extra_collapsed_dark_1440x900');
   });
 
-  testWidgets('more sheet 412x915', (tester) async {
+  testWidgets('side panel 1440x900', (tester) async {
+    await queue(tester, '1440x900', Palette.dark);
+    await tester.tap(find.byTooltip('Side panel'));
+    await tester.pumpAndSettle();
+    await shot('extra_dock_upnext_dark_1440x900');
+    await tester.tap(find.text('Chapters'));
+    await tester.pumpAndSettle();
+    await shot('extra_dock_chapters_dark_1440x900');
+  });
+
+  testWidgets('more page 412x915', (tester) async {
     await queue(tester, '412x915', Palette.dark);
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
-    await shot('extra_more_sheet_dark_412x915');
+    await shot('extra_more_page_dark_412x915');
   });
 
   // ---- Effects --------------------------------------------------------

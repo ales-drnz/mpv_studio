@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpv_studio/features/now_playing/widgets/position_bar.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_controls.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
@@ -10,10 +11,13 @@ import '../support/layout_harness.dart';
 import 'playback_fake.dart';
 import 'playback_harness.dart';
 
+/// The page on its own, by default as a rail window holds it (a tablet
+/// on its side): the stage. A desktop window has the board, under the
+/// shell's transport bar ([pumpPlayback] at a desktop size).
 Future<void> _pumpPage(
   WidgetTester tester,
   PlaybackFake player, {
-  Size size = const Size(1440, 900),
+  Size size = const Size(720, 640),
   InputMode input = InputMode.pointer,
   ValueNotifier<Set<Media>>? failed,
   VoidCallback? onOpenFiles,
@@ -157,9 +161,12 @@ void main() {
   });
 
   group('chapters', () {
+    // The carousel of medium windows; the wide hero has the chapter lane.
+    const carousel = Size(1024, 700);
+
     testWidgets('the title comes from the chapter tags first', (tester) async {
       final player = playingTrack();
-      await _pumpPage(tester, player);
+      await _pumpPage(tester, player, size: carousel);
       final title = find.byKey(const ValueKey('chapter-title'));
       expect(tester.widget<Text>(title).data, 'Theme');
       expect(find.text('Chapter 2 of 3'), findsOneWidget);
@@ -173,7 +180,7 @@ void main() {
 
     testWidgets('previous and next chapter step the chapter', (tester) async {
       final player = playingTrack();
-      await _pumpPage(tester, player);
+      await _pumpPage(tester, player, size: carousel);
       await tester.tap(find.byTooltip('Next chapter'));
       await tester.pump();
       expect(player.calls, ['setChapter 2']);
@@ -187,7 +194,7 @@ void main() {
     ) async {
       final player = playingTrack()
         ..emit((s) => s.copyWith(currentChapter: null));
-      await _pumpPage(tester, player);
+      await _pumpPage(tester, player, size: carousel);
       final title = find.byKey(const ValueKey('chapter-title'));
       expect(tester.widget<Text>(title).data, 'Before the first chapter');
       expect(find.text('3 chapters'), findsOneWidget);
@@ -200,7 +207,7 @@ void main() {
     ) async {
       final player = playingTrack()
         ..emit((s) => s.copyWith(chapters: const [], currentChapter: null));
-      await _pumpPage(tester, player);
+      await _pumpPage(tester, player, size: carousel);
       expect(find.byTooltip('Next chapter'), findsNothing);
     });
   });
@@ -209,16 +216,19 @@ void main() {
     testWidgets('nothing playing offers files and Stream', (tester) async {
       var files = 0;
       var stream = 0;
+      // A phone: a tablet and a desktop show the welcome instead.
       await _pumpPage(
         tester,
         PlaybackFake(const PlayerState()),
+        size: const Size(412, 915),
+        input: InputMode.touch,
         onOpenFiles: () => files++,
         onOpenStream: () => stream++,
       );
       expect(find.text('Nothing playing'), findsOneWidget);
       expect(find.byType(NowPlayingPage), findsOneWidget);
       await tester.tap(find.text('Open files'));
-      await tester.tap(find.text('Go to Stream'));
+      await tester.tap(find.text('Go to Library'));
       expect((files, stream), (1, 1));
       expect(find.bySemanticsLabel('Waveform and position'), findsNothing);
     });
@@ -265,7 +275,12 @@ void main() {
     testWidgets('an empty queue makes opening files the primary', (
       tester,
     ) async {
-      await _pumpPage(tester, PlaybackFake(const PlayerState()));
+      await _pumpPage(
+        tester,
+        PlaybackFake(const PlayerState()),
+        size: const Size(412, 915),
+        input: InputMode.touch,
+      );
       expect(find.text('Play the queue'), findsNothing);
       expect(
         find.ancestor(
@@ -295,7 +310,7 @@ void main() {
 
   testWidgets('a double click on the cover does not seek', (tester) async {
     final player = playingTrack();
-    await _pumpPage(tester, player, size: const Size(1280, 800));
+    await _pumpPage(tester, player);
     final cover = tester.getRect(find.bySemanticsLabel('No cover art'));
     final right = Offset(cover.right - 10, cover.center.dy);
     await tester.tapAt(right);
@@ -350,10 +365,11 @@ void main() {
       tester,
     ) async {
       final player = playingTrack();
+      // A tall tablet: a phone's page has no waveform.
       await _pumpPage(
         tester,
         player,
-        size: const Size(412, 915),
+        size: const Size(800, 1280),
         input: InputMode.touch,
       );
       final meter = tester.getRect(
@@ -453,15 +469,11 @@ void main() {
       await pumpPlayback(tester, playingTrack(), size: studioSize('780x360'));
       expect(find.byTooltip('Track and playback info'), findsOneWidget);
     });
-
-    testWidgets('a desktop window has one info button', (tester) async {
-      await _pumpPage(tester, playingTrack());
-      expect(find.byTooltip('Track and playback info'), findsOneWidget);
-    });
   });
 
   testWidgets('the wheel pans a zoomed waveform, not the page', (tester) async {
-    await _pumpPage(tester, playingTrack(), size: const Size(412, 600));
+    // A small tablet's column: a phone's page has no waveform.
+    await _pumpPage(tester, playingTrack(), size: const Size(640, 800));
     final page = tester.state<ScrollableState>(
       find
           .descendant(
@@ -500,26 +512,25 @@ void main() {
     tester,
   ) async {
     await pumpPlayback(tester, playingTrack(), size: studioSize('360x780'));
-    for (final tip in [
-      'Previous (long press to force)',
-      'Back 10 s',
-      'Forward 10 s',
-      'Next (long press to force)',
-      'Shuffle off',
-      'Stop',
-      'Repeat off',
-      'Undo last seek',
-      'Playback speed',
-      'Track and playback info',
+    for (final name in [
+      'Close Now Playing',
+      'More actions',
+      'Previous track',
+      'Play',
+      'Next track',
+      'Shuffle',
+      'Repeat',
+      'Speed and pitch',
+      'A-B loop',
     ]) {
       final size = tester.getSize(
         find.descendant(
-          of: find.byTooltip(tip),
+          of: find.bySemanticsLabel(name),
           matching: find.byType(InkWell),
         ),
       );
-      expect(size.width, greaterThanOrEqualTo(48), reason: tip);
-      expect(size.height, greaterThanOrEqualTo(48), reason: tip);
+      expect(size.width, greaterThanOrEqualTo(48), reason: name);
+      expect(size.height, greaterThanOrEqualTo(48), reason: name);
     }
   });
 
@@ -579,7 +590,8 @@ void main() {
       await _pumpPage(
         tester,
         playingTrack(),
-        size: const Size(360, 780),
+        // A tall tablet: a phone's page has no waveform.
+        size: const Size(800, 1280),
         input: InputMode.touch,
       );
       final bar = find.byType(WaveformScrollBar);
@@ -603,5 +615,15 @@ void main() {
       expect(zoom.left, greaterThanOrEqualTo(bar.right));
       expect(bar.height, 16);
     });
+  });
+
+  testWidgets('the desktop board names the chapters in a lane, one click '
+      'each', (tester) async {
+    final player = playingTrack();
+    await pumpPlayback(tester, player, size: studioSize('1920x1080'));
+    expect(find.byType(ChapterLane), findsOneWidget);
+    await tester.tap(find.text('Coda').first);
+    await tester.pump();
+    expect(player.calls, contains('setChapter 2'));
   });
 }

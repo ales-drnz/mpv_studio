@@ -62,33 +62,6 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('a dialog names its route for a screen reader', (tester) async {
-    final handle = tester.ensureSemantics();
-    late BuildContext host;
-    await pumpStudio(
-      tester,
-      Scaffold(
-        body: Builder(
-          builder: (context) {
-            host = context;
-            return const SizedBox.expand();
-          },
-        ),
-      ),
-    );
-    showStudioDialog<void>(
-      host,
-      title: 'Clear the log?',
-      builder: (_) => const Text('All lines go.'),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      tester.getSemantics(find.text('Clear the log?')),
-      isSemantics(namesRoute: true, isHeader: true),
-    );
-    handle.dispose();
-  });
-
   testWidgets('the tab bar says where each tab is and what More holds', (
     tester,
   ) async {
@@ -103,11 +76,11 @@ void main() {
     );
     expect(
       tester.getSemantics(find.text('Queue').last),
-      isSemantics(value: 'Tab 2 of 5'),
+      isSemantics(value: 'Tab 2 of 4'),
     );
     expect(
       tester.getSemantics(find.text('More')),
-      isSemantics(value: 'Console, tab 5 of 5'),
+      isSemantics(value: 'Console, tab 4 of 4'),
     );
     handle.dispose();
   });
@@ -121,11 +94,11 @@ void main() {
       padding: phoneInsets(size.size),
       textScale: 2,
     );
+    final stream = tester.getRect(find.text('Library').last);
     final queue = tester.getRect(find.text('Queue').last);
-    final stream = tester.getRect(find.text('Stream').last);
     // A label at most 1.3 times its size fits its own tab.
     expect(tester.getSize(find.text('Queue').last).height, lessThan(24));
-    expect(queue.right, lessThanOrEqualTo(stream.left));
+    expect(stream.right, lessThanOrEqualTo(queue.left));
   });
 
   testWidgets('the sidebar name keeps its words at twice the text size', (

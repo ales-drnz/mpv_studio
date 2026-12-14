@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../shell/sections.dart';
+import '../onboarding/onboarding.dart';
 
 import '../../ui/widgets/studio_snack.dart';
 import '../../studio/player_scope.dart';
@@ -8,7 +12,10 @@ import '../../ui/widgets/controls.dart';
 import '../../ui/widgets/focus_ring.dart';
 import '../../shell/ui_memory.dart';
 import 'chapters_tab.dart';
+import 'library/library_board.dart';
 import 'favorites_controller.dart';
+import 'lab/lab_board.dart';
+import 'lab/lab_parts.dart' show LabRecent;
 import 'lab_tab.dart';
 import 'library/server_library_tab.dart';
 import 'media_server.dart';
@@ -38,6 +45,18 @@ enum StreamTab {
   /// tools that show what the engine does with a stream.
   bool get isSource => this == jellyfin || this == plex || this == samba;
 
+  /// The Library section's tabs: the sources to browse.
+  static List<StreamTab> get sources => [
+    for (final t in values)
+      if (t.isSource) t,
+  ];
+
+  /// The Lab section's tabs: the engine's stream tools.
+  static List<StreamTab> get tools => [
+    for (final t in values)
+      if (!t.isSource) t,
+  ];
+
   /// The tab called [name] (`lab`, `plex`...), or null for anything else.
   static StreamTab? byName(String? name) {
     for (final t in values) {
@@ -57,7 +76,16 @@ enum StreamTab {
 /// Reads the player, the servers and the favourites from the app's
 /// [PlayerScope]; [StreamView] is the page itself.
 class StreamPage extends StatelessWidget {
-  const StreamPage({super.key, this.initialTab, this.tabRequest});
+  const StreamPage({
+    super.key,
+    this.initialTab,
+    this.tabRequest,
+    this.lab = false,
+  });
+
+  /// The Lab section (the stream tools) rather than the Library (the
+  /// sources).
+  final bool lab;
 
   /// The tab to show, from the route (`/stream?tab=jellyfin`); Lab when
   /// null.
@@ -70,7 +98,7 @@ class StreamPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final issues = PlayerScope.issuesOf(context);
     final settings = PlayerScope.settingsOf(context);
-    return StreamView(
+    final view = StreamView(
       actions: StreamActions(
         player: PlayerScope.of(context),
         guard: issues.guard,
@@ -84,8 +112,22 @@ class StreamPage extends StatelessWidget {
       favorites: PlayerScope.favoritesOf(context),
       resolver: SignedUrlResolver.shared,
       hasGlobalUserAgent: () => settings.userAgent.isNotEmpty,
-      initialTab: initialTab ?? StreamTab.lab,
+      tabs: lab ? StreamTab.tools : StreamTab.sources,
+      title: lab ? 'Lab' : 'Library',
+      memoryKey: lab ? 'labTab' : 'streamTab',
+      initialTab: initialTab ?? (lab ? StreamTab.lab : StreamTab.jellyfin),
       tabRequest: initialTab == null ? null : tabRequest,
+    );
+    if (lab) return view;
+    // A phone's first run is in its Library.
+    return ListenableBuilder(
+      listenable: settings.changes,
+      builder: (context, _) => PhoneWelcomeGate(
+        firstRun: !settings.onboarded,
+        actions: OnboardingActions.of(context),
+        onChosen: () => settings.recordOnboarded(true),
+        child: view,
+      ),
     );
   }
 }
@@ -105,7 +147,23 @@ class StreamView extends StatefulWidget {
     this.initialTab = StreamTab.lab,
     this.tabRequest,
     this.samba,
+    this.tabs = StreamTab.values,
+    this.title = 'Stream',
+    this.memoryKey = 'streamTab',
+    this.labRecent,
   });
+
+  /// The URLs the Lab opened; the app's when null (a test passes its own).
+  final LabRecent? labRecent;
+
+  /// The tabs this page shows, in order.
+  final List<StreamTab> tabs;
+
+  /// The page's title: Library, Lab.
+  final String title;
+
+  /// Where the tab left last is remembered.
+  final String memoryKey;
 
   final StreamActions actions;
   final MediaServer jellyfin;
@@ -139,18 +197,24 @@ class StreamView extends StatefulWidget {
 
 class _StreamViewState extends State<StreamView> {
   /// The tab a route asked for, else the one left last.
-  late StreamTab _tab = widget.tabRequest != null
-      ? widget.initialTab
-      : _remembered() ?? widget.initialTab;
+  late StreamTab _tab = _shown(
+    widget.tabRequest != null
+        ? widget.initialTab
+        : _remembered() ?? widget.initialTab,
+  );
+
+  /// [tab] when this page shows it, else its first tab.
+  StreamTab _shown(StreamTab tab) =>
+      widget.tabs.contains(tab) ? tab : widget.tabs.first;
 
   StreamTab? _remembered() {
-    final name = UiMemory.recall<String>(context, 'streamTab');
-    return StreamTab.values.where((t) => t.name == name).firstOrNull;
+    final name = UiMemory.recall<String>(context, widget.memoryKey);
+    return widget.tabs.where((t) => t.name == name).firstOrNull;
   }
 
   void _select(StreamTab tab) {
     setState(() => _tab = tab);
-    UiMemory.keep(context, 'streamTab', tab.name);
+    UiMemory.keep(context, widget.memoryKey, tab.name);
   }
 
   @override
@@ -160,7 +224,7 @@ class _StreamViewState extends State<StreamView> {
     // welcome screen's "Connect a server") moves to it here.
     final request = widget.tabRequest;
     if (request != null && !identical(request, oldWidget.tabRequest)) {
-      _tab = widget.initialTab;
+      _tab = _shown(widget.initialTab);
     }
   }
 
@@ -193,14 +257,63 @@ class _StreamViewState extends State<StreamView> {
     StreamTab.samba => widget.samba ?? SambaTab(actions: widget.actions),
   };
 
+  /// The Library (the sources, not the Lab's tools) on a desktop, the
+  /// board's column of sources beside the open one, or on a phone, its
+  /// row of sources over the open one.
+  bool get _board =>
+      widget.tabs.every((t) => t.isSource) &&
+      (context.layout.isCompact ||
+          TransportPresence.of(context) && context.layout.isPointer);
+
+  /// The Lab's tools on a desktop with a pointer and the transport bar,
+  /// wide enough for the board.
+  bool get _labBoard {
+    final layout = context.layout;
+    return widget.tabs.every((t) => !t.isSource) &&
+        TransportPresence.of(context) &&
+        layout.isPointer &&
+        !layout.width.below(WidthClass.expanded);
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_labBoard) {
+      return LabBoard(
+        actions: widget.actions,
+        resolver: widget.resolver,
+        hasGlobalUserAgent: widget.hasGlobalUserAgent,
+        initialTab: widget.initialTab,
+        tabRequest: widget.tabRequest,
+        memoryKey: widget.memoryKey,
+        recent: widget.labRecent,
+      );
+    }
+    if (_board) {
+      return LibraryBoard(
+        jellyfin: widget.jellyfin,
+        plex: widget.plex,
+        actions: widget.actions,
+        favorites: widget.favorites,
+        samba: widget.samba ?? SambaTab(actions: widget.actions),
+        sambaPlace: widget.samba == null ? savedSambaPlace : null,
+        hasGlobalUserAgent: widget.hasGlobalUserAgent,
+        onManage: (_) => GoRouter.maybeOf(context)?.go(Section.settings.path),
+        requested: widget.tabRequest == null
+            ? null
+            : switch (widget.initialTab) {
+                StreamTab.plex => LibrarySource.plex,
+                StreamTab.samba => LibrarySource.samba,
+                _ => LibrarySource.jellyfin,
+              },
+        request: widget.tabRequest,
+      );
+    }
     final layout = context.layout;
     final selected = _tab;
     _visited.add(selected);
     return LayoutBuilder(
       builder: (context, page) => PageFrame(
-        title: 'Stream',
+        title: widget.title,
         scrollable: false,
         // Libraries are dense: a grid of covers, an album beside it; with
         // room for three columns the page grows further.
@@ -212,13 +325,17 @@ class _StreamViewState extends State<StreamView> {
         // The tabs scroll themselves, each with the gutter at its sides and
         // under its last item; the header and the tab row share it.
         padding: layout.pagePadding.copyWith(top: 0),
-        bottom: StreamTabRow(selected: selected, onSelect: _select),
+        bottom: StreamTabRow(
+          selected: selected,
+          onSelect: _select,
+          tabs: widget.tabs,
+        ),
         body: IndexedStack(
           key: StreamView.tabsKey,
-          index: selected.index,
+          index: widget.tabs.indexOf(selected),
           sizing: StackFit.expand,
           children: [
-            for (final tab in StreamTab.values)
+            for (final tab in widget.tabs)
               StreamTabScope(
                 active: tab == selected,
                 child: TickerMode(
@@ -245,7 +362,11 @@ class StreamTabRow extends StatefulWidget {
     super.key,
     required this.selected,
     required this.onSelect,
+    this.tabs = StreamTab.values,
   });
+
+  /// The tabs, in order.
+  final List<StreamTab> tabs;
 
   final StreamTab selected;
   final ValueChanged<StreamTab> onSelect;
@@ -296,10 +417,10 @@ class _StreamTabRowState extends State<StreamTabRow> {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              for (final t in StreamTab.values) ...[
-                if (t.isSource && !StreamTab.values[t.index - 1].isSource)
+              for (final (i, t) in widget.tabs.indexed) ...[
+                if (i > 0 && t.isSource && !widget.tabs[i - 1].isSource)
                   const _GroupRule()
-                else if (t.index > 0)
+                else if (i > 0)
                   const SizedBox(width: Tokens.s8),
                 _TabPill(
                   key: _keys[t],

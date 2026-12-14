@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/settings/sections/advanced_sections.dart';
 import 'package:mpv_studio/features/settings/settings_catalog.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
+import 'package:mpv_studio/studio/app_settings.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/widgets/controls.dart';
 
@@ -49,12 +51,12 @@ Future<void> drain(WidgetTester tester) =>
 void main() {
   setUpAll(loadStudioFonts);
 
-  testWidgets('wide windows show the groups beside Listening', (tester) async {
+  testWidgets('wide windows show the groups beside General', (tester) async {
     await pumpSettings(tester);
     for (final g in SettingsGroupId.values) {
       expect(find.text(g.title), findsWidgets);
     }
-    expect(find.text(SettingsCatalog.speed.title), findsOneWidget);
+    expect(find.text(SettingsCatalog.theme.title), findsOneWidget);
   });
 
   testWidgets('search finds a setting in another group and jumps there', (
@@ -74,24 +76,27 @@ void main() {
     expect(find.text(SettingsCatalog.speed.title), findsNothing);
   });
 
-  testWidgets('a search jump on a phone lets go of the search focus', (
+  testWidgets('a row opened from a phone search lets go of the search', (
     tester,
   ) async {
     await pumpSettings(tester, size: '360x780');
-    await tester.tap(find.byType(TextField).first);
+    await tester.tap(find.bySemanticsLabel(RegExp(r'^Search \d+ settings')));
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.enterText(find.byType(TextField).first, 'proxy');
-    await tester.pumpAndSettle();
-    final field = tester.widget<TextField>(find.byType(TextField).first);
-    final search = field.focusNode!;
+    await tester.pump(const Duration(milliseconds: 300));
+    final search = tester
+        .widget<TextField>(find.byType(TextField).first)
+        .focusNode!;
     expect(search.hasFocus, isTrue);
     expect(tester.testTextInput.isVisible, isTrue);
 
-    await tester.tap(find.text('Network \u203a Connection'));
-    await tester.pumpAndSettle();
-    expect(find.text(SettingsCatalog.tlsVerify.title), findsOneWidget);
+    // The proxy opens in place, among the results.
+    await tester.tap(find.text(SettingsCatalog.httpProxy.title));
+    await tester.pump(const Duration(milliseconds: 400));
     expect(search.hasFocus, isFalse);
     // The soft keyboard closes with it.
     expect(tester.testTextInput.isVisible, isFalse);
+    await tester.pump(const Duration(seconds: 9));
   });
 
   testWidgets('a narrow window pushes the group and back closes it', (
@@ -113,6 +118,8 @@ void main() {
     tester,
   ) async {
     final h = await pumpSettings(tester);
+    await tester.tap(find.text('Playback').first);
+    await tester.pumpAndSettle();
     h.player.refuse.add('setShuffle');
     await tapVisible(tester, find.text(SettingsCatalog.shuffle.title).first);
     expect(h.player.calls, contains('setShuffle true'));
@@ -136,6 +143,41 @@ void main() {
     await drain(tester);
   });
 
+  testWidgets('engine options wait for the restart, as on the board', (
+    tester,
+  ) async {
+    final h = await pumpSettings(tester);
+    // The running player started with none.
+    await h.settings.applyTo(h.player);
+    h.player.calls.clear();
+    await tester.tap(find.text('Advanced').first);
+    await tester.pumpAndSettle();
+    final editor = find.descendant(
+      of: find.byType(EngineOptionsSection),
+      matching: find.byType(EditableText),
+    );
+    await tester.ensureVisible(editor);
+    await tester.enterText(editor, 'audio-pitch-correction=no');
+    await tester.pumpAndSettle();
+    await tapVisible(
+      tester,
+      find.byWidgetPredicate(
+        (w) => w is TileButton && w.label.startsWith('Apply'),
+      ),
+    );
+    expect(h.settings.rawOptions, [('audio-pitch-correction', 'no')]);
+    expect(
+      h.player.calls.where((c) => c.startsWith('setRawProperty')),
+      isEmpty,
+    );
+    expect(h.settings.rawOptionsPending, isTrue);
+    expect(
+      find.text('Applies after a player restart: Engine options.'),
+      findsOneWidget,
+    );
+    await drain(tester);
+  });
+
   testWidgets('the HLS variant applies at runtime', (tester) async {
     final h = await pumpSettings(tester);
     await tester.tap(find.text('Network').first);
@@ -147,7 +189,7 @@ void main() {
 
   testWidgets('Ctrl+F focuses the search field', (tester) async {
     await pumpSettings(tester);
-    await tester.tap(find.text(SettingsCatalog.speed.title));
+    await tester.tap(find.text(SettingsCatalog.theme.title));
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
@@ -170,6 +212,12 @@ void main() {
     await pumpSettings(tester, size: '360x780', textScale: 1.3);
     expectNoOverflow(tester, reason: 'group list');
     for (final g in SettingsGroupId.values) {
+      // Seven groups run past a phone's height at this scale.
+      await tester.scrollUntilVisible(
+        find.text(g.title),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.text(g.title));
       await tester.pumpAndSettle();
       // Walk the whole group: every row is laid out on the way.
@@ -220,7 +268,7 @@ void main() {
     );
     expect(find.text('cache-secs=99'), findsOneWidget);
 
-    await tester.tap(find.text('Listening').first);
+    await tester.tap(find.text('General').first);
     await tester.pumpAndSettle();
     final publish = find.text(SettingsCatalog.sessionPublish.title);
     await tester.ensureVisible(publish);

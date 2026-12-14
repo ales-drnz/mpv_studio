@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -7,18 +8,25 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../shell/mobile_shell.dart';
 import '../../shell/sections.dart';
 import '../../shell/ui_memory.dart';
+import '../onboarding/onboarding.dart';
+import '../onboarding/welcome_stage.dart';
 import '../queue/queue_controller.dart';
 import '../../studio/playback_issues.dart';
 import '../../ui/layout/layout.dart';
+import '../../ui/glyphs.dart';
 import '../../ui/tokens.dart';
-import '../../ui/widgets/scroll_fade.dart';
 import '../../ui/widgets/resize_handle.dart';
 import '../../util/media_import.dart';
 import '../../util/reactive.dart';
+import '../../studio/player_scope.dart';
+import '../stream/favorites_controller.dart';
+import 'phone/phone_now_playing.dart';
 import 'playback_scope.dart';
 import 'transport_actions.dart';
+import 'widgets/board_parts.dart';
 import 'widgets/cover_art.dart';
 import 'widgets/double_tap_seek.dart';
 import 'widgets/playback_states.dart';
@@ -30,23 +38,24 @@ import 'widgets/volume_control.dart';
 import 'widgets/vu_meter.dart';
 import 'widgets/waveform/waveform_meter.dart';
 
-/// The Playback page: the current track's cover and title, the transport,
-/// the waveform meter with the chapters and the A-B loop, the volume, the
-/// level meter and the spectrum. Laid out for the space it gets:
+/// The Now Playing page: the current track's cover and title, the
+/// transport, the waveform meter with the chapters and the A-B loop, the
+/// volume, the level meter and the spectrum. Laid out for the shell
+/// around it:
 ///
-/// * a column on phones in portrait and tall tablets, scrolling when the
-///   text is large;
-/// * side by side on short windows (phones in landscape): the deck on the
-///   left, the waveform on the right;
-/// * a stage on medium windows: the waveform on top, the deck in a row,
-///   the spectrum under it;
-/// * two columns on large and ultrawide windows: the deck on the left,
-///   the waveform on the right, the spectrum across the foot.
+/// * a desktop window (the sidebar, the transport bar under the page):
+///   the design board's hero over the waveform card and the meter card;
+/// * a phone: its own full-screen page ([PhoneNowPlaying]);
+/// * in the rail's windows, side by side on a low window (a phone in
+///   landscape): the deck on the left, the waveform on the right;
+/// * a column on tall rail windows (a tablet standing up), scrolling
+///   when the text is large;
+/// * a stage on the other rail windows: the waveform on top, the deck in
+///   a row, the spectrum under it.
 ///
-/// The spectrum is the one part that leaves the gutters: it runs full
-/// bleed to the sides and the bottom edge of the page (the stage panel,
-/// or the screen sides and the bottom chrome on a phone), while the rest
-/// keeps to the page padding.
+/// In the rail's layouts the spectrum is the one part that leaves the
+/// gutters: it runs full bleed to the sides and the bottom edge of the
+/// page, while the rest keeps to the page padding.
 ///
 /// With no current track it shows how to start one. It reads the player
 /// from the app; tests hand one in with [player] and [guard].
@@ -59,7 +68,15 @@ class NowPlayingPage extends StatelessWidget {
     this.onOpenFiles,
     this.onOpenStream,
     this.pickFiles,
+    this.pickFolder,
+    this.favorites,
   });
+
+  /// Replaces the folder picker of the welcome (tests).
+  final PathPicker? pickFolder;
+
+  /// The favourites of server tracks, instead of the app's.
+  final FavoritesController? favorites;
 
   /// The player to show, instead of the app's.
   final PlayerApi? player;
@@ -82,9 +99,11 @@ class NowPlayingPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final body = _PlaybackBody(
+      pickFolder: pickFolder,
       onOpenFiles: onOpenFiles,
       onOpenStream: onOpenStream,
       pickFiles: pickFiles,
+      favorites: favorites ?? PlayerScope.maybeFavoritesOf(context),
     );
     final given = player;
     if (given != null) {
@@ -100,7 +119,7 @@ class NowPlayingPage extends StatelessWidget {
 }
 
 /// How the page is laid out for the space it has.
-enum _Shape { column, side, stage, split }
+enum _Shape { column, side, stage }
 
 _Shape _shapeFor(Size size) {
   final wide = WidthClass.of(size.width);
@@ -108,7 +127,6 @@ _Shape _shapeFor(Size size) {
       size.width > size.height) {
     return _Shape.side;
   }
-  if (size.width >= Breakpoints.splitContent) return _Shape.split;
   // Phones, and tablets standing up: one column.
   if (wide == WidthClass.compact || size.height > size.width * 1.2) {
     return _Shape.column;
@@ -117,17 +135,30 @@ _Shape _shapeFor(Size size) {
 }
 
 class _PlaybackBody extends StatefulWidget {
-  const _PlaybackBody({this.onOpenFiles, this.onOpenStream, this.pickFiles});
+  const _PlaybackBody({
+    this.pickFolder,
+    this.onOpenFiles,
+    this.onOpenStream,
+    this.pickFiles,
+    this.favorites,
+  });
 
+  final FavoritesController? favorites;
   final VoidCallback? onOpenFiles;
   final VoidCallback? onOpenStream;
   final PathPicker? pickFiles;
+  final PathPicker? pickFolder;
 
   @override
   State<_PlaybackBody> createState() => _PlaybackBodyState();
 }
 
 class _PlaybackBodyState extends State<_PlaybackBody> {
+  /// Whether the shell's transport bar is under the page (a desktop
+  /// window): the page then shows the design board's layout, and the
+  /// controls stay in the bar, the same on every section.
+  bool get _transportBar => TransportPresence.of(context);
+
   /// The waveform's height where the user can resize it; null until they
   /// do, so each shape starts at its own default.
   /// The waveform height the user dragged to, kept between launches.
@@ -161,6 +192,97 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
     }
   }
 
+  /// Adds the audio of a picked folder to the queue.
+  Future<void> _openFolder() async {
+    final scope = PlaybackScope.of(context);
+    final notify = feedbackFor(context);
+    final List<String> paths;
+    try {
+      paths = await (widget.pickFolder ?? OnboardingActions.pickFolderFiles)();
+    } on PlatformException catch (e) {
+      notify('Could not open the folder picker: ${e.message ?? e.code}');
+      return;
+    }
+    if (paths.isEmpty) return;
+    final queue = QueueController(player: scope.player, guard: scope.guard);
+    try {
+      await queue.enqueue(paths);
+    } finally {
+      queue.dispose();
+    }
+  }
+
+  /// The welcome, in place of the player: on an empty queue, or asked for
+  /// again from Settings.
+  Widget _welcome(BuildContext context, Playlist pl) {
+    final scope = PlaybackScope.of(context);
+    void done() => WelcomeRequest.shown.value = false;
+    return WelcomeStage(
+      onOpenFiles: () {
+        done();
+        unawaited(_openFiles());
+      },
+      onOpenFolder: () {
+        done();
+        unawaited(_openFolder());
+      },
+      onServer: (s) {
+        done();
+        final router = GoRouter.maybeOf(context);
+        if (s != null && router != null) {
+          router.go(s.location);
+        } else {
+          _openStream();
+        }
+      },
+      onDemo: () {
+        done();
+        unawaited(scope.guard(() => scope.player.open(demoStream, play: true)));
+      },
+      onClose: pl.items.isEmpty ? null : done,
+    );
+  }
+
+  /// The welcome in the rail's windows: the phone's, without the
+  /// Library's note.
+  Widget _touchWelcome(BuildContext context, Playlist pl) {
+    final scope = PlaybackScope.of(context);
+    void done() => WelcomeRequest.shown.value = false;
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: PhoneWelcome.maxWidth),
+        child: PhoneWelcome(
+          libraryNote: false,
+          onOpenFiles: () {
+            done();
+            unawaited(_openFiles());
+          },
+          onOpenFolder: () {
+            done();
+            unawaited(_openFolder());
+          },
+          onServer: (s) {
+            done();
+            final router = GoRouter.maybeOf(context);
+            if (router != null) {
+              router.go(s.location);
+            } else {
+              _openStream();
+            }
+          },
+          onDemo: () {
+            done();
+            unawaited(
+              scope.guard(() => scope.player.open(demoStream, play: true)),
+            );
+          },
+          onClose: pl.items.isEmpty ? null : done,
+        ),
+      ),
+    );
+  }
+
   void _openStream() {
     final open = widget.onOpenStream;
     if (open != null) return open();
@@ -171,52 +293,203 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
   Widget build(BuildContext context) {
     final scope = PlaybackScope.of(context);
     final player = scope.player;
-    return Live<Playlist>(
-      stream: player.stream.playlist,
-      initial: player.state.playback.playlist,
-      builder: (context, pl) {
-        if (pl.current == null) {
-          // The header sits where it will once a track plays, so it does
-          // not jump when the first one starts.
+    return ValueListenableBuilder<bool>(
+      valueListenable: WelcomeRequest.shown,
+      builder: (context, asked, _) => Live<Playlist>(
+        stream: player.stream.playlist,
+        initial: player.state.playback.playlist,
+        builder: (context, pl) {
+          // A desktop window: the design board's first run is the empty
+          // state of this page, and Settings can ask for it again.
+          if (_transportBar && (pl.items.isEmpty || asked)) {
+            return _welcome(context, pl);
+          }
+          // The rail's windows (a tablet, a low window): the touch
+          // welcome, its ways in stacked, centred. A phone has it in the
+          // Library.
+          if (!_transportBar &&
+              !context.layout.isCompact &&
+              (pl.items.isEmpty || asked)) {
+            return _touchWelcome(context, pl);
+          }
+          // A phone: the design board's full-screen page, with its own
+          // top bar (the shell's close arrow in it).
+          if (!_transportBar) {
+            final phone = _phone(context, pl);
+            if (phone != null) return phone;
+          }
+          if (pl.current == null) {
+            // The header sits where it will once a track plays, so it does
+            // not jump when the first one starts.
+            return LayoutBuilder(
+              builder: (context, c) {
+                final shape = _shapeFor(c.biggest);
+                return PageFrame(
+                  title: _hasHeader(shape, c.maxWidth) ? 'Now Playing' : null,
+                  scrollable: false,
+                  maxWidth: _maxWidthOf(shape),
+                  body: EmptyPlayback(
+                    onOpenFiles: _openFiles,
+                    onOpenStream: _openStream,
+                    onPlayQueue: pl.items.isEmpty
+                        ? null
+                        : () => scope.guard(() => player.jump(0)),
+                  ),
+                );
+              },
+            );
+          }
+          // A desktop window: the design board's layout, under the shell's
+          // transport bar.
+          if (_transportBar) return _boardLayout(context);
           return LayoutBuilder(
             builder: (context, c) {
               final shape = _shapeFor(c.biggest);
+              final page = c.maxWidth;
+              // Phones keep the height for the player: the tab bar already
+              // says where they are. The info button lives in the transport
+              // on every shape, so the header has no actions.
               return PageFrame(
-                title: _hasHeader(shape, c.maxWidth) ? 'Playback' : null,
+                title: _hasHeader(shape, page) ? 'Now Playing' : null,
                 scrollable: false,
                 maxWidth: _maxWidthOf(shape),
-                body: EmptyPlayback(
-                  onOpenFiles: _openFiles,
-                  onOpenStream: _openStream,
-                  onPlayQueue: pl.items.isEmpty
-                      ? null
-                      : () => scope.guard(() => player.jump(0)),
-                ),
+                body: switch (shape) {
+                  _Shape.column => _columnLayout(context, page),
+                  _Shape.side => _sideLayout(context),
+                  _Shape.stage => _stageLayout(context, page),
+                },
               );
             },
           );
-        }
-        return LayoutBuilder(
-          builder: (context, c) {
-            final shape = _shapeFor(c.biggest);
-            final page = c.maxWidth;
-            // Phones keep the height for the player: the tab bar already
-            // says where they are. The info button lives in the transport
-            // on every shape, so the header has no actions.
-            return PageFrame(
-              title: _hasHeader(shape, page) ? 'Playback' : null,
-              scrollable: false,
-              maxWidth: _maxWidthOf(shape),
-              body: switch (shape) {
-                _Shape.column => _columnLayout(context, page),
-                _Shape.side => _sideLayout(context),
-                _Shape.stage => _stageLayout(context, page),
-                _Shape.split => _splitLayout(context, page),
-              },
-            );
-          },
-        );
-      },
+        },
+      ),
+    );
+  }
+
+  /// The phone's page, or null where the window is not a phone's (wide,
+  /// or a phone on its side): the board's [PhoneNowPlaying] while a track
+  /// is on; the empty state under the close arrow while none is.
+  Widget? _phone(BuildContext context, Playlist pl) {
+    final size = MediaQuery.sizeOf(context);
+    if (WidthClass.of(size.width) != WidthClass.compact ||
+        _shapeFor(size) == _Shape.side) {
+      return null;
+    }
+    final close = CloseNowPlaying.of(context);
+    if (pl.current != null) {
+      return PhoneNowPlaying(onClose: close, favorites: widget.favorites);
+    }
+    final scope = PlaybackScope.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(Tokens.s4),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: PhoneIconButton(
+              glyph: Glyphs.chevronDown,
+              tooltip: 'Close Now Playing',
+              onTap: close,
+            ),
+          ),
+        ),
+        Expanded(
+          child: EmptyPlayback(
+            onOpenFiles: _openFiles,
+            onOpenStream: _openStream,
+            onPlayQueue: pl.items.isEmpty
+                ? null
+                : () => scope.guard(() => scope.player.jump(0)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// What the board shows, as the user left it.
+  late bool _showWave = UiMemory.recall<bool>(context, 'boardWave') ?? true;
+  late bool _showMeters = UiMemory.recall<bool>(context, 'boardMeters') ?? true;
+
+  void _onToggleMeters() {
+    if (NowPlayingRequests._take()) {
+      _flip('boardMeters', !_showMeters, (v) => _showMeters = v);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    NowPlayingRequests.toggleMeters.addListener(_onToggleMeters);
+    // An ask made before the page was first built (Ctrl+M from another
+    // section, the branch not built yet) is not lost.
+    if (NowPlayingRequests._take()) {
+      _showMeters = !_showMeters;
+      UiMemory.keep(context, 'boardMeters', _showMeters);
+    }
+  }
+
+  late bool _showChapters =
+      UiMemory.recall<bool>(context, 'boardChapters') ?? true;
+  final _wave = WaveformController();
+
+  @override
+  void dispose() {
+    NowPlayingRequests.toggleMeters.removeListener(_onToggleMeters);
+    _wave.dispose();
+    super.dispose();
+  }
+
+  void _flip(String key, bool value, void Function(bool) set) {
+    setState(() => set(value));
+    UiMemory.keep(context, key, value);
+  }
+
+  /// The design board's Now Playing: the hero, then the waveform card and
+  /// the meter card sharing the height left, each one the user can hide.
+  Widget _boardLayout(BuildContext context) {
+    final cards = <Widget>[
+      if (_showWave)
+        Expanded(
+          flex: 310,
+          child: WaveformCard(
+            controller: _wave,
+            showChapters: _showChapters,
+            onChapters: () => _flip(
+              'boardChapters',
+              !_showChapters,
+              (v) => _showChapters = v,
+            ),
+            meter: WaveformMeter(
+              key: _waveformKey,
+              controller: _wave,
+              ownZoom: false,
+              board: true,
+              lane: _showChapters ? const ChapterLane(gapBelow: 0) : null,
+            ),
+          ),
+        ),
+      if (_showMeters) const Expanded(flex: 238, child: MeterCard()),
+    ];
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const PlaybackBanners(),
+          BoardHero(
+            favorites: widget.favorites,
+            showWaveform: _showWave,
+            showMeters: _showMeters,
+            onWaveform: () =>
+                _flip('boardWave', !_showWave, (v) => _showWave = v),
+            onMeters: () =>
+                _flip('boardMeters', !_showMeters, (v) => _showMeters = v),
+          ),
+          for (final card in cards) ...[const SizedBox(height: 12), card],
+          if (cards.isEmpty) const Spacer(),
+        ],
+      ),
     );
   }
 
@@ -245,14 +518,12 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
     );
   }
 
-  /// A waveform the user resizes by its bottom seam, above [below]; or
-  /// [pane] at that height, holding the waveform.
+  /// A waveform the user resizes by its bottom seam, above [below].
   Widget _resizable({
     required double initial,
     required double min,
     required double max,
     required Widget below,
-    Widget Function(double height)? pane,
   }) {
     final top = math.max(min, max);
     final height = (_meterHeight ?? initial).clamp(min, top).toDouble();
@@ -266,10 +537,7 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (pane != null)
-              SizedBox(height: height, child: pane(height))
-            else
-              _waveform(height: height),
+            _waveform(height: height),
             SizedBox(height: grip),
             Expanded(child: below),
           ],
@@ -337,7 +605,7 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
   static double _maxWidthOf(_Shape shape) => switch (shape) {
     _Shape.column => Breakpoints.medium,
     _Shape.stage => Breakpoints.wide,
-    _Shape.side || _Shape.split => double.infinity,
+    _Shape.side => double.infinity,
   };
 
   /// The spectrum, full bleed: [side] wider than its slot on both sides,
@@ -500,13 +768,13 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
                 children: [
                   _cover(cover),
                   const SizedBox(width: Tokens.s24),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        TrackInfo(),
-                        SizedBox(height: Tokens.s12),
-                        TransportControls(),
+                        const TrackInfo(),
+                        const SizedBox(height: Tokens.s12),
+                        const TransportControls(),
                       ],
                     ),
                   ),
@@ -526,90 +794,6 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
       },
     );
   }
-
-  /// Large and ultrawide windows: the deck in a column on the left, the
-  /// waveform on the right, and the spectrum across the foot of both,
-  /// under the seam that resizes them.
-  Widget _splitLayout(BuildContext context, double page) {
-    return LayoutBuilder(
-      builder: (context, c) {
-        final h = c.maxHeight;
-        final side = math.max(0.0, (page - c.maxWidth) / 2);
-        // Wider on ultrawide windows, where 440 left the deck small
-        // beside a very long wave.
-        final deck = (c.maxWidth * 0.28).clamp(
-          340.0,
-          440 + ((c.maxWidth - 1800) * 0.2).clamp(0.0, 80.0),
-        );
-        // What the deck needs under the cover grows with the text.
-        final rest =
-            _deckRest + MediaQuery.textScalerOf(context).scale(100) - 100;
-        // The spectrum starts at a quarter of the height.
-        final band = (h * 0.25).clamp(120.0, 280.0);
-        return _resizable(
-          initial: h - band - Tokens.s12,
-          min: math.min(360, h / 2),
-          max: h - 120,
-          pane: (height) => Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                width: deck,
-                // When the deck still runs past the height its foot
-                // fades, the cue that it scrolls.
-                child: ScrollFade(
-                  axis: Axis.vertical,
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // The cover takes what the deck leaves (the title,
-                        // the transport, the volume and the meter).
-                        Center(
-                          child: _cover(
-                            (height - rest).clamp(
-                              96.0,
-                              math.max(96.0, math.min(deck, h * 0.42)),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: Tokens.s16),
-                        const TrackInfo(),
-                        const SizedBox(height: Tokens.s16),
-                        const TransportControls(),
-                        const SizedBox(height: Tokens.s12),
-                        const VolumeControl(),
-                        const SizedBox(height: Tokens.s8),
-                        const VuMeter(),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: Tokens.s32),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const PlaybackBanners(),
-                    Expanded(child: _waveform()),
-                    const PositionBar(),
-                    const ChapterBar(),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          below: _spectrum(side),
-        );
-      },
-    );
-  }
-
-  /// The deck of the split layout under its cover: the title, the
-  /// transport, the volume and the meter, with the gaps between them, at
-  /// the default text size; about 100 px of it is text.
-  static const double _deckRest = 312;
 }
 
 /// Lays its child [side] wider than its own slot on both sides, reaching
@@ -691,4 +875,22 @@ class _WideClip extends CustomClipper<Rect> {
 
   @override
   bool shouldReclip(_WideClip old) => old.side != side;
+}
+
+/// Asks the Now Playing page for a change from elsewhere (the palette):
+/// each tick shows or hides the meters. A page built after the ask
+/// catches up when it starts.
+abstract final class NowPlayingRequests {
+  static final toggleMeters = ValueNotifier<int>(0);
+
+  /// The tick the page last acted on.
+  static int _seen = 0;
+
+  /// Whether the asks since the last call flip the meters (an odd number
+  /// of them); marks them seen.
+  static bool _take() {
+    final asks = toggleMeters.value - _seen;
+    _seen = toggleMeters.value;
+    return asks.isOdd;
+  }
 }

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
+import 'package:mpv_studio/shell/phone_more.dart';
 import 'package:mpv_studio/shell/desktop_shell.dart';
 import 'package:mpv_studio/shell/mini_player.dart';
 import 'package:mpv_studio/shell/mobile_shell.dart';
@@ -104,7 +105,7 @@ void main() {
             await tester.tap(find.byTooltip('Collapse the sidebar'));
             await tester.pumpAndSettle();
           }
-          return tester.getSize(find.byType(SectionDestination).first).width;
+          return tester.getSize(find.byType(SidebarItem).first).width;
         }
 
         final bare = await itemWidth(EdgeInsets.zero);
@@ -188,7 +189,7 @@ void main() {
       }
     }
 
-    testWidgets('the More sheet at 360x780', (tester) async {
+    testWidgets('the More page at 360x780', (tester) async {
       await pumpShell(
         tester,
         size: const Size(360, 780),
@@ -199,12 +200,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.descendant(
-          of: find.byType(BottomSheet),
+          of: find.byType(PhoneMore),
           matching: find.text('Console'),
         ),
         findsOneWidget,
       );
-      expect(find.text('Theme: Dark'), findsNothing);
+      expect(find.byType(BottomSheet), findsNothing);
       expectNoOverflow(tester);
     });
   });
@@ -216,20 +217,35 @@ void main() {
       return handled;
     }
 
-    testWidgets('closes the More sheet, then returns to Playback', (
+    testWidgets('closes the More page, then leaves from the tab', (
       tester,
     ) async {
       await pumpShell(tester, size: const Size(360, 780));
       await tester.tap(find.text('More'));
       await tester.pumpAndSettle();
-      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(find.byType(PhoneMore), findsOneWidget);
 
       await back(tester);
-      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.byType(PhoneMore), findsNothing);
       expect(find.text('page queue'), findsOneWidget);
 
+      final calls = <MethodCall>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          calls.add(call);
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
       await back(tester);
-      expect(find.text('page nowPlaying'), findsOneWidget);
+      expect(find.text('page queue'), findsOneWidget);
+      expect(calls.map((c) => c.method), contains('SystemNavigator.pop'));
     });
 
     testWidgets('pops a pushed detail before leaving the section', (
@@ -291,41 +307,25 @@ void main() {
         size: const Size(360, 780),
         section: Section.nowPlaying,
       );
-      expect(handles.last, isFalse, reason: 'Playback lets the system exit');
-
-      // The tab, not the page's own Queue tile.
-      await tester.tap(find.byTooltip('Queue'));
-      await tester.pumpAndSettle();
-      expect(handles.last, isTrue, reason: 'Queue goes back to Playback');
+      expect(handles.last, isTrue, reason: 'back closes Now Playing');
 
       await back(tester);
-      expect(find.text('page nowPlaying'), findsOneWidget);
-      expect(handles.last, isFalse);
+      expect(find.text('page stream'), findsOneWidget, reason: 'first tab');
+      expect(handles.last, isFalse, reason: 'a tab lets the system exit');
     });
 
-    testWidgets('lets the system exit from Playback', (tester) async {
-      await pumpShell(
-        tester,
-        size: const Size(360, 780),
-        section: Section.nowPlaying,
-      );
-      final calls = <MethodCall>[];
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async {
-          calls.add(call);
-          return null;
-        },
-      );
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          SystemChannels.platform,
-          null,
-        ),
-      );
-      await back(tester);
+    testWidgets('closes Now Playing back to where it came from', (
+      tester,
+    ) async {
+      final shell = await pumpShell(tester, size: const Size(360, 780));
+      // The tab, not the page's own Effects tile.
+      await tester.tap(find.widgetWithText(PhoneTab, 'Effects'));
+      await tester.pumpAndSettle();
+      shell.router.go(Section.nowPlaying.path);
+      await tester.pumpAndSettle();
       expect(find.text('page nowPlaying'), findsOneWidget);
-      expect(calls.map((c) => c.method), contains('SystemNavigator.pop'));
+      await back(tester);
+      expect(find.text('page effects'), findsOneWidget);
     });
   });
 
@@ -338,11 +338,20 @@ void main() {
       expect(Palette.active, Palette.dark);
       final darkBg = Tokens.bg;
 
-      await tester.tap(find.byTooltip('Theme: Dark'));
-      await tester.pumpAndSettle();
+      Future<void> runTheme() async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(EditableText).last, 'theme');
+        await tester.testTextInput.receiveAction(TextInputAction.go);
+        await tester.pumpAndSettle();
+      }
+
+      // The theme switch is a command of the palette (Ctrl+K).
+      await runTheme();
       expect(shell.theme.mode, ThemeMode.light);
       expect(Palette.active, Palette.light);
-      expect(find.byTooltip('Theme: Light'), findsOneWidget);
       expect(find.text('page queue'), findsOneWidget);
       expect(find.text('kept'), findsOneWidget);
       // The root Scaffold was rebuilt with the light background.
@@ -350,8 +359,7 @@ void main() {
       expect(scaffold.backgroundColor, Palette.light.bg);
       expect(scaffold.backgroundColor, isNot(darkBg));
 
-      await tester.tap(find.byTooltip('Theme: Light'));
-      await tester.pumpAndSettle();
+      await runTheme();
       expect(shell.theme.mode, ThemeMode.system);
     });
 
@@ -369,20 +377,48 @@ void main() {
     });
   });
 
-  testWidgets('F1 and the sidebar list the keyboard shortcuts', (tester) async {
+  testWidgets('F1 lists the keyboard shortcuts', (tester) async {
     await pumpShell(tester, size: const Size(1440, 900));
     await tester.sendKeyEvent(LogicalKeyboardKey.f1);
     await tester.pumpAndSettle();
     expect(find.text('Play or pause'), findsOneWidget);
-    await tester.tap(find.text('Close'));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byTooltip('Keyboard shortcuts'));
+    expect(find.byType(Dialog), findsNothing, reason: 'a page, not a dialog');
+    // A second F1 opens nothing more; Escape closes the page.
+    await tester.sendKeyEvent(LogicalKeyboardKey.f1);
     await tester.pumpAndSettle();
     expect(find.text('Play or pause'), findsOneWidget);
-    await tester.tap(find.text('Close'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.text('Play or pause'), findsNothing);
+  });
+
+  testWidgets('the sidebar search opens the palette, which goes anywhere', (
+    tester,
+  ) async {
+    await pumpShell(tester, size: const Size(1440, 900));
+    await tester.tap(find.text('Search or run…'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Command palette'), findsOneWidget);
+    expect(find.text('Go to Engine'), findsOneWidget);
+
+    await tester.enterText(find.byType(EditableText).last, 'engi');
+    await tester.pumpAndSettle();
+    expect(find.text('Go to Queue'), findsNothing);
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Command palette'), findsNothing);
+    expect(find.text('page engine'), findsOneWidget);
+
+    // Escape closes it without running anything.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(find.text('Go to Engine'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Go to Engine'), findsNothing);
+    expect(find.text('page engine'), findsOneWidget);
   });
 
   testWidgets('touch layouts leave the tools to Settings', (tester) async {

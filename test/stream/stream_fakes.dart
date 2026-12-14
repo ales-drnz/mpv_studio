@@ -103,13 +103,63 @@ class FakeServer extends MediaServer {
     this.connectError,
     this.fetchError,
     this.host,
+    this.artists = const [],
+    this.artistAlbums = const {},
+    this.playlists = const [],
+    this.playlistTracks = const {},
+    this.genres = const [],
+    this.years = const [],
+    this.counts = const LibraryCounts(),
+    this.info = const ServerInfo(),
+    this.formats = const {},
+    this.favouriteIds = const {},
   });
+
+  final List<ServerArtist> artists;
+  final Map<String, List<ServerAlbum>> artistAlbums;
+  final List<ServerPlaylist> playlists;
+  final Map<String, List<ServerTrack>> playlistTracks;
+  final List<ServerGenre> genres;
+  final List<int> years;
+  final LibraryCounts counts;
+  final ServerInfo info;
+  final Map<String, ServerFormat> formats;
+
+  /// The albums kept by the favourites filter.
+  final Set<String> favouriteIds;
+
+  /// The last album listing asked for: its sort and filter.
+  AlbumSort? lastSort;
+  AlbumFilter? lastFilter;
 
   @override
   String? host;
 
   /// Track fetches wait for it when set.
   Completer<void>? trackGate;
+
+  /// While set, each album read waits for its own gate, in [albumGates].
+  bool holdAlbums = false;
+  final albumGates = <Completer<void>>[];
+
+  /// While set, each track read waits for its own gate, in [trackGates].
+  bool holdTracks = false;
+  final trackGates = <Completer<void>>[];
+
+  /// Where each track read started.
+  final trackStarts = <int>[];
+
+  /// The formats index waits for it when set.
+  Completer<void>? formatsGate;
+
+  /// Thrown by [fetchAlbumFormats]; null answers.
+  Object? formatsError;
+
+  /// How many album pages were asked for.
+  int albumReads = 0;
+
+  /// Thrown by [fetchGenres]; null answers.
+  Object? genresError;
 
   @override
   final ServerKind kind;
@@ -172,11 +222,21 @@ class FakeServer extends MediaServer {
     required int startIndex,
     required int pageSize,
     String query = '',
+    bool favourites = false,
   }) async {
+    trackStarts.add(startIndex);
     await trackGate?.future;
+    if (holdTracks) {
+      final gate = Completer<void>();
+      trackGates.add(gate);
+      await gate.future;
+    }
     final e = fetchError;
     if (e != null) throw e;
-    final hits = tracks.where((t) => t.title.contains(query)).toList();
+    final hits = tracks
+        .where((t) => t.title.toLowerCase().contains(query.toLowerCase()))
+        .where((t) => !favourites || t.isFavorite)
+        .toList();
     return LibraryPage(
       hits.skip(startIndex).take(pageSize).toList(),
       hits.length,
@@ -188,13 +248,91 @@ class FakeServer extends MediaServer {
     required int startIndex,
     required int pageSize,
     String query = '',
+    AlbumSort sort = AlbumSort.name,
+    AlbumFilter filter = AlbumFilter.none,
   }) async {
     final e = fetchError;
     if (e != null) throw e;
+    lastSort = sort;
+    lastFilter = filter;
+    albumReads++;
+    if (holdAlbums) {
+      final gate = Completer<void>();
+      albumGates.add(gate);
+      await gate.future;
+    }
+    final kept = [
+      for (final a in albums)
+        if ((!filter.favourites || favouriteIds.contains(a.id)) &&
+            (filter.year == null || a.year == filter.year) &&
+            a.title.toLowerCase().contains(query.toLowerCase()))
+          a,
+    ];
     return LibraryPage(
-      albums.skip(startIndex).take(pageSize).toList(),
-      albums.length,
+      kept.skip(startIndex).take(pageSize).toList(),
+      kept.length,
     );
+  }
+
+  @override
+  Future<LibraryPage<ServerArtist>> fetchArtists({
+    required int startIndex,
+    required int pageSize,
+    String query = '',
+  }) async => LibraryPage(
+    artists.skip(startIndex).take(pageSize).toList(),
+    artists.length,
+  );
+
+  @override
+  Future<List<ServerAlbum>> fetchArtistAlbums(ServerArtist artist) async =>
+      artistAlbums[artist.id] ?? const [];
+
+  @override
+  Future<LibraryPage<ServerPlaylist>> fetchPlaylists({
+    required int startIndex,
+    required int pageSize,
+  }) async => LibraryPage(
+    playlists.skip(startIndex).take(pageSize).toList(),
+    playlists.length,
+  );
+
+  @override
+  Future<List<ServerTrack>> fetchPlaylistTracks(
+    ServerPlaylist playlist,
+  ) async => playlistTracks[playlist.id] ?? const [];
+
+  @override
+  Future<List<ServerGenre>> fetchGenres() async {
+    final e = genresError;
+    if (e != null) throw e;
+    return genres;
+  }
+
+  @override
+  Future<List<int>> fetchYears() async => years;
+
+  @override
+  Future<LibraryCounts> fetchCounts() async => counts;
+
+  @override
+  Future<ServerInfo> fetchInfo() async => info;
+
+  /// What [ping] answers.
+  Duration pingTime = const Duration(milliseconds: 18);
+
+  @override
+  Future<Duration> ping() async => pingTime;
+
+  @override
+  Future<void> pingOnce() async {}
+
+  @override
+  Future<Map<String, ServerFormat>> fetchAlbumFormats() async {
+    await formatsGate?.future;
+    final e = formatsError;
+    if (e != null) throw e;
+    return formats;
   }
 
   @override

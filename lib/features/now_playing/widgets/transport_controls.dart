@@ -158,7 +158,7 @@ class TransportControls extends StatelessWidget {
                         Loop.file => 'this track',
                         Loop.playlist => 'the queue',
                       },
-                      onTap: () => guard(() => player.setLoop(_nextLoop(loop))),
+                      onTap: () => guard(() => player.setLoop(nextLoop(loop))),
                     ),
                   ),
                   SizedBox(width: modeGap),
@@ -169,13 +169,13 @@ class TransportControls extends StatelessWidget {
                     onTap: () => guard(player.revertSeek),
                   ),
                   SizedBox(width: modeGap),
-                  _SpeedButton(player: player, guard: guard),
+                  SpeedChip(player: player, guard: guard),
                   SizedBox(width: modeGap),
                   RoundIconButton(
                     icon: Icons.info_outline_rounded,
                     size: 20,
                     tooltip: 'Track and playback info',
-                    onTap: () => showInfoSheet(context),
+                    onTap: () => openTrackInfo(context),
                   ),
                 ],
               ),
@@ -185,12 +185,6 @@ class TransportControls extends StatelessWidget {
       },
     );
   }
-
-  static Loop _nextLoop(Loop l) => switch (l) {
-    Loop.off => Loop.file,
-    Loop.file => Loop.playlist,
-    Loop.playlist => Loop.off,
-  };
 }
 
 /// The big play and pause circle in the accent, with a spinner inside its
@@ -322,112 +316,6 @@ class PlaybackBusy extends StatelessWidget {
           _ => seeking ? PlaybackWait.seeking : null,
         }),
       ),
-    );
-  }
-}
-
-/// The playback speed as a pill reading "1x" that opens the speeds,
-/// filled with the secondary selection when the speed is not 1x.
-class _SpeedButton extends StatelessWidget {
-  const _SpeedButton({required this.player, required this.guard});
-
-  final PlayerApi player;
-  final CallGuard guard;
-
-  static const _speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
-
-  /// The menu's last item: the dialog with the free speed and the pitch.
-  static const double _speedAndPitch = -1;
-
-  Future<void> _pick(BuildContext context, double current) async {
-    final box = context.findRenderObject() as RenderBox?;
-    final at = box?.localToGlobal(box.size.bottomLeft(Offset.zero));
-    final picked = await showStudioMenu<double>(
-      context,
-      position: at,
-      title: 'Playback speed',
-      items: [
-        for (final s in _speeds)
-          StudioMenuItem(
-            value: s,
-            label: s == current ? '${formatRate(s)} (current)' : formatRate(s),
-            icon: s == current ? Icons.check_rounded : Icons.speed_rounded,
-          ),
-        const StudioMenuItem(
-          value: _speedAndPitch,
-          label: 'Speed and pitch',
-          icon: Icons.tune_rounded,
-        ),
-      ],
-    );
-    if (picked == null || !context.mounted) return;
-    if (picked == _speedAndPitch) {
-      await showSpeedAndPitch(context, player, guard);
-    } else {
-      await guard(() => player.setRate(picked));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final minTap = context.layout.minTap;
-    return Live<double>(
-      stream: player.stream.rate,
-      initial: player.state.settings.rate,
-      builder: (context, rate) {
-        final normal = (rate - 1).abs() < 0.001;
-        return Semantics(
-          button: true,
-          label: 'Playback speed',
-          value: formatRate(rate),
-          excludeSemantics: true,
-          onTap: () => _pick(context, rate),
-          child: Tooltip(
-            message: 'Playback speed',
-            child: AnimatedContainer(
-              duration: Tokens.motion(context, Tokens.motionShort),
-              constraints: BoxConstraints(minWidth: minTap, minHeight: minTap),
-              decoration: ShapeDecoration(
-                color: normal ? Colors.transparent : Tokens.accentContainer,
-                shape: Tokens.pill,
-              ),
-              child: FocusRing(
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: InkWell(
-                    onTap: () => _pick(context, rate),
-                    customBorder: Tokens.pill,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minWidth: minTap,
-                        minHeight: minTap,
-                      ),
-                      child: Center(
-                        widthFactor: 1,
-                        heightFactor: 1,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: Tokens.s8,
-                          ),
-                          child: Text(
-                            formatRate(rate),
-                            style: Tokens.numeric.copyWith(
-                              color: normal
-                                  ? Tokens.fg
-                                  : Tokens.onAccentContainer,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 }

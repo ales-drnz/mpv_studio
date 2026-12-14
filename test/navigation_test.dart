@@ -8,14 +8,15 @@ import 'package:mpv_studio/ui/theme.dart';
 /// Hosts a shell the way AppShell does, keeping the selected section.
 class _Host extends StatefulWidget {
   final bool desktop;
-  const _Host({required this.desktop});
+  final Section initial;
+  const _Host({required this.desktop, this.initial = Section.nowPlaying});
 
   @override
   State<_Host> createState() => _HostState();
 }
 
 class _HostState extends State<_Host> {
-  Section section = Section.nowPlaying;
+  late Section section = widget.initial;
 
   @override
   Widget build(BuildContext context) {
@@ -37,6 +38,7 @@ class _HostState extends State<_Host> {
               onSelect: select,
               body: body,
               miniPlayer: mini,
+              onClose: () => select(Section.stream),
             ),
     );
   }
@@ -51,35 +53,57 @@ Future<void> _pump(WidgetTester tester, Widget host, Size size) async {
 }
 
 void main() {
-  test('four mobile tabs, the rest in More', () {
-    expect(Section.tabs, [
-      Section.nowPlaying,
-      Section.queue,
-      Section.stream,
-      Section.effects,
+  test('three phone tabs and More; Now Playing opens from the mini-player', () {
+    expect(Section.phoneTabs, [Section.stream, Section.queue, Section.effects]);
+    expect(Section.phoneMore, [
+      Section.engine,
+      Section.settings,
+      Section.console,
+      Section.lab,
     ]);
-    expect(Section.more, [Section.engine, Section.settings, Section.console]);
   });
 
   group('mobile', () {
     const phone = Size(390, 844);
+    const onQueue = _Host(desktop: false, initial: Section.queue);
 
-    testWidgets('the tab bar has Play, Queue, Stream, FX and More', (
+    testWidgets('the tab bar has Library, Queue, Effects and More', (
       tester,
     ) async {
-      await _pump(tester, const _Host(desktop: false), phone);
-      for (final label in ['Play', 'Queue', 'Stream', 'FX', 'More']) {
+      await _pump(tester, onQueue, phone);
+      for (final label in ['Library', 'Queue', 'Effects', 'More']) {
         expect(find.text(label), findsOneWidget, reason: label);
       }
+      expect(find.text('Now Playing'), findsNothing);
       expect(find.text('Settings'), findsNothing);
       expect(find.text('Engine'), findsNothing);
     });
 
-    testWidgets('More opens Engine, Settings and Console', (tester) async {
+    testWidgets('Now Playing is full screen and its arrow closes it', (
+      tester,
+    ) async {
       await _pump(tester, const _Host(desktop: false), phone);
+      expect(find.text('page nowPlaying'), findsOneWidget);
+      expect(find.text('More'), findsNothing, reason: 'no tab bar');
+      expect(find.byKey(const ValueKey('mini')), findsNothing);
+      // The shell hands its close to the page, which draws the arrow.
+      CloseNowPlaying.of(tester.element(find.text('page nowPlaying')))!();
+      await tester.pumpAndSettle();
+      expect(find.text('page stream'), findsOneWidget);
+      expect(find.text('More'), findsOneWidget);
+    });
+
+    testWidgets('More opens Engine, Settings and Console, in place', (
+      tester,
+    ) async {
+      await _pump(tester, onQueue, phone);
 
       await tester.tap(find.text('More'));
       await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing, reason: 'not a sheet');
+      // A destination: the tab bar stays, no arrow.
+      expect(find.byTooltip('Back'), findsNothing);
+      expect(find.widgetWithText(PhoneTab, 'Queue'), findsOneWidget);
       expect(find.text('Engine'), findsOneWidget);
       expect(find.text('Settings'), findsOneWidget);
       expect(find.text('Console'), findsOneWidget);
@@ -87,41 +111,50 @@ void main() {
       await tester.tap(find.text('Engine'));
       await tester.pumpAndSettle();
       expect(find.text('page engine'), findsOneWidget);
-      expect(find.text('Engine'), findsNothing, reason: 'sheet closed');
-      // The More tab now shows the Engine icon.
-      expect(find.byIcon(Section.engine.activeIcon), findsOneWidget);
+      expect(find.text('Engine'), findsNothing, reason: 'page closed');
+      // The More tab is the active one.
+      expect(
+        tester.widget<PhoneTab>(find.widgetWithText(PhoneTab, 'More')).active,
+        isTrue,
+      );
+
+      // Back on More closes it and stays where it was.
+      await tester.tap(find.text('More'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('page engine'), findsOneWidget);
     });
 
     testWidgets('a tab switches section', (tester) async {
-      await _pump(tester, const _Host(desktop: false), phone);
-      await tester.tap(find.text('Queue'));
+      await _pump(tester, onQueue, phone);
+      await tester.tap(find.text('Library'));
       await tester.pumpAndSettle();
-      expect(find.text('page queue'), findsOneWidget);
+      expect(find.text('page stream'), findsOneWidget);
     });
 
-    testWidgets('the mini-player sits above the tab bar off Playback', (
-      tester,
-    ) async {
-      await _pump(tester, const _Host(desktop: false), phone);
-      expect(find.byKey(const ValueKey('mini')), findsNothing);
-
-      await tester.tap(find.text('FX'));
+    testWidgets('the mini-player sits above the tab bar', (tester) async {
+      await _pump(tester, onQueue, phone);
+      await tester.tap(find.text('Effects'));
       await tester.pumpAndSettle();
       final mini = tester.getRect(find.byKey(const ValueKey('mini')));
-      final tab = tester.getRect(find.text('FX'));
+      final tab = tester.getRect(find.text('Effects'));
       expect(mini.bottom, lessThanOrEqualTo(tab.top));
       expect(mini.bottom, greaterThan(phone.height - 120));
     });
 
-    testWidgets('tabs carry tooltips and selected semantics', (tester) async {
+    testWidgets('a tab\'s tooltip says only what its label does not', (
+      tester,
+    ) async {
       final handle = tester.ensureSemantics();
-      await _pump(tester, const _Host(desktop: false), phone);
+      await _pump(tester, onQueue, phone);
       expect(find.byTooltip('More sections'), findsOneWidget);
-      expect(find.byTooltip('Effects'), findsOneWidget);
+      // Its label is under the pill: no tooltip repeats it.
+      expect(find.byTooltip('Effects'), findsNothing);
       expect(
-        tester.getSemantics(find.text('Play')),
+        tester.getSemantics(find.text('Queue')),
         matchesSemantics(
-          label: 'Play',
+          label: 'Queue',
           isButton: true,
           isSelected: true,
           hasSelectedState: true,
@@ -149,7 +182,7 @@ void main() {
       expect(find.text('page engine'), findsOneWidget);
     });
 
-    testWidgets('the mini-player runs under the stage off Playback', (
+    testWidgets('the mini-player runs along the whole window off Playback', (
       tester,
     ) async {
       await _pump(tester, const _Host(desktop: true), desktop);
@@ -158,10 +191,17 @@ void main() {
       await tester.tap(find.text('Queue'));
       await tester.pumpAndSettle();
       final mini = tester.getRect(find.byKey(const ValueKey('mini')));
-      // Beside the sidebar, under the stage, to the window's edge.
+      // Under the sidebar and the stage, edge to edge, as the board has
+      // the transport bar.
       expect(mini.bottom, desktop.height);
-      expect(mini.left, DesktopShell.openWidth);
+      expect(mini.left, 0);
       expect(mini.right, desktop.width);
+      expect(
+        mini.top,
+        greaterThanOrEqualTo(
+          tester.getRect(find.text('Settings').first).bottom,
+        ),
+      );
     });
   });
 }

@@ -6,10 +6,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
+import 'package:mpv_studio/shell/desktop_shell.dart' show SectionTrailing;
+import 'package:mpv_studio/shell/inspector_dock.dart';
 import 'package:mpv_studio/shell/mini_player.dart';
 import 'package:mpv_studio/shell/playback_shortcuts.dart';
 import 'package:mpv_studio/shell/router.dart';
 import 'package:mpv_studio/shell/sections.dart';
+import 'package:mpv_studio/shell/status_notes.dart';
 import 'package:mpv_studio/shell/studio_shell.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/palette.dart';
@@ -93,26 +96,21 @@ Future<void> loadStudioFonts() async {
     return ByteData.sublistView(bytes);
   }
 
-  const roboto = [
-    'Roboto-Regular.ttf',
-    'Roboto-Medium.ttf',
-    'Roboto-Bold.ttf',
-    'Roboto-Light.ttf',
-  ];
-  final sans = FontLoader('Roboto');
-  for (final file in roboto) {
-    sans.addFont(read(file));
-  }
-  await sans.load();
-  // The app's bundled mono face, from the repository.
-  final mono = FontLoader('Roboto Mono');
+  // The app's bundled faces, from the repository, with the weights the
+  // pubspec gives them (the Medium files marked 600 and 700 stand in).
   Future<ByteData> bundled(String file) async {
     final bytes = await File('assets/fonts/$file').readAsBytes();
     return ByteData.sublistView(bytes);
   }
 
-  for (final weight in ['Regular', 'Medium', 'Bold']) {
-    mono.addFont(bundled('RobotoMono-$weight.ttf'));
+  final sans = FontLoader('Roboto');
+  for (final f in ['Regular', 'Medium', 'Medium600', 'Bold']) {
+    sans.addFont(bundled('Roboto-$f.ttf'));
+  }
+  await sans.load();
+  final mono = FontLoader('Roboto Mono');
+  for (final f in ['Regular', 'Medium', 'Medium600', 'Medium700']) {
+    mono.addFont(bundled('RobotoMono-$f.ttf'));
   }
   await mono.load();
   final icons = FontLoader('MaterialIcons')
@@ -207,6 +205,23 @@ FakePlayer demoPlayer() => FakePlayer(
       duration: Duration(minutes: 5, seconds: 37),
       position: Duration(minutes: 2, seconds: 3),
     ),
+    file: FileState(
+      audioParams: AudioParams(
+        codec: 'flac',
+        sampleRate: 96000,
+        format: Format.s32,
+        hrChannels: 'stereo',
+      ),
+    ),
+    output: OutputState(
+      audioOutParams: AudioParams(
+        format: Format.float32,
+        sampleRate: 48000,
+        hrChannels: 'stereo',
+      ),
+      audioOutputState: AudioOutputState.active,
+      currentAo: 'pipewire',
+    ),
   ),
 );
 
@@ -224,6 +239,10 @@ Future<ShellHarness> pumpShell(
   FakePlayer? player,
   RackController? rack,
   Widget Function(Section section)? page,
+  bool dock = false,
+  WidgetBuilder? statusBar,
+  void Function(BuildContext context, StatusNotes? notes)? onStart,
+  SectionTrailing? sidebarTrailing,
 }) async {
   setStudioView(tester, size, padding: padding);
   addTearDown(() => Palette.activate(Palette.dark));
@@ -239,12 +258,19 @@ Future<ShellHarness> pumpShell(
       rack: rack,
       child: StudioShell(
         navigationShell: navigationShell,
+        statusBar: statusBar,
+        onStart: onStart,
+        sidebarTrailing: sidebarTrailing,
         miniPlayer: (context, variant) => MiniPlayer(
           player: fake,
           rack: rack,
           variant: variant,
           onOpen: () => navigationShell.goBranch(Section.nowPlaying.index),
         ),
+        dock: dock
+            ? (context, controller) =>
+                  InspectorDock(controller: controller, player: fake)
+            : null,
       ),
     ),
     page: page ?? (section) => DemoPage(section: section),

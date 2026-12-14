@@ -20,18 +20,20 @@ import 'settings_catalog.dart';
 /// pick, and the network leaves TLS, proxies and cookies to the browser.
 List<Widget> settingsSections(SettingsGroupId group, {bool web = kIsWeb}) =>
     switch (group) {
-      SettingsGroupId.listening => const [
+      SettingsGroupId.general => const [
+        AppearanceSection(),
+        SessionSection(),
+        ResumeSection(),
+      ],
+      SettingsGroupId.playback => const [
         PlaybackSection(),
         VolumeSection(),
+        AudioTrackSection(),
+      ],
+      SettingsGroupId.loudness => const [
         LoudnessSection(),
         ReplayGainSection(),
         DownmixSection(),
-        ResumeSection(),
-        AudioTrackSection(),
-        VisualizerSection(),
-        CoverArtSection(),
-        AppearanceSection(),
-        SessionSection(),
       ],
       SettingsGroupId.output => [
         const DeviceSection(),
@@ -44,6 +46,7 @@ List<Widget> settingsSections(SettingsGroupId group, {bool web = kIsWeb}) =>
         const CacheSection(),
         const DemuxerSection(),
       ],
+      SettingsGroupId.visuals => const [VisualizerSection(), CoverArtSection()],
       SettingsGroupId.advanced => const [
         LoggingSection(),
         EngineOptionsSection(),

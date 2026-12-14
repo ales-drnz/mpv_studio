@@ -44,7 +44,13 @@ class ResizeHandle extends StatefulWidget {
     this.hitThickness = 9,
     this.label = 'Resize',
     this.step = 16,
+    this.quiet = false,
   });
+
+  /// Nothing shows until the pointer is on the grip, it is dragged or
+  /// focused: a seam that is already a gap between two panels (the side
+  /// panel's).
+  final bool quiet;
 
   /// Lays a horizontal handle [hit] tall centred on a seam [offset] from
   /// the top of a Stack, over the panes around it, so a touch target
@@ -101,7 +107,11 @@ class _ResizeHandleState extends State<ResizeHandle> {
     final horizontal = widget.axis == Axis.horizontal;
     final gripColor = _dragging || _focused
         ? Tokens.accent
-        : (_hovering ? Tokens.fgDim : Tokens.fgFaint);
+        : _hovering
+        ? Tokens.fgDim
+        : widget.quiet
+        ? Tokens.fgFaint.withValues(alpha: 0)
+        : Tokens.fgFaint;
 
     final grip = AnimatedContainer(
       duration: Tokens.motion(context, Tokens.motionShort),
@@ -121,7 +131,7 @@ class _ResizeHandleState extends State<ResizeHandle> {
       child: Container(
         width: horizontal ? double.infinity : 1,
         height: horizontal ? 1 : double.infinity,
-        color: Tokens.line,
+        color: widget.quiet ? null : Tokens.line,
       ),
     );
 

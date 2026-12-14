@@ -12,7 +12,7 @@ import '../stream_actions.dart';
 /// current track takes the secondary selection fill and an equalizer glyph.
 ///
 /// With [menu] the row has a context menu: right click on a pointer, long
-/// press (a bottom sheet) on touch. The row has no margin: lists put
+/// press (the same popup menu) on touch. The row has no margin: lists put
 /// [gap] between rows, so the last one ends at the page end.
 class StreamRow extends StatelessWidget {
   const StreamRow({

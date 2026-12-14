@@ -182,6 +182,41 @@ class AppSettings {
     for (final (name, value) in options) [name, value],
   ]);
 
+  /// The engine options as the editor last applied them, comments and
+  /// blank lines kept; written out from [rawOptions] when those changed
+  /// another way (an undo, a reset).
+  String get rawOptionsText {
+    final text = _store['rawOptionsText'];
+    final options = rawOptions;
+    String line((String, String) o) => '${o.$1}=${o.$2}';
+    final listed = [for (final o in options) line(o)];
+    if (text is String) {
+      final kept = [
+        for (final l in text.split('\n'))
+          if (l.trim().isNotEmpty && !l.trim().startsWith('#'))
+            l.trim().replaceFirst(RegExp(r'\s*=\s*'), '='),
+      ];
+      if (listEquals(kept, listed)) return text;
+    }
+    return listed.join('\n');
+  }
+
+  /// Records [text] as the editor shows it and [options], what it sets.
+  void recordRawOptionsText(String text, List<(String, String)> options) {
+    _snap('rawOptionsText', text);
+    recordRawOptions(options);
+  }
+
+  /// The options the running player was given ([applyTo]); null before.
+  List<(String, String)>? _launchedRawOptions;
+
+  /// Whether the engine options changed since the player started: they
+  /// apply when it starts again.
+  bool get rawOptionsPending {
+    final launched = _launchedRawOptions;
+    return launched != null && !listEquals(launched, rawOptions);
+  }
+
   // ---- Creation-only PlayerConfiguration fields -------------------------
   // Read ONCE when the Player is constructed (startAudioEngine): there is
   // no runtime setter. The Settings page records them here and offers to
@@ -452,6 +487,17 @@ class AppSettings {
   Future<void> resetToDefaults() async {
     await _detach();
     _store.clear(keep: _keptOnReset);
+    await _store.flush();
+  }
+
+  /// Every value as it is now, for [restore] after a reset.
+  Map<String, Object?> snapshot() => _store.copy();
+
+  /// Stops recording and puts back the values of a [snapshot], saved at
+  /// once. Restart the player afterwards so they take effect.
+  Future<void> restore(Map<String, Object?> snapshot) async {
+    await _detach();
+    _store.replaceAll(snapshot);
     await _store.flush();
   }
 

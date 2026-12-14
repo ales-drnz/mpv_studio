@@ -74,18 +74,12 @@ class _MpvStudioAppState extends State<MpvStudioApp> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _welcome());
   }
 
-  /// Opens the welcome screen on the first launch.
+  /// On a phone's first launch, opens the Library, where the welcome is.
   void _welcome() {
     if (!mounted) return;
     final context = _router.routerDelegate.navigatorKey.currentContext;
     if (context == null) return;
-    unawaited(
-      welcomeOnFirstLaunch(
-        context,
-        _studio.settings,
-        OnboardingActions.of(context),
-      ),
-    );
+    welcomeOnFirstLaunch(context, _studio.settings);
   }
 
   // Bounded so a wedged shutdown can never itself block quit. Repeat

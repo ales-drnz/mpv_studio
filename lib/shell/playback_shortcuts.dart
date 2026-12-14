@@ -7,7 +7,6 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../features/now_playing/transport_actions.dart';
 import '../features/effects/rack_controller.dart';
 import '../studio/playback_issues.dart';
-import '../ui/layout/layout.dart';
 import '../ui/tokens.dart';
 
 /// Desktop keyboard shortcuts for playback, active anywhere in the app;
@@ -98,7 +97,7 @@ const List<(String, String)> playbackShortcutList = [
 /// How the help names the section keys: a browser keeps Ctrl+1 to 8 for
 /// its own tabs, so there they work in the installed app only.
 String sectionKeysLabel({bool web = kIsWeb}) =>
-    web ? 'Ctrl+1 to 7 (in the app, not a browser)' : 'Ctrl+1 to 7';
+    web ? 'Ctrl+1 to 8 (in the app, not a browser)' : 'Ctrl+1 to 8';
 
 /// The keys of the shell and the pages, by where they work, as the help
 /// lists them after [playbackShortcutList].
@@ -108,9 +107,13 @@ final List<(String, List<(String, String)>)> pageShortcutList = [
     [
       (
         sectionKeysLabel(),
-        'Go to Playback, Queue, Stream, Effects, Engine, Settings or Console',
+        'Go to Now Playing, Library, Queue, Effects, Engine, Console, Lab or Settings',
       ),
-      ('Escape', 'Close a detail, a menu or a dialog'),
+      ('Ctrl+K', 'Search the commands, the library and the settings'),
+      ('Ctrl+I', 'Show or hide the side panel (wide windows)'),
+      ('Ctrl+M', 'Show or hide the loudness meters (wide windows)'),
+      ('Ctrl+L', 'Loudness normalization on or off'),
+      ('Escape', 'Close a detail, a menu or a popover'),
       ('Menu, Shift+F10', 'The menu of the focused row'),
     ],
   ),
@@ -149,15 +152,46 @@ bool isShortcutHelpKey(KeyEvent event) {
   return event.logicalKey == LogicalKeyboardKey.f1 || event.character == '?';
 }
 
-/// Shows the list of keyboard shortcuts in a dialog.
+/// Shows the list of keyboard shortcuts on a reference page of its own
+/// (Back or Escape closes it), never a dialog. On a second F1 while it
+/// shows, nothing more opens.
 Future<void> showShortcutHelp(BuildContext context) {
-  Widget row((String, String) entry) => Padding(
+  if (ShortcutsPage._showing) return Future.value();
+  ShortcutsPage._showing = true;
+  return Navigator.of(context, rootNavigator: true)
+      .push(
+        PageRouteBuilder<void>(
+          settings: const RouteSettings(name: ShortcutsPage.routeName),
+          transitionDuration: Tokens.motion(context, Tokens.motionLong),
+          reverseTransitionDuration: Tokens.motion(
+            context,
+            Tokens.motionMedium,
+          ),
+          pageBuilder: (context, _, _) => const ShortcutsPage(),
+          transitionsBuilder: (context, animation, _, child) =>
+              FadeTransition(opacity: animation, child: child),
+        ),
+      )
+      .whenComplete(() => ShortcutsPage._showing = false);
+}
+
+/// The keyboard shortcuts, by where they work, as a reference page.
+class ShortcutsPage extends StatelessWidget {
+  const ShortcutsPage({super.key});
+
+  static const routeName = 'keyboard-shortcuts';
+
+  /// Whether the page is on show, wherever it sits in the stack: a
+  /// second F1 opens nothing more.
+  static bool _showing = false;
+
+  Widget _row((String, String) entry) => Padding(
     padding: const EdgeInsets.symmetric(vertical: Tokens.s8),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
-          width: 128,
+          width: 160,
           child: Text(
             entry.$1,
             style: Tokens.numeric.copyWith(color: Tokens.fg),
@@ -167,32 +201,68 @@ Future<void> showShortcutHelp(BuildContext context) {
       ],
     ),
   );
-  return showStudioDialog<void>(
-    context,
-    title: 'Keyboard shortcuts',
-    maxWidth: 520,
-    builder: (context) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final entry in playbackShortcutList) row(entry),
-        for (final (where, entries) in pageShortcutList) ...[
-          Padding(
-            padding: const EdgeInsets.only(top: Tokens.s16, bottom: Tokens.s4),
-            child: Semantics(
-              header: true,
-              child: Text(where, style: Tokens.label),
+
+  @override
+  Widget build(BuildContext context) => CallbackShortcuts(
+    bindings: {
+      const SingleActivator(LogicalKeyboardKey.escape): () =>
+          Navigator.of(context).maybePop(),
+    },
+    child: Focus(
+      autofocus: true,
+      child: Scaffold(
+        backgroundColor: Tokens.bg,
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              // Built whole: a short reference, read and searched at once.
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(Tokens.s24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        IconButton(
+                          tooltip: 'Back',
+                          icon: const Icon(Icons.arrow_back_rounded),
+                          onPressed: () => Navigator.of(context).maybePop(),
+                        ),
+                        const SizedBox(width: Tokens.s8),
+                        Semantics(
+                          header: true,
+                          namesRoute: true,
+                          child: Text(
+                            'Keyboard shortcuts',
+                            style: Tokens.title,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: Tokens.s16),
+                    for (final entry in playbackShortcutList) _row(entry),
+                    for (final (where, entries) in pageShortcutList) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          top: Tokens.s24,
+                          bottom: Tokens.s4,
+                        ),
+                        child: Semantics(
+                          header: true,
+                          child: Text(where, style: Tokens.labelLg),
+                        ),
+                      ),
+                      for (final entry in entries) _row(entry),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
-          for (final entry in entries) row(entry),
-        ],
-      ],
-    ),
-    actions: (context) => [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Close'),
+        ),
       ),
-    ],
+    ),
   );
 }
 

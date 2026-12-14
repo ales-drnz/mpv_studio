@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../ui/tokens.dart';
+import '../../../ui/widgets/tonal_cover.dart';
 import '../../../util/reactive.dart';
 import '../track_identity.dart';
 
@@ -28,18 +29,6 @@ class CoverArtView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The tonal step: it reads on the stage, on cards and on the chrome in
-    // both themes (the field tone is lighter than the light stage).
-    final placeholder = ColoredBox(
-      color: Tokens.tonal,
-      child: Center(
-        child: Icon(
-          Icons.music_note_rounded,
-          size: (size * 0.45).clamp(20.0, 48.0),
-          color: Tokens.fgFaint,
-        ),
-      ),
-    );
     return SizedBox.square(
       dimension: size,
       child: ClipPath(
@@ -54,6 +43,13 @@ class CoverArtView extends StatelessWidget {
               stream: player.stream.tracks,
               initial: player.state.file.tracks,
               builder: (context, tracks) {
+                final placeholder = TonalCover(
+                  seed:
+                      currentExtra(pl, 'album') ??
+                      currentExtra(pl, 'title') ??
+                      pl.current?.uri ??
+                      '',
+                );
                 final folder = folderCover(tracks);
                 final hasArt =
                     art != null ||

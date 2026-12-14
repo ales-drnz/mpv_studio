@@ -9,12 +9,13 @@ import '../../ui/widgets/lead_tile.dart';
 import '../onboarding/onboarding.dart';
 import 'restart_banner.dart';
 import 'setting_anchor.dart';
+import 'settings_board.dart';
 import 'settings_catalog.dart';
 import 'settings_groups.dart';
 import 'settings_scope.dart';
 import 'settings_search.dart';
 
-/// The full configuration, in four groups by purpose ([SettingsGroupId]).
+/// The full configuration, in seven groups by purpose ([SettingsGroupId]).
 /// Every control writes straight through to the live player; the
 /// `AppSettings` observer records each change, so the configuration is
 /// restored on the next launch.
@@ -44,10 +45,24 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
     _query.addListener(() => setState(() {}));
+    SettingsFocus.requested.addListener(_takeRequest);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _takeRequest();
+    });
+  }
+
+  /// Reveals the setting the palette asked for.
+  void _takeRequest() {
+    final id = SettingsFocus.requested.value;
+    if (id == null) return;
+    SettingsFocus.requested.value = null;
+    final entry = SettingsCatalog.all.where((e) => e.id == id).firstOrNull;
+    if (entry != null) _reveal(entry);
   }
 
   @override
   void dispose() {
+    SettingsFocus.requested.removeListener(_takeRequest);
     _focus.dispose();
     _query.dispose();
     _searchField.dispose();
@@ -96,6 +111,29 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _layout(BuildContext context, BoxConstraints c) {
     final layout = context.layout;
+    // The design board's page on a phone: one page at a time.
+    if (layout.width == WidthClass.compact) {
+      return SettingsBoard(
+        phone: true,
+        phoneList: _open == null,
+        group: _open ?? SettingsGroupId.general,
+        onGroup: _openGroup,
+        onClose: _close,
+        query: _query,
+        searchFocus: _searchField,
+      );
+    }
+    // The design board's page on a desktop: wide, with a pointer.
+    if (TransportPresence.of(context) &&
+        layout.isPointer &&
+        !layout.width.below(WidthClass.expanded)) {
+      return SettingsBoard(
+        group: _open ?? SettingsGroupId.general,
+        onGroup: _openGroup,
+        query: _query,
+        searchFocus: _searchField,
+      );
+    }
     final body = c.maxWidth - layout.pagePadding.horizontal;
     final split = TwoPane.splitsAt(body.clamp(0, Breakpoints.wide));
     // With room for three columns the page grows, and the group's cards
@@ -103,7 +141,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final three = split && body >= Breakpoints.threeColumns;
     // Side by side, a group is always open; one at a time, the list shows
     // until the user picks one.
-    final open = _open ?? (split ? SettingsGroupId.listening : null);
+    final open = _open ?? (split ? SettingsGroupId.general : null);
     final pushed = !split && open != null;
     final query = _query.text.trim();
 
@@ -166,7 +204,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 }
 
-/// The four groups, each with its summary.
+/// The seven groups, each with its summary.
 class _GroupList extends StatelessWidget {
   const _GroupList({required this.selected, required this.onOpen});
 

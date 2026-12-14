@@ -200,6 +200,18 @@ class RackController extends ChangeNotifier {
     return id;
   }
 
+  /// Swaps stage [id] for [effect] in its place, in one change (one
+  /// undo step), and returns the new stage's id; null without [id].
+  int? swap(int id, AudioEffect effect) {
+    final index = _chain.indexOf(id);
+    if (index < 0) return null;
+    _expanded.remove(id);
+    final (next, added) = _chain.remove(id).insert(effect, index: index);
+    _expanded.add(added);
+    _set(next);
+    return added;
+  }
+
   /// Plays [effects] as the whole chain (a saved chain loaded), every
   /// stage closed.
   void replaceAll(List<AudioEffect> effects) {

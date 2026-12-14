@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../ui/layout/layout.dart';
@@ -64,8 +65,8 @@ List<StudioMenuItem<StageAction>> stageMenuItems(RackController rack, int id) {
   ];
 }
 
-/// Opens the menu of stage [id] at [position] (a context menu on pointer,
-/// a bottom sheet on touch) and returns the action picked.
+/// Opens the menu of stage [id] at [position], a popup anchored there,
+/// and returns the action picked.
 Future<StageAction?> showStageMenu(
   BuildContext context,
   RackController rack,
@@ -97,10 +98,18 @@ void removeStage(BuildContext context, RackController rack, int id) {
   final index = rack.chain.indexOf(id);
   final open = rack.isExpanded(id);
   rack.remove(id);
+  // The toast's Undo puts the stage back only while the chain is still as
+  // the removal left it: the rack's own history (Ctrl+Z) may have done it
+  // already, or other changes made the index mean something else.
+  final after = rack.chain.effects;
   showStudioSnack(
     context,
     'Removed "${stageTitle(stage.effect)}"',
     actionLabel: 'Undo',
-    onAction: () => rack.putBack(stage.effect, index, open: open),
+    onAction: () {
+      if (listEquals(rack.chain.effects, after)) {
+        rack.putBack(stage.effect, index, open: open);
+      }
+    },
   );
 }

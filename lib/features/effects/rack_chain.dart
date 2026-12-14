@@ -42,8 +42,6 @@ class RackChain {
     List.unmodifiable([for (final e in effects) RackStage(_newId(), e)]),
   );
 
-  static const empty = RackChain._([]);
-
   RackChain _with(List<RackStage> next) => RackChain._(List.unmodifiable(next));
 
   List<AudioEffect> get effects => [for (final s in stages) s.effect];

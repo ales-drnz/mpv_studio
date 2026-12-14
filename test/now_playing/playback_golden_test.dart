@@ -25,7 +25,15 @@ void main() {
   }) async {
     await pumpPlayback(tester, player, size: s, palette: palette);
     if (info) {
-      await tester.tap(find.byTooltip('Track and playback info'));
+      // A phone's page has Track info in its menu.
+      final menu = find.bySemanticsLabel('More actions');
+      if (menu.evaluate().isNotEmpty) {
+        await tester.tap(menu);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Track info'));
+      } else {
+        await tester.tap(find.byTooltip('Track and playback info'));
+      }
       await tester.pumpAndSettle();
     }
     expectNoOverflow(tester, reason: s.name);
@@ -75,6 +83,8 @@ void main() {
         );
       }, skip: skipGoldens);
 
+      // A desktop reads the report in the side panel's Info tab (drawn in
+      // test/board); the page is the phone's.
       testWidgets('${theme(palette)} info sheet at $name', (tester) async {
         final player = playingTrack()
           ..emit(
@@ -111,7 +121,7 @@ void main() {
           'playback_info_${theme(palette)}_$name',
           info: true,
         );
-      }, skip: skipGoldens);
+      }, skip: skipGoldens || name != '412x915');
     }
   }
 

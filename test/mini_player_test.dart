@@ -150,7 +150,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Next track'), findsOneWidget);
-    await tester.tap(find.text('Open Playback'));
+    await tester.tap(find.text('Open Now Playing'));
     await tester.pumpAndSettle();
     expect(opened, 1);
   });
@@ -160,7 +160,7 @@ void main() {
     await _pump(tester, MiniPlayer(player: player, onOpen: () => opened++));
     await tester.tap(find.text('Glasshouse'));
     expect(opened, 1);
-    expect(find.byTooltip('Open Playback'), findsOneWidget);
+    expect(find.byTooltip('Open Now Playing'), findsOneWidget);
   });
 
   testWidgets('tapping the progress bar seeks there', (tester) async {

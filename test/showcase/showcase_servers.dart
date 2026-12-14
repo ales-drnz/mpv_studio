@@ -77,9 +77,11 @@ class ShowcaseServer extends FakeServer {
     required int startIndex,
     required int pageSize,
     String query = '',
+    bool favourites = false,
   }) async {
     final hits = tracks
         .where((t) => _matches(query, [t.title, t.artist, t.album]))
+        .where((t) => !favourites || t.isFavorite)
         .toList();
     return LibraryPage(
       hits.skip(startIndex).take(pageSize).toList(),
@@ -92,6 +94,8 @@ class ShowcaseServer extends FakeServer {
     required int startIndex,
     required int pageSize,
     String query = '',
+    AlbumSort sort = AlbumSort.name,
+    AlbumFilter filter = AlbumFilter.none,
   }) async {
     final hits = albums
         .where((a) => _matches(query, [a.title, a.artist]))

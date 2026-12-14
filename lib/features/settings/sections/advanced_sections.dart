@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
-import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
+import '../../../ui/widgets/inline_edit.dart';
 import '../../../ui/widgets/controls.dart';
 import '../../../ui/widgets/section_body.dart';
 import '../setting_anchor.dart';
@@ -12,8 +12,15 @@ import '../settings_catalog.dart';
 import '../../../studio/app_info.dart';
 import '../../../studio/playback_issues.dart';
 import '../../../studio/app_settings.dart';
+import '../../../studio/settings_restore.dart';
+import '../../../ui/glyphs.dart';
+import '../../../ui/widgets/controls/board_rows.dart';
+import '../../../ui/widgets/controls/phone_rows.dart';
+import '../licenses_panel.dart';
 import '../settings_scope.dart';
 import 'anchored_rows.dart';
+import 'engine_options_editor.dart';
+import 'reset_row.dart';
 
 /// How much of the engine log reaches the Console.
 class LoggingSection extends StatelessWidget {
@@ -30,28 +37,76 @@ class LoggingSection extends StatelessWidget {
     (LogLevel.trace, 'Trace'),
   ];
 
+  /// The levels the board offers, as the Console's toolbar does: Errors
+  /// and Fatal are one to the listener, and Off, Fatal and Trace stay in
+  /// the Console's menu.
+  static const boardLevels = <(LogLevel, String)>[
+    (LogLevel.error, 'Error'),
+    (LogLevel.warn, 'Warn'),
+    (LogLevel.info, 'Info'),
+    (LogLevel.v, 'Verbose'),
+    (LogLevel.debug, 'Debug'),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final scope = SettingsScope.of(context);
     final settings = scope.settings;
+    final entry = SettingsCatalog.logLevel;
     return ListenableBuilder(
       listenable: settings.changes,
       builder: (context, _) => SettingsGroup(
         label: SettingsSections.logging,
         children: [
-          anchoredDropdown<LogLevel>(
-            scope,
-            SettingsCatalog.logLevel,
-            value: settings.logLevel,
-            items: [
-              for (final (level, label) in _levels)
-                DropdownMenuItem(value: level, child: Text(label)),
-            ],
-            set: (level) async {
-              scope.player.setLogLevel(level);
-              settings.recordLogLevel(level);
-            },
-          ),
+          if (boardRows(context))
+            SettingAnchor(
+              entry: entry,
+              child: SettingTile(
+                title: entry.title,
+                description: entry.description,
+                phoneValue:
+                    boardLevels
+                        .where((l) => l.$1 == settings.logLevel)
+                        .firstOrNull
+                        ?.$2 ??
+                    settings.logLevel.name,
+                phoneMenu: true,
+                phoneBody: PhoneChoices<LogLevel>(
+                  choices: [
+                    for (final (v, label) in boardLevels)
+                      (value: v, label: label, detail: null, raw: null),
+                  ],
+                  value: settings.logLevel,
+                  onPick: (level) {
+                    scope.player.setLogLevel(level);
+                    settings.recordLogLevel(level);
+                  },
+                ),
+                trailing: BoardSegments<LogLevel>(
+                  label: entry.title,
+                  options: boardLevels,
+                  selected: settings.logLevel,
+                  onPick: (level) {
+                    scope.player.setLogLevel(level);
+                    settings.recordLogLevel(level);
+                  },
+                ),
+              ),
+            )
+          else
+            anchoredDropdown<LogLevel>(
+              scope,
+              SettingsCatalog.logLevel,
+              value: settings.logLevel,
+              items: [
+                for (final (level, label) in _levels)
+                  DropdownMenuItem(value: level, child: Text(label)),
+              ],
+              set: (level) async {
+                scope.player.setLogLevel(level);
+                settings.recordLogLevel(level);
+              },
+            ),
         ],
       ),
     );
@@ -59,6 +114,8 @@ class LoggingSection extends StatelessWidget {
 }
 
 /// Raw mpv options applied on every launch, one `name=value` per line.
+/// As on the board, Apply keeps them for the next start: the running
+/// player is left as it is, and the restart banner names them.
 class EngineOptionsSection extends StatefulWidget {
   const EngineOptionsSection({super.key});
 
@@ -106,7 +163,7 @@ class _EngineOptionsSectionState extends State<EngineOptionsSection> {
     super.dispose();
   }
 
-  Future<void> _apply() async {
+  void _apply() {
     final scope = SettingsScope.of(context);
     final errors = <String>[];
     final options = EngineOptionsSection.parse(_text.text, errors);
@@ -117,29 +174,23 @@ class _EngineOptionsSectionState extends State<EngineOptionsSection> {
       );
       return;
     }
-    scope.settings.recordRawOptions(options);
-    var refused = 0;
-    for (final (name, value) in options) {
-      final ok = await scope.guard(() async {
-        await scope.player.setRawProperty(name, value);
-        return true;
-      });
-      if (ok != true) refused++;
-    }
-    if (!mounted) return;
+    scope.settings.recordRawOptionsText(_text.text, options);
     showSettingsMessage(
       context,
-      refused == 0
-          ? 'Applied ${options.length} engine options. They apply on every '
-                'launch.'
-          : 'Saved; the engine refused $refused of ${options.length} '
-                'options.',
+      'Saved ${options.length} engine options. They apply when the player '
+      'restarts.',
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final entry = SettingsCatalog.rawOptions;
+    if (boardRows(context)) {
+      return const SettingsGroup(
+        label: SettingsSections.engineOptions,
+        children: [EngineOptionsBoardRow()],
+      );
+    }
     return SettingsGroup(
       label: SettingsSections.engineOptions,
       children: [
@@ -164,9 +215,9 @@ class _EngineOptionsSectionState extends State<EngineOptionsSection> {
                 ),
                 const SizedBox(height: Tokens.s8),
                 TileButton(
-                  label: 'Apply',
+                  label: 'Apply on restart',
                   accent: true,
-                  tooltip: 'Apply and keep the engine options',
+                  tooltip: 'Keep the engine options for the next start',
                   onPressed: _apply,
                 ),
               ],
@@ -182,36 +233,20 @@ class _EngineOptionsSectionState extends State<EngineOptionsSection> {
 class PlayerSection extends StatelessWidget {
   const PlayerSection({super.key});
 
+  /// Resets every setting. The button asks for a second press itself
+  /// (a [BoardResetRow] on the board, an [InlineConfirm] elsewhere), with
+  /// no dialog. The settings before it are kept ([SettingsRestore]): the
+  /// restarted studio offers them back for the rest of the session.
   static Future<void> _reset(BuildContext context, SettingsScope scope) async {
-    final confirmed = await showStudioDialog<bool>(
-      context,
-      title: 'Reset all settings?',
-      builder: (context) => Text(
-        'Every engine, effect and network setting goes back to its default '
-        'and the player restarts. The theme and the saved chains are kept.',
-        style: Tokens.body,
-      ),
-      actions: (context) => [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, true),
-          style: FilledButton.styleFrom(
-            backgroundColor: Tokens.red,
-            foregroundColor: Tokens.onAccent,
-          ),
-          child: const Text('Reset'),
-        ),
-      ],
-    );
-    if (confirmed != true || !context.mounted) return;
+    final snapshot = scope.settings.snapshot();
     await scope.settings.resetToDefaults();
     if (!context.mounted) return;
     final restart = scope.restart;
     if (restart != null) {
-      await _restartSaying(context, restart, 'Settings reset');
+      // The studio the restart brings up says so, offering the snapshot
+      // back for the rest of the session.
+      SettingsRestore.hold(snapshot);
+      await restart();
     } else {
       showSettingsMessage(context, 'Settings reset. Restart the app.');
     }
@@ -234,6 +269,45 @@ class PlayerSection extends StatelessWidget {
     final scope = SettingsScope.of(context);
     final restart = scope.restart;
     final welcome = scope.showWelcome;
+    if (boardRows(context)) {
+      return SettingsGroup(
+        label: SettingsSections.player,
+        children: [
+          SettingAnchor(
+            entry: SettingsCatalog.restartPlayer,
+            child: SettingTile(
+              title: SettingsCatalog.restartPlayer.title,
+              description: SettingsCatalog.restartPlayer.description,
+              enabled: restart != null,
+              trailing: BoardTextButton(
+                label: 'Restart',
+                glyph: Glyphs.restart,
+                tonal: true,
+                onTap: restart == null
+                    ? null
+                    : () => unawaited(
+                        _restartSaying(context, restart, 'Player restarted'),
+                      ),
+              ),
+            ),
+          ),
+          SettingAnchor(
+            entry: SettingsCatalog.welcome,
+            child: SettingTile(
+              title: SettingsCatalog.welcome.title,
+              description: SettingsCatalog.welcome.description,
+              enabled: welcome != null,
+              trailing: BoardTextButton(
+                label: 'Open',
+                trailingGlyph: Glyphs.chevronRight,
+                onTap: welcome == null ? null : () => welcome(context),
+              ),
+            ),
+          ),
+          BoardResetRow(onConfirmed: () => _reset(context, scope)),
+        ],
+      );
+    }
     return SettingsGroup(
       label: SettingsSections.player,
       children: [
@@ -272,10 +346,13 @@ class PlayerSection extends StatelessWidget {
           child: SettingTile(
             title: SettingsCatalog.reset.title,
             description: SettingsCatalog.reset.description,
-            trailing: TileButton(
+            // Every engine, effect and network setting back to its
+            // default and a restart; the theme and the saved chains stay.
+            trailing: InlineConfirm(
               label: 'Reset',
-              tooltip: 'Reset all settings',
-              onPressed: () => _reset(context, scope),
+              armedLabel: 'Press again to reset',
+              icon: Icons.restart_alt_rounded,
+              onConfirmed: () => _reset(context, scope),
             ),
           ),
         ),
@@ -309,14 +386,19 @@ class AboutSection extends StatelessWidget {
             trailing: TileButton(
               label: 'View',
               tooltip: 'Show the open source licenses',
-              // Flutter's license page: the libmpv texts mpv_audio_kit
-              // registers at MpvAudioKit.ensureInitialized, and those of
-              // every Dart package.
-              onPressed: () => showLicensePage(
-                context: context,
-                applicationName: appName,
-                applicationVersion: appVersion,
-              ),
+              // The page inside Settings where there is one (the board);
+              // else Flutter's license page. Both list the libmpv texts
+              // mpv_audio_kit registers at MpvAudioKit.ensureInitialized
+              // and those of every Dart package.
+              onPressed: () {
+                final open = OpenLicenses.maybeOf(context);
+                if (open != null) return open();
+                showLicensePage(
+                  context: context,
+                  applicationName: appName,
+                  applicationVersion: appVersion,
+                );
+              },
             ),
           ),
         ),

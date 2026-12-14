@@ -7,10 +7,10 @@ import 'package:flutter/scheduler.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../ui/chart_text.dart';
-import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/controls.dart';
 import '../../../ui/widgets/round_icon_button.dart';
+import '../../../ui/widgets/studio_popover.dart';
 import '../../../util/reactive.dart';
 import '../playback_scope.dart';
 
@@ -101,12 +101,7 @@ class SpectrumCurve extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    RoundIconButton(
-                      icon: Icons.tune_rounded,
-                      tooltip: 'Spectrum settings',
-                      size: Tokens.iconMd,
-                      onTap: () => showSpectrumSettings(context, player),
-                    ),
+                    _SettingsButton(player: player),
                   ],
                 ),
               ),
@@ -135,79 +130,117 @@ double spectrumMarkX(
   return (bands * t - 0.5) / (bands - 1) * width;
 }
 
-/// The spectrum's look, beside the spectrum: how fast the bands rise and
-/// fall, and the dB range they span. The window, the FFT size and the
-/// band count stay in Settings.
-Future<void> showSpectrumSettings(BuildContext context, PlayerApi player) =>
-    showStudioDialog<void>(
-      context,
-      title: 'Spectrum',
-      builder: (context) => Live<SpectrumSettings>(
-        stream: player.stream.spectrum,
-        initial: player.state.settings.spectrum,
-        builder: (context, spec) {
-          String db(double v) => '${v.round()} dB';
-          String share(double v) => v.toStringAsFixed(2);
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SliderRow(
-                label: 'Rise',
-                description: 'How fast a band climbs to a louder value',
-                value: spec.attackSmoothing,
-                min: 0.05,
-                max: 1,
-                format: share,
-                resetTo: const SpectrumSettings().attackSmoothing,
-                onChanged: (v) =>
-                    player.setSpectrum(spec.copyWith(attackSmoothing: v)),
-              ),
-              SliderRow(
-                label: 'Fall',
-                description: 'How fast it sinks back; low leaves an afterglow',
-                value: spec.releaseSmoothing,
-                min: 0.02,
-                max: 1,
-                format: share,
-                resetTo: const SpectrumSettings().releaseSmoothing,
-                onChanged: (v) =>
-                    player.setSpectrum(spec.copyWith(releaseSmoothing: v)),
-              ),
-              SliderRow(
-                label: 'Floor',
-                description: 'The level drawn as silence',
-                value: spec.minDb,
-                min: -120,
-                // A range set elsewhere (the Console) can leave no room:
-                // the track always keeps one.
-                max: math.max(spec.maxDb - 10, -119),
-                step: 1,
-                format: db,
-                resetTo: const SpectrumSettings().minDb,
-                onChanged: (v) => player.setSpectrum(spec.copyWith(minDb: v)),
-              ),
-              SliderRow(
-                label: 'Ceiling',
-                description: 'The level drawn at the top',
-                value: spec.maxDb,
-                min: math.min(spec.minDb + 10, -1),
-                max: 0,
-                step: 1,
-                format: db,
-                resetTo: const SpectrumSettings().maxDb,
-                onChanged: (v) => player.setSpectrum(spec.copyWith(maxDb: v)),
-              ),
-            ],
-          );
-        },
-      ),
-      actions: (context) => [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Done'),
+/// The spectrum's look, in a popover beside the spectrum: how fast the
+/// bands rise and fall, and the dB range they span. The window, the FFT
+/// size and the band count stay in Settings.
+class _SettingsButton extends StatefulWidget {
+  const _SettingsButton({required this.player});
+
+  final PlayerApi player;
+
+  @override
+  State<_SettingsButton> createState() => _SettingsButtonState();
+}
+
+class _SettingsButtonState extends State<_SettingsButton> {
+  final _popover = StudioPopoverController();
+
+  @override
+  void dispose() {
+    _popover.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final player = widget.player;
+    return StudioPopover(
+      controller: _popover,
+      preferAbove: true,
+      maxWidth: 400,
+      semanticLabel: 'Spectrum settings',
+      builder: (context) => SpectrumSettingsPanel(player: player),
+      child: ListenableBuilder(
+        listenable: _popover,
+        builder: (context, _) => RoundIconButton(
+          icon: Icons.tune_rounded,
+          tooltip: 'Spectrum settings',
+          size: Tokens.iconMd,
+          selected: _popover.isOpen,
+          onTap: _popover.toggle,
         ),
-      ],
+      ),
     );
+  }
+}
+
+/// The spectrum's rise, fall, floor and ceiling.
+class SpectrumSettingsPanel extends StatelessWidget {
+  const SpectrumSettingsPanel({super.key, required this.player});
+
+  final PlayerApi player;
+
+  @override
+  Widget build(BuildContext context) => Live<SpectrumSettings>(
+    stream: player.stream.spectrum,
+    initial: player.state.settings.spectrum,
+    builder: (context, spec) {
+      String db(double v) => '${v.round()} dB';
+      String share(double v) => v.toStringAsFixed(2);
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SliderRow(
+            label: 'Rise',
+            description: 'How fast a band climbs to a louder value',
+            value: spec.attackSmoothing,
+            min: 0.05,
+            max: 1,
+            format: share,
+            resetTo: const SpectrumSettings().attackSmoothing,
+            onChanged: (v) =>
+                player.setSpectrum(spec.copyWith(attackSmoothing: v)),
+          ),
+          SliderRow(
+            label: 'Fall',
+            description: 'How fast it sinks back; low leaves an afterglow',
+            value: spec.releaseSmoothing,
+            min: 0.02,
+            max: 1,
+            format: share,
+            resetTo: const SpectrumSettings().releaseSmoothing,
+            onChanged: (v) =>
+                player.setSpectrum(spec.copyWith(releaseSmoothing: v)),
+          ),
+          SliderRow(
+            label: 'Floor',
+            description: 'The level drawn as silence',
+            value: spec.minDb,
+            min: -120,
+            // A range set elsewhere (the Console) can leave no room:
+            // the track always keeps one.
+            max: math.max(spec.maxDb - 10, -119),
+            step: 1,
+            format: db,
+            resetTo: const SpectrumSettings().minDb,
+            onChanged: (v) => player.setSpectrum(spec.copyWith(minDb: v)),
+          ),
+          SliderRow(
+            label: 'Ceiling',
+            description: 'The level drawn at the top',
+            value: spec.maxDb,
+            min: math.min(spec.minDb + 10, -1),
+            max: 0,
+            step: 1,
+            format: db,
+            resetTo: const SpectrumSettings().maxDb,
+            onChanged: (v) => player.setSpectrum(spec.copyWith(maxDb: v)),
+          ),
+        ],
+      );
+    },
+  );
+}
 
 class _CurvePainter extends CustomPainter {
   final Float32List? bands;
