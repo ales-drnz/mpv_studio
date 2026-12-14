@@ -24,18 +24,10 @@ import 'speed_pitch.dart';
 /// buffers or seeks. Next and previous say so when the queue has no entry
 /// that way; a long press forces past the end (which stops).
 class TransportControls extends StatelessWidget {
-  const TransportControls({
-    super.key,
-    this.dense = false,
-    this.modesOnly = false,
-  });
+  const TransportControls({super.key, this.dense = false});
 
   /// Smaller circles, for short windows.
   final bool dense;
-
-  /// Only the row of modes: where the shell's transport bar already has
-  /// play, the skips, the seek line and the speed (a desktop window).
-  final bool modesOnly;
 
   static const _skip = Duration(seconds: 10);
 
@@ -62,70 +54,64 @@ class TransportControls extends StatelessWidget {
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (!modesOnly) ...[
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    RoundIconButton(
-                      icon: Icons.skip_previous_rounded,
-                      tone: RoundTone.tonal,
-                      diameter: skip,
-                      size: 28,
-                      tooltip: 'Previous (long press to force)',
-                      label: 'Previous',
-                      onTap: () => skipTrack(
-                        player,
-                        guard,
-                        forward: false,
-                        notify: notify,
-                      ),
-                      onLongPress: () =>
-                          skipTrack(player, guard, forward: false, force: true),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  RoundIconButton(
+                    icon: Icons.skip_previous_rounded,
+                    tone: RoundTone.tonal,
+                    diameter: skip,
+                    size: 28,
+                    tooltip: 'Previous (long press to force)',
+                    label: 'Previous',
+                    onTap: () => skipTrack(
+                      player,
+                      guard,
+                      forward: false,
+                      notify: notify,
                     ),
-                    SizedBox(width: gap),
-                    RoundIconButton(
-                      icon: Icons.replay_10_rounded,
-                      diameter: seek,
-                      size: 26,
-                      tooltip: 'Back 10 s',
-                      onTap: () =>
-                          guard(() => player.seek(-_skip, relative: true)),
-                    ),
-                    SizedBox(width: gap),
-                    PlayPauseButton(player: player, guard: guard, size: play),
-                    SizedBox(width: gap),
-                    RoundIconButton(
-                      icon: Icons.forward_10_rounded,
-                      diameter: seek,
-                      size: 26,
-                      tooltip: 'Forward 10 s',
-                      onTap: () =>
-                          guard(() => player.seek(_skip, relative: true)),
-                    ),
-                    SizedBox(width: gap),
-                    RoundIconButton(
-                      icon: Icons.skip_next_rounded,
-                      tone: RoundTone.tonal,
-                      diameter: skip,
-                      size: 28,
-                      tooltip: 'Next (long press to force)',
-                      label: 'Next',
-                      onTap: () => skipTrack(
-                        player,
-                        guard,
-                        forward: true,
-                        notify: notify,
-                      ),
-                      onLongPress: () =>
-                          skipTrack(player, guard, forward: true, force: true),
-                    ),
-                  ],
-                ),
+                    onLongPress: () =>
+                        skipTrack(player, guard, forward: false, force: true),
+                  ),
+                  SizedBox(width: gap),
+                  RoundIconButton(
+                    icon: Icons.replay_10_rounded,
+                    diameter: seek,
+                    size: 26,
+                    tooltip: 'Back 10 s',
+                    onTap: () =>
+                        guard(() => player.seek(-_skip, relative: true)),
+                  ),
+                  SizedBox(width: gap),
+                  PlayPauseButton(player: player, guard: guard, size: play),
+                  SizedBox(width: gap),
+                  RoundIconButton(
+                    icon: Icons.forward_10_rounded,
+                    diameter: seek,
+                    size: 26,
+                    tooltip: 'Forward 10 s',
+                    onTap: () =>
+                        guard(() => player.seek(_skip, relative: true)),
+                  ),
+                  SizedBox(width: gap),
+                  RoundIconButton(
+                    icon: Icons.skip_next_rounded,
+                    tone: RoundTone.tonal,
+                    diameter: skip,
+                    size: 28,
+                    tooltip: 'Next (long press to force)',
+                    label: 'Next',
+                    onTap: () =>
+                        skipTrack(player, guard, forward: true, notify: notify),
+                    onLongPress: () =>
+                        skipTrack(player, guard, forward: true, force: true),
+                  ),
+                ],
               ),
-              SizedBox(height: dense ? Tokens.s4 : Tokens.s12),
-            ],
+            ),
+            SizedBox(height: dense ? Tokens.s4 : Tokens.s12),
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Row(
@@ -172,7 +158,7 @@ class TransportControls extends StatelessWidget {
                         Loop.file => 'this track',
                         Loop.playlist => 'the queue',
                       },
-                      onTap: () => guard(() => player.setLoop(_nextLoop(loop))),
+                      onTap: () => guard(() => player.setLoop(nextLoop(loop))),
                     ),
                   ),
                   SizedBox(width: modeGap),
@@ -182,10 +168,8 @@ class TransportControls extends StatelessWidget {
                     tooltip: 'Undo last seek',
                     onTap: () => guard(player.revertSeek),
                   ),
-                  if (!modesOnly) ...[
-                    SizedBox(width: modeGap),
-                    SpeedChip(player: player, guard: guard),
-                  ],
+                  SizedBox(width: modeGap),
+                  SpeedChip(player: player, guard: guard),
                   SizedBox(width: modeGap),
                   RoundIconButton(
                     icon: Icons.info_outline_rounded,
@@ -201,12 +185,6 @@ class TransportControls extends StatelessWidget {
       },
     );
   }
-
-  static Loop _nextLoop(Loop l) => switch (l) {
-    Loop.off => Loop.file,
-    Loop.file => Loop.playlist,
-    Loop.playlist => Loop.off,
-  };
 }
 
 /// The big play and pause circle in the accent, with a spinner inside its

@@ -172,7 +172,7 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
       value: c.value?.call(),
       choices: c.choices,
       enabled: c.enabled,
-      run: () => _runLater(c.run),
+      run: c.run,
     );
   }
 
@@ -324,7 +324,8 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
           _rebuild();
           return;
         }
-        (alt ? (item.runAlt ?? item.run) : item.run)();
+        // Every entry closes the palette first, then runs on the page.
+        _runLater(alt ? (item.runAlt ?? item.run) : item.run);
       case _Choice(:final choice):
         _runLater(choice.run);
       case _Heading():

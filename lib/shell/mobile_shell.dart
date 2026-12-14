@@ -97,10 +97,15 @@ class _MobileShellState extends State<MobileShell> {
     if (!_fullScreen) setState(() => _more = true);
   }
 
-  /// Leaves More for [s] (or for the page under it, when null).
+  /// Leaves More for [s] (or for the page under it, when null). With
+  /// More closed a tap on the open tab still reaches [MobileShell.onSelect],
+  /// which takes its branch back to its root; with More open the tap only
+  /// closes More.
   void _leaveMore([Section? s]) {
+    final wasMore = _more;
     if (_more) setState(() => _more = false);
-    if (s != null && s != widget.section) widget.onSelect(s);
+    if (s == null) return;
+    if (s != widget.section || !wasMore) widget.onSelect(s);
   }
 
   bool _closeMore() {

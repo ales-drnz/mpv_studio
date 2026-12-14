@@ -35,11 +35,11 @@ void main() {
           ? h.wrap(const SettingsPage())
           : DemoPage(section: s),
     );
-    await _ctrl(tester, LogicalKeyboardKey.digit6);
+    await _ctrl(tester, LogicalKeyboardKey.digit8);
     await _ctrl(tester, LogicalKeyboardKey.keyF);
     expect(_searchFocused(tester), isTrue);
     await _ctrl(tester, LogicalKeyboardKey.digit1);
-    await _ctrl(tester, LogicalKeyboardKey.digit6);
+    await _ctrl(tester, LogicalKeyboardKey.digit8);
     await _ctrl(tester, LogicalKeyboardKey.keyF);
     expect(_searchFocused(tester), isTrue);
   });

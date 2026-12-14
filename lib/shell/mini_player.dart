@@ -20,7 +20,7 @@ import '../ui/widgets/round_icon_button.dart';
 import '../util/duration_format.dart';
 import '../util/reactive.dart';
 
-/// The persistent mini-player shown on every section but Playback: cover,
+/// The persistent mini-player shown on every section but Now Playing: cover,
 /// title and artist, play and pause bound to `playWhenReady`, previous and
 /// next, a thin seekable progress bar, a ring while the track loads,
 /// buffers or seeks, and the FX bypass toggle of the effects [rack].
@@ -29,8 +29,8 @@ import '../util/reactive.dart';
 /// the sidebar or the rail, a trimmed [MiniPlayerVariant.compact] bar above
 /// the phone tab bar, or a vertical [MiniPlayerVariant.rail] stack at the
 /// foot of the navigation rail on low windows. Tapping the cover or the
-/// title calls [onOpen] (Playback). On touch, a swipe left or right on
-/// them goes to the next or previous track and a swipe up opens Playback;
+/// title calls [onOpen] (Now Playing). On touch, a swipe left or right on
+/// them goes to the next or previous track and a swipe up opens Now Playing;
 /// with a pointer they light up on hover and a right-click opens a menu.
 /// Next and previous say so at either end of the queue. The player calls
 /// run through [guard]; the shell owns the safe-area insets around it.
@@ -62,12 +62,12 @@ class MiniPlayer extends StatelessWidget {
     final picked = await showStudioMenu<_MiniAction>(
       context,
       position: position,
-      title: 'Playback',
+      title: 'Now Playing',
       items: [
         if (onOpen != null)
           const StudioMenuItem(
             value: _MiniAction.open,
-            label: 'Open Playback',
+            label: 'Open Now Playing',
             icon: Icons.open_in_full_rounded,
           ),
         StudioMenuItem(
@@ -168,7 +168,7 @@ class MiniPlayer extends StatelessWidget {
           : null,
       child: Semantics(
         button: onOpen != null,
-        hint: onOpen != null ? 'Open Playback' : null,
+        hint: onOpen != null ? 'Open Now Playing' : null,
         onTap: onOpen,
         child: _OpenTooltip(
           enabled: onOpen != null,
@@ -422,7 +422,7 @@ class _TimedProgress extends StatelessWidget {
 
 enum _MiniAction { open, playPause, previous, next, mute, stop }
 
-/// "Open Playback" on hover, when the title opens it.
+/// "Open Now Playing" on hover, when the title opens it.
 class _OpenTooltip extends StatelessWidget {
   const _OpenTooltip({required this.enabled, required this.child});
 
@@ -432,7 +432,7 @@ class _OpenTooltip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => enabled
       ? Tooltip(
-          message: 'Open Playback',
+          message: 'Open Now Playing',
           waitDuration: const Duration(milliseconds: 600),
           child: child,
         )
@@ -469,10 +469,10 @@ class _RailMini extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The cover says what plays, and opens Playback, as the title does in
+    // The cover says what plays, and opens Now Playing, as the title does in
     // the other mini-players. A low window (a phone in landscape) has
     // room for two targets under the rail's: the cover and play; next
-    // stays on Playback and the media keys.
+    // stays on Now Playing and the media keys.
     final short = context.layout.isShort;
     final cover = CoverArtView(
       player: player,
@@ -483,10 +483,10 @@ class _RailMini extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Tooltip(
-          message: 'Open Playback',
+          message: 'Open Now Playing',
           child: Semantics(
             button: onOpen != null,
-            label: 'Open Playback',
+            label: 'Open Now Playing',
             onTap: onOpen,
             excludeSemantics: true,
             child: FocusRing(
@@ -534,7 +534,7 @@ class _RailMini extends StatelessWidget {
 /// A slim progress pill of the mini-player. With a pointer, a click or
 /// drag anywhere on it seeks (the hit area is taller than the pill). On
 /// touch it only shows the progress: a strip this thin is no tap target
-/// and sits next to the swipe area, so seeking is left to Playback and to
+/// and sits next to the swipe area, so seeking is left to Now Playing and to
 /// the screen reader's increase and decrease actions.
 class MiniProgressBar extends StatelessWidget {
   final PlayerApi player;

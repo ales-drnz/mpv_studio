@@ -8,7 +8,7 @@ import '../ui/widgets/focus_ring.dart';
 import 'playback_shortcuts.dart';
 
 /// A quiet utility entry of the shell navigation: a pill row with a
-/// [label] in the More sheet ([expanded]), or a tonal circle with the
+/// [label] on the More page ([expanded]), or a tonal circle with the
 /// label as tooltip at the foot of the sidebar and the rail.
 class ShellToolButton extends StatelessWidget {
   const ShellToolButton({

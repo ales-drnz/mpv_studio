@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/shell/playback_shortcuts.dart';
+import 'package:mpv_studio/shell/sections.dart';
 import 'package:mpv_studio/studio/playback_issues.dart';
 
 import 'now_playing/playback_fake.dart';
@@ -382,5 +383,22 @@ void main() {
     await _pump(tester, player, enabled: false);
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     expect(player.calls, isEmpty);
+  });
+
+  test('the help lists the shell keys, the sections in sidebar order', () {
+    final anywhere = pageShortcutList.first.$2;
+    final keys = [for (final (k, _) in anywhere) k];
+    for (final k in ['Ctrl+K', 'Ctrl+I', 'Ctrl+M', 'Ctrl+L']) {
+      expect(keys, contains(k));
+    }
+    final go = anywhere.first.$2;
+    final at = [for (final s in Section.sidebar) go.indexOf(s.title)];
+    expect(at, everyElement(greaterThanOrEqualTo(0)));
+    expect(at, orderedEquals([...at]..sort()));
+    for (final (_, entries) in pageShortcutList) {
+      for (final (_, what) in entries) {
+        expect(what, isNot(contains('dialog')));
+      }
+    }
   });
 }

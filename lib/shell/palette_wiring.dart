@@ -71,12 +71,21 @@ List<PaletteSource> appPaletteSources(
     LibraryPaletteSource(
       servers: servers,
       playAlbum: (server, album) async {
-        final tracks = await server.fetchAlbumTracks(album);
+        final tracks = await paletteAlbumTracks(
+          server,
+          album,
+          (m) => issues.notify(m, isError: true),
+        );
+        if (tracks == null) return;
         await playback(server).playFrom(tracks, 0);
       },
       queueAlbum: (server, album) async {
-        final tracks = await server.fetchAlbumTracks(album);
-        if (!context.mounted) return;
+        final tracks = await paletteAlbumTracks(
+          server,
+          album,
+          (m) => issues.notify(m, isError: true),
+        );
+        if (tracks == null || !context.mounted) return;
         await playback(server).run(context, RowAction.addToQueue, tracks);
       },
       playTrack: (server, t) => playback(server).playFrom([t], 0),
@@ -100,4 +109,19 @@ List<PaletteSource> appPaletteSources(
       },
     ),
   ];
+}
+
+/// An album's tracks for the palette, or null when [server] fails, which
+/// [notify] then says as the Library would.
+Future<List<ServerTrack>?> paletteAlbumTracks(
+  MediaServer server,
+  ServerAlbum album,
+  void Function(String message) notify,
+) async {
+  try {
+    return await server.fetchAlbumTracks(album);
+  } catch (e) {
+    notify(describeFailure(server.classify(e), e));
+    return null;
+  }
 }

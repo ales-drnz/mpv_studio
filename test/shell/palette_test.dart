@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/shell/command_palette.dart';
 import 'package:mpv_studio/shell/palette_sources.dart';
+import 'package:mpv_studio/shell/palette_wiring.dart';
 import 'package:mpv_studio/ui/commands.dart';
 
 import '../stream/stream_fakes.dart';
@@ -121,6 +124,7 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.go);
     await tester.pumpAndSettle();
     expect(log, ['toggle']);
+    expect(CommandPaletteHost.showing.value, isFalse);
   });
 
   testWidgets('a choice opens in place, and picks', (tester) async {
@@ -145,6 +149,9 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
     expect(log.single, startsWith('queue '));
+    // A library row closes the palette, like a command.
+    expect(CommandPaletteHost.showing.value, isFalse);
+    expect(find.byType(TextField), findsNothing);
   });
 
   testWidgets('">" runs a line in mpv; "?" lists the keys', (tester) async {
@@ -154,6 +161,8 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.go);
     await tester.pumpAndSettle();
     expect(log, ['mpv af toggle @dynaudnorm']);
+    // The palette closes over the Console, as for a command.
+    expect(CommandPaletteHost.showing.value, isFalse);
 
     await type(tester, '?');
     expect(result('Shortcuts'), findsOneWidget);
@@ -178,4 +187,28 @@ void main() {
     expect(result('Library'), findsNothing);
     expect(result('Settings'), findsOneWidget);
   });
+
+  test(
+    "an album the server fails to list says why, and plays nothing",
+    () async {
+      final said = <String>[];
+      final tracks = await paletteAlbumTracks(
+        _FailingAlbums(),
+        const ServerAlbum(id: 'a', title: 'Loud Silence', artist: 'X'),
+        said.add,
+      );
+      expect(tracks, isNull);
+      expect(said, hasLength(1));
+      expect(said.single, isNotEmpty);
+    },
+  );
+}
+
+/// A server whose album tracks never arrive.
+class _FailingAlbums extends FakeServer {
+  _FailingAlbums() : super(connected: true);
+
+  @override
+  Future<List<ServerTrack>> fetchAlbumTracks(ServerAlbum album) =>
+      Future.error(const SocketException('Connection refused'));
 }

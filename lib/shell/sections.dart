@@ -79,9 +79,23 @@ enum Section {
     settings => NavGroup.system,
   };
 
-  /// The sections of [group], in order.
+  /// The sections in the sidebar's order: what plays, where it comes
+  /// from and what comes next, then processing, the tools, and Settings
+  /// at the foot. Ctrl+1 to Ctrl+8 follow it too.
+  static const List<Section> sidebar = [
+    nowPlaying,
+    stream,
+    queue,
+    effects,
+    engine,
+    console,
+    lab,
+    settings,
+  ];
+
+  /// The sections of [group], in the sidebar's order.
   static List<Section> inGroup(NavGroup group) => [
-    for (final s in values)
+    for (final s in sidebar)
       if (s.navGroup == group) s,
   ];
 

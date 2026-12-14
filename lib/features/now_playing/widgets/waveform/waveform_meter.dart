@@ -20,16 +20,6 @@ import 'waveform_painter.dart';
 import 'waveform_pan.dart';
 import 'waveform_viewport.dart';
 
-/// A tape-style meter: a time ruler on top, the track's envelope
-/// below with the chapter starts and the A-B loop marked, and a scrollbar
-/// at the bottom. It starts on the whole track; once zoomed in, the
-/// playhead moves through the view and the view itself moves only when the
-/// user scrolls.
-///
-/// Tap or drag to seek; on touch a single tap seeks once a double tap is
-/// ruled out, and a double tap on either half skips 10 s. Right-click or
-/// long press opens the menu (seek, loop points, chapters). The wheel and
-/// trackpad pan the view; the pill zooms it. Fills its parent.
 /// Drives a [WaveformMeter] from outside it (the waveform card's
 /// toolbar): zoom in, out and to the whole track, and the zoom factor to
 /// show. The meter binds itself while it is in the tree.
@@ -88,6 +78,16 @@ class WaveformController extends ChangeNotifier {
   }
 }
 
+/// A tape-style meter: a time ruler on top, the track's envelope
+/// below with the chapter starts and the A-B loop marked, and a scrollbar
+/// at the bottom. It starts on the whole track; once zoomed in, the
+/// playhead moves through the view and the view itself moves only when the
+/// user scrolls.
+///
+/// Tap or drag to seek; on touch a single tap seeks once a double tap is
+/// ruled out, and a double tap on either half skips 10 s. Right-click or
+/// long press opens the menu (seek, loop points, chapters). The wheel and
+/// trackpad pan the view; the pill zooms it. Fills its parent.
 class WaveformMeter extends StatefulWidget {
   const WaveformMeter({
     super.key,

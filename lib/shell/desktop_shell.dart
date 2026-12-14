@@ -228,10 +228,6 @@ class _Sidebar extends StatelessWidget {
     this.trailing,
   });
 
-  /// The sections in the sidebar's order: what plays, where it comes
-  /// from and what comes next, then processing, then the tools.
-  static const _listen = [Section.nowPlaying, Section.stream, Section.queue];
-
   @override
   Widget build(BuildContext context) {
     // Items 4 apart: a selected one never touches a hovered neighbour.
@@ -331,12 +327,15 @@ class _Sidebar extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          for (final s in _listen) item(s),
                           for (final group in const [
+                            NavGroup.listen,
                             NavGroup.process,
                             NavGroup.tools,
                           ]) ...[
-                            if (narrow)
+                            // The first group goes without a label.
+                            if (group == NavGroup.listen)
+                              const SizedBox.shrink()
+                            else if (narrow)
                               const NavGroupGap()
                             else
                               SidebarGroupLabel(group.label),

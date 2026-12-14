@@ -203,8 +203,9 @@ List<StudioCommand> playbackCommands({
 
 /// The loudness commands of the palette: the volume normalization on and
 /// off (Ctrl+L, but for where [consoleShown] says the Console clears its
-/// log with it), the Now Playing meters shown or hidden (Ctrl+M), the
-/// ReplayGain mode with its choices in place.
+/// log with it), the Now Playing meters shown or hidden (Ctrl+M, only
+/// where [metersShown] says the page has them), the ReplayGain mode with
+/// its choices in place.
 List<StudioCommand> loudnessCommands({
   required PlayerApi player,
   required CallGuard guard,
@@ -212,6 +213,7 @@ List<StudioCommand> loudnessCommands({
   required void Function(bool on) setNormalizing,
   required VoidCallback toggleMeters,
   bool Function()? consoleShown,
+  bool Function()? metersShown,
 }) {
   final apple =
       defaultTargetPlatform == TargetPlatform.macOS ||
@@ -251,6 +253,7 @@ List<StudioCommand> loudnessCommands({
       keywords: const ['loudness', 'spectrum', 'ppm', 'meters'],
       detail: () => 'Now Playing › Meters',
       run: toggleMeters,
+      isEnabled: metersShown,
     ),
     StudioCommand(
       id: 'loudness.replayGain',
@@ -258,7 +261,7 @@ List<StudioCommand> loudnessCommands({
       group: 'Loudness',
       glyph: Glyphs.tune,
       keywords: const ['loudness', 'tags', 'track', 'album'],
-      detail: () => 'track · album · off — matches “loudness”',
+      detail: () => 'track · album · off',
       value: () => mode(player.state.settings.replayGain.mode),
       choices: () => [
         for (final m in const [

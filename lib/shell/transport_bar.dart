@@ -19,6 +19,7 @@ import '../ui/widgets/studio_popover.dart';
 import '../util/duration_format.dart';
 import '../util/reactive.dart';
 import 'inspector_dock.dart';
+import 'shell_frame.dart';
 
 /// The transport bar of a wide window, as the design board draws it: 72
 /// high on the chrome, the same on every section.
@@ -52,7 +53,10 @@ class TransportBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dock = DockScope.maybeOf(context);
+    // The panel's button only where the panel can show.
+    final dock = ShellFrame.dockFits(context)
+        ? DockScope.maybeOf(context)
+        : null;
     // The bar is fixed at 72: its text grows up to 1.5 times, which
     // keeps the title and the artist in it.
     return MediaQuery.withClampedTextScaling(
@@ -340,13 +344,7 @@ class _Centre extends StatelessWidget {
                     size: 36,
                     iconSize: 18,
                     on: loop != Loop.off,
-                    onTap: () => guard(
-                      () => player.setLoop(switch (loop) {
-                        Loop.off => Loop.playlist,
-                        Loop.playlist => Loop.file,
-                        Loop.file => Loop.off,
-                      }),
-                    ),
+                    onTap: () => guard(() => player.setLoop(nextLoop(loop))),
                   ),
                 ),
               ],
@@ -777,13 +775,13 @@ class _Right extends StatelessWidget {
           const SizedBox(width: 6),
           const SizedBox(width: 10, height: 28, child: MiniPpm()),
         ],
-        Container(
-          width: 1,
-          height: 24,
-          margin: const EdgeInsets.symmetric(horizontal: 12),
-          color: Tokens.line2,
-        ),
-        if (dock != null)
+        if (dock != null) ...[
+          Container(
+            width: 1,
+            height: 24,
+            margin: const EdgeInsets.symmetric(horizontal: 12),
+            color: Tokens.line2,
+          ),
           ListenableBuilder(
             listenable: dock,
             builder: (context, _) => _BarIcon(
@@ -795,6 +793,7 @@ class _Right extends StatelessWidget {
               onTap: dock.toggle,
             ),
           ),
+        ],
       ],
     );
   }

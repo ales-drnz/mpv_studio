@@ -6,8 +6,8 @@ A new frame and no dialogs, every page redrawn as the design boards draw it, on 
 - Command palette (Ctrl+K, Cmd+K on Apple) over the sidebar's search field: the sections, the commands with their keys and values, the connected server's albums and tracks (Enter plays, Ctrl+Enter queues), the settings by name, and mpv commands after ">", each run in the Console. New commands: Toggle loudness normalization (Ctrl+L), Show loudness meters (Ctrl+M), ReplayGain mode with its choices in place.
 - Status bar along the foot of wide windows: the output state, the signal path from the decoded format to the audio driver, the cache ahead, the memory in use and new log errors, which open the Console. What a change did is said there, with Undo.
 - Side panel on windows from 1200 wide (Ctrl+I): Up next, Track info as cards (source, loudness, output, stream) with Copy, and the chapters, resizable and remembered.
-- Lab, a section of its own under Tools (Ctrl+8), redrawn on a desktop as a workbench: three tools (Streams, Resolver, Live PCM) as connected segments with their counts.
-- Lab Streams: one URL field (Ctrl+U) with the HTTP options in place under it, filter chips with counts (All, Live, HLS, Lossless, Chapters, which replaces the Chapters tab) and a text filter, and the reference streams as a table grouped by what they test: codec, bitrate, channels, kind and host, with a line between the headings and the columns resized from them as in the Console (kept, a double click puts one back), Play next, Add to queue and Play on hover, a double click to play, a right-click menu with Copy URL.
+- Lab, a section of its own under Tools (Ctrl+7), redrawn on a desktop as a workbench: three tools (Streams, Resolver, Live PCM) as connected segments with their counts.
+- Lab Streams: one URL field (Ctrl+U) with the HTTP options in place under it, filter chips with counts (All, Live, HLS, Lossless, Chapters, which takes the place of the Chapters tab on the desktop) and a text filter, and the reference streams as a table grouped by what they test: codec, bitrate, channels, kind and host, with a line between the headings and the columns resized from them as in the Console (kept, a double click puts one back), Play next, Add to queue and Play on hover, a double click to play, a right-click menu with Copy URL.
 - Lab side panel: Probe reads the stream playing (demuxer, codec and profile, decoded and output format, live bitrate with its trend, cache ahead of the readahead, speed, buffering, the ICY title, the headers and options sent with it) with links to Engine and Console; Chapters lists its chapters and jumps; Recent replays the URLs opened this session.
 - Lab Resolver: the calls as a table with resizable columns (time, the URL mpv was opening, signed, expired, renewed or kept, how long it took), the retry marked in amber, the expiry switch and Clear the log in its bar.
 - Lab Live PCM: the waveforms as connected segments, a scope of the signal generated, frequency and level as large values, and Low latency inline.
@@ -28,6 +28,8 @@ A new frame and no dialogs, every page redrawn as the design boards draw it, on 
 - Speed and pitch, the spectrum's settings, the Console's help, chains and a server's playback options open in a popover beside their control. Menus and dropdowns open where they are asked for on touch too, never as a bottom sheet.
 - Reset all settings arms in place and asks for a second press on its own button; the settings are kept, and after the restart the status bar offers to restore them.
 - Raw engine options apply when the player starts again, instead of on the running player too.
+- Ctrl+1 to Ctrl+8 follow the sidebar from top to bottom; Settings is Ctrl+8.
+- Repeat goes off, this track, the queue on every transport, the transport bar too.
 - Roboto and Roboto Mono are bundled.
 
 ### Fixed

@@ -36,7 +36,7 @@ void main() {
     expect(find.text('Go to Queue'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    await ctrl(tester, LogicalKeyboardKey.digit2);
+    await ctrl(tester, LogicalKeyboardKey.digit3);
     expect(find.text('page queue'), findsOneWidget);
 
     // Also after a click outside it.

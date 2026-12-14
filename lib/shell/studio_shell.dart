@@ -57,7 +57,7 @@ class StudioShell extends StatefulWidget {
 
   final StatefulNavigationShell navigationShell;
 
-  /// Builds the mini-player, shown on every section but Playback.
+  /// Builds the mini-player, shown on every section but Now Playing.
   final MiniPlayerBuilder? miniPlayer;
 
   /// More commands for the registry, built once the shell is in the tree.
@@ -122,7 +122,7 @@ class _StudioShellState extends State<StudioShell> {
           UiMemory.recall<double>(context, 'dockWidth') ??
           DockController.defaultWidth,
     )..addListener(_keepDock);
-    for (final (i, section) in Section.values.indexed) {
+    for (final (i, section) in Section.sidebar.indexed) {
       _removers.add(
         _registry.register(
           StudioCommand(
@@ -263,9 +263,7 @@ class _StudioShellState extends State<StudioShell> {
   Section _lastTab = Section.phoneTabs.first;
 
   /// Whether the side panel can show in this window.
-  bool get _dockVisible =>
-      context.layout.navigation == ShellNavigation.sidebar &&
-      MediaQuery.sizeOf(context).width >= ShellFrame.dockFrom;
+  bool get _dockVisible => ShellFrame.dockFits(context);
 
   bool get _phone => context.layout.navigation == ShellNavigation.bottomBar;
 
@@ -326,8 +324,8 @@ class _StudioShellState extends State<StudioShell> {
   }
 
   /// The system back (Android back button, the predictive back gesture):
-  /// close a sheet or dialog, else close the section's detail, else go
-  /// back to Playback, else let the system leave the app.
+  /// close a menu or popover, else close the section's detail, else go
+  /// back to Now Playing, else let the system leave the app.
   Future<bool> _onBack() async {
     final root = Navigator.maybeOf(context, rootNavigator: true);
     if (root != null && root.canPop()) {
@@ -362,9 +360,9 @@ class _StudioShellState extends State<StudioShell> {
     final mini = widget.miniPlayer;
     // Android's predictive back only reaches the app when the framework
     // has told the system it handles back; otherwise the system closes the
-    // app at once. Off Playback the shell always handles it (back goes to
-    // Playback), so this scope blocks the pop there, which is what reports
-    // it. Sheets and pushed details report themselves.
+    // app at once. Off Now Playing the shell always handles it (back goes to
+    // Now Playing), so this scope blocks the pop there, which is what reports
+    // it. Menus and pushed details report themselves.
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,

@@ -86,8 +86,8 @@ class TrackInfoPage extends StatelessWidget {
   );
 }
 
-/// The track report of the side panel's Info tab and of the dialog:
-/// signal facts, loudness, output, the source and the timing.
+/// The track report of [TrackInfoPage]: signal facts, loudness, output,
+/// the source and the timing.
 class TrackInfoReport extends StatelessWidget {
   const TrackInfoReport({super.key, required this.player, this.loudnessSeed});
 
@@ -563,14 +563,13 @@ class _InfoBody extends StatelessWidget {
 }
 
 /// The tonal fill of the stat cells and the row boxes, one step off the
-/// sheet and dialog chrome ([Tokens.surface2]) in both themes: the card
-/// tone on the dark chrome, the stage tone on the white light chrome,
+/// page around them in both themes: the card tone on the dark chrome, the stage tone on the white light chrome,
 /// where the white card tone would vanish. The text keeps its contrast
 /// (light: fg 12.8:1, the caption 6.7:1 on the stage).
 Color get _boxFill => Tokens.cardOnChrome;
 
 /// A small stat cell: a caption label over a numeric value, in a tonal
-/// box that reads on the sheet and dialog chrome in both themes.
+/// box that reads on the page in both themes.
 class _StatCell extends StatelessWidget {
   final String label;
   final String value;

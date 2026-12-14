@@ -61,6 +61,13 @@ class ShellFrame extends StatelessWidget {
   /// The narrowest window that shows the side panel.
   static const double dockFrom = 1200;
 
+  /// Whether the side panel can show in this window: the sidebar's
+  /// layout, [dockFrom] wide or more. Its key, its button and the frame
+  /// all ask here.
+  static bool dockFits(BuildContext context) =>
+      context.layout.navigation == ShellNavigation.sidebar &&
+      MediaQuery.sizeOf(context).width >= dockFrom;
+
   @override
   Widget build(BuildContext context) {
     final layout = context.layout;
@@ -93,7 +100,7 @@ class ShellFrame extends StatelessWidget {
             dock != null &&
             controller != null &&
             controller.isOpen &&
-            MediaQuery.sizeOf(context).width >= dockFrom;
+            dockFits(context);
         return DesktopShell(
           section: section,
           onSelect: onSelect,

@@ -11,10 +11,13 @@ import '../support/layout_harness.dart';
 import 'playback_fake.dart';
 import 'playback_harness.dart';
 
+/// The page on its own, by default as a rail window holds it (a tablet
+/// on its side): the stage. A desktop window has the board, under the
+/// shell's transport bar ([pumpPlayback] at a desktop size).
 Future<void> _pumpPage(
   WidgetTester tester,
   PlaybackFake player, {
-  Size size = const Size(1440, 900),
+  Size size = const Size(720, 640),
   InputMode input = InputMode.pointer,
   ValueNotifier<Set<Media>>? failed,
   VoidCallback? onOpenFiles,
@@ -307,7 +310,7 @@ void main() {
 
   testWidgets('a double click on the cover does not seek', (tester) async {
     final player = playingTrack();
-    await _pumpPage(tester, player, size: const Size(1280, 800));
+    await _pumpPage(tester, player);
     final cover = tester.getRect(find.bySemanticsLabel('No cover art'));
     final right = Offset(cover.right - 10, cover.center.dy);
     await tester.tapAt(right);
@@ -466,11 +469,6 @@ void main() {
       await pumpPlayback(tester, playingTrack(), size: studioSize('780x360'));
       expect(find.byTooltip('Track and playback info'), findsOneWidget);
     });
-
-    testWidgets('a desktop window has one info button', (tester) async {
-      await _pumpPage(tester, playingTrack());
-      expect(find.byTooltip('Track and playback info'), findsOneWidget);
-    });
   });
 
   testWidgets('the wheel pans a zoomed waveform, not the page', (tester) async {
@@ -619,18 +617,13 @@ void main() {
     });
   });
 
-  testWidgets('the wide hero names the chapters in a lane, one click each', (
-    tester,
-  ) async {
+  testWidgets('the desktop board names the chapters in a lane, one click '
+      'each', (tester) async {
     final player = playingTrack();
-    await _pumpPage(tester, player, size: const Size(1920, 1080));
+    await pumpPlayback(tester, player, size: studioSize('1920x1080'));
     expect(find.byType(ChapterLane), findsOneWidget);
-    await tester.tap(find.text('Coda'));
+    await tester.tap(find.text('Coda').first);
     await tester.pump();
     expect(player.calls, contains('setChapter 2'));
-    // The hero: the title in display type and the technical chips.
-    expect(find.text('FLAC'), findsOneWidget);
-    expect(find.text('96 kHz'), findsOneWidget);
-    expect(find.text('Queue 1 of 2'), findsOneWidget);
   });
 }

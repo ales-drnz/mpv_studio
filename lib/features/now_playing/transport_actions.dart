@@ -12,6 +12,14 @@ import '../../util/duration_format.dart';
 /// queue, a new speed) through [notify].
 typedef Notify = void Function(String message);
 
+/// The repeat after [l] for a press of Repeat, the same in every
+/// control: off, this track, the queue, then off again.
+Loop nextLoop(Loop l) => switch (l) {
+  Loop.off => Loop.file,
+  Loop.file => Loop.playlist,
+  Loop.playlist => Loop.off,
+};
+
 /// Shows [message] as a short toast on the nearest messenger, for a
 /// control hosted without the app around it (the widget tests). In the app
 /// [feedbackFor] goes through [PlaybackIssues.notify] instead. Does nothing

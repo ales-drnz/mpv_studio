@@ -32,30 +32,30 @@ import 'widgets/double_tap_seek.dart';
 import 'widgets/playback_states.dart';
 import 'widgets/position_bar.dart';
 import 'widgets/spectrum_curve.dart';
-import 'widgets/track_hero.dart';
 import 'widgets/track_info.dart';
 import 'widgets/transport_controls.dart';
 import 'widgets/volume_control.dart';
 import 'widgets/vu_meter.dart';
 import 'widgets/waveform/waveform_meter.dart';
 
-/// The Playback page: the current track's cover and title, the transport,
-/// the waveform meter with the chapters and the A-B loop, the volume, the
-/// level meter and the spectrum. Laid out for the space it gets:
+/// The Now Playing page: the current track's cover and title, the
+/// transport, the waveform meter with the chapters and the A-B loop, the
+/// volume, the level meter and the spectrum. Laid out for the shell
+/// around it:
 ///
-/// * a column on phones in portrait and tall tablets, scrolling when the
-///   text is large;
-/// * side by side on short windows (phones in landscape): the deck on the
-///   left, the waveform on the right;
-/// * a stage on medium windows: the waveform on top, the deck in a row,
-///   the spectrum under it;
-/// * two columns on large and ultrawide windows: the deck on the left,
-///   the waveform on the right, the spectrum across the foot.
+/// * a desktop window (the sidebar, the transport bar under the page):
+///   the design board's hero over the waveform card and the meter card;
+/// * a phone: its own full-screen page ([PhoneNowPlaying]);
+/// * in the rail's windows, side by side on a low window (a phone in
+///   landscape): the deck on the left, the waveform on the right;
+/// * a column on tall rail windows (a tablet standing up), scrolling
+///   when the text is large;
+/// * a stage on the other rail windows: the waveform on top, the deck in
+///   a row, the spectrum under it.
 ///
-/// The spectrum is the one part that leaves the gutters: it runs full
-/// bleed to the sides and the bottom edge of the page (the stage panel,
-/// or the screen sides and the bottom chrome on a phone), while the rest
-/// keeps to the page padding.
+/// In the rail's layouts the spectrum is the one part that leaves the
+/// gutters: it runs full bleed to the sides and the bottom edge of the
+/// page, while the rest keeps to the page padding.
 ///
 /// With no current track it shows how to start one. It reads the player
 /// from the app; tests hand one in with [player] and [guard].
@@ -119,7 +119,7 @@ class NowPlayingPage extends StatelessWidget {
 }
 
 /// How the page is laid out for the space it has.
-enum _Shape { column, side, stage, split }
+enum _Shape { column, side, stage }
 
 _Shape _shapeFor(Size size) {
   final wide = WidthClass.of(size.width);
@@ -127,7 +127,6 @@ _Shape _shapeFor(Size size) {
       size.width > size.height) {
     return _Shape.side;
   }
-  if (size.width >= Breakpoints.splitContent) return _Shape.split;
   // Phones, and tablets standing up: one column.
   if (wide == WidthClass.compact || size.height > size.width * 1.2) {
     return _Shape.column;
@@ -156,8 +155,8 @@ class _PlaybackBody extends StatefulWidget {
 
 class _PlaybackBodyState extends State<_PlaybackBody> {
   /// Whether the shell's transport bar is under the page (a desktop
-  /// window): the page then keeps only the modes, so the controls are in
-  /// one place, the same on every section.
+  /// window): the page then shows the design board's layout, and the
+  /// controls stay in the bar, the same on every section.
   bool get _transportBar => TransportPresence.of(context);
 
   /// The waveform's height where the user can resize it; null until they
@@ -244,7 +243,8 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
     );
   }
 
-  /// The welcome on a tablet: the phone's, without the Library's note.
+  /// The welcome in the rail's windows: the phone's, without the
+  /// Library's note.
   Widget _touchWelcome(BuildContext context, Playlist pl) {
     final scope = PlaybackScope.of(context);
     void done() => WelcomeRequest.shown.value = false;
@@ -304,8 +304,9 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
           if (_transportBar && (pl.items.isEmpty || asked)) {
             return _welcome(context, pl);
           }
-          // A tablet: the touch welcome, its ways in stacked, centred.
-          // A phone has it in the Library.
+          // The rail's windows (a tablet, a low window): the touch
+          // welcome, its ways in stacked, centred. A phone has it in the
+          // Library.
           if (!_transportBar &&
               !context.layout.isCompact &&
               (pl.items.isEmpty || asked)) {
@@ -356,7 +357,6 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
                   _Shape.column => _columnLayout(context, page),
                   _Shape.side => _sideLayout(context),
                   _Shape.stage => _stageLayout(context, page),
-                  _Shape.split => _splitLayout(context, page),
                 },
               );
             },
@@ -411,13 +411,22 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
   late bool _showWave = UiMemory.recall<bool>(context, 'boardWave') ?? true;
   late bool _showMeters = UiMemory.recall<bool>(context, 'boardMeters') ?? true;
 
-  void _onToggleMeters() =>
+  void _onToggleMeters() {
+    if (NowPlayingRequests._take()) {
       _flip('boardMeters', !_showMeters, (v) => _showMeters = v);
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     NowPlayingRequests.toggleMeters.addListener(_onToggleMeters);
+    // An ask made before the page was first built (Ctrl+M from another
+    // section, the branch not built yet) is not lost.
+    if (NowPlayingRequests._take()) {
+      _showMeters = !_showMeters;
+      UiMemory.keep(context, 'boardMeters', _showMeters);
+    }
   }
 
   late bool _showChapters =
@@ -509,14 +518,12 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
     );
   }
 
-  /// A waveform the user resizes by its bottom seam, above [below]; or
-  /// [pane] at that height, holding the waveform.
+  /// A waveform the user resizes by its bottom seam, above [below].
   Widget _resizable({
     required double initial,
     required double min,
     required double max,
     required Widget below,
-    Widget Function(double height)? pane,
   }) {
     final top = math.max(min, max);
     final height = (_meterHeight ?? initial).clamp(min, top).toDouble();
@@ -530,10 +537,7 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (pane != null)
-              SizedBox(height: height, child: pane(height))
-            else
-              _waveform(height: height),
+            _waveform(height: height),
             SizedBox(height: grip),
             Expanded(child: below),
           ],
@@ -595,16 +599,13 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
   /// the height for the player (the tab bar already says where they are),
   /// as does the side shape of a low window.
   static bool _hasHeader(_Shape shape, double width) =>
-      shape != _Shape.side &&
-      // The wide hero names the track in display type: no page title.
-      shape != _Shape.split &&
-      !WidthClass.of(width).below(WidthClass.medium);
+      shape != _Shape.side && !WidthClass.of(width).below(WidthClass.medium);
 
   /// The page's widest content at [shape].
   static double _maxWidthOf(_Shape shape) => switch (shape) {
     _Shape.column => Breakpoints.medium,
     _Shape.stage => Breakpoints.wide,
-    _Shape.side || _Shape.split => double.infinity,
+    _Shape.side => double.infinity,
   };
 
   /// The spectrum, full bleed: [side] wider than its slot on both sides,
@@ -773,95 +774,22 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
                       children: [
                         const TrackInfo(),
                         const SizedBox(height: Tokens.s12),
-                        TransportControls(modesOnly: _transportBar),
+                        const TransportControls(),
                       ],
                     ),
                   ),
                   const SizedBox(width: Tokens.s24),
-                  if (!_transportBar) ...[
-                    SizedBox(
-                      width: tap,
-                      child: const VolumeControl(axis: Axis.vertical),
-                    ),
-                    const SizedBox(width: Tokens.s12),
-                  ],
+                  SizedBox(
+                    width: tap,
+                    child: const VolumeControl(axis: Axis.vertical),
+                  ),
+                  const SizedBox(width: Tokens.s12),
                   const VuMeter(axis: Axis.vertical),
                 ],
               ),
             ),
             const SizedBox(height: Tokens.s12),
           ], side),
-        );
-      },
-    );
-  }
-
-  /// Large and ultrawide windows: a hero across the top (the cover, the
-  /// title in display type with the queue position and the technical
-  /// chips, the modes and the meter on the right), the waveform in a card
-  /// with its seek line and chapters under it, and the spectrum across the
-  /// foot, under the seam that resizes them.
-  Widget _splitLayout(BuildContext context, double page) {
-    return LayoutBuilder(
-      builder: (context, c) {
-        final h = c.maxHeight;
-        final side = math.max(0.0, (page - c.maxWidth) / 2);
-        final cover = (h * 0.24).clamp(128.0, 200.0).toDouble();
-        final right = (c.maxWidth * 0.24).clamp(260.0, 360.0).toDouble();
-        final hero = Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            _cover(cover),
-            const SizedBox(width: Tokens.s32),
-            const Expanded(child: TrackHero()),
-            const SizedBox(width: Tokens.s24),
-            SizedBox(
-              width: right,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TransportControls(modesOnly: _transportBar),
-                  const SizedBox(height: Tokens.s12),
-                  if (!_transportBar) ...[
-                    const VolumeControl(),
-                    const SizedBox(height: Tokens.s8),
-                  ],
-                  const VuMeter(),
-                ],
-              ),
-            ),
-          ],
-        );
-        // What the hero and its gaps take; the rest is the waveform and
-        // the spectrum, split by the seam.
-        final top = cover + Tokens.s8 + Tokens.s24;
-        final rest = math.max(240.0, h - top);
-        final band = (rest * 0.3).clamp(120.0, 280.0);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const PlaybackBanners(),
-            const SizedBox(height: Tokens.s8),
-            hero,
-            const SizedBox(height: Tokens.s24),
-            Expanded(
-              child: _resizable(
-                initial: rest - band - Tokens.s12,
-                min: math.min(220, rest / 2),
-                max: rest - 120,
-                pane: (height) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const ChapterLane(),
-                    Expanded(child: _waveform()),
-                    const PositionBar(),
-                  ],
-                ),
-                below: _spectrum(side),
-              ),
-            ),
-          ],
         );
       },
     );
@@ -950,7 +878,19 @@ class _WideClip extends CustomClipper<Rect> {
 }
 
 /// Asks the Now Playing page for a change from elsewhere (the palette):
-/// each tick shows or hides the meters.
+/// each tick shows or hides the meters. A page built after the ask
+/// catches up when it starts.
 abstract final class NowPlayingRequests {
   static final toggleMeters = ValueNotifier<int>(0);
+
+  /// The tick the page last acted on.
+  static int _seen = 0;
+
+  /// Whether the asks since the last call flip the meters (an odd number
+  /// of them); marks them seen.
+  static bool _take() {
+    final asks = toggleMeters.value - _seen;
+    _seen = toggleMeters.value;
+    return asks.isOdd;
+  }
 }

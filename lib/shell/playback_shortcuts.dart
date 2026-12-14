@@ -107,9 +107,13 @@ final List<(String, List<(String, String)>)> pageShortcutList = [
     [
       (
         sectionKeysLabel(),
-        'Go to Now Playing, Queue, Library, Effects, Engine, Settings, Console or Lab',
+        'Go to Now Playing, Library, Queue, Effects, Engine, Console, Lab or Settings',
       ),
-      ('Escape', 'Close a detail, a menu or a dialog'),
+      ('Ctrl+K', 'Search the commands, the library and the settings'),
+      ('Ctrl+I', 'Show or hide the side panel (wide windows)'),
+      ('Ctrl+M', 'Show or hide the loudness meters (wide windows)'),
+      ('Ctrl+L', 'Loudness normalization on or off'),
+      ('Escape', 'Close a detail, a menu or a popover'),
       ('Menu, Shift+F10', 'The menu of the focused row'),
     ],
   ),

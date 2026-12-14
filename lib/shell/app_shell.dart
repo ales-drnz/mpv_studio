@@ -9,6 +9,7 @@ import '../features/now_playing/now_playing_page.dart' show NowPlayingRequests;
 import '../features/queue/queue_controller.dart';
 import '../studio/player_scope.dart';
 import '../studio/settings_restore.dart';
+import '../ui/layout/layout.dart';
 import '../util/memory_in_use.dart';
 import '../util/reactive.dart';
 import 'desktop_shell.dart';
@@ -196,6 +197,9 @@ class AppShell extends StatelessWidget {
                         context,
                       )?.routerDelegate.currentConfiguration.uri.path ==
                       Section.console.path,
+                  // Only the desktop's Now Playing has the meter card.
+                  metersShown: () =>
+                      context.layout.navigation == ShellNavigation.sidebar,
                   toggleMeters: () {
                     navigationShell.goBranch(Section.nowPlaying.index);
                     NowPlayingRequests.toggleMeters.value++;

@@ -16,7 +16,7 @@ enum NavItemLayout {
   stacked,
 
   /// A full-width pill row with the icon and the label side by side
-  /// (sidebar, More sheet).
+  /// (sidebar, More page).
   inline,
 
   /// The pill indicator alone, the label as tooltip (low rail, collapsed
@@ -341,10 +341,10 @@ class StagePanel extends StatelessWidget {
 }
 
 /// The More destination of the bottom bar and the low rail: it opens the
-/// sections without a tab ([sections]) on a page of their own, not a
-/// sheet. The Console lives there, so its error count rides on it; on a
-/// More section it carries that section's icon, so the bar still says
-/// where you are.
+/// sections without a tab ([sections]) on a page of their own. The
+/// Console lives there, so its error count rides on it; on a More
+/// section it carries that section's icon, so the bar still says where
+/// you are.
 class MoreDestination extends StatelessWidget {
   const MoreDestination({
     super.key,

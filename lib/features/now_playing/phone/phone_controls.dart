@@ -135,12 +135,6 @@ class _Modes extends StatelessWidget {
   final bool speedOpen;
   final VoidCallback onSpeed;
 
-  static Loop _nextLoop(Loop l) => switch (l) {
-    Loop.off => Loop.file,
-    Loop.file => Loop.playlist,
-    Loop.playlist => Loop.off,
-  };
-
   @override
   Widget build(BuildContext context) => Live<bool>(
     stream: player.stream.shuffle,
@@ -179,7 +173,7 @@ class _Modes extends StatelessWidget {
                     Loop.file => 'this track',
                     Loop.playlist => 'the queue',
                   },
-                  onTap: () => guard(() => player.setLoop(_nextLoop(loop))),
+                  onTap: () => guard(() => player.setLoop(nextLoop(loop))),
                 ),
                 _ModeSegment(
                   position: _Position.middle,

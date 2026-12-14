@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/shell/inspector_dock.dart';
+import 'package:mpv_studio/shell/transport_bar.dart';
 
 import '../support/fake_player.dart';
 import '../support/layout_harness.dart';
@@ -54,6 +55,15 @@ void main() {
 
   testWidgets('a narrow window has no side panel or toggle', (tester) async {
     await pumpShell(tester, size: const Size(1100, 800), dock: true);
+    expect(find.byTooltip('Side panel'), findsNothing);
+  });
+
+  testWidgets('the transport bar under 1200 has no panel toggle', (
+    tester,
+  ) async {
+    // The bar shows, but the panel would not: no button for it.
+    await pumpShell(tester, size: const Size(1160, 800), dock: true);
+    expect(find.byType(TransportBar), findsOneWidget);
     expect(find.byTooltip('Side panel'), findsNothing);
   });
 

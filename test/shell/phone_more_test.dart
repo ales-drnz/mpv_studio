@@ -96,6 +96,34 @@ void main() {
     expect(shown(tester), Section.queue);
   });
 
+  testWidgets('a tap on the open tab takes it back to its root', (
+    tester,
+  ) async {
+    await pump(tester);
+    Navigator.of(
+      tester.element(find.text('page queue')),
+    ).push(MaterialPageRoute<void>(builder: (_) => const Text('detail')));
+    await tester.pumpAndSettle();
+    expect(find.text('detail'), findsOneWidget);
+    await tester.tap(tab('Queue'));
+    await tester.pumpAndSettle();
+    expect(find.text('detail'), findsNothing);
+    expect(shown(tester), Section.queue);
+  });
+
+  testWidgets('with More open, the open tab only closes More', (tester) async {
+    await pump(tester);
+    Navigator.of(
+      tester.element(find.text('page queue')),
+    ).push(MaterialPageRoute<void>(builder: (_) => const Text('detail')));
+    await tester.pumpAndSettle();
+    await openMore(tester);
+    await tester.tap(tab('Queue'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PhoneMore), findsNothing);
+    expect(find.text('detail'), findsOneWidget);
+  });
+
   testWidgets('the theme is a connected group that switches it', (
     tester,
   ) async {
