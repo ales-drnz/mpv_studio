@@ -44,7 +44,9 @@ void main() {
     var calls = 0;
     Future<List<LicensedPackage>> load() async {
       if (++calls == 1) throw StateError('no registry');
-      return const [LicensedPackage('FFmpeg', ['FFmpeg: LGPL-2.1-or-later'])];
+      return const [
+        LicensedPackage('FFmpeg', ['FFmpeg: LGPL-2.1-or-later']),
+      ];
     }
 
     await pumpStudio(tester, Scaffold(body: LicensesPanel(load: load)));
