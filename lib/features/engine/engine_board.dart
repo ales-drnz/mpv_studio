@@ -8,7 +8,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../audio/pcm_analysis.dart';
 import '../../ui/glyphs.dart';
-import '../../ui/layout/adaptive_menu.dart';
+import '../../ui/layout/layout.dart';
 import '../../ui/tokens.dart';
 import '../../ui/widgets/focus_ring.dart';
 import '../../util/delivery.dart';
@@ -36,6 +36,7 @@ class EngineBoard extends StatefulWidget {
     required this.player,
     required this.session,
     this.chain,
+    this.bypassed,
     this.onSetting,
     this.onLink,
     this.onSay,
@@ -48,12 +49,33 @@ class EngineBoard extends StatefulWidget {
   /// while the rack bypasses it).
   final List<AudioEffect> Function()? chain;
 
+  /// Whether the rack bypasses [chain]: the engine plays every stage off.
+  final bool Function()? bypassed;
+
   /// Opens a setting by its id.
   final ValueChanged<String>? onSetting;
   final ValueChanged<EngineLink>? onLink;
 
   /// Says something in the status bar.
   final ValueChanged<String>? onSay;
+
+  /// The least height the board's body (all but its toolbar) takes
+  /// whole, at the normal text size: in a lower window it scrolls.
+  static const double minBodyHeight = 740;
+
+  /// The narrowest the board lays out, at the normal text size.
+  static const double minWidth = 740;
+
+  /// Whether the Engine page shows the board in [width]: on a desktop
+  /// with a pointer and the transport bar, in a window wide enough for
+  /// its columns at the text size; else the panel stands in for it.
+  static bool fits(BuildContext context, double width) {
+    final layout = context.layout;
+    return TransportPresence.of(context) &&
+        layout.isPointer &&
+        !layout.width.below(WidthClass.expanded) &&
+        width >= MediaQuery.textScalerOf(context).scale(minWidth);
+  }
 
   @override
   State<EngineBoard> createState() => _EngineBoardState();
@@ -68,6 +90,7 @@ class _Frame {
     this.scan,
     this.wave, {
     List<AudioEffect>? chain,
+    this.bypassed = false,
   }) : chain = chain == null ? null : List.of(chain),
        samples = List.of(session.samples),
        marks = session.prefetchMarks,
@@ -86,6 +109,9 @@ class _Frame {
 
   /// The user's chain as it was, held with the rest by Freeze.
   final List<AudioEffect>? chain;
+
+  /// Whether the rack bypassed [chain] then.
+  final bool bypassed;
   final EngineSession session;
   final MpvPlaybackState phase;
   final LoudnessScan? scan;
@@ -145,6 +171,7 @@ class _EngineBoardState extends State<EngineBoard> {
     _scan,
     _wave,
     chain: widget.chain?.call(),
+    bypassed: widget.bypassed?.call() ?? false,
   );
 
   void _freeze() => _set(() => _frozen = _frozen == null ? _frame() : null);
@@ -188,7 +215,7 @@ class _EngineBoardState extends State<EngineBoard> {
   @override
   Widget build(BuildContext context) {
     final f = _frozen ?? _frame();
-    final path = SignalPath.of(f.state, chain: f.chain);
+    final path = SignalPath.of(f.state, chain: f.chain, bypassed: f.bypassed);
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.keyF): _freeze},
       child: Focus(
@@ -199,44 +226,57 @@ class _EngineBoardState extends State<EngineBoard> {
           children: [
             _toolbar(f),
             Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _Kpis(frame: f),
-                    const SizedBox(height: 8),
-                    _PathCard(
-                      path: path,
-                      onSetting: widget.onSetting,
-                      onLink: widget.onLink,
-                    ),
-                    const SizedBox(height: 8),
-                    Expanded(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 8,
-                        children: [
-                          Expanded(
-                            child: _BuffersCard(
-                              frame: f,
-                              window: _window,
-                              onWindow: (w) => _set(() => _window = w),
-                              onSetting: widget.onSetting,
-                            ),
+              child: LayoutBuilder(
+                builder: (context, c) {
+                  final body = Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _Kpis(frame: f),
+                        const SizedBox(height: 8),
+                        _PathCard(
+                          path: path,
+                          onSetting: widget.onSetting,
+                          onLink: widget.onLink,
+                        ),
+                        const SizedBox(height: 8),
+                        Expanded(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: 8,
+                            children: [
+                              Expanded(
+                                child: _BuffersCard(
+                                  frame: f,
+                                  window: _window,
+                                  onWindow: (w) => _set(() => _window = w),
+                                  onSetting: widget.onSetting,
+                                ),
+                              ),
+                              SizedBox(
+                                width: 372,
+                                child: _AnalysisCard(
+                                  frame: f,
+                                  onLink: widget.onLink,
+                                ),
+                              ),
+                            ],
                           ),
-                          SizedBox(
-                            width: 372,
-                            child: _AnalysisCard(
-                              frame: f,
-                              onLink: widget.onLink,
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  );
+                  // A low window: the page scrolls, the cards keep the
+                  // height they need.
+                  final least = MediaQuery.textScalerOf(
+                    context,
+                  ).scale(EngineBoard.minBodyHeight);
+                  if (c.maxHeight >= least) return body;
+                  return SingleChildScrollView(
+                    child: SizedBox(height: least, child: body),
+                  );
+                },
               ),
             ),
           ],
@@ -343,7 +383,7 @@ class _EngineBoardState extends State<EngineBoard> {
   }
 
   String _markdown(_Frame f) {
-    final p = SignalPath.of(f.state, chain: f.chain);
+    final p = SignalPath.of(f.state, chain: f.chain, bypassed: f.bypassed);
     final s = f.state;
     final b = StringBuffer()
       ..writeln('# MPV Studio diagnostics')
@@ -380,7 +420,7 @@ class _EngineBoardState extends State<EngineBoard> {
   }
 
   String _json(_Frame f) {
-    final p = SignalPath.of(f.state, chain: f.chain);
+    final p = SignalPath.of(f.state, chain: f.chain, bypassed: f.bypassed);
     return const JsonEncoder.withIndent('  ').convert({
       'state': EngineFormat.playbackState(f.phase),
       'mpv': f.state.versions.mpvVersion,
@@ -497,7 +537,13 @@ class SignalPath {
       ? 'Lossy source'
       : 'Not bit-perfect: ${causes.join(', ')}';
 
-  factory SignalPath.of(PlayerState s, {List<AudioEffect>? chain}) {
+  /// The path of [s]. [chain] is the user's chain when the engine plays
+  /// a muted copy of it, [bypassed] then: its stages count, none plays.
+  factory SignalPath.of(
+    PlayerState s, {
+    List<AudioEffect>? chain,
+    bool bypassed = false,
+  }) {
     final src = s.file.audioParams;
     final out = s.output.audioOutParams;
     final codec = src.codecName ?? src.codec;
@@ -512,8 +558,10 @@ class SignalPath {
     final size = s.file.fileSize;
     final effects = chain ?? s.settings.audioEffects;
     final shown = effects.where((e) => !isMeterStage(e)).toList();
-    final on = shown.where((e) => e.enabled).length;
-    final (peakHz, peakDb) = chainPeak(chainResponse(shown));
+    final on = bypassed ? 0 : shown.where((e) => e.enabled).length;
+    final (peakHz, peakDb) = chainPeak(
+      chainResponse(bypassed ? const [] : shown),
+    );
     final volume = s.settings.volume;
     final volumeDb = volume <= 0
         ? -120.0
@@ -577,12 +625,17 @@ class SignalPath {
         glyph: Glyphs.effects,
         main: '${_fmt(src.format)} · ${_k(src.sampleRate)} kHz',
         lines: [
-          '${shown.length} ${shown.length == 1 ? 'stage' : 'stages'} · $on on',
+          '${shown.length} ${shown.length == 1 ? 'stage' : 'stages'} · '
+              '${bypassed ? 'bypassed' : '$on on'}',
           peakDb.abs() < 0.05
               ? 'flat response'
               : 'net ${signed(peakDb, 1)} dB @ ${hz(peakHz)}',
         ],
-        quality: on > 0 ? 'Altered · DSP' : 'Untouched',
+        quality: on > 0
+            ? 'Altered · DSP'
+            : bypassed
+            ? 'Bypassed'
+            : 'Untouched',
         grade: on > 0 ? Quality.altered : Quality.exact,
         link: EngineLink.effects,
       ),
@@ -751,7 +804,8 @@ class _PathCard extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           SizedBox(
-            height: 138,
+            // Taller with larger text, so the lines of a step still fit.
+            height: MediaQuery.textScalerOf(context).scale(138),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -962,7 +1016,7 @@ class _Kpis extends StatelessWidget {
         ? Tokens.amber
         : Tokens.red;
     return SizedBox(
-      height: 88,
+      height: MediaQuery.textScalerOf(context).scale(88),
       child: Row(
         spacing: 8,
         children: [

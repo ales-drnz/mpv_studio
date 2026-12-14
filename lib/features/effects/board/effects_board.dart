@@ -118,6 +118,62 @@ class _EffectsBoardState extends State<EffectsBoard> {
 
   /// The chain's name; the dot shows while the chain differs from it.
   String? _name;
+
+  /// The chain as last seen, and its stages' ids, for [_followName].
+  List<AudioEffect> _was = const [];
+  Set<int> _wasIds = const {};
+
+  /// Chains shown before, with the name each had then, the latest last:
+  /// an undo that brings one back brings its name back.
+  final _namesOf = <(List<AudioEffect>, String?)>[];
+
+  /// Keeps [_name] on what the rack plays. An edit keeps it. A chain
+  /// replaced whole (loaded, pasted, an undo) takes the name of the
+  /// saved chain it is, else the name it had when last shown, else
+  /// keeps it when only values changed, else is untitled.
+  void _followName() {
+    final now = rack.chain.effects;
+    if (listEquals(now, _was)) return;
+    final ids = {for (final s in rack.chain.stages) s.id};
+    final was = _was;
+    final replaced =
+        ids.isNotEmpty && _wasIds.isNotEmpty && !ids.any(_wasIds.contains);
+    final reshaped = !_sameFilters(was, now);
+    if (replaced || reshaped) {
+      _namesOf.add((was, _name));
+      if (_namesOf.length > 64) _namesOf.removeAt(0);
+    }
+    _was = now;
+    _wasIds = ids;
+    final match = _matching();
+    // Stages into an empty rack: a saved chain loaded, or the first added.
+    if (was.isEmpty && match != null) {
+      _name = match;
+      return;
+    }
+    if (!replaced) return;
+    if (match != null) {
+      _name = match;
+      return;
+    }
+    final saved = widget.chains?.chains ?? const {};
+    for (final (fx, name) in _namesOf.reversed) {
+      if (listEquals(fx, now)) {
+        _name = name != null && saved.containsKey(name) ? name : null;
+        return;
+      }
+    }
+    if (reshaped) _name = null;
+  }
+
+  static bool _sameFilters(List<AudioEffect> a, List<AudioEffect> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].filter != b[i].filter) return false;
+    }
+    return true;
+  }
+
   bool _naming = false;
   final _nameField = TextEditingController();
   final _nameFocus = FocusNode(debugLabel: 'chain name');
@@ -186,10 +242,14 @@ class _EffectsBoardState extends State<EffectsBoard> {
   @override
   void initState() {
     super.initState();
-    _name = _matching() ?? widget.chains?.chains.keys.lastOrNull;
+    _was = rack.chain.effects;
+    _wasIds = {for (final s in rack.chain.stages) s.id};
+    // A chain that is none of the saved ones is untitled.
+    _name = _matching();
     widget.chains?.addListener(_onLibrary);
     _seen = [for (final s in rack.chain.stages) (s.id, s.effect.filter)];
     rack.addListener(_followIds);
+    rack.addListener(_followName);
     rack.addListener(_shown.follow);
     if (widget.addingAt != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -265,9 +325,15 @@ class _EffectsBoardState extends State<EffectsBoard> {
     }
     if (old.rack != widget.rack) {
       old.rack.removeListener(_followIds);
+      old.rack.removeListener(_followName);
       old.rack.removeListener(_shown.follow);
       _seen = [for (final s in rack.chain.stages) (s.id, s.effect.filter)];
+      _was = rack.chain.effects;
+      _wasIds = {for (final s in rack.chain.stages) s.id};
+      _namesOf.clear();
+      _name = _matching();
       widget.rack.addListener(_followIds);
+      widget.rack.addListener(_followName);
       widget.rack.addListener(_shown.follow);
       _shown.follow();
     }
@@ -280,10 +346,13 @@ class _EffectsBoardState extends State<EffectsBoard> {
     setState(() {});
   }
 
-  /// The saved chain the rack plays now, if any.
+  /// The saved chain the rack plays now, if any: the one named now
+  /// first.
   String? _matching() {
     final now = rack.chain.effects;
-    for (final e in (widget.chains?.chains ?? const {}).entries) {
+    final saved = widget.chains?.chains ?? const {};
+    if (_name case final n? when listEquals(saved[n], now)) return n;
+    for (final e in saved.entries) {
       if (listEquals(e.value, now)) return e.key;
     }
     return null;
@@ -293,6 +362,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
   void dispose() {
     widget.chains?.removeListener(_onLibrary);
     rack.removeListener(_followIds);
+    rack.removeListener(_followName);
     rack.removeListener(_shown.follow);
     for (final (_, l) in _levels.values) {
       l.dispose();
@@ -316,19 +386,35 @@ class _EffectsBoardState extends State<EffectsBoard> {
   void _syncLevels(RackEnvironment? env, int? selected) {
     final stages = rack.chain.stages;
     if (env == null) {
+      // Hidden, or no player: no tap, no meter, no loudness runs.
       for (final (_, l) in _levels.values) {
         l.dispose();
       }
       _levels.clear();
+      _in?.dispose();
+      _in = null;
+      _inKey = null;
+      _out?.dispose();
+      _out = null;
+      _outOf = null;
+      _loudnessSub?.cancel();
+      _loudnessSub = null;
+      _loudnessOf = null;
       return;
     }
     final wanted = <int, Object>{};
-    var budget = rack.maxTappedStages;
-    for (final s in stages) {
-      final f = s.effect.filter;
-      if (f == null || !s.effect.enabled || isMeterStage(s.effect)) continue;
-      if (rack.bypass || budget <= 0) break;
-      budget--;
+    bool tappable(RackStage s) =>
+        s.effect.filter != null && s.effect.enabled && !isMeterStage(s.effect);
+    // The stage selected gets its meters first, wherever it is; the
+    // others in chain order while taps are left.
+    final picked = rack.bypass
+        ? const <RackStage>[]
+        : [
+            ...stages.where((s) => s.id == selected && tappable(s)),
+            ...stages.where((s) => s.id != selected && tappable(s)),
+          ].take(rack.maxTappedStages);
+    for (final s in picked) {
+      final f = s.effect.filter!;
       final both = s.id == selected || s.effect is AcompressorEffect;
       wanted[s.id] = (
         f,
@@ -363,11 +449,18 @@ class _EffectsBoardState extends State<EffectsBoard> {
         ),
       );
     }
-    // The chain's input: before its first stage.
-    final first = stages
-        .where((s) => s.effect.filter != null)
-        .map((s) => (s.effect.filter!, env.taps))
-        .firstOrNull;
+    // The chain's input: before its first stage that plays (a stage
+    // switched off emits nothing). With none, bypassed or not, the
+    // output is the input, and the bridge reads it there.
+    final playing = rack.engineChain;
+    final at = playing.indexWhere((e) => e.enabled && e.filter != null);
+    final first = at < 0
+        ? null
+        : (
+            playing[at].filter!,
+            rack.chain.tapInstance(stages[at].id) ?? 0,
+            env.taps,
+          );
     if (first != _inKey) {
       _in?.dispose();
       _in = first == null
@@ -375,7 +468,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
           : StageLevels(
               taps: env.taps,
               filter: first.$1,
-              instance: 0,
+              instance: first.$2,
               sides: const {TapSide.pre},
             );
       _inKey = first;
@@ -462,6 +555,9 @@ class _EffectsBoardState extends State<EffectsBoard> {
     library
       ..delete(old)
       ..save(name, saved);
+    for (var i = 0; i < _namesOf.length; i++) {
+      if (_namesOf[i].$2 == old) _namesOf[i] = (_namesOf[i].$1, name);
+    }
     setState(() {
       _name = name;
       _naming = false;
@@ -539,10 +635,18 @@ class _EffectsBoardState extends State<EffectsBoard> {
         if (chain == null) {
           _say('The clipboard holds no chain');
         } else {
+          final before = rack.chain.effects;
           rack.replaceAll(chain);
+          final after = rack.chain.effects;
           _say(
             'Pasted a chain of ${chain.length}',
-            onUndo: widget.history.undo,
+            // Only while the paste is still what plays: Ctrl+Z may have
+            // taken it back, or later changes are not the toast's.
+            onUndo: () {
+              if (listEquals(rack.chain.effects, after)) {
+                rack.replaceAll(before);
+              }
+            },
           );
         }
       case 'meter':
@@ -566,6 +670,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
   void _move(int from, int to) {
     final s = rack.chain.stages[from];
     rack.move(from, to);
+    final after = rack.chain.effects;
     final shown = rack.chain.stages
         .where((x) => !isMeterStage(x.effect))
         .toList();
@@ -574,7 +679,13 @@ class _EffectsBoardState extends State<EffectsBoard> {
       isMeterStage(s.effect)
           ? 'Moved the meter tap'
           : 'Moved ${stageTitle(s.effect)} to ${place.toString().padLeft(2, '0')}',
-      onUndo: widget.history.undo,
+      // Back where it was, only while the chain is as the move left it.
+      onUndo: () {
+        final at = rack.chain.indexOf(s.id);
+        if (at >= 0 && listEquals(rack.chain.effects, after)) {
+          rack.move(at, from);
+        }
+      },
     );
   }
 
@@ -601,7 +712,10 @@ class _EffectsBoardState extends State<EffectsBoard> {
 
   @override
   Widget build(BuildContext context) {
-    final env = RackEnvironment.maybeOf(context);
+    // Kept alive behind another section: no taps run for a page unseen.
+    final env = Visibility.of(context)
+        ? RackEnvironment.maybeOf(context)
+        : null;
     return ListenableBuilder(
       listenable: Listenable.merge([rack, widget.history]),
       builder: (context, _) {
@@ -724,7 +838,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
             dirty: dirty || (_name == null && stages.isNotEmpty),
             bridge: () => MeterBridge(
               levels: Listenable.merge([?out, ?input]),
-              input: input?.pre,
+              input: input?.pre ?? out?.side,
               output: out?.side,
               reading: _shown,
               tap: rack.meterOn ? _tap() : null,
@@ -740,7 +854,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
         }
         final bridge = MeterBridge(
           levels: Listenable.merge([?out, ?input]),
-          input: input?.pre,
+          input: input?.pre ?? out?.side,
           output: out?.side,
           reading: _shown,
           tap: rack.meterOn ? _tap() : null,

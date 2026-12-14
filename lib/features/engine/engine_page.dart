@@ -32,30 +32,32 @@ class EnginePage extends StatelessWidget {
     if (!Visibility.of(context)) return const SizedBox.shrink();
     final player = PlayerScope.of(context);
     final rack = PlayerScope.rackOf(context);
-    final layout = context.layout;
-    // The design board's page on a desktop: wide and with a pointer.
-    if (TransportPresence.of(context) &&
-        layout.isPointer &&
-        !layout.width.below(WidthClass.expanded)) {
-      void go(Section s) =>
-          StatefulNavigationShell.maybeOf(context)?.goBranch(s.index);
-      return EngineBoard(
-        player: player,
-        session: PlayerScope.engineSessionOf(context),
-        chain: () => rack.chain.effects,
-        onSetting: (id) {
-          SettingsFocus.requested.value = id;
-          go(Section.settings);
-        },
-        onLink: (l) => go(switch (l) {
-          EngineLink.library => Section.stream,
-          EngineLink.effects => Section.effects,
-          EngineLink.console => Section.console,
-        }),
-        onSay: (m) => StatusNotesScope.read(context)?.show(m),
-      );
-    }
-    return EnginePanel(player: player, rack: rack);
+    // The design board's page on a desktop with room for it.
+    return LayoutBuilder(
+      builder: (context, c) {
+        if (!EngineBoard.fits(context, c.maxWidth)) {
+          return EnginePanel(player: player, rack: rack);
+        }
+        void go(Section s) =>
+            StatefulNavigationShell.maybeOf(context)?.goBranch(s.index);
+        return EngineBoard(
+          player: player,
+          session: PlayerScope.engineSessionOf(context),
+          chain: () => rack.chain.effects,
+          bypassed: () => rack.bypass,
+          onSetting: (id) {
+            SettingsFocus.requested.value = id;
+            go(Section.settings);
+          },
+          onLink: (l) => go(switch (l) {
+            EngineLink.library => Section.stream,
+            EngineLink.effects => Section.effects,
+            EngineLink.console => Section.console,
+          }),
+          onSay: (m) => StatusNotesScope.read(context)?.show(m),
+        );
+      },
+    );
   }
 }
 

@@ -57,6 +57,18 @@ void main() {
       expect(p.nodes[4].main, '48 → 44.1 kHz');
     });
 
+    test('a bypassed chain counts its stages and alters nothing', () {
+      final p = SignalPath.of(
+        playing,
+        chain: const [BassEffect(gain: 3), LoudnormEffect()],
+        bypassed: true,
+      );
+      expect(p.verdict, 'Bit-perfect');
+      expect(p.nodes[2].quality, 'Bypassed');
+      expect(p.nodes[2].grade, Quality.exact);
+      expect(p.nodes[2].lines.first, '2 stages · bypassed');
+    });
+
     test('a lossy source is red', () {
       final s = playing.copyWith(
         file: const FileState(
@@ -114,9 +126,11 @@ void main() {
     late EngineSession session;
     late List<String> said, opened;
     var chain = <AudioEffect>[];
+    var bypass = false;
 
     Future<void> pump(WidgetTester tester) async {
       chain = [];
+      bypass = false;
       player = FakePlayer(playing);
       session = EngineSession(
         player,
@@ -135,6 +149,7 @@ void main() {
             onSetting: opened.add,
             onLink: (l) => opened.add(l.name),
             chain: () => chain,
+            bypassed: () => bypass,
           ),
         ),
         size: const Size(1440, 900),
@@ -209,6 +224,39 @@ void main() {
       expect(copied, startsWith('# MPV Studio diagnostics'));
       expect(copied, contains('Bit-perfect'));
       expect(said.single, startsWith('Diagnostics copied · Markdown · '));
+      await end(tester);
+    });
+
+    testWidgets('the rack bypassed: the path and the copy say so', (
+      tester,
+    ) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await pump(tester);
+      chain = [const BassEffect(gain: 3)];
+      bypass = true;
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.textContaining('Not bit-perfect'), findsNothing);
+      expect(find.text('Bypassed'), findsWidgets);
+      await tester.tap(find.bySemanticsLabel('Copy diagnostics'));
+      await tester.pump();
+      expect(copied, contains('Bit-perfect'));
+      expect(copied, contains('1 stage · bypassed'));
+      expect(copied, isNot(contains('DSP')));
       await end(tester);
     });
 

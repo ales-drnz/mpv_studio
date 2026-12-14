@@ -7,7 +7,9 @@ import 'package:mpv_studio/features/console/console_page.dart';
 import 'package:mpv_studio/features/effects/effects_page.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
 import 'package:mpv_studio/features/effects/rack_environment.dart';
+import 'package:mpv_studio/features/engine/engine_board.dart';
 import 'package:mpv_studio/features/engine/engine_page.dart';
+import 'package:mpv_studio/features/engine/engine_session.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
 import 'package:mpv_studio/features/queue/queue_page.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
@@ -242,6 +244,40 @@ void main() {
           ),
         );
         check(tester, 'engine');
+      });
+
+      // The design board's page, where the app shows it (EnginePage).
+      testWidgets('Engine board', (tester) async {
+        final player = playingTrack();
+        final session = EngineSession(
+          player,
+          interval: const Duration(hours: 1),
+          cpu: () => null,
+        );
+        var shown = false;
+        await pumpPage(
+          tester,
+          at,
+          Section.engine,
+          Scaffold(
+            body: LayoutBuilder(
+              builder: (context, c) {
+                shown = EngineBoard.fits(context, c.maxWidth);
+                return shown
+                    ? EngineBoard(
+                        player: player,
+                        session: session,
+                        chain: () => const [BassEffect(gain: 4)],
+                      )
+                    : const SizedBox.shrink();
+              },
+            ),
+          ),
+          player: player,
+        );
+        check(tester, 'engine board');
+        expect(find.byType(EngineBoard), shown ? findsOneWidget : findsNothing);
+        session.dispose();
       });
 
       testWidgets('Settings: every group', (tester) async {

@@ -65,8 +65,8 @@ List<StudioMenuItem<StageAction>> stageMenuItems(RackController rack, int id) {
   ];
 }
 
-/// Opens the menu of stage [id] at [position] (a context menu on pointer,
-/// a bottom sheet on touch) and returns the action picked.
+/// Opens the menu of stage [id] at [position], a popup anchored there,
+/// and returns the action picked.
 Future<StageAction?> showStageMenu(
   BuildContext context,
   RackController rack,

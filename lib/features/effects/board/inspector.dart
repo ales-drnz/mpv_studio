@@ -666,7 +666,7 @@ class _StageInspectorState extends State<StageInspector> {
           widget.onChange(
             set(
               nf.clamp(fp.min, fp.max).roundToDouble(),
-              (ng * 10).round() / 10,
+              ((ng * 10).round() / 10).clamp(gp.min, gp.max),
             ),
             live: true,
           );
@@ -678,7 +678,6 @@ class _StageInspectorState extends State<StageInspector> {
         },
       ),
     );
-    assert(gp.name == 'gain');
     return l == null
         ? graph()
         : ListenableBuilder(listenable: l, builder: (context, _) => graph());
@@ -994,7 +993,6 @@ class _ParamCell extends StatelessWidget {
     switch (p) {
       case DoubleParam d:
         final at = paramAt(d, e, d.get(e));
-        final shownZero = paramView(d, e).show(d.def);
         final (lo, hi, _) = paramRange(d, e);
         final bipolar = lo < 0 && hi > 0 && p.name == 'gain';
         value = EditableValue(
@@ -1015,7 +1013,6 @@ class _ParamCell extends StatelessWidget {
             onEnd();
           },
         );
-        assert(shownZero.isFinite);
         below = FxTrack(
           label: label,
           value: at,

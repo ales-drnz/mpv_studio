@@ -126,6 +126,10 @@ class _SignalChainViewState extends State<SignalChainView> {
   /// parameter changes (a slider dragged) is one entry.
   final _history = UndoStack(limit: 200);
   late List<AudioEffect> _last;
+
+  /// The stages' ids as last seen: a move keeps the effects but not
+  /// their order of ids, and is a step of its own.
+  List<int> _lastIds = const [];
   Timer? _seal;
   bool _replaying = false;
 
@@ -134,12 +138,21 @@ class _SignalChainViewState extends State<SignalChainView> {
 
   void _onRack() {
     final now = rack.chain.effects;
-    if (listEquals(now, _last)) return;
+    final ids = [for (final s in rack.chain.stages) s.id];
+    if (listEquals(now, _last)) {
+      _lastIds = ids;
+      return;
+    }
     final before = _last;
+    final idsBefore = _lastIds;
     _last = now;
+    _lastIds = ids;
     if (_replaying) return;
+    // Values changed in the same stages: a run of them is one step. A
+    // move, even of two stages alike, is not.
     final sameStages =
         before.length == now.length &&
+        listEquals(ids, idsBefore) &&
         [for (var i = 0; i < now.length; i++) before[i].filter == now[i].filter]
             .every((same) => same);
     _history.push(
@@ -179,6 +192,7 @@ class _SignalChainViewState extends State<SignalChainView> {
       _replaying = false;
     }
     _last = rack.chain.effects;
+    _lastIds = [for (final s in rack.chain.stages) s.id];
   }
 
   @override
@@ -188,6 +202,7 @@ class _SignalChainViewState extends State<SignalChainView> {
       oldWidget.rack.removeListener(_onRack);
       rack.addListener(_onRack);
       _last = rack.chain.effects;
+      _lastIds = [for (final s in rack.chain.stages) s.id];
       _history.clear();
     }
   }
@@ -204,6 +219,7 @@ class _SignalChainViewState extends State<SignalChainView> {
   void initState() {
     super.initState();
     _last = rack.chain.effects;
+    _lastIds = [for (final s in rack.chain.stages) s.id];
     rack.addListener(_onRack);
     // Back on the page with a stage left open: show its controls, as when
     // it was opened.
@@ -299,10 +315,19 @@ class _SignalChainViewState extends State<SignalChainView> {
         _add(index: i + 1);
       case StageAction.remove:
         if (_board) {
+          final open = rack.isExpanded(id);
           rack.remove(id);
-          StatusNotesScope.read(
-            context,
-          )?.show('Removed ${stageTitle(stage.effect)}', onUndo: _history.undo);
+          final after = rack.chain.effects;
+          StatusNotesScope.read(context)?.show(
+            'Removed ${stageTitle(stage.effect)}',
+            // As removeStage: back only while the chain is as the removal
+            // left it, not whatever change came last.
+            onUndo: () {
+              if (listEquals(rack.chain.effects, after)) {
+                rack.putBack(stage.effect, i, open: open);
+              }
+            },
+          );
         } else {
           removeStage(context, rack, id);
         }
