@@ -52,46 +52,6 @@ class EngineCard extends StatelessWidget {
   }
 }
 
-/// A small status light with its label: lit in [color] (green by
-/// default) when [on].
-class Spy extends StatelessWidget {
-  final String label;
-  final bool on;
-  final Color? color;
-
-  const Spy({super.key, required this.label, required this.on, this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    final lit = color ?? Tokens.green;
-    return Semantics(
-      label: '$label ${on ? 'on' : 'off'}',
-      excludeSemantics: true,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AnimatedContainer(
-            duration: Tokens.motion(context, Tokens.motionShort),
-            width: 8,
-            height: 8,
-            decoration: ShapeDecoration(
-              shape: const CircleBorder(),
-              color: on ? lit : Tokens.trackOff,
-            ),
-          ),
-          const SizedBox(width: Tokens.s8),
-          Text(
-            label,
-            style: Tokens.numeric.copyWith(
-              color: on ? Tokens.fg : Tokens.fgFaint,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// A pill naming a state: [color] at 12% with the colour as text, or a
 /// quiet tonal pill when not [strong]. Always lower case in mono, like
 /// the mpv values it sits among ("idle", "progressive"), whatever case

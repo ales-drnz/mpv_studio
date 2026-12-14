@@ -158,9 +158,6 @@ class Tokens {
   /// Navigation and primary icons.
   static const double iconLg = 24;
 
-  /// The transport: skip and seek around the play button.
-  static const double iconXl = 28;
-
   // ---- Motion -----------------------------------------------------
   // Three durations. Pass them through [motion], which drops them to zero
   // when the platform asks for reduced motion.

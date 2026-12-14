@@ -40,7 +40,7 @@ Future<T?> showStudioMenu<T>(
   String? title,
 }) {
   final layout = context.layout;
-  // On the root navigator, as the sheets were: its barrier covers the
+  // On the root navigator: its barrier covers the
   // whole window, the mini-player and the tab bar too, so a tap there
   // closes the menu instead of switching section under it.
   final overlay =

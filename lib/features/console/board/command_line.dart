@@ -7,10 +7,6 @@ import '../../../ui/widgets/focus_ring.dart';
 import '../command_catalog.dart';
 import '../completion_engine.dart';
 
-/// The space the command bar takes under the log: its padding, the field
-/// and the signature line.
-const double kCommandBarHeight = 10 + 44 + 6 + 16 + 14;
-
 TextStyle get _fieldStyle => TextStyle(
   fontFamily: Tokens.mono,
   fontSize: 14,

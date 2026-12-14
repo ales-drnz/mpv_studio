@@ -40,7 +40,7 @@ enum RackMode {
         )) {
       return split;
     }
-    if (layout.prefersSheets || layout.isShort) return detail;
+    if (layout.prefersFullPages || layout.isShort) return detail;
     // A wide but low pointer window: one stage at a time beats an editor
     // squeezed under the chain.
     if (low && width >= listWidth + minDetailWidth) return detail;

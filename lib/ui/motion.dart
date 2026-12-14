@@ -94,26 +94,6 @@ enum StudioDensity {
     StudioDensity.compact => 36,
   };
 
-  /// The height of a page or panel toolbar at this density.
-  double toolbarHeight({required bool touch}) =>
-      _effective(touch) == StudioDensity.comfortable ? 64 : 56;
-
   StudioDensity _effective(bool touch) =>
       touch && this == StudioDensity.compact ? StudioDensity.standard : this;
-}
-
-/// Hands a [StudioDensity] down the tree; [of] reads
-/// [StudioDensity.standard] where none is set.
-class DensityScope extends InheritedWidget {
-  const DensityScope({super.key, required this.density, required super.child});
-
-  final StudioDensity density;
-
-  static StudioDensity of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<DensityScope>()?.density ??
-      StudioDensity.standard;
-
-  @override
-  bool updateShouldNotify(DensityScope oldWidget) =>
-      density != oldWidget.density;
 }

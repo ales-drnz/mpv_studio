@@ -42,16 +42,8 @@ abstract final class Breakpoints {
   /// The maximum width of a page in three columns.
   static const double full = 2200;
 
-  /// The width of a report dialog (Track info, the stage catalog): its
-  /// sections stand side by side where a form dialog stays narrow.
-  static const double report = 1100;
-
   /// The narrowest column of cards worth a second column beside it.
   static const double cardColumn = 520;
-
-  /// The width of a dialog, an info sheet on a wide window, a centred
-  /// empty state card.
-  static const double dialog = 560;
 
   /// The width of a form: a sign-in card, a short settings form.
   static const double form = 440;
@@ -104,10 +96,10 @@ enum HeightClass {
 }
 
 /// How the user points: fingers or a mouse. Drives tap target sizes,
-/// density, hover affordances, and whether menus open as context menus or
-/// bottom sheets.
+/// density, hover affordances, and whether menus open at the pointer or
+/// under the widget.
 enum InputMode {
-  /// Fingers: 48 dp targets, bottom sheets, long press.
+  /// Fingers: 48 dp targets, long press.
   touch,
 
   /// Mouse and trackpad: denser controls, hover, right-click menus,

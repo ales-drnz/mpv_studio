@@ -2,10 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../tokens.dart';
 
-/// The single transition shape used across the app's navigation: a gentle
-/// fade plus a short horizontal slide. Shared by [SectionSwitcher] (an
-/// in-page list to detail swap, as in `TwoPane`) and [fadeSlidePageRoute]
-/// (pushed full-page routes), so every navigation reads the same.
+/// The transition shape of the in-page navigation: a gentle fade plus a
+/// short horizontal slide, used by [SectionSwitcher] (a list to detail
+/// swap, as in `TwoPane`).
 const Duration kNavTransition = Tokens.motionMedium;
 const Offset kNavSlideOffset = Offset(0.04, 0);
 
@@ -19,25 +18,6 @@ Widget _navTransition(Animation<double> animation, Widget child) {
       ).animate(animation),
       child: child,
     ),
-  );
-}
-
-/// A pushed full-page route (over the shell) using the shared fade and
-/// slide, so a push matches the in-page transitions.
-Route<T> fadeSlidePageRoute<T>(Widget page) {
-  return PageRouteBuilder<T>(
-    transitionDuration: kNavTransition,
-    reverseTransitionDuration: Tokens.motionShort,
-    pageBuilder: (context, animation, secondary) => page,
-    // A route's duration is fixed before it has a context: with reduced
-    // motion the page shows at once and the route only waits it out.
-    transitionsBuilder: (context, animation, secondary, child) =>
-        MediaQuery.disableAnimationsOf(context)
-        ? child
-        : _navTransition(
-            CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
-            child,
-          ),
   );
 }
 

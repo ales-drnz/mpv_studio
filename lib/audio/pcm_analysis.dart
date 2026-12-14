@@ -14,9 +14,6 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 double amplitudeToDb(double amp, {double floorDb = -120}) =>
     amp <= 1e-9 ? floorDb : 20 * (math.log(amp) / math.ln10);
 
-/// dBFS → linear amplitude. The inverse of [amplitudeToDb].
-double dbToAmplitude(double db) => math.pow(10, db / 20).toDouble();
-
 /// Largest absolute sample (0..1) across every channel of [f].
 double framePeak(PcmFrame f) {
   var peak = 0.0;

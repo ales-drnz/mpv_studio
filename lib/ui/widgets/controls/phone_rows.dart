@@ -38,16 +38,6 @@ class PhoneSegment extends InheritedWidget {
   static PhoneSegment? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<PhoneSegment>();
 
-  /// The row's outline: 20 on the list's outside, 6 between rows.
-  static ShapeBorder shapeOf(BuildContext context) {
-    final s = maybeOf(context);
-    final top = Radius.circular(s?.first ?? true ? 20 : 6);
-    final bottom = Radius.circular(s?.last ?? true ? 20 : 6);
-    return RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: top, bottom: bottom),
-    );
-  }
-
   @override
   bool updateShouldNotify(PhoneSegment old) =>
       old.first != first || old.last != last;

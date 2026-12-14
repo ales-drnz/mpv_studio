@@ -34,9 +34,9 @@ void main() {
     );
     expect(at(360, 780, InputMode.touch).minTap, 48);
     expect(at(1440, 900, InputMode.pointer).minTap, 40);
-    expect(at(1440, 900, InputMode.pointer).prefersSheets, isFalse);
-    expect(at(1440, 900, InputMode.touch).prefersSheets, isTrue);
-    expect(at(500, 900, InputMode.pointer).prefersSheets, isTrue);
+    expect(at(1440, 900, InputMode.pointer).prefersFullPages, isFalse);
+    expect(at(1440, 900, InputMode.touch).prefersFullPages, isTrue);
+    expect(at(500, 900, InputMode.pointer).prefersFullPages, isTrue);
   });
 
   test('grid columns follow the width', () {

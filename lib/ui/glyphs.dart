@@ -267,10 +267,6 @@ abstract final class Glyphs {
     GlyphRect(3.0, 4.0, 18.0, 16.0, r: 3.0),
     GlyphPath('M15 4v16'),
   ]);
-  static const info = Glyph([
-    GlyphCircle(12.0, 12.0, 9.0),
-    GlyphPath('M12 11v5.5M12 7.6v.1'),
-  ]);
   static const chapters = Glyph([
     GlyphPath('M4 6h3M4 12h3M4 18h3M10 6h10M10 12h10M10 18h10'),
   ]);
@@ -357,10 +353,6 @@ abstract final class Glyphs {
       'M4 7h16M9.5 7V4.5h5V7M6.2 7l.9 12.2A2 2 0 0 0 9.1 21h5.8a2 2 0 0 0 2-1.8L17.8 7M10 11v6M14 11v6',
     ),
   ]);
-  static const keyboard = Glyph([
-    GlyphRect(2.5, 6.0, 19.0, 12.0, r: 2.5),
-    GlyphPath('M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7.5 14h9'),
-  ]);
   static const back = Glyph([GlyphPath('M20 12H5M11 18l-6-6 6-6')]);
   static const copy = Glyph([
     GlyphRect(8.5, 8.5, 12.0, 12.0, r: 2.5),
@@ -379,18 +371,12 @@ abstract final class Glyphs {
       'M9 20.5H6A2.5 2.5 0 0 1 3.5 18V6A2.5 2.5 0 0 1 6 3.5h3M15.5 16.5L20 12l-4.5-4.5M20 12H9',
     ),
   ]);
-  static const arrowUpRight = Glyph([GlyphPath('M7 17L17 7M8.5 7H17v8.5')]);
   static const globe = Glyph([
     GlyphCircle(12.0, 12.0, 9.0),
     GlyphPath('M3 12h18M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18'),
   ]);
   static const wave = Glyph([
     GlyphPath('M3 12h1.5M7 8v8M10.5 4.5v15M14 9v6M17.5 6.5v11M21 11v2'),
-  ]);
-  static const note = Glyph([
-    GlyphPath('M9 18V5.5l11-2V16'),
-    GlyphCircle(6.5, 18.0, 2.5),
-    GlyphCircle(17.5, 16.0, 2.5),
   ]);
   static const speed = Glyph([
     GlyphPath('M12 14.5l4.5-4.5'),
@@ -411,24 +397,10 @@ abstract final class Glyphs {
     GlyphCircle(12.0, 12.0, 8.5),
     GlyphPath('M12 3.5a8.5 8.5 0 0 1 0 17z', fill: true),
   ]);
-  static const command = Glyph([
-    GlyphPath(
-      'M9 6.5A2.5 2.5 0 1 0 6.5 9H17.5A2.5 2.5 0 1 0 15 6.5v11A2.5 2.5 0 1 0 17.5 15h-11A2.5 2.5 0 1 0 9 17.5z',
-    ),
-  ]);
   static const prompt = Glyph([GlyphPath('M5 7l5 5-5 5M12 18h7')]);
   static const clock = Glyph([
     GlyphCircle(12.0, 12.0, 9.0),
     GlyphPath('M12 7v5l3 2'),
-  ]);
-  static const user = Glyph([
-    GlyphCircle(12.0, 8.0, 4.0),
-    GlyphPath('M4.5 20.5a7.5 7.5 0 0 1 15 0'),
-  ]);
-  static const star = Glyph([
-    GlyphPath(
-      'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z',
-    ),
   ]);
   static const filter = Glyph([GlyphPath('M3.5 5h17l-6.5 7.5V19l-4 2v-8.5z')]);
   static const loop = Glyph([
@@ -437,39 +409,10 @@ abstract final class Glyphs {
     GlyphPath('M7 21.5l-3-3 3-3'),
     GlyphPath('M20 12.5v2a4 4 0 0 1-4 4H4'),
   ]);
-  static const abLoop = Glyph([
-    GlyphPath('M3 18l3.2-11h1.6L11 18M4.2 14h5.6'),
-    GlyphPath('M14 7h4a2.5 2.5 0 0 1 0 5h-4zM14 12h4.5a3 3 0 0 1 0 6H14z'),
-  ]);
   static const eq = Glyph([
     GlyphRect(4.0, 10.0, 3.2, 10.0, r: 1.0, fill: true),
     GlyphRect(10.4, 4.0, 3.2, 16.0, r: 1.0, fill: true),
     GlyphRect(16.8, 13.0, 3.2, 7.0, r: 1.0, fill: true),
-  ]);
-  static const bell = Glyph([
-    GlyphPath('M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z'),
-    GlyphPath('M10 20.5a2 2 0 0 0 4 0'),
-  ]);
-  static const pin = Glyph([
-    GlyphPath('M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z'),
-    GlyphCircle(12.0, 10.0, 2.3),
-  ]);
-  static const battery = Glyph([
-    GlyphRect(2.5, 7.0, 17.0, 10.0, r: 2.5),
-    GlyphRect(4.5, 9.0, 11.0, 6.0, r: 1.0, fill: true),
-    GlyphPath('M21.5 10.5v3'),
-  ]);
-  static const signal = Glyph([
-    GlyphPath(
-      'M3 19h3v-4H3zM8.5 19h3v-8h-3zM14 19h3V7h-3zM19.5 19h2.5V3h-2.5z',
-      fill: true,
-    ),
-  ]);
-  static const wifi = Glyph([
-    GlyphPath(
-      'M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.5 16a5 5 0 0 1 7 0',
-    ),
-    GlyphCircle(12.0, 19.2, 1.3, fill: true),
   ]);
   static const tune = Glyph([
     GlyphPath('M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1'),
@@ -477,14 +420,9 @@ abstract final class Glyphs {
     GlyphCircle(9.0, 12.0, 2.0),
     GlyphCircle(17.0, 18.0, 2.0),
   ]);
-  static const expand = Glyph([GlyphPath('M6 9l6 6 6-6')]);
   static const hd = Glyph([
     GlyphRect(3.0, 5.5, 18.0, 13.0, r: 3.0),
     GlyphPath('M7 9.5v5M7 12h3.2M10.2 9.5v5M13.8 9.5v5h1.4a2.5 2.5 0 0 0 0-5z'),
-  ]);
-  static const auto = Glyph([
-    GlyphCircle(12.0, 12.0, 8.5),
-    GlyphPath('M12 3.5a8.5 8.5 0 0 1 0 17z', fill: true),
   ]);
   static const range = Glyph([
     GlyphPath('M8 4H5v16h3M16 4h3v16h-3'),
@@ -515,9 +453,6 @@ abstract final class Glyphs {
   static const bypass = Glyph([
     GlyphPath('M2 15h5l3-6h4l3 6h5'),
     GlyphPath('M7 15h2M12 15h2'),
-  ]);
-  static const edit = Glyph([
-    GlyphPath('M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'),
   ]);
   static const reset = Glyph([
     GlyphPath('M3 12a9 9 0 1 0 3-6.7L3 8'),
@@ -710,9 +645,6 @@ abstract final class Glyphs {
       'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z',
     ),
     GlyphCircle(12.0, 12.0, 3.0),
-  ]);
-  static const wrapLines = Glyph([
-    GlyphPath('M4 6h16M4 12h13a3 3 0 0 1 0 6h-4M15 16l-2 2 2 2M4 18h5'),
   ]);
   static const external = Glyph([
     GlyphPath(
