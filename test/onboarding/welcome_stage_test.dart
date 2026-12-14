@@ -250,6 +250,9 @@ void main() {
       );
       // Not the Library: no note on what it holds.
       expect(find.textContaining('Your library is empty'), findsNothing);
+      // A tablet's files are on the device, not a phone.
+      expect(find.text('From this device'), findsOneWidget);
+      expect(find.text('From this phone'), findsNothing);
       // In the middle of the page, as much room above it as below.
       final page = tester.getRect(find.byType(PhoneWelcome));
       final top = tester.getTopLeft(find.text('Welcome to MPV Studio')).dy;

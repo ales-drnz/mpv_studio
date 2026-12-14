@@ -49,6 +49,14 @@ void main() {
     }
   });
 
+  test('two slightly smaller covers rather than one stretched', () {
+    // Beside an open album at 1024 the grid is 348 wide: two of 166, not
+    // one cover 348 wide.
+    expect(FillingGrid.tileFor(348), 166);
+    // Too narrow for two of 85 % of the tile: one column still.
+    expect(FillingGrid.tileFor(280), 280);
+  });
+
   testWidgets('a narrow header gives way instead of overflowing', (
     tester,
   ) async {

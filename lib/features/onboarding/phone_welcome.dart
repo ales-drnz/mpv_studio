@@ -140,7 +140,10 @@ class PhoneWelcome extends StatelessWidget {
                               primary: true,
                               glyph: Glyphs.audioFile,
                               title: 'Open audio files',
-                              line: 'From this phone',
+                              // A tablet is not a phone.
+                              line: context.layout.isCompact
+                                  ? 'From this phone'
+                                  : 'From this device',
                               onTap: onOpenFiles,
                             ),
                             _PhoneWay(

@@ -10,6 +10,7 @@ import '../features/now_playing/track_identity.dart';
 import '../features/queue/queue_details.dart' hide tagOf;
 import '../ui/glyphs.dart';
 import '../ui/tokens.dart';
+import '../ui/widgets/empty_state.dart';
 import '../ui/widgets/focus_ring.dart';
 import '../ui/widgets/tonal_cover.dart';
 import '../util/duration_format.dart';
@@ -300,9 +301,28 @@ class DockInfoState extends State<DockInfo> {
         ),
       );
     }
+    final all = cards();
+    // Nothing playing: no rows of dashes for a track that is not there,
+    // a note instead, and the output, which is there.
+    if (widget.player.state.playback.playlist.current == null) {
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        children: [
+          const EmptyState(
+            icon: Icons.info_outline_rounded,
+            title: 'Nothing playing',
+            message: 'The source, loudness and stream of a track show here.',
+            compact: true,
+            scrolls: false,
+          ),
+          for (final c in all)
+            if (c.title == 'Output') InfoCardView(c),
+        ],
+      );
+    }
     return ListView(
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-      children: [for (final c in cards()) InfoCardView(c)],
+      children: [for (final c in all) InfoCardView(c)],
     );
   }
 

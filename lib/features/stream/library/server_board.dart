@@ -1648,14 +1648,21 @@ class FillingGrid extends StatelessWidget {
   /// A phone's columns are 12 apart, its rows 16.
   static const double phoneGap = 12;
 
+  /// How far under [min] a tile may go so the grid is not one column: a
+  /// lone cover would stretch to the whole width (348 beside an open
+  /// album at 1024), two a little smaller still read as a grid.
+  static const double pairShrink = 0.85;
+
   /// The width of a tile in a grid [width] wide, at least [min] wide and
-  /// [gap] apart.
+  /// [gap] apart; two columns of at least [pairShrink] × [min] rather than
+  /// one.
   static double tileFor(
     double width, {
     double min = AlbumTile.size,
     double gap = gap,
   }) {
-    final columns = ((width + gap) / (min + gap)).floor().clamp(1, 1 << 20);
+    var columns = ((width + gap) / (min + gap)).floor().clamp(1, 1 << 20);
+    if (columns == 1 && width >= 2 * min * pairShrink + gap) columns = 2;
     return (width - gap * (columns - 1)) / columns;
   }
 

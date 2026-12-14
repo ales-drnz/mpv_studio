@@ -236,6 +236,30 @@ void main() {
     expect(copied, contains('Output  resampled'));
   });
 
+  testWidgets('with nothing playing the panel says so, no rows of dashes', (
+    tester,
+  ) async {
+    final player = FakePlayer(
+      const PlayerState(
+        output: OutputState(
+          currentAo: 'pipewire',
+          audioDevice: Device(name: 'pipewire', description: 'Built-in Audio'),
+        ),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.of(Palette.dark),
+        home: Scaffold(body: DockInfo(player: player)),
+      ),
+    );
+    expect(find.text('Nothing playing'), findsOneWidget);
+    expect(find.text('Source'), findsNothing);
+    expect(find.text('Loudness'), findsNothing);
+    // The output is there with or without a track.
+    expect(find.text('Output'), findsOneWidget);
+  });
+
   test('a file is direct; a server says whether it transcodes', () {
     expect(deliveryOf(const Media('/music/a.flac')), Delivery.direct);
     expect(deliveryOf(const Media('smb://nas/a.flac')), Delivery.direct);
