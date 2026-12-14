@@ -212,6 +212,52 @@ void main() {
     await end(tester);
   });
 
+  testWidgets('a row tapped after the oldest lines go selects its own', (
+    tester,
+  ) async {
+    await pump(tester);
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    void say(int n) => player.log.add(
+      MpvLogEntry(prefix: 'demux', level: LogLevel.info, text: 'line $n'),
+    );
+    // The log full, its rows built, then two more lines: the two oldest
+    // go, and every row in view moves up two places.
+    for (var n = 0; n < 2000; n++) {
+      say(n);
+    }
+    // Until the log has followed to its end.
+    for (var k = 0; k < 6; k++) {
+      await tester.pump();
+    }
+    say(2000);
+    say(2001);
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.text('line 1990'));
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(copied, endsWith('[demux] line 1990'));
+    await end(tester);
+  });
+
   testWidgets('the Reference follows the caret and links to Settings', (
     tester,
   ) async {

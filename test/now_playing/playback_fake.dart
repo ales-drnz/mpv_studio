@@ -18,6 +18,9 @@ class PlaybackFake extends FakePlayer {
   /// The spectrum frame the fft stream hands over, or none.
   FftFrame? spectrum;
 
+  /// What the fft stream hands over, over [spectrum] when set.
+  Stream<FftFrame> Function()? fftSource;
+
   /// What the pcm stream hands over, or nothing.
   Stream<PcmFrame> Function()? pcmSource;
 
@@ -241,6 +244,7 @@ class PlaybackFakeStream extends FakePlayerStream {
 
   @override
   Stream<FftFrame> get fft {
+    if (_fake.fftSource case final source?) return source();
     final frame = _fake.spectrum;
     return frame == null ? const Stream.empty() : Stream.value(frame);
   }

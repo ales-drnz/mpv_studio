@@ -107,7 +107,14 @@ class _EffectsBoardState extends State<EffectsBoard> {
 
   StreamSubscription<Loudness>? _loudnessSub;
   Stream<Loudness>? _loudnessOf;
-  Loudness? _reading;
+
+  /// The loudness reading, about ten a second: a notifier, so only what
+  /// shows it rebuilds, not the board.
+  final _readingOf = ValueNotifier<Loudness?>(null);
+
+  /// The reading while the meter is on.
+  late final _shown = _ShownReading(_readingOf, () => rack.meterOn);
+  late final _shortTerm = _ShortTerm(_shown);
 
   /// The chain's name; the dot shows while the chain differs from it.
   String? _name;
@@ -183,6 +190,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
     widget.chains?.addListener(_onLibrary);
     _seen = [for (final s in rack.chain.stages) (s.id, s.effect.filter)];
     rack.addListener(_followIds);
+    rack.addListener(_shown.follow);
     if (widget.addingAt != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) setState(_syncBrowser);
@@ -257,8 +265,11 @@ class _EffectsBoardState extends State<EffectsBoard> {
     }
     if (old.rack != widget.rack) {
       old.rack.removeListener(_followIds);
+      old.rack.removeListener(_shown.follow);
       _seen = [for (final s in rack.chain.stages) (s.id, s.effect.filter)];
       widget.rack.addListener(_followIds);
+      widget.rack.addListener(_shown.follow);
+      _shown.follow();
     }
   }
 
@@ -282,11 +293,14 @@ class _EffectsBoardState extends State<EffectsBoard> {
   void dispose() {
     widget.chains?.removeListener(_onLibrary);
     rack.removeListener(_followIds);
+    rack.removeListener(_shown.follow);
     for (final (_, l) in _levels.values) {
       l.dispose();
     }
     _in?.dispose();
     _out?.dispose();
+    _shown.dispose();
+    _readingOf.dispose();
     _loudnessSub?.cancel();
     _goneTimer?.cancel();
     _browser?.dispose();
@@ -375,7 +389,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
       _loudnessSub?.cancel();
       _loudnessOf = env.loudness;
       _loudnessSub = env.loudness.listen((l) {
-        if (mounted) setState(() => _reading = l);
+        if (mounted) _readingOf.value = l;
       });
     }
   }
@@ -708,38 +722,34 @@ class _EffectsBoardState extends State<EffectsBoard> {
             browser: browser,
             slot: slot,
             dirty: dirty || (_name == null && stages.isNotEmpty),
-            bridge: () => ListenableBuilder(
-              listenable: Listenable.merge([?out, ?input]),
-              builder: (context, _) => MeterBridge(
-                input: input?.pre,
-                output: out?.side,
-                reading: rack.meterOn ? _reading : null,
-                tap: rack.meterOn ? _tap() : null,
-                target: widget.signal.target,
-                scan: widget.signal.scan,
-                onReset: widget.signal.onResetIntegrated,
-                onSettings: widget.signal.onLoudnessSettings ?? () {},
-                onAddMeter: () => rack.setMeter(true),
-                thisFile: true,
-                phone: true,
-              ),
+            bridge: () => MeterBridge(
+              levels: Listenable.merge([?out, ?input]),
+              input: input?.pre,
+              output: out?.side,
+              reading: _shown,
+              tap: rack.meterOn ? _tap() : null,
+              target: widget.signal.target,
+              scan: widget.signal.scan,
+              onReset: widget.signal.onResetIntegrated,
+              onSettings: widget.signal.onLoudnessSettings ?? () {},
+              onAddMeter: () => rack.setMeter(true),
+              thisFile: true,
+              phone: true,
             ),
           );
         }
-        final bridge = ListenableBuilder(
-          listenable: Listenable.merge([?out, ?input]),
-          builder: (context, _) => MeterBridge(
-            input: input?.pre,
-            output: out?.side,
-            reading: rack.meterOn ? _reading : null,
-            tap: rack.meterOn ? _tap() : null,
-            target: widget.signal.target,
-            scan: widget.signal.scan,
-            onReset: widget.signal.onResetIntegrated,
-            onSettings: widget.signal.onLoudnessSettings ?? () {},
-            onAddMeter: () => rack.setMeter(true),
-            thisFile: browser == null,
-          ),
+        final bridge = MeterBridge(
+          levels: Listenable.merge([?out, ?input]),
+          input: input?.pre,
+          output: out?.side,
+          reading: _shown,
+          tap: rack.meterOn ? _tap() : null,
+          target: widget.signal.target,
+          scan: widget.signal.scan,
+          onReset: widget.signal.onResetIntegrated,
+          onSettings: widget.signal.onLoudnessSettings ?? () {},
+          onAddMeter: () => rack.setMeter(true),
+          thisFile: browser == null,
         );
         return CallbackShortcuts(
           bindings: {
@@ -765,7 +775,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
                             key: value.$2,
                         },
                         ports: widget.signal.ports,
-                        meterReading: rack.meterOn ? _reading?.shortTerm : null,
+                        meterReading: _shortTerm,
                         onSelect: _select,
                         onPower: (id) => powerStage(
                           rack,
@@ -894,7 +904,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
             onBypass: rack.canBypass
                 ? () => rack.setBypass(!rack.bypass)
                 : null,
-            lufs: rack.meterOn ? _reading?.shortTerm : null,
+            lufs: _shortTerm,
             lufsOpen: _meters,
             onLufs: () => setState(() => _meters = !_meters),
           ),
@@ -919,7 +929,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
                   key: value.$2,
               },
               ports: widget.signal.ports,
-              meterReading: rack.meterOn ? _reading?.shortTerm : null,
+              meterReading: _shortTerm,
               onSelect: (id) => _openStage(id, shown),
               onPower: (id) => powerStage(
                 rack,
@@ -1361,4 +1371,48 @@ class _PageDots extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The board's loudness reading while the meter is on, null while off.
+class _ShownReading extends ChangeNotifier
+    implements ValueListenable<Loudness?> {
+  _ShownReading(this._of, this._on) : _was = _on() {
+    _of.addListener(notifyListeners);
+  }
+
+  final ValueNotifier<Loudness?> _of;
+  final bool Function() _on;
+  bool _was;
+
+  /// Tells the readings when the meter went on or off.
+  void follow() {
+    final on = _on();
+    if (on != _was) notifyListeners();
+    _was = on;
+  }
+
+  @override
+  Loudness? get value => _on() ? _of.value : null;
+
+  @override
+  void dispose() {
+    _of.removeListener(notifyListeners);
+    super.dispose();
+  }
+}
+
+/// The short-term figure of [_ShownReading].
+class _ShortTerm implements ValueListenable<double?> {
+  _ShortTerm(this._of);
+
+  final ValueListenable<Loudness?> _of;
+
+  @override
+  double? get value => _of.value?.shortTerm;
+
+  @override
+  void addListener(VoidCallback l) => _of.addListener(l);
+
+  @override
+  void removeListener(VoidCallback l) => _of.removeListener(l);
 }

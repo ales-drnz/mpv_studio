@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -444,7 +445,9 @@ class PhoneEffectsToolbar extends StatelessWidget {
   final VoidCallback? onBypass;
 
   /// The short-term loudness, in LUFS, while the meter runs.
-  final double? lufs;
+  /// The short-term loudness, null while the meter is off: the chip
+  /// alone rebuilds as it changes.
+  final ValueListenable<double?> lufs;
 
   /// The meters show under the bar.
   final bool lufsOpen;
@@ -477,7 +480,11 @@ class PhoneEffectsToolbar extends StatelessWidget {
                   ),
                 ),
               ),
-              _LufsChip(value: lufs, open: lufsOpen, onTap: onLufs),
+              ValueListenableBuilder<double?>(
+                valueListenable: lufs,
+                builder: (context, v, _) =>
+                    _LufsChip(value: v, open: lufsOpen, onTap: onLufs),
+              ),
               FxIconButton(
                 key: const ValueKey('rack-undo'),
                 glyph: Glyphs.undoFx,

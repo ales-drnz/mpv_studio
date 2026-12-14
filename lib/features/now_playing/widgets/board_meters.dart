@@ -494,78 +494,82 @@ class _BoardSpectrumState extends State<BoardSpectrum> {
     return Live<SpectrumSettings>(
       stream: player.stream.spectrum,
       initial: player.state.settings.spectrum,
-      builder: (context, spec) => StreamBuilder<FftFrame>(
-        stream: player.stream.fft,
-        builder: (context, snap) => LayoutBuilder(
-          builder: (context, c) {
-            final bands = snap.data?.bands;
-            final geo = _SpectrumGeometry(
-              Size(c.maxWidth, math.max(0, c.maxHeight - 28)),
-            );
-            final pts = geo.points(bands, spec);
-            // The reading: at the pointer, else the loudest band.
-            (double, double)? reading;
-            final hover = _hover;
-            if (hover != null && pts.isNotEmpty) {
-              final f = geo.freqAt(hover.dx);
-              reading = (f, geo.dbAtFreq(pts, f));
-            } else if (pts.isNotEmpty) {
-              final top = pts.reduce((a, b) => a.$2 >= b.$2 ? a : b);
-              reading = top;
-            }
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                MeterHead(
-                  'Output spectrum',
-                  trailing: [
-                    if (reading != null)
-                      MeterReadout(
-                        '${_hz(reading.$1)} · ${_minus(reading.$2)} dB',
-                      ),
-                    // Right-aligned in the room left, the first to give way
-                    // in a narrow window.
-                    Expanded(
-                      child: Text(
-                        'FFT ${spec.fftSize} · ${_fall(spec.releaseSmoothing)}',
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.right,
-                        style: Tokens.numeric.copyWith(
-                          fontSize: 11,
-                          color: Tokens.fgFaint,
+      builder: (context, spec) {
+        // Built once per setting, not per frame: the same widgets handed
+        // back, the frames rebuild the reading and the curve only.
+        final label = Expanded(
+          child: Text(
+            'FFT ${spec.fftSize} · ${_fall(spec.releaseSmoothing)}',
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.right,
+            style: Tokens.numeric.copyWith(fontSize: 11, color: Tokens.fgFaint),
+          ),
+        );
+        final settings = _SettingsButton(player: player);
+        return StreamBuilder<FftFrame>(
+          stream: player.stream.fft,
+          builder: (context, snap) => LayoutBuilder(
+            builder: (context, c) {
+              final bands = snap.data?.bands;
+              final geo = _SpectrumGeometry(
+                Size(c.maxWidth, math.max(0, c.maxHeight - 28)),
+              );
+              final pts = geo.points(bands, spec);
+              // The reading: at the pointer, else the loudest band.
+              (double, double)? reading;
+              final hover = _hover;
+              if (hover != null && pts.isNotEmpty) {
+                final f = geo.freqAt(hover.dx);
+                reading = (f, geo.dbAtFreq(pts, f));
+              } else if (pts.isNotEmpty) {
+                final top = pts.reduce((a, b) => a.$2 >= b.$2 ? a : b);
+                reading = top;
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  MeterHead(
+                    'Output spectrum',
+                    trailing: [
+                      if (reading != null)
+                        MeterReadout(
+                          '${_hz(reading.$1)} · ${_minus(reading.$2)} dB',
                         ),
-                      ),
-                    ),
-                    _SettingsButton(player: player),
-                  ],
-                ),
-                Expanded(
-                  child: Semantics(
-                    image: true,
-                    label: 'Output spectrum, 20 Hz to 20 kHz',
-                    excludeSemantics: true,
-                    child: MouseRegion(
-                      onHover: (e) => setState(() => _hover = e.localPosition),
-                      onExit: (_) => setState(() => _hover = null),
-                      child: CustomPaint(
-                        size: Size.infinite,
-                        painter: _BoardSpectrumPainter(
-                          geo: geo,
-                          points: pts,
-                          cross: hover == null ? null : reading,
-                          palette: Tokens.palette,
+                      // Right-aligned in the room left, the first to give way
+                      // in a narrow window.
+                      label,
+                      settings,
+                    ],
+                  ),
+                  Expanded(
+                    child: Semantics(
+                      image: true,
+                      label: 'Output spectrum, 20 Hz to 20 kHz',
+                      excludeSemantics: true,
+                      child: MouseRegion(
+                        onHover: (e) =>
+                            setState(() => _hover = e.localPosition),
+                        onExit: (_) => setState(() => _hover = null),
+                        child: CustomPaint(
+                          size: Size.infinite,
+                          painter: _BoardSpectrumPainter(
+                            geo: geo,
+                            points: pts,
+                            cross: hover == null ? null : reading,
+                            palette: Tokens.palette,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
+                ],
+              );
+            },
+          ),
+        );
+      },
     );
   }
 }

@@ -32,6 +32,7 @@ A new frame and no dialogs, every page redrawn as the design boards draw it, on 
 
 ### Fixed
 - Nothing overflows any more in windows from 640x480 to 3440x1440, on phones from 320x568, or with the text 1.3 times larger. Effects shows its board where its three columns fit and the split layout below that, and its meters shrink, then scroll, in a low window. The Console's search gets a line of its own under a narrow toolbar, the queue rows grow with the text, and the Settings filters wrap.
+- Less work while sound plays: the Effects meters rebuild 7 widgets an audio frame instead of 125, a loudness reading 116 instead of 1219, the spectrum on Now Playing 19 instead of 49, and the Console about half as many while lines arrive. Turning the loudness meter off clears its reading at once.
 - Settings: a group clicked in the list stays under the mouse. The group open before keeps its sections until the mouse leaves the list, instead of closing and pulling the clicked one up under it.
 - Drag and drop from KDE on Wayland: `desktop_drop` 0.8.4 is vendored with the upstream fix for the portal transfer.
 - A track a Plex server plays directly says Direct, not Transcoded.

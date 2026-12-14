@@ -43,9 +43,17 @@ class FakePlayer implements PlayerApi {
     _changes.add(null);
   }
 
-  Stream<T> watch<T>(T Function(FakePlayer p) pick) async* {
-    yield pick(this);
-    yield* _changes.stream.map((_) => pick(this));
+  /// Whether a stream skips a value equal to the one before, as the
+  /// engine's do. Off by default: tests rely on every emit reaching them.
+  bool distinct = false;
+
+  Stream<T> watch<T>(T Function(FakePlayer p) pick) {
+    Stream<T> all() async* {
+      yield pick(this);
+      yield* _changes.stream.map((_) => pick(this));
+    }
+
+    return distinct ? all().distinct() : all();
   }
 
   @override

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
@@ -94,8 +95,9 @@ class RackColumn extends StatefulWidget {
   final Map<int, StageLevels> levels;
   final RackPorts ports;
 
-  /// The short-term loudness at the meter tap, in LUFS.
-  final double? meterReading;
+  /// The short-term loudness at the meter tap, in LUFS: its tile alone
+  /// rebuilds as it changes.
+  final ValueListenable<double?>? meterReading;
   final ValueChanged<int> onSelect;
   final ValueChanged<int> onPower;
   final void Function(int id, Offset at) onMenu;
@@ -1082,7 +1084,7 @@ class _MeterTap extends StatelessWidget {
     this.short = false,
   });
 
-  final double? reading;
+  final ValueListenable<double?>? reading;
 
   /// The figure alone, as the phone board writes it.
   final bool short;
@@ -1091,9 +1093,18 @@ class _MeterTap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final figure = reading == null || reading! <= -70
+    final r = reading;
+    if (r == null) return _tile(null);
+    return ValueListenableBuilder<double?>(
+      valueListenable: r,
+      builder: (context, v, _) => _tile(v),
+    );
+  }
+
+  Widget _tile(double? reading) {
+    final figure = reading == null || reading <= -70
         ? Tokens.noValue
-        : signed(reading!, 1, plus: false);
+        : signed(reading, 1, plus: false);
     final value = short ? figure : 'S $figure LUFS';
     return Semantics(
       container: true,

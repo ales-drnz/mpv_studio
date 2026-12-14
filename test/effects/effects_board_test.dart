@@ -44,6 +44,7 @@ void main() {
     ],
     TapSource? taps,
     BoardSignal signal = const BoardSignal(),
+    Stream<Loudness>? loudness,
   }) async {
     rack = RackController(FakeEngine(stages));
     addTearDown(rack.dispose);
@@ -61,7 +62,7 @@ void main() {
               taps: taps ?? (_, _, _) => const Stream.empty(),
               pcm: const Stream.empty(),
               spectrum: const SpectrumSettings(),
-              loudness: const Stream.empty(),
+              loudness: loudness ?? const Stream.empty(),
               child: SignalChainView(
                 rack: rack,
                 chains: chains,
@@ -200,6 +201,31 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Bypass'));
     await tester.pump();
     expect(rack.bypass, isFalse);
+  });
+
+  testWidgets('the readings follow the meter, and go when it goes off', (
+    tester,
+  ) async {
+    final loud = StreamController<Loudness>.broadcast();
+    addTearDown(loud.close);
+    await pump(tester, loudness: loud.stream);
+    rack.setMeter(true);
+    await tester.pump(const Duration(milliseconds: 300));
+    Finder short(String v) => find.byWidgetPredicate(
+      (w) =>
+          w is Semantics &&
+          w.properties.label == 'Short-term loudness' &&
+          w.properties.value == v,
+    );
+    loud.add(const Loudness(momentary: -17, shortTerm: -18.3));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(short('-18.3 LUFS'), findsOneWidget);
+    loud.add(const Loudness(momentary: -17, shortTerm: -12.5));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(short('-12.5 LUFS'), findsOneWidget);
+    rack.setMeter(false);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(short('none'), findsOneWidget);
   });
 
   testWidgets('the bridge: the scan, ReplayGain to the target', (tester) async {

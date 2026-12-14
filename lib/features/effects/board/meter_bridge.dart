@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
@@ -16,6 +17,7 @@ import 'stage_levels.dart';
 class MeterBridge extends StatefulWidget {
   const MeterBridge({
     super.key,
+    this.levels,
     required this.input,
     required this.output,
     required this.reading,
@@ -36,11 +38,16 @@ class MeterBridge extends StatefulWidget {
   /// Whether the scan of the file playing shows.
   final bool thisFile;
 
+  /// Tells when [input] and [output] moved: the bars and the peaks
+  /// alone rebuild then.
+  final Listenable? levels;
+
   /// The levels into the chain and out of it.
   final SideLevels? input, output;
 
-  /// The latest loudness reading, null while the meter is off.
-  final Loudness? reading;
+  /// The latest loudness reading, null while the meter is off: the
+  /// readings alone rebuild as it changes.
+  final ValueListenable<Loudness?> reading;
 
   /// Where the meter measures ("after 03"); null without a meter tap.
   final String? tap;
@@ -93,9 +100,6 @@ class _MeterBridgeState extends State<MeterBridge> {
   }
 
   Widget _build(BuildContext context) {
-    final r = widget.reading;
-    final st = r?.shortTerm;
-    final has = st != null && st > -70;
     final i = widget.input, o = widget.output;
     String peak(SideLevels? s) {
       final h = s?.hold;
@@ -103,7 +107,7 @@ class _MeterBridgeState extends State<MeterBridge> {
       return signed(h, 1, plus: false);
     }
 
-    final meters = <Widget>[
+    List<Widget> meters() => <Widget>[
       ExcludeSemantics(
         child: SizedBox(
           height: _bars + 4 + 13,
@@ -132,59 +136,64 @@ class _MeterBridgeState extends State<MeterBridge> {
         ),
       ),
     ];
-    final readings = <Widget>[
-      Semantics(
-        container: true,
-        label: 'Short-term loudness',
-        value: has ? '${st.toStringAsFixed(1)} LUFS' : 'none',
-        excludeSemantics: true,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          spacing: 6,
-          children: [
-            Text(
-              has ? signed(st, 1, plus: false) : Tokens.noValue,
-              style: Tokens.numeric.copyWith(
-                fontSize: 28,
-                height: 1,
-                letterSpacing: -0.5,
-                color: Tokens.fg,
+    List<Widget> readings(Loudness? r) {
+      final st = r?.shortTerm;
+      final has = st != null && st > -70;
+      return <Widget>[
+        Semantics(
+          container: true,
+          label: 'Short-term loudness',
+          value: has ? '${st.toStringAsFixed(1)} LUFS' : 'none',
+          excludeSemantics: true,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            spacing: 6,
+            children: [
+              Text(
+                has ? signed(st, 1, plus: false) : Tokens.noValue,
+                style: Tokens.numeric.copyWith(
+                  fontSize: 28,
+                  height: 1,
+                  letterSpacing: -0.5,
+                  color: Tokens.fg,
+                ),
               ),
-            ),
-            Text('LUFS S', style: fxCap()),
-          ],
-        ),
-      ),
-      const SizedBox(height: 8),
-      SizedBox(
-        height: 14,
-        child: CustomPaint(
-          painter: _LufsBar(
-            value: has ? st : null,
-            target: widget.target,
-            palette: Tokens.palette,
+              Text('LUFS S', style: fxCap()),
+            ],
           ),
         ),
-      ),
-      const SizedBox(height: 2),
-      _Kv('Momentary', _lufs(r?.momentary), 'LUFS'),
-      _Kv('Integrated', _lufs(r?.integrated), 'LUFS'),
-      _Kv(
-        'Range',
-        r?.range == null ? Tokens.noValue : r!.range!.toStringAsFixed(1),
-        'LU',
-      ),
-      _Kv(
-        'Target',
-        signed(widget.target, 1, plus: false),
-        'LUFS',
-        faint: true,
-        color: Tokens.amber,
-      ),
-      if (widget.thisFile) ..._thisFile(),
-    ];
-    final buttons = Row(
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 14,
+          child: CustomPaint(
+            painter: _LufsBar(
+              value: has ? st : null,
+              target: widget.target,
+              palette: Tokens.palette,
+            ),
+          ),
+        ),
+        const SizedBox(height: 2),
+        _Kv('Momentary', _lufs(r?.momentary), 'LUFS'),
+        _Kv('Integrated', _lufs(r?.integrated), 'LUFS'),
+        _Kv(
+          'Range',
+          r?.range == null ? Tokens.noValue : r!.range!.toStringAsFixed(1),
+          'LU',
+        ),
+        _Kv(
+          'Target',
+          signed(widget.target, 1, plus: false),
+          'LUFS',
+          faint: true,
+          color: Tokens.amber,
+        ),
+        if (widget.thisFile) ..._thisFile(),
+      ];
+    }
+
+    Widget buttons(bool has) => Row(
       spacing: 6,
       children: [
         Expanded(
@@ -212,6 +221,30 @@ class _MeterBridgeState extends State<MeterBridge> {
         ),
       ],
     );
+
+    // The bars and the peaks follow the levels, the readings and the
+    // reset follow the loudness: neither rebuilds the rest.
+    final levels = widget.levels;
+    Widget metersBlock() {
+      Widget col() => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: meters(),
+      );
+      if (levels == null) return col();
+      return ListenableBuilder(
+        listenable: levels,
+        builder: (context, _) => col(),
+      );
+    }
+
+    Widget reading(Widget Function(Loudness? r, bool has) of) =>
+        ValueListenableBuilder<Loudness?>(
+          valueListenable: widget.reading,
+          builder: (context, r, _) {
+            final st = r?.shortTerm;
+            return of(r, st != null && st > -70);
+          },
+        );
 
     final column = Container(
       width: widget.phone ? null : 216,
@@ -264,29 +297,41 @@ class _MeterBridgeState extends State<MeterBridge> {
                   width: 112,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: meters,
+                    children: [metersBlock()],
                   ),
                 ),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      ...readings,
-                      const SizedBox(height: 10),
-                      buttons,
+                      reading(
+                        (r, has) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ...readings(r),
+                            const SizedBox(height: 10),
+                            buttons(has),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
               ],
             )
           else ...[
-            ...meters,
+            metersBlock(),
             const SizedBox(height: 10),
             Container(height: 1, color: Tokens.line),
             const SizedBox(height: 10),
-            ...readings,
+            reading(
+              (r, _) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: readings(r),
+              ),
+            ),
             const Spacer(),
-            buttons,
+            reading((_, has) => buttons(has)),
           ],
         ],
       ),

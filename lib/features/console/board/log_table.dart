@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
@@ -208,21 +209,81 @@ class _LogTableState extends State<LogTable> {
       // Room at the foot for the sideways bar.
       padding: const EdgeInsets.only(top: 4, bottom: 12),
       itemExtent: widget.wrap ? null : kLogRowHeight,
+      // A row has nothing to keep alive off screen.
+      addAutomaticKeepAlives: false,
       itemCount: lines.length,
-      itemBuilder: (context, i) => _LogRow(
-        line: lines[i],
-        time: _time,
-        module: _module,
-        stripe: i.isOdd,
-        selected: widget.selected(i),
-        matches: widget.matches[i] ?? const [],
-        current: widget.current?.line == i ? widget.current : null,
-        wrap: widget.wrap,
-        onTap: () => widget.onTapRow(i),
-        onTapModule: () => widget.onTapModule(lines[i].module),
-      ),
+      itemBuilder: (context, i) {
+        final line = lines[i];
+        final key = _RowInputs(
+          time: _time,
+          module: _module,
+          stripe: i.isOdd,
+          selected: widget.selected(i),
+          matches: widget.matches[i] ?? const [],
+          current: widget.current?.line == i ? widget.current : null,
+          wrap: widget.wrap,
+        );
+        // The row built for this line with the same inputs is handed back
+        // as it was, which Flutter does not build again: lines arriving
+        // build their own rows only, not every one in view.
+        final was = _built[line];
+        if (was != null && was.$1 == key) return was.$2;
+        final row = _LogRow(
+          line: line,
+          time: key.time,
+          module: key.module,
+          stripe: key.stripe,
+          selected: key.selected,
+          matches: key.matches,
+          current: key.current,
+          wrap: key.wrap,
+          // The row may outlive its place: lines dropped at the top move
+          // it up, so the tap asks where its line is now.
+          onTap: () => widget.onTapRow(widget.lines.indexOf(line)),
+          onTapModule: () => widget.onTapModule(line.module),
+        );
+        _built[line] = (key, row);
+        return row;
+      },
     );
   }
+
+  /// The rows last built, by their line.
+  final _built = Expando<(_RowInputs, _LogRow)>('log rows');
+}
+
+/// What a row of the log is built from, besides its line.
+@immutable
+class _RowInputs {
+  const _RowInputs({
+    required this.time,
+    required this.module,
+    required this.stripe,
+    required this.selected,
+    required this.matches,
+    required this.current,
+    required this.wrap,
+  });
+
+  final double time, module;
+  final bool stripe, selected, wrap;
+  final List<LogMatch> matches;
+  final LogMatch? current;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _RowInputs &&
+      other.time == time &&
+      other.module == module &&
+      other.stripe == stripe &&
+      other.selected == selected &&
+      other.wrap == wrap &&
+      other.current == current &&
+      listEquals(other.matches, matches);
+
+  @override
+  int get hashCode =>
+      Object.hash(time, module, stripe, selected, wrap, current);
 }
 
 class _LogRow extends StatelessWidget {
