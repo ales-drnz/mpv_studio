@@ -28,6 +28,11 @@ class SpeedPitchPanel extends StatelessWidget {
   /// The speeds one tap away.
   static const presets = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
+  /// A preset as the board writes it, without the "x" the six would not
+  /// fit the popover with: "0.5", "0.75", "1.0", "2.0".
+  static String presetLabel(double p) =>
+      p.toStringAsFixed(p * 10 == (p * 10).roundToDouble() ? 1 : 2);
+
   @override
   Widget build(BuildContext context) => Live<double>(
     stream: player.stream.rate,
@@ -52,7 +57,7 @@ class SpeedPitchPanel extends StatelessWidget {
                   items: [
                     for (final p in presets)
                       ButtonGroupItem(
-                        label: formatRate(p),
+                        label: presetLabel(p),
                         selected: (rate - p).abs() < 0.001,
                         onPressed: () => guard(() => player.setRate(p)),
                       ),

@@ -94,12 +94,9 @@ extension _PhonePages on _SettingsBoardState {
                   ]
                 : settingsSections(widget.group),
             if (results && count == 0)
-              Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  'No setting matches.',
-                  style: Tokens.body.copyWith(color: Tokens.fgDim),
-                ),
+              _noResults(
+                scrolls: false,
+                padding: const EdgeInsets.fromLTRB(12, 48, 12, 16),
               ),
           ],
         ),
@@ -163,7 +160,11 @@ extension _PhonePages on _SettingsBoardState {
         label: 'Needs restart',
         count: pending.length,
         on: _restartOnly,
-        lead: GlyphIcon(Glyphs.restart, size: 14, color: Tokens.fgDim),
+        lead: GlyphIcon(
+          Glyphs.restart,
+          size: 14,
+          color: _restartOnly ? Tokens.onAccentContainer : Tokens.fgDim,
+        ),
         onTap: () => _setState(() {
           _restartOnly = !_restartOnly;
           _revision++;

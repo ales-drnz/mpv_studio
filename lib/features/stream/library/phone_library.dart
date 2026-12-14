@@ -50,13 +50,18 @@ class PhoneSearchBar extends StatelessWidget {
             controller: controller,
             onChanged: onChanged,
             style: Tokens.body.copyWith(fontSize: 15),
-            decoration: InputDecoration.collapsed(
-              hintText: hint,
-              hintStyle: Tokens.body.copyWith(
-                fontSize: 15,
-                color: Tokens.fgFaint,
-              ),
-            ),
+            decoration:
+                InputDecoration.collapsed(
+                  hintText: hint,
+                  hintStyle: Tokens.body.copyWith(
+                    fontSize: 15,
+                    color: Tokens.fgFaint,
+                  ),
+                ).copyWith(
+                  // Not the theme's focus ring: the box is the field.
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                ),
           ),
         ),
         ?trailing,

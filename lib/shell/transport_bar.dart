@@ -204,8 +204,8 @@ class _Track extends StatelessWidget {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        const SizedBox(height: 2),
-                        if (id.artist != null)
+                        if (id.artist != null) ...[
+                          const SizedBox(height: 2),
                           Text(
                             id.artist!,
                             maxLines: 1,
@@ -215,6 +215,7 @@ class _Track extends StatelessWidget {
                               color: Tokens.fgDim,
                             ),
                           ),
+                        ],
                       ],
                     ),
                   ),
@@ -353,7 +354,17 @@ class _Centre extends StatelessWidget {
           const SizedBox(height: 2),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 620),
-            child: _SeekRow(player: player, guard: guard, empty: empty),
+            // Nothing on, the queue full or not: no time and a bare
+            // rail, not a thumb at 0:00.
+            child: Live<Playlist>(
+              stream: player.stream.playlist,
+              initial: player.state.playback.playlist,
+              builder: (context, pl) => _SeekRow(
+                player: player,
+                guard: guard,
+                empty: empty || pl.current == null,
+              ),
+            ),
           ),
         ],
       ),
@@ -487,7 +498,7 @@ class _SeekRow extends StatefulWidget {
   final PlayerApi player;
   final CallGuard guard;
 
-  /// Nothing queued: dashes for the times, a bare rail.
+  /// Nothing on: dashes for the times, a bare rail.
   final bool empty;
 
   @override
@@ -911,7 +922,8 @@ class _SpeedChipState extends State<_SpeedChip> {
     builder: (context, rate) => StudioPopover(
       controller: _popover,
       preferAbove: true,
-      maxWidth: 360,
+      // The six presets on one line, none scrolled out.
+      maxWidth: 380,
       semanticLabel: 'Speed and pitch',
       builder: (_) =>
           SpeedPitchPanel(player: widget.player, guard: widget.guard),

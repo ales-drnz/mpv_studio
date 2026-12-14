@@ -6,7 +6,6 @@ import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/round_icon_button.dart';
-import '../../../ui/widgets/section_header.dart';
 import '../rack_catalog.dart';
 import '../rack_controller.dart';
 import '../../../ui/widgets/scroll_fade.dart';
@@ -50,7 +49,18 @@ class QuickEditors extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionHeader('Quick editors'),
+        // The shared header's inset is for list rows: here it keeps to
+        // the chips' edge under it.
+        Semantics(
+          header: true,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: Tokens.s8),
+            child: Text(
+              'Quick editors',
+              style: Tokens.labelLg.copyWith(color: Tokens.accent),
+            ),
+          ),
+        ),
         if (layout.isCompact || (layout.isShort && layout.isTouch) || singleRow)
           _ScrollingRow(height: layout.minTap, children: chips)
         else

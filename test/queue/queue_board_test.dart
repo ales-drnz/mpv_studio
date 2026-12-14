@@ -149,10 +149,12 @@ void main() {
     late StatusNotes notes;
     late QueueSelection selection;
 
-    Future<void> pump(WidgetTester tester) async {
+    Future<void> pump(WidgetTester tester, {int tracks = 12}) async {
       player = QueueFakePlayer(
         PlayerState(
-          playback: PlaybackState(playlist: Playlist(songs(12), index: 0)),
+          playback: tracks == 0
+              ? const PlaybackState()
+              : PlaybackState(playlist: Playlist(songs(tracks), index: 0)),
         ),
       );
       details = player.details();
@@ -262,6 +264,28 @@ void main() {
       // The note goes by itself.
       await tester.pump(const Duration(seconds: 9));
       expect(find.textContaining('after the playing one'), findsNothing);
+    });
+
+    testWidgets('Find in queue draws no ring inside its pill', (tester) async {
+      await pump(tester);
+      await tester.tap(find.text('Find in queue'));
+      await tester.pump();
+      final field = tester.widget<InputDecorator>(
+        find.ancestor(
+          of: find.text('Find in queue'),
+          matching: find.byType(InputDecorator),
+        ),
+      );
+      expect(field.isFocused, isTrue);
+      expect(field.decoration.focusedBorder, InputBorder.none);
+    });
+
+    testWidgets('an empty queue offers no find, only the ways to add', (
+      tester,
+    ) async {
+      await pump(tester, tracks: 0);
+      expect(find.text('Find in queue'), findsNothing);
+      expect(find.text('Add'), findsOneWidget);
     });
 
     testWidgets('Find in queue keeps the rows that match', (tester) async {

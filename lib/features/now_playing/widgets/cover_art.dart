@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../../ui/glyphs.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/tonal_cover.dart';
 import '../../../util/reactive.dart';
@@ -13,7 +14,8 @@ import '../track_identity.dart';
 /// `stream.coverArt`, else the artwork URL the queue entry carries in
 /// `extras['art']` (server tracks), else an image from the file's folder
 /// (an external album art track, loaded when Settings' Cover art is on;
-/// not on the web), else a flat placeholder. Shared by the Playback page
+/// not on the web), else a flat placeholder; the empty disc while
+/// nothing is on. Shared by the Playback page
 /// and the mini-player.
 class CoverArtView extends StatelessWidget {
   const CoverArtView({
@@ -43,6 +45,25 @@ class CoverArtView extends StatelessWidget {
               stream: player.stream.tracks,
               initial: player.state.file.tracks,
               builder: (context, tracks) {
+                // Nothing on: the disc the empty transport shows, not
+                // a cover made up for no track.
+                if (pl.current == null) {
+                  return Semantics(
+                    image: true,
+                    label: 'No cover art',
+                    excludeSemantics: true,
+                    child: ColoredBox(
+                      color: Tokens.surface3,
+                      child: Center(
+                        child: GlyphIcon(
+                          Glyphs.discPlain,
+                          size: (size * 0.42).roundToDouble(),
+                          color: Tokens.fgFaint,
+                        ),
+                      ),
+                    ),
+                  );
+                }
                 final placeholder = TonalCover(
                   seed:
                       currentExtra(pl, 'album') ??

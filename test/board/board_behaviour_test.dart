@@ -141,6 +141,43 @@ void main() {
     expect(tester.getSemantics(ppm).value, isNot(contains('clipped')));
   });
 
+  testWidgets('a peak of −10 dB or lower reads on one line', (tester) async {
+    final quiet = Float32List(512);
+    for (var i = 0; i < 256; i++) {
+      quiet[2 * i] = 0.3;
+      quiet[2 * i + 1] = 0.3;
+    }
+    final frames = StreamController<PcmFrame>.broadcast(sync: true);
+    addTearDown(frames.close);
+    final player = playingTrack()..pcmSource = () => frames.stream;
+    await pumpPlayback(tester, player, size: desktop);
+    frames.add(
+      PcmFrame(
+        samples: quiet,
+        timestamp: Duration.zero,
+        sampleRate: 48000,
+        channels: 2,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    // 0.3 is −10.5 dBFS: five characters in a 30 wide column.
+    final readout = find.descendant(
+      of: find.byType(BoardPpm),
+      matching: find.text('−10.5'),
+    );
+    expect(readout, findsNWidgets(2));
+    final line = tester
+        .getSize(
+          find.descendant(of: find.byType(BoardPpm), matching: find.text('L')),
+        )
+        .height;
+    for (final e in readout.evaluate()) {
+      expect(tester.getSize(find.byWidget(e.widget)).height, line);
+    }
+    await tester.pump(const Duration(seconds: 10));
+  });
+
   testWidgets('the loudness card reads the live meter', (tester) async {
     final player = playingTrack()
       ..loudness = const Loudness(momentary: -12.8, shortTerm: -13.9);
@@ -197,6 +234,30 @@ void main() {
     await key.currentState!.copy();
     expect(copied, contains('Sample rate: 96 000 Hz'));
     expect(copied, contains('Output  resampled'));
+  });
+
+  testWidgets('with nothing playing the panel says so, no rows of dashes', (
+    tester,
+  ) async {
+    final player = FakePlayer(
+      const PlayerState(
+        output: OutputState(
+          currentAo: 'pipewire',
+          audioDevice: Device(name: 'pipewire', description: 'Built-in Audio'),
+        ),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.of(Palette.dark),
+        home: Scaffold(body: DockInfo(player: player)),
+      ),
+    );
+    expect(find.text('Nothing playing'), findsOneWidget);
+    expect(find.text('Source'), findsNothing);
+    expect(find.text('Loudness'), findsNothing);
+    // The output is there with or without a track.
+    expect(find.text('Output'), findsOneWidget);
   });
 
   test('a file is direct; a server says whether it transcodes', () {

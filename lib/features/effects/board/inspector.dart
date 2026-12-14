@@ -177,6 +177,25 @@ class _StageInspectorState extends State<StageInspector> {
             ],
           ];
           final head = _header();
+          // A stage with nothing to set or draw (earwax): a note in the
+          // middle of the panel, not a bare header over a blank.
+          if (display == null && main.isEmpty && rest.isEmpty) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                head,
+                Expanded(
+                  child: Center(
+                    child: Text(
+                      _nothingToSet,
+                      textAlign: TextAlign.center,
+                      style: Tokens.body.copyWith(color: Tokens.fgDim),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }
           // With "Advanced" open the page scrolls, the display a fixed
           // height; closed, the display takes what is left.
           if (_advanced || display == null) {
@@ -209,6 +228,9 @@ class _StageInspectorState extends State<StageInspector> {
   }
 
   bool get _isTone => e is BassEffect || e is TrebleEffect;
+
+  /// What a stage with no settings says in place of its controls.
+  static const _nothingToSet = 'This stage has no settings: it runs as it is.';
 
   Widget _phonePage(List<ParamSpec> main, List<ParamSpec> rest) {
     final display = _phoneDisplay();
@@ -265,6 +287,15 @@ class _StageInspectorState extends State<StageInspector> {
                   const Spacer(),
                   neighbour(widget.next, before: false),
                 ],
+              ),
+            ),
+          if (display == null && main.isEmpty && rest.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: Tokens.s24),
+              child: Text(
+                _nothingToSet,
+                textAlign: TextAlign.center,
+                style: Tokens.body.copyWith(color: Tokens.fgDim),
               ),
             ),
           if (main.isNotEmpty) _grid(main, columns: 2, height: 72),
@@ -1068,8 +1099,11 @@ class _ParamCell extends StatelessWidget {
           onSelect: (v) => onChange(b.set(e, v)),
         );
       case EnumParam en:
-        below = SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
+        // A little smaller when the cell is narrow, every choice in view:
+        // a sideways scroll cut the last one at the cell's edge ("kH").
+        below = FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
           child: FxSegments<Object>(
             label: label,
             mono: monoOptions(p),
@@ -1081,15 +1115,22 @@ class _ParamCell extends StatelessWidget {
           ),
         );
       case StringParam s:
+        // At the cell's end, as the numbers of the cells beside it.
         value = Flexible(
-          child: EditableValue(
-            text: s.get(e).isEmpty ? Tokens.noValue : s.get(e),
-            label: label,
-            onEditing: onEditing,
-            onSubmit: (t) {
-              onChange(s.set(e, t));
-              return true;
-            },
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            // Its own width: the value fills what it is given.
+            child: IntrinsicWidth(
+              child: EditableValue(
+                text: s.get(e).isEmpty ? Tokens.noValue : s.get(e),
+                label: label,
+                onEditing: onEditing,
+                onSubmit: (t) {
+                  onChange(s.set(e, t));
+                  return true;
+                },
+              ),
+            ),
           ),
         );
     }

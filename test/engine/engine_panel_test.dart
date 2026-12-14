@@ -8,6 +8,7 @@ import 'package:mpv_studio/features/effects/rack_controller.dart';
 import 'package:mpv_studio/features/engine/engine_page.dart';
 import 'package:mpv_studio/features/engine/widgets/analysis_view.dart';
 import 'package:mpv_studio/features/engine/widgets/chain_view.dart';
+import 'package:mpv_studio/features/engine/widgets/cache_painters.dart';
 import 'package:mpv_studio/features/engine/widgets/status_view.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/theme.dart';
@@ -274,6 +275,37 @@ void main() {
       final value = tester.getRect(values.at(i));
       expect(value.left - key.right, greaterThanOrEqualTo(8));
     }
+  });
+
+  // A local file has no brackets or cache-secs under the cache bar: the
+  // bar keeps no empty band under it for them.
+  testWidgets('a local file: no empty band under the cache bar', (
+    tester,
+  ) async {
+    final local = FakePlayer(
+      const PlayerState(
+        playback: PlaybackState(
+          playlist: Playlist([Media('/music/a.flac')]),
+          duration: Duration(minutes: 4),
+        ),
+      ),
+    );
+    await _pump(tester, EnginePanel(player: local), const Size(1280, 1600));
+    final bar = tester.getRect(
+      find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is CacheBarPainter,
+      ),
+    );
+    // The bar (18 over it for the playhead's label, 44 high) and 8 under.
+    expect(bar.height, 70);
+    // Streaming, the brackets get their band back.
+    await _pump(tester, EnginePanel(player: player), const Size(1280, 1600));
+    final streamed = tester.getRect(
+      find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is CacheBarPainter,
+      ),
+    );
+    expect(streamed.height, 112);
   });
 
   test('waveform phases', () {

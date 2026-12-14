@@ -144,6 +144,7 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
         label: 'Search or run a command',
         group: 'App',
         icon: Icons.search_rounded,
+        glyph: Glyphs.search,
         shortcut: paletteShortcut,
         run: _open,
       ),

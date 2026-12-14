@@ -493,7 +493,8 @@ class _ServerBoardState extends State<ServerBoard> {
   Widget build(BuildContext context) {
     final view = widget.view;
     final albumsView = view == BoardView.albums || view == BoardView.recent;
-    final count = view.countIn(widget.state.counts);
+    // The library's total, not the search's: none while a search shows.
+    final count = _query.isEmpty ? view.countIn(widget.state.counts) : null;
     final crumbs = [
       _server.name,
       if (_openArtist != null) ...[
@@ -984,8 +985,48 @@ class BoardToolbar extends StatelessWidget {
   /// and the account take a line, the search and the rest the next.
   static const double oneLine = 800;
 
+  static final _title = Tokens.heading.copyWith(
+    fontSize: 20,
+    fontWeight: FontWeight.w600,
+  );
+
+  /// Each crumb's width as written.
+  List<double> _widths(BuildContext context, TextStyle up) {
+    final scaler = MediaQuery.textScalerOf(context);
+    return [
+      for (final (i, c) in crumbs.indexed)
+        () {
+          final p = TextPainter(
+            text: TextSpan(
+              text: c,
+              style: i == crumbs.length - 1 ? _title : up,
+            ),
+            textDirection: TextDirection.ltr,
+            textScaler: scaler,
+            maxLines: 1,
+          )..layout();
+          final w = p.width;
+          p.dispose();
+          return w;
+        }(),
+    ];
+  }
+
   Widget _bar(double width, TextStyle up) {
-    final crumbRow = Row(
+    final crumbRow = Builder(
+      builder: (context) => _crumbs(up, _widths(context, up)),
+    );
+    return _layout(width, crumbRow);
+  }
+
+  /// The crumbs share the room as their text does: a row's loose flexes
+  /// share it equally, which cut "Albums" beside a short "Jellyfin" though
+  /// both fit. Weighted by width, each is whole when all fit and each
+  /// gives way as much as the others when they do not.
+  Widget _crumbs(TextStyle up, List<double> widths) {
+    Widget give(int i, Widget child) =>
+        Flexible(flex: math.max(1, (widths[i] * 10).round()), child: child);
+    return Row(
       spacing: 4,
       children: [
         for (final (i, c) in crumbs.indexed) ...[
@@ -994,8 +1035,9 @@ class BoardToolbar extends StatelessWidget {
           // Every crumb gives way on a narrow pane, the last
           // one too, each with an ellipsis.
           if (i < crumbs.length - 1)
-            Flexible(
-              child: i == crumbs.length - 2 && onBack != null
+            give(
+              i,
+              i == crumbs.length - 2 && onBack != null
                   ? InkWell(
                       onTap: onBack,
                       customBorder: Tokens.shape(Tokens.rXs),
@@ -1014,17 +1056,15 @@ class BoardToolbar extends StatelessWidget {
                     ),
             )
           else
-            Flexible(
-              child: Semantics(
+            give(
+              i,
+              Semantics(
                 header: true,
                 child: Text(
                   c,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Tokens.heading.copyWith(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: _title,
                 ),
               ),
             ),
@@ -1043,6 +1083,9 @@ class BoardToolbar extends StatelessWidget {
           ),
       ],
     );
+  }
+
+  Widget _layout(double width, Widget crumbRow) {
     Widget searchBox(double? searchWidth) => Container(
       width: searchWidth,
       height: 36,
@@ -1057,13 +1100,18 @@ class BoardToolbar extends StatelessWidget {
               controller: search,
               onChanged: onSearch,
               style: Tokens.body.copyWith(fontSize: 13),
-              decoration: InputDecoration.collapsed(
-                hintText: searchHint,
-                hintStyle: Tokens.body.copyWith(
-                  fontSize: 13,
-                  color: Tokens.fgFaint,
-                ),
-              ),
+              decoration:
+                  InputDecoration.collapsed(
+                    hintText: searchHint,
+                    hintStyle: Tokens.body.copyWith(
+                      fontSize: 13,
+                      color: Tokens.fgFaint,
+                    ),
+                  ).copyWith(
+                    // Not the theme's focus ring: the box is the field.
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
             ),
           ),
         ],
@@ -1643,14 +1691,21 @@ class FillingGrid extends StatelessWidget {
   /// A phone's columns are 12 apart, its rows 16.
   static const double phoneGap = 12;
 
+  /// How far under [min] a tile may go so the grid is not one column: a
+  /// lone cover would stretch to the whole width (348 beside an open
+  /// album at 1024), two a little smaller still read as a grid.
+  static const double pairShrink = 0.85;
+
   /// The width of a tile in a grid [width] wide, at least [min] wide and
-  /// [gap] apart.
+  /// [gap] apart; two columns of at least [pairShrink] × [min] rather than
+  /// one.
   static double tileFor(
     double width, {
     double min = AlbumTile.size,
     double gap = gap,
   }) {
-    final columns = ((width + gap) / (min + gap)).floor().clamp(1, 1 << 20);
+    var columns = ((width + gap) / (min + gap)).floor().clamp(1, 1 << 20);
+    if (columns == 1 && width >= 2 * min * pairShrink + gap) columns = 2;
     return (width - gap * (columns - 1)) / columns;
   }
 

@@ -10,6 +10,7 @@ import 'package:mpv_studio/audio/biquad.dart';
 import 'package:mpv_studio/features/effects/board/effects_board.dart';
 import 'package:mpv_studio/features/effects/board/board_graph.dart';
 import 'package:mpv_studio/features/effects/board/fx_parts.dart';
+import 'package:mpv_studio/features/effects/board/inspector.dart';
 import 'package:mpv_studio/features/effects/board/stage_browser.dart';
 import 'package:mpv_studio/features/effects/board/stage_levels.dart';
 import 'package:mpv_studio/features/effects/board/stage_text.dart';
@@ -387,6 +388,20 @@ void main() {
       await tester.pump(const Duration(seconds: 9));
     });
 
+    testWidgets('its note on the keys goes when it closes', (tester) async {
+      await pump(tester);
+      await open(tester);
+      expect(notes.note?.message, startsWith('Browsing '));
+      await tester.enterText(find.byType(TextField).last, 'comp');
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(StageBrowser), findsNothing);
+      expect(notes.note, isNull);
+      await tester.pump(const Duration(seconds: 9));
+    });
+
     testWidgets('Replace swaps the stage before the slot', (tester) async {
       addTearDown(() => recentStages.value = const []);
       await pump(tester);
@@ -439,5 +454,33 @@ void main() {
       await c.close();
       l.dispose();
     });
+  });
+
+  testWidgets('a text value sits at the end of its cell, as the numbers', (
+    tester,
+  ) async {
+    await pump(tester, stages: const [AechoEffect()]);
+    // Decays is text ("0.5"), In gain a number: each value ends the same
+    // way from its own name's start.
+    final decays = tester.getRect(find.text('Decays'));
+    final text = tester.getRect(find.text('0.5'));
+    final gain = tester.getRect(find.text('In gain'));
+    final number = tester.getRect(find.text('0.60'));
+    expect(
+      text.right - decays.left,
+      moreOrLessEquals(number.right - gain.left, epsilon: 1),
+    );
+  });
+
+  testWidgets('a stage with no settings says so, in the middle', (
+    tester,
+  ) async {
+    await pump(tester, stages: const [EarwaxEffect()]);
+    final panel = tester.getRect(find.byType(StageInspector));
+    final note = tester.getRect(find.textContaining('has no settings'));
+    expect(note.center.dx, moreOrLessEquals(panel.center.dx, epsilon: 1));
+    // Under the header, in the middle of what is left.
+    expect(note.center.dy, greaterThan(panel.top + panel.height * 0.4));
+    expect(note.center.dy, lessThan(panel.top + panel.height * 0.6));
   });
 }

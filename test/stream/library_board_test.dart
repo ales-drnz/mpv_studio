@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/stream/favorites_controller.dart';
+import 'package:mpv_studio/features/stream/lab_tab.dart' show UrlEntry;
 import 'package:mpv_studio/features/stream/library/library_board.dart';
 import 'package:mpv_studio/features/stream/library/server_board.dart';
+import 'package:mpv_studio/features/stream/library/server_cover.dart';
 import 'package:mpv_studio/features/stream/library/stream_options.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/features/stream/stream_actions.dart';
+import 'package:mpv_studio/features/stream/widgets/stream_states.dart';
 import 'package:mpv_studio/shell/ui_memory.dart';
 import 'package:mpv_studio/studio/playback_issues.dart';
 
@@ -178,6 +181,35 @@ void main() {
     expect(find.text('Connect to Jellyfin'), findsOneWidget);
   });
 
+  testWidgets('the sign-in card stands in the middle of its panel', (
+    tester,
+  ) async {
+    final (jf, _) = await pump(tester);
+    await tester.tap(find.bySemanticsLabel('home-server account'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+    final card = tester.getRect(
+      find
+          .ancestor(
+            of: find.text('Connect to Jellyfin'),
+            matching: find.byType(ConstrainedBox),
+          )
+          .first,
+    );
+    final panel = tester.getRect(
+      find
+          .ancestor(
+            of: find.text('Connect to Jellyfin'),
+            matching: find.byType(Align),
+          )
+          .last,
+    );
+    expect(jf.log, contains('logout'));
+    expect((card.center.dx - panel.center.dx).abs(), lessThan(1));
+    expect((card.center.dy - panel.center.dy).abs(), lessThan(1));
+  });
+
   testWidgets('Ctrl+U opens the address bar', (tester) async {
     await pump(tester);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
@@ -245,5 +277,54 @@ void main() {
       findsNothing,
     );
     expect(find.bySemanticsLabel('Order: Recently added'), findsOneWidget);
+  });
+
+  testWidgets('the search pill draws no ring of its own inside it', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.text('Search home-server'));
+    await tester.pump();
+    final field = tester.widget<InputDecorator>(
+      find.descendant(
+        of: find.byType(BoardToolbar),
+        matching: find.byType(InputDecorator),
+      ),
+    );
+    expect(field.isFocused, isTrue);
+    expect(field.decoration.focusedBorder, InputBorder.none);
+    expect(field.decoration.enabledBorder, InputBorder.none);
+  });
+
+  testWidgets("an album's actions share one line, under its cover", (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.text('Field Lines'));
+    await tester.pumpAndSettle();
+    final play = tester.getRect(find.widgetWithText(StreamButton, 'Play'));
+    final next = tester.getRect(find.byTooltip('Play next'));
+    final add = tester.getRect(find.byTooltip('Add to queue'));
+    // None left alone on a second line.
+    expect(next.center.dy, moreOrLessEquals(play.center.dy, epsilon: 0.5));
+    expect(add.center.dy, moreOrLessEquals(play.center.dy, epsilon: 0.5));
+    expect(add.left - next.right, next.left - play.right);
+    // The side panel is too narrow beside the cover: under it, from its
+    // edge.
+    final cover = tester.getRect(find.byType(ServerCover).last);
+    expect(play.top, greaterThan(cover.bottom));
+    expect(play.left, cover.left);
+  });
+
+  testWidgets('Open URL heads its page level with Sources', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Open URL…'));
+    await tester.pumpAndSettle();
+    final title = tester.getCenter(find.text('Open URL'));
+    final sources = tester.getCenter(find.text('Sources'));
+    expect(title.dy, moreOrLessEquals(sources.dy, epsilon: 0.5));
+    // The field where a server's filters start, under its 64 toolbar.
+    final field = tester.getRect(find.byType(UrlEntry));
+    expect(field.top, 68);
   });
 }

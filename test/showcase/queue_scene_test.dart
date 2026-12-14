@@ -3,25 +3,25 @@ library;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/queue/queue_page.dart';
 import 'package:mpv_studio/shell/sections.dart';
 import 'package:mpv_studio/studio/playback_issues.dart';
 
 import '../../tool/showcase/showcase.dart';
-import '../support/finders.dart';
 import '../support/layout_harness.dart';
 import 'showcase_app.dart';
 import 'showcase_covers.dart';
 import 'showcase_library.dart';
 import 'showcase_player.dart';
 
-/// The Queue showcase (imgs/queue.gif): an album playing, two tracks
-/// played; a played one opens in the details pane; two files are added,
-/// one is opened
-/// in the details pane, dragged up the queue, sent back down from its
-/// menu, then both are removed and the playing track starts over, which
+/// The Queue showcase (imgs/queue.gif), on the design board's dense
+/// table: an album plays among four others. Ctrl+F finds the tracks of
+/// one artist and Esc lets the whole queue back; a click, a Shift click
+/// and a Ctrl click pick five tracks, and the floating toolbar moves them
+/// after the playing one; the status bar says so, with its Undo, which
+/// puts them back. A double click starts the playing track over, which
 /// brings the scene back to its first frame.
 ///
 /// Rendered by `tool/showcase/render.sh queue`; skipped otherwise.
@@ -29,83 +29,72 @@ void main() {
   setUpAll(loadStudioFonts);
 
   testWidgets('queue scene', (tester) async {
+    final shelf = [
+      'Night Ferry',
+      'Glass Orchard',
+      'Static Bloom',
+      'Fjord Sessions',
+      'Quiet Machines',
+    ].map(showcaseAlbum).toList();
     final covers = <int, Uint8List>{};
     await tester.runAsync(() async {
-      for (final c in [0, 7]) {
-        covers[c] = await paintCover(c);
+      for (final a in shelf) {
+        covers[a.cover] = await paintCover(a.cover);
       }
     });
     final scene = Scene(tester, outDir: showcaseOut);
-    final album = showcaseAlbum('Night Ferry').files;
-    final player = ShowcasePlayer.queue([
-      ...album,
-      ...showcaseAlbum('Fjord Sessions').files.take(1),
-      ...showcaseAlbum('Casa Azul').files.take(1),
-    ], covers: covers);
+    // Most of it FLAC, a few other formats, as a real queue has.
+    const formats = {'Static Bloom': 'mp3', 'Quiet Machines': 'opus'};
+    final queue = [
+      for (final a in shelf)
+        for (final t in a.files)
+          switch (formats[a.title]) {
+            final ext? => t.streamedFrom(
+              'file://${t.path.replaceFirst(RegExp(r'\.flac$'), '.$ext')}',
+            ),
+            null => t,
+          },
+    ];
+    final player = ShowcasePlayer.queue(queue, covers: covers, index: 2);
     addTearDown(player.close);
     final details = player.details();
     addTearDown(details.dispose);
 
-    // The history the badges show: two tracks played to the end. The
-    // playlist reaches the details a microtask later than the end events,
-    // so each step settles first.
-    Future<void> at(int index) async {
-      player.emit(
-        (s) => s.copyWith(playlist: s.playback.playlist.copyWith(index: index)),
-      );
-      await tester.pump();
-    }
-
-    for (final i in [0, 1]) {
-      await at(i);
-      player.loaded.add(null);
-      player.endFile.add(
-        const MpvFileEndedEvent(reason: MpvEndFileReason.eof, error: 0),
-      );
-    }
-    await at(2);
-
-    const added = [
-      '/music/Mira Okafor/Glass Orchard/Sundial.flac',
-      '/music/Mira Okafor/Glass Orchard/Orchard Light.flac',
-    ];
     await pumpShowcaseApp(
       tester,
       player,
       scene: scene,
       size: desktopShowcaseSize,
       section: Section.queue,
-      page: (s) => QueueView(
-        player: player,
-        guard: unguarded,
-        details: details,
-        pickFiles: () async => added,
-      ),
+      page: (s) =>
+          QueueView(player: player, guard: unguarded, details: details),
     );
     drivePlayer(scene, player);
+    scene.keyAlignment = Alignment.topCenter;
 
-    // A row of the queue list (the title also shows in the details pane
-    // and the mini-player).
+    // A row of the queue table (the title also shows in the mini-player).
     Finder row(String title) => find.descendant(
       of: find.byType(ReorderableListView),
       matching: find.text(title),
     );
 
-    // The control of [tooltip] on the row of [title].
-    Finder onRow(String title, Finder candidates) {
-      final y = tester.getCenter(row(title)).dy;
-      final hits = candidates.evaluate().toList();
-      var best = 0;
-      for (var i = 1; i < hits.length; i++) {
-        final d = (tester.getCenter(candidates.at(i)).dy - y).abs();
-        if (d < (tester.getCenter(candidates.at(best)).dy - y).abs()) best = i;
-      }
-      return candidates.at(best);
+    // Holds [key] down, its cap showing, while [body] runs.
+    Future<void> holding(
+      LogicalKeyboardKey key,
+      LogicalKeyboardKey twin,
+      String label,
+      Future<void> Function() body,
+    ) async {
+      await tester.sendKeyDownEvent(key);
+      await scene.press(twin, label: label, holdMs: 900);
+      await body();
+      await tester.sendKeyUpEvent(key);
     }
 
     // The warm-up ends the way the scene does: a double click starts the
-    // playing track and selects its row, then the pointer goes home.
-    const rest = Offset(1090, 800);
+    // playing track over, then the pointer goes home.
+    // Home: the toolbar's empty middle, where nothing reacts.
+    const rest = Offset(800, 40);
     await scene.showPointer(rest);
     await scene.settleImages();
     await scene.moveOnto(row('Harbour Lights'));
@@ -116,50 +105,60 @@ void main() {
 
     scene.record();
     final first = player.playhead + scene.step;
+    await scene.wait(400);
+
+    // Find in queue: Ctrl+F, an artist, then Esc.
+    await holding(
+      LogicalKeyboardKey.controlLeft,
+      LogicalKeyboardKey.keyF,
+      'Ctrl F',
+      () async {},
+    );
+    await scene.wait(250);
+    await scene.type('okafor', msPerChar: 85);
+    await scene.wait(900);
+    await scene.press(LogicalKeyboardKey.escape, label: 'Esc');
     await scene.wait(450);
 
-    // A played track in the details pane.
+    // A click, a Shift click, a Ctrl click: five tracks picked.
+    await scene.moveOnto(row('Sundial'), alignment: const Alignment(-0.4, 0));
+    await scene.click();
+    await scene.wait(250);
     await scene.moveOnto(
-      row('Paper Lanterns'),
-      alignment: const Alignment(-0.6, 0),
+      row('Glasshouse'),
+      alignment: const Alignment(-0.4, 0),
     );
+    await holding(
+      LogicalKeyboardKey.shiftLeft,
+      LogicalKeyboardKey.shiftRight,
+      'Shift',
+      scene.click,
+    );
+    await scene.wait(250);
+    await scene.moveOnto(
+      row('Neon Psalm'),
+      alignment: const Alignment(-0.4, 0),
+    );
+    await holding(
+      LogicalKeyboardKey.controlLeft,
+      LogicalKeyboardKey.controlRight,
+      'Ctrl',
+      scene.click,
+    );
+    await scene.wait(500);
+
+    // The toolbar moves them after the playing track.
+    await scene.moveOnto(find.text('Move').last);
+    await scene.click();
+    await scene.wait(380);
+    await scene.moveOnto(find.text('After the playing track').last);
+    await scene.click();
+    await scene.wait(1100);
+
+    // The status bar's Undo puts them back.
+    await scene.moveOnto(find.text('Undo').last);
     await scene.click();
     await scene.wait(900);
-
-    // Add two files: they land at the end of the queue.
-    await scene.moveOnto(buttonWithText<FilledButton>('Add files'));
-    await scene.click();
-    await scene.wait(500);
-
-    // Open one in the details pane.
-    await scene.moveOnto(row('Sundial'), alignment: const Alignment(-0.6, 0));
-    await scene.click();
-    await scene.wait(650);
-
-    // Drag it up, to play after the current track.
-    await scene.moveOnto(
-      onRow('Sundial', find.byIcon(Icons.drag_indicator_rounded)),
-    );
-    final lowtide = tester.getCenter(row('Lowtide')).dy;
-    await scene.drag(Offset(scene.pointer.dx, lowtide - 8), ms: 900);
-    await scene.wait(600);
-
-    // Its menu sends it back to the bottom.
-    await scene.moveOnto(row('Sundial'), alignment: const Alignment(-0.2, 0));
-    await scene.rightClick();
-    await scene.wait(380);
-    await scene.moveOnto(find.text('Move to bottom').last);
-    await scene.click();
-    await scene.wait(500);
-
-    // Remove both added files with their row buttons.
-    for (final title in ['Orchard Light', 'Sundial']) {
-      await scene.moveOnto(row(title), alignment: const Alignment(-0.2, 0));
-      await scene.wait(120);
-      await scene.moveOnto(onRow(title, find.byTooltip('Remove')));
-      await scene.click();
-      await scene.wait(380);
-    }
 
     // A double click starts the playing track over.
     await scene.moveOnto(row('Harbour Lights'));

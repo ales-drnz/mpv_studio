@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/effects/board/board_graph.dart';
 import 'package:mpv_studio/features/effects/board/effects_board.dart';
 import 'package:mpv_studio/features/effects/board/fx_parts.dart';
 import 'package:mpv_studio/features/effects/board/fx_toolbar.dart';
@@ -118,6 +119,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(StageInspector), findsNothing);
     expect(find.byType(PhoneEffectsToolbar), findsOneWidget);
+  });
+
+  testWidgets("a finger drags the node, not the page or the stages", (
+    tester,
+  ) async {
+    final rack = await pump(tester);
+    await openStage(tester, 'Bass');
+    final graph = find.byType(BoardEqGraph).hitTestable();
+    final box = tester.getRect(graph);
+    // From the middle down and to the right: the page's scroll and the
+    // stages' swipe would each take that drag.
+    final gesture = await tester.startGesture(box.center);
+    await gesture.moveBy(const Offset(20, 20));
+    await tester.pump();
+    await gesture.moveBy(const Offset(20, 20));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(shownStage(tester), 'BassEffect');
+    final bass = rack.chain.effects.first as BassEffect;
+    expect(bass.gain, lessThan(0));
+    expect(bass.frequency, isNot(120));
+  });
+
+  testWidgets('a choice row shows every choice in its cell', (tester) async {
+    await pump(tester);
+    await openStage(tester, 'Bass');
+    final cell = tester.getRect(
+      find
+          .ancestor(
+            of: find.text('Width type'),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    for (final unit in ['Hz', 'Q', 'oct', 's', 'kHz']) {
+      final r = tester.getRect(find.text(unit).hitTestable().last);
+      // Inside the cell's padding, not cut at its edge.
+      expect(r.right, lessThanOrEqualTo(cell.right - 12), reason: unit);
+    }
   });
 
   testWidgets('the system Back closes the stage, not the page', (tester) async {
@@ -378,4 +419,22 @@ void main() {
       }
     });
   }
+
+  testWidgets('one stage: no lone page dot; no settings, a note', (
+    tester,
+  ) async {
+    engine = FakeEngine([const EarwaxEffect()]);
+    await pumpRack(
+      tester,
+      engine,
+      size: const Size(412, 915),
+      input: InputMode.touch,
+      padding: phoneInsets(const Size(412, 915)),
+    );
+    await tester.tap(find.text('earwax'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Stage 1 of 1'), findsNothing);
+    final note = tester.getRect(find.textContaining('has no settings'));
+    expect(note.center.dx, moreOrLessEquals(206, epsilon: 1));
+  });
 }

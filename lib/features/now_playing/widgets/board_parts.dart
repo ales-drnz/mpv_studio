@@ -843,14 +843,24 @@ class MeterCard extends StatelessWidget {
             Expanded(child: BoardPpm()),
           ],
         ),
-        const SizedBox(
+        SizedBox(
           width: 116,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              MeterHead('Loudness'),
-              // A short card scrolls the boxes rather than clip them.
-              Flexible(child: SingleChildScrollView(child: BoardLoudness())),
+              const MeterHead('Loudness'),
+              // A short card sets each box on one line, so the three
+              // still show; shorter still, the boxes scroll rather than
+              // clip.
+              Flexible(
+                child: LayoutBuilder(
+                  builder: (context, c) => SingleChildScrollView(
+                    child: BoardLoudness(
+                      dense: c.maxHeight < BoardLoudness.fullHeight,
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         ),

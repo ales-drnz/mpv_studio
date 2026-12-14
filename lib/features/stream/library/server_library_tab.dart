@@ -21,6 +21,7 @@ class ServerLibraryTab extends StatefulWidget {
     required this.favorites,
     this.browser,
     this.onSession,
+    this.signInPadding = EdgeInsets.zero,
   });
 
   final MediaServer server;
@@ -33,6 +34,9 @@ class ServerLibraryTab extends StatefulWidget {
 
   /// Told when the server signs in (true) or out (false).
   final ValueChanged<bool>? onSession;
+
+  /// Around the sign-in card, for a page that leaves no margin of its own.
+  final EdgeInsets signInPadding;
 
   @override
   State<ServerLibraryTab> createState() => _ServerLibraryTabState();
@@ -125,7 +129,7 @@ class _ServerLibraryTabState extends State<ServerLibraryTab> {
       );
     }
     final plex = _server.kind == ServerKind.plex;
-    return ServerSignInForm(
+    final form = ServerSignInForm(
       formKey: _form,
       icon: plex ? Icons.library_music_rounded : Icons.dns_rounded,
       title: 'Connect to ${_server.name}',
@@ -142,6 +146,7 @@ class _ServerLibraryTabState extends State<ServerLibraryTab> {
       error: _error,
       onSubmit: _connect,
     );
+    return Padding(padding: widget.signInPadding, child: form);
   }
 }
 

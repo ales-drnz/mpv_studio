@@ -75,21 +75,33 @@ class BoardEqGraph extends StatelessWidget {
         return CustomPaint(size: size, painter: painter);
       }
       void at(Offset p) => drag(geo.hzAt(p.dx), geo.dbAt(p.dy));
-      return Listener(
-        onPointerSignal: (e) {
-          if (e is PointerScrollEvent && onWheel != null) {
-            onWheel!(e.scrollDelta.dy < 0 ? 1 : -1);
-          }
+      // The plot claims a touch at once: on a phone's page a pan lost to
+      // the page's scroll (vertical) or the stages' swipe (sideways), so
+      // the node only ever moved by a tap.
+      return RawGestureDetector(
+        behavior: HitTestBehavior.opaque,
+        gestures: {
+          EagerGestureRecognizer:
+              GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
+                EagerGestureRecognizer.new,
+                (_) {},
+              ),
         },
-        child: GestureDetector(
+        child: Listener(
           behavior: HitTestBehavior.opaque,
-          onPanStart: (d) => at(d.localPosition),
-          onPanUpdate: (d) => at(d.localPosition),
-          onPanEnd: (_) => onNodeEnd?.call(),
-          onTapUp: (d) {
-            at(d.localPosition);
-            onNodeEnd?.call();
+          onPointerSignal: (e) {
+            if (e is PointerScrollEvent && onWheel != null) {
+              onWheel!(e.scrollDelta.dy < 0 ? 1 : -1);
+            }
           },
+          onPointerDown: (e) {
+            if (e.buttons == kPrimaryButton) at(e.localPosition);
+          },
+          onPointerMove: (e) {
+            if (e.buttons == kPrimaryButton) at(e.localPosition);
+          },
+          onPointerUp: (_) => onNodeEnd?.call(),
+          onPointerCancel: (_) => onNodeEnd?.call(),
           child: MouseRegion(
             cursor: SystemMouseCursors.precise,
             child: CustomPaint(size: size, painter: painter),

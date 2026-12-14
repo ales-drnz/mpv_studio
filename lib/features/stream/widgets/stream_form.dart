@@ -74,6 +74,18 @@ FormFieldValidator<String> requiredField(String what) =>
     (value) =>
         (value == null || value.trim().isEmpty) ? '$what is required.' : null;
 
+/// Marks a panel that holds nothing but a sign-in card: a [SignInCard]
+/// under it stands in its middle, off a phone.
+class CentredSignIn extends InheritedWidget {
+  const CentredSignIn({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<CentredSignIn>() != null;
+
+  @override
+  bool updateShouldNotify(CentredSignIn old) => false;
+}
+
 /// The sign-in card of a server tab: a tonal card with the server's glyph
 /// in a circle beside the title and subtitle, the fields, the error of the
 /// last attempt and the submit button (full width on a phone), centred and
@@ -116,16 +128,20 @@ class SignInCard extends StatelessWidget {
       onPressed: onSubmit,
       expand: layout.isCompact,
     );
-    // At the page's start, under its title and tabs, not centred apart
-    // from them on a wide window.
+    // Centred in a panel of its own (the Library board's, as its empty
+    // states are); else at the page's start, under its title and tabs,
+    // not centred apart from them, and at the top of a phone's page.
+    final centred = !layout.isCompact && CentredSignIn.of(context);
     return Align(
-      alignment: AlignmentDirectional.topStart,
+      alignment: centred ? Alignment.center : AlignmentDirectional.topStart,
       child: SingleChildScrollView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: PageEnd.padding(
-          context,
-          top: layout.isShort ? Tokens.s8 : Tokens.s16,
-        ),
+        padding: !centred
+            ? PageEnd.padding(
+                context,
+                top: layout.isShort ? Tokens.s8 : Tokens.s16,
+              )
+            : PageEnd.centred(context),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: streamCardWidth),
           child: Container(

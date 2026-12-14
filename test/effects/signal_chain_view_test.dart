@@ -438,4 +438,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(StageDetail), findsNothing);
   });
+
+  testWidgets('"Quick editors" keeps to the edge of its chips', (tester) async {
+    await pumpRack(tester, FakeEngine([const BassEffect(gain: 3)]));
+    final heading = tester.getRect(find.text('Quick editors'));
+    final chip = tester.getRect(
+      find
+          .ancestor(of: find.text('Equalizer'), matching: find.byType(InkWell))
+          .first,
+    );
+    expect(heading.left, moreOrLessEquals(chip.left, epsilon: 0.5));
+  });
 }

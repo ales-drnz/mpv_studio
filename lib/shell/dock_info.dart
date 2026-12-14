@@ -10,6 +10,7 @@ import '../features/now_playing/track_identity.dart';
 import '../features/queue/queue_details.dart' hide tagOf;
 import '../ui/glyphs.dart';
 import '../ui/tokens.dart';
+import '../ui/widgets/empty_state.dart';
 import '../ui/widgets/focus_ring.dart';
 import '../ui/widgets/tonal_cover.dart';
 import '../util/duration_format.dart';
@@ -139,19 +140,6 @@ class DockInfoState extends State<DockInfo> {
     return words.isEmpty ? Tokens.noValue : words.join(' ');
   }
 
-  static String _driver(String ao) => switch (ao.toLowerCase()) {
-    'pipewire' => 'PipeWire',
-    'pulse' => 'PulseAudio',
-    'alsa' => 'ALSA',
-    'jack' => 'JACK',
-    'wasapi' => 'WASAPI',
-    'coreaudio' => 'Core Audio',
-    'audiotrack' => 'AudioTrack',
-    'aaudio' => 'AAudio',
-    'opensles' => 'OpenSL ES',
-    final other => other,
-  };
-
   /// The cards as they stand, for the panel and for Copy.
   List<InfoCard> cards() {
     final st = widget.player.state;
@@ -250,7 +238,8 @@ class DockInfoState extends State<DockInfo> {
           (
             'Device',
             [
-              if (st.output.currentAo.isNotEmpty) _driver(st.output.currentAo),
+              if (st.output.currentAo.isNotEmpty)
+                driverLabel(st.output.currentAo),
               if (device.isNotEmpty && device != st.output.currentAo) device,
             ].join(' · ').ifEmpty(Tokens.noValue),
           ),
@@ -300,9 +289,28 @@ class DockInfoState extends State<DockInfo> {
         ),
       );
     }
+    final all = cards();
+    // Nothing playing: no rows of dashes for a track that is not there,
+    // a note instead, and the output, which is there.
+    if (widget.player.state.playback.playlist.current == null) {
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        children: [
+          const EmptyState(
+            icon: Icons.info_outline_rounded,
+            title: 'Nothing playing',
+            message: 'The source, loudness and stream of a track show here.',
+            compact: true,
+            scrolls: false,
+          ),
+          for (final c in all)
+            if (c.title == 'Output') InfoCardView(c),
+        ],
+      );
+    }
     return ListView(
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-      children: [for (final c in cards()) InfoCardView(c)],
+      children: [for (final c in all) InfoCardView(c)],
     );
   }
 

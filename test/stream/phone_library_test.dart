@@ -107,6 +107,21 @@ void main() {
     expect(find.byType(SourceRow), findsNothing);
   });
 
+  testWidgets("a search shows no library total over its results", (
+    tester,
+  ) async {
+    await pump(tester);
+    expect(find.text('412'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'orch');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.text('412'), findsNothing);
+    await tester.enterText(find.byType(TextField).first, '');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.text('412'), findsOneWidget);
+  });
+
   testWidgets('a wider window keeps the column of sources', (tester) async {
     await pump(tester, size: const Size(1024, 700), input: InputMode.pointer);
     expect(find.byType(SourceRow), findsWidgets);
@@ -293,5 +308,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(LibraryBoard), findsOneWidget);
     expect(find.byType(PhoneSearchBar), findsOneWidget);
+  });
+
+  testWidgets('the sign in sits inset as the row of sources above it', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.text('Plex'));
+    await tester.pumpAndSettle();
+    final chip = tester.getRect(find.byType(PhoneSourceChip).first);
+    final card = tester.getRect(
+      find
+          .ancestor(
+            of: find.text('Connect to Plex'),
+            matching: find.byType(ConstrainedBox),
+          )
+          .first,
+    );
+    expect(chip.left, 16);
+    expect(card.left, chip.left);
+    expect(card.right, 412 - 16);
+  });
+
+  testWidgets('the search pill draws no ring of its own inside it', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.text('Search library'));
+    await tester.pump();
+    final field = tester.widget<InputDecorator>(
+      find.descendant(
+        of: find.byType(PhoneSearchBar),
+        matching: find.byType(InputDecorator),
+      ),
+    );
+    expect(field.isFocused, isTrue);
+    expect(field.decoration.focusedBorder, InputBorder.none);
   });
 }

@@ -47,6 +47,10 @@ class WelcomeStage extends StatelessWidget {
   /// text.
   static const double formatsWidth = 920;
 
+  /// The narrowest page that sets the four ways in on one row; a
+  /// narrower one sets them two by two, so no title or key is cut.
+  static const double waysRowWidth = 1000;
+
   static const formats = [
     'FLAC',
     'ALAC',
@@ -148,67 +152,63 @@ class WelcomeStage extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(height: 44),
-                            SizedBox(
-                              height: 148,
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                spacing: 12,
-                                children: [
-                                  Expanded(
-                                    flex: 115,
-                                    child: _Way(
-                                      primary: true,
-                                      glyph: Glyphs.audioFile,
-                                      title: 'Open audio files',
-                                      line: 'Fill the queue from this computer',
-                                      keys: '$mod O',
-                                      onTap: onOpenFiles,
-                                    ),
+                            _WayRows(
+                              twoRows: c.maxWidth < WelcomeStage.waysRowWidth,
+                              ways: [
+                                Expanded(
+                                  flex: 115,
+                                  child: _Way(
+                                    primary: true,
+                                    glyph: Glyphs.audioFile,
+                                    title: 'Open audio files',
+                                    line: 'Fill the queue from this computer',
+                                    keys: '$mod O',
+                                    onTap: onOpenFiles,
                                   ),
-                                  Expanded(
-                                    flex: 100,
-                                    child: _Way(
-                                      glyph: Glyphs.folder,
-                                      title: 'Open a folder',
-                                      line: 'Albums and playlists inside',
-                                      keys: '$mod Shift O',
-                                      onTap: onOpenFolder,
-                                    ),
+                                ),
+                                Expanded(
+                                  flex: 100,
+                                  child: _Way(
+                                    glyph: Glyphs.folder,
+                                    title: 'Open a folder',
+                                    line: 'Albums and playlists inside',
+                                    keys: '$mod Shift O',
+                                    onTap: onOpenFolder,
                                   ),
-                                  Expanded(
-                                    flex: 115,
-                                    child: _Way(
-                                      glyph: Glyphs.server,
-                                      title: 'Connect a server',
-                                      onTap: () => onServer(null),
-                                      below: FittedBox(
-                                        // One line: a narrow card shrinks the chips.
-                                        fit: BoxFit.scaleDown,
-                                        alignment: Alignment.centerLeft,
-                                        child: Row(
-                                          spacing: 6,
-                                          children: [
-                                            for (final s in ServerChoice.values)
-                                              _ServerChip(
-                                                label: s.label,
-                                                onTap: () => onServer(s),
-                                              ),
-                                          ],
-                                        ),
+                                ),
+                                Expanded(
+                                  flex: 115,
+                                  child: _Way(
+                                    glyph: Glyphs.server,
+                                    title: 'Connect a server',
+                                    onTap: () => onServer(null),
+                                    below: FittedBox(
+                                      // One line: a narrow card shrinks the chips.
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerLeft,
+                                      child: Row(
+                                        spacing: 6,
+                                        children: [
+                                          for (final s in ServerChoice.values)
+                                            _ServerChip(
+                                              label: s.label,
+                                              onTap: () => onServer(s),
+                                            ),
+                                        ],
                                       ),
                                     ),
                                   ),
-                                  Expanded(
-                                    flex: 100,
-                                    child: _Way(
-                                      glyph: Glyphs.radio,
-                                      title: 'Try a demo stream',
-                                      line: 'Radiomast reference · MP3 128k',
-                                      onTap: onDemo,
-                                    ),
+                                ),
+                                Expanded(
+                                  flex: 100,
+                                  child: _Way(
+                                    glyph: Glyphs.radio,
+                                    title: 'Try a demo stream',
+                                    line: 'Radiomast reference · MP3 128k',
+                                    onTap: onDemo,
                                   ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 16),
                             // The drop zone takes the height left, 120 to 196, and
@@ -246,6 +246,33 @@ class WelcomeStage extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The four ways in: on one row 148 high, or two by two on a narrow
+/// page, 12 apart either way.
+class _WayRows extends StatelessWidget {
+  const _WayRows({required this.ways, required this.twoRows});
+
+  final List<Widget> ways;
+  final bool twoRows;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget row(List<Widget> items) => SizedBox(
+      height: 148,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: items,
+      ),
+    );
+    if (!twoRows) return row(ways);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [row(ways.sublist(0, 2)), row(ways.sublist(2))],
     );
   }
 }

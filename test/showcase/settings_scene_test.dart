@@ -4,10 +4,9 @@ library;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
 import 'package:mpv_studio/shell/sections.dart';
-import 'package:mpv_studio/ui/widgets/controls/dropdown.dart';
+import 'package:mpv_studio/ui/widgets/controls/board_rows.dart';
 
 import '../../tool/showcase/showcase.dart';
 import '../settings/studio_fakes.dart';
@@ -17,10 +16,16 @@ import 'showcase_covers.dart';
 import 'showcase_library.dart';
 import 'showcase_player.dart';
 
-/// The Settings showcase (imgs/settings.gif): a search jumps to the user
-/// agent, which lights up and takes a new name typed into it; the output
-/// device list shows the devices with their ids; the Left key takes the
-/// track back to where the scene began.
+/// The scene's length: an A-B loop as long replays the same stretch of
+/// the track under it, so the last frame runs into the first.
+const Duration _loop = Duration(seconds: 17);
+
+/// The Settings showcase (imgs/settings.gif), on the design board's
+/// page: the Network group opens and the timeout is dragged down (the
+/// status bar says so); the Modified filter shows what differs from the
+/// defaults; a search finds the prefetch, lit up, and turns it on;
+/// the header's undo takes both changes back, and the General group
+/// opens again, where the scene began.
 ///
 /// Rendered by `tool/showcase/render.sh settings`; skipped otherwise.
 void main() {
@@ -30,40 +35,23 @@ void main() {
     late final Uint8List cover;
     await tester.runAsync(() async => cover = await paintCover(5));
     final scene = Scene(tester, outDir: showcaseOut);
+    const a = Duration(minutes: 1, seconds: 4);
     final player = ShowcasePlayer.queue(
       showcaseAlbum('Glass Orchard').files,
       covers: {5: cover},
       index: 1,
-      at: const Duration(minutes: 1, seconds: 4),
+      at: a,
     );
     addTearDown(player.close);
+    player.emit((s) => s.copyWith(abLoopA: a, abLoopB: a + _loop));
 
-    // The Settings services run on their own lenient fake, with a few
-    // output devices to list.
-    final h = await SettingsHarness.create();
-    const builtIn = Device(
-      name: 'pipewire/alsa_output.pci-0000_00_1f.3.analog-stereo',
-      description: 'Built-in Audio Analog Stereo',
-    );
-    const devices = [
-      Device.auto,
-      builtIn,
-      Device(
-        name: 'pipewire/alsa_output.usb-Studio_Interface_2x2-00.analog-stereo',
-        description: 'Studio Interface 2x2',
-      ),
-      Device(
-        name: 'pipewire/bluez_output.studio_headphones.1',
-        description: 'Studio Headphones',
-      ),
-      Device(
-        name: 'pulse/alsa_output.pci-0000_00_1f.3.hdmi-stereo',
-        description: 'HDMI Audio',
-      ),
-    ];
-    h.player.emit(
-      (s) => s.copyWith(audioDevices: devices, audioDevice: builtIn),
-    );
+    // The Settings services on their own live fake, a few settings
+    // already the user's own.
+    final h = await SettingsHarness.create(live: true);
+    h.settings
+      ..recordDemuxerCacheDir('/home/user/.cache/mpv-studio')
+      ..recordThemeMode(ThemeMode.dark);
+    await h.player.setAudioBuffer(const Duration(milliseconds: 250));
 
     await pumpShowcaseApp(
       tester,
@@ -75,83 +63,102 @@ void main() {
     );
     drivePlayer(scene, player);
 
-    final search = find.byType(TextField).first;
-    final rest = Offset(tester.getRect(search).right - 60, 600);
-
-    // Searches [query] and opens the result titled [title].
-    Future<void> jump(String query, String title) async {
-      await scene.moveOnto(search, alignment: const Alignment(-0.7, 0));
-      await scene.click();
-      await scene.wait(200);
-      await scene.type(query, msPerChar: 80);
-      await scene.wait(600);
-      await scene.moveOnto(find.text(title).last);
-      await scene.click();
-    }
-
-    final control = find.descendant(
-      of: find.ancestor(
-        of: find.text('Device'),
-        matching: find.byType(DropdownRow<Device>),
-      ),
-      matching: find.byType(AppDropdown<Device>),
-    );
-
-    // The warm-up ends as the scene does: the Output group open, a device
-    // just picked from its list, the search cleared.
+    const rest = Offset(900, 560);
     await scene.showPointer(rest);
-    await tester.tap(search);
-    await tester.enterText(search, 'x');
-    await scene.wait(200);
-    await tester.tap(find.byTooltip('Clear search'));
-    await scene.wait(200);
-    await tester.tap(find.text('Output').first);
+    // A change taken back in the warm-up lights the redo arrow, as the
+    // scene's own undo leaves it at the end.
+    await scene.wait(300);
+    final volumeMax = h.player.state.settings.volumeMax;
+    await h.player.setVolumeMax(150);
+    await scene.wait(1500);
+    await tester.tap(find.bySemanticsLabel(RegExp('^Undo')).first);
+    await scene.wait(1500);
+    expect(h.player.state.settings.volumeMax, volumeMax);
+    // The board holds an undone row a couple of real seconds before it
+    // counts it again; then a visit elsewhere and back recounts.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(seconds: 3)),
+    );
+    await tester.tap(find.text('Playback').first);
     await scene.wait(500);
-    await tester.tap(control);
-    await scene.wait(500);
-    await tester.tap(find.text(builtIn.name).last);
-    FocusManager.instance.primaryFocus?.unfocus();
-    await scene.wait(1000);
+    await tester.tap(find.text('General').first);
+    await scene.wait(800);
+    while (player.playhead != a) {
+      await scene.frame();
+    }
+    final frames = (_loop.inMicroseconds / scene.step.inMicroseconds).round();
 
     scene.record();
-    final first = player.playhead + scene.step;
-    await scene.wait(350);
+    await scene.wait(400);
 
-    // A search jumps to the user agent, which lights up; a new name goes
-    // in, applied with Enter.
-    await jump('agent', 'User agent');
-    await scene.wait(700);
-    final agent = find.widgetWithText(TextField, 'libmpv');
-    await scene.moveOnto(agent, alignment: const Alignment(-0.7, 0));
+    // Network: the timeout dragged down on its track.
+    await scene.moveOnto(find.text('Network').first);
     await scene.click();
-    await scene.wait(200);
-    await scene.type('MPVStudio/0.3.0', msPerChar: 65);
-    await scene.wait(250);
-    await scene.submit();
+    await scene.wait(500);
+    final track = find
+        .descendant(
+          of: find.ancestor(
+            of: find.text('Network timeout'),
+            matching: find.byType(BoardSettingRow),
+          ),
+          matching: find.byWidgetPredicate(
+            (w) => w.runtimeType.toString() == '_MiniTrack',
+          ),
+        )
+        .first;
+    final bar = scene.rectOf(track);
+    final at = (tester.widget(track) as dynamic).at as double;
+    Offset onBar(double t) => Offset(bar.left + bar.width * t, bar.center.dy);
+    await scene.moveTo(onBar(at) + const Offset(0, -14));
+    await scene.moveTo(onBar(at), ms: 220);
+    await scene.drag(onBar(at * 0.45), ms: 700);
     await scene.wait(600);
-    await scene.moveOnto(find.byTooltip('Clear search'));
-    await scene.click();
-    await scene.wait(200);
 
-    // The output devices, ids and all.
-    await scene.moveOnto(find.text('Output').first);
+    // The Modified filter: what differs from the defaults, and back.
+    await scene.moveOnto(find.text('Modified'));
     await scene.click();
-    await scene.wait(450);
-    await scene.moveOnto(control);
+    await scene.wait(1400);
     await scene.click();
     await scene.wait(400);
-    for (final d in devices.skip(2).take(2)) {
-      await scene.moveOnto(find.text(d.name).last, ms: 300);
-      await scene.wait(150);
-    }
-    await scene.moveOnto(find.text(builtIn.name).last);
+
+    // A search lights a setting up.
+    final search = find.byType(TextField).first;
+    await scene.moveOnto(search, alignment: const Alignment(-0.6, 0));
+    await scene.click();
+    await scene.type('prefetch', msPerChar: 80);
+    await scene.wait(600);
+    final prefetch = find.descendant(
+      of: find.ancestor(
+        of: find.text('Prefetch next track'),
+        matching: find.byType(BoardSettingRow),
+      ),
+      matching: find.byType(BoardSwitch),
+    );
+    await scene.moveOnto(prefetch);
+    await scene.click();
+    await scene.wait(700);
+    await scene.moveOnto(find.bySemanticsLabel('Clear the search'));
+    await scene.click();
+    await scene.wait(400);
+
+    // Undo takes both back, the prefetch, then the timeout.
+    await scene.moveOnto(find.bySemanticsLabel(RegExp('^Undo')).first);
+    await scene.click();
+    await scene.wait(500);
+    await scene.click();
+    await scene.wait(600);
+
+    // General again.
+    await scene.moveOnto(find.text('General').first);
     await scene.click();
     await scene.wait(300);
     await scene.moveTo(rest);
-    await rewindToLoop(scene, player, first, tailMs: 300);
-    await playUntilLoop(scene, player, first);
+    expect(scene.written, lessThan(frames));
+    while (scene.written < frames) {
+      await scene.frame();
+    }
+    expect(player.playhead, a, reason: 'the loop must close');
 
-    final frames = scene.written;
     await scene.finish();
     debugPrint('showcase settings: $frames frames at ${scene.fps} fps');
   });

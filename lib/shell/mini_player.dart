@@ -389,31 +389,37 @@ class _TimedProgress extends StatelessWidget {
     );
 
     return LayoutBuilder(
-      builder: (context, c) => Live<Duration>(
-        stream: player.stream.duration,
-        initial: player.state.playback.duration,
-        builder: (context, d) => Live<Duration>(
-          stream: player.stream.position,
-          initial: player.state.playback.position,
-          builder: (context, p) {
-            final at = formatDuration(p);
-            final length = formatDuration(d);
-            // Both labels take the wider one's width, so the pill does not
-            // shift as the position grows.
-            final label = math.max(widthOf(at), widthOf(length));
-            final bar = MiniProgressBar(player: player, guard: guard);
-            // Hour-long times on a narrow bar: the pill alone.
-            if (c.maxWidth < 2 * (label + Tokens.s12) + _minBar) return bar;
-            return Row(
-              children: [
-                SizedBox(width: label, child: time(at, TextAlign.end)),
-                const SizedBox(width: Tokens.s12),
-                Expanded(child: bar),
-                const SizedBox(width: Tokens.s12),
-                SizedBox(width: label, child: time(length, TextAlign.start)),
-              ],
-            );
-          },
+      builder: (context, c) => Live<Playlist>(
+        stream: player.stream.playlist,
+        initial: player.state.playback.playlist,
+        builder: (context, pl) => Live<Duration>(
+          stream: player.stream.duration,
+          initial: player.state.playback.duration,
+          builder: (context, d) => Live<Duration>(
+            stream: player.stream.position,
+            initial: player.state.playback.position,
+            builder: (context, p) {
+              // Nothing on: no time, as the full transport bar says it.
+              final none = pl.current == null;
+              final at = none ? '-:--' : formatDuration(p);
+              final length = none ? '-:--' : formatDuration(d);
+              // Both labels take the wider one's width, so the pill does not
+              // shift as the position grows.
+              final label = math.max(widthOf(at), widthOf(length));
+              final bar = MiniProgressBar(player: player, guard: guard);
+              // Hour-long times on a narrow bar: the pill alone.
+              if (c.maxWidth < 2 * (label + Tokens.s12) + _minBar) return bar;
+              return Row(
+                children: [
+                  SizedBox(width: label, child: time(at, TextAlign.end)),
+                  const SizedBox(width: Tokens.s12),
+                  Expanded(child: bar),
+                  const SizedBox(width: Tokens.s12),
+                  SizedBox(width: label, child: time(length, TextAlign.start)),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

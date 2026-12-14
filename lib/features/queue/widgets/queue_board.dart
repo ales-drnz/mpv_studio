@@ -86,7 +86,9 @@ class QueueBoardToolbar extends StatelessWidget {
                 ],
               ),
             ),
-            _FindField(controller: find, focus: findFocus),
+            // Nothing to find in an empty queue: only the ways to add.
+            if (count > 0 || find.text.isNotEmpty)
+              _FindField(controller: find, focus: findFocus),
             _AddSplit(onAdd: onAddFiles, onMenu: onAddMenu, popover: addUrl),
             Builder(
               builder: (context) => _Icon(
@@ -140,13 +142,18 @@ class _FindField extends StatelessWidget {
                 focusNode: focus,
                 style: Tokens.body.copyWith(fontSize: 13),
                 cursorHeight: 16,
-                decoration: InputDecoration.collapsed(
-                  hintText: 'Find in queue',
-                  hintStyle: Tokens.body.copyWith(
-                    fontSize: 13,
-                    color: Tokens.fgFaint,
-                  ),
-                ),
+                decoration:
+                    InputDecoration.collapsed(
+                      hintText: 'Find in queue',
+                      hintStyle: Tokens.body.copyWith(
+                        fontSize: 13,
+                        color: Tokens.fgFaint,
+                      ),
+                    ).copyWith(
+                      // Not the theme's focus ring: the box is the field.
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                    ),
               ),
             ),
           ),

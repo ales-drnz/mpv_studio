@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/now_playing/widgets/cover_art.dart';
 import 'package:mpv_studio/shell/mini_player.dart';
 import 'package:mpv_studio/shell/status_bar.dart';
 import 'package:mpv_studio/shell/status_notes.dart';
@@ -13,8 +14,12 @@ import '../support/layout_harness.dart';
 void main() {
   setUpAll(loadStudioFonts);
 
-  Future<FakePlayer> pumpBar(WidgetTester tester, {double width = 1300}) async {
-    final player = demoPlayer();
+  Future<FakePlayer> pumpBar(
+    WidgetTester tester, {
+    double width = 1300,
+    FakePlayer? given,
+  }) async {
+    final player = given ?? demoPlayer();
     await pumpStudio(
       tester,
       Scaffold(
@@ -60,7 +65,7 @@ void main() {
       lessThan(tester.getTopLeft(find.text('1.00\u00d7').first).dy),
       reason: 'the bar sits at the foot, so the panel opens above',
     );
-    await tester.tap(find.text('1.5x'));
+    await tester.tap(find.text('1.5'));
     await tester.pumpAndSettle();
     expect(player.calls, contains('setRate 1.5'));
     expect(find.text('1.50\u00d7'), findsWidgets, reason: 'the chip follows');
@@ -69,6 +74,63 @@ void main() {
     await tester.pump();
     expect(player.calls, contains(startsWith('next')));
   });
+
+  testWidgets('the six speed presets fit the popover, none cut', (
+    tester,
+  ) async {
+    await pumpBar(tester);
+    await tester.tap(find.text('1.00\u00d7'));
+    await tester.pumpAndSettle();
+    final presets = find.byWidgetPredicate(
+      (w) => w is SingleChildScrollView && w.scrollDirection == Axis.horizontal,
+    );
+    final position = tester
+        .state<ScrollableState>(
+          find.descendant(of: presets, matching: find.byType(Scrollable)),
+        )
+        .position;
+    expect(position.maxScrollExtent, 0, reason: 'no preset scrolled out');
+    final row = tester.getRect(presets);
+    for (final label in const ['0.5', '0.75', '1.0', '1.25', '1.5', '2.0']) {
+      final r = tester.getRect(find.text(label));
+      expect(r.left, greaterThanOrEqualTo(row.left), reason: label);
+      expect(r.right, lessThanOrEqualTo(row.right), reason: label);
+    }
+  });
+
+  // A queue with nothing on: the tracks are there, none is current.
+  FakePlayer idlePlayer() => FakePlayer(
+    PlayerState(
+      playback: PlaybackState(
+        playlist: Playlist(
+          demoPlayer().state.playback.playlist.items,
+          index: -1,
+        ),
+      ),
+    ),
+  );
+
+  for (final width in const [1300.0, 700.0]) {
+    testWidgets('nothing on: the empty disc, no times, at $width', (
+      tester,
+    ) async {
+      await pumpBar(tester, width: width, given: idlePlayer());
+      expectNoOverflow(tester);
+      final cover = find.byType(CoverArtView);
+      // The disc of the empty bar, not a cover made up for no track.
+      expect(
+        find.descendant(of: cover, matching: find.byType(GlyphIcon)),
+        findsOneWidget,
+      );
+      expect(find.text('0:00'), findsNothing);
+      // The one line of the title sits level with the disc.
+      final title = tester.getCenter(find.text('Nothing playing'));
+      expect(
+        title.dy,
+        moreOrLessEquals(tester.getCenter(cover).dy, epsilon: 0.5),
+      );
+    });
+  }
 
   group('StudioStatusBar', () {
     Future<void> pumpStatus(
