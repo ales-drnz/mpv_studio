@@ -1,3 +1,9 @@
+## [0.5.1] - 15-12-2026
+
+### Changed
+- mpv_audio_kit 0.8.3 with libmpv-r29: the effects go on across a gapless change, with no click at the join of two tracks.
+- dart_jellyfin 0.5.0, dart_plex 0.4.0 and dart_smb2 0.6.0, and every other dependency at its latest version.
+
 ## [0.5.0] - 14-12-2026
 
 A new frame and no dialogs, every page redrawn as the design boards draw it, on desktops and phones. The controls stay in one place, the engine's state is always in view, and what used to open a dialog or a bottom sheet now opens where it is asked for.

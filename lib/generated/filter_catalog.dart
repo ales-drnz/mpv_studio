@@ -3278,7 +3278,7 @@ final List<FilterDescriptor> kFilterCatalog = [
       DoubleParam(
         'overlap',
         min: 0.0,
-        max: 1.0,
+        max: 0.99,
         def: 0.0,
         get: (e) => (e as DynaudnormEffect).overlap,
         set: (e, v) => (e as DynaudnormEffect).copyWith(overlap: v),

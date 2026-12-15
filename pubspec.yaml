@@ -1,7 +1,7 @@
 name: mpv_studio
 description: "MPV Studio"
 publish_to: 'none'
-version: 0.5.0
+version: 0.5.1
 
 environment:
   sdk: ^3.10.0
@@ -13,38 +13,38 @@ dependencies:
 
   # mpv_audio_kit
   #mpv_audio_kit: {path: ../mpv_audio_kit}
-  mpv_audio_kit: ^0.8.1
+  mpv_audio_kit: ^0.8.3
 
   # dart_jellyfin
   #dart_jellyfin: {path: ../../Tools/dart_jellyfin}
-  dart_jellyfin: ^0.4.3
+  dart_jellyfin: ^0.5.0
 
   # dart_plex
   #dart_plex: {path: ../../Tools/dart_plex}
-  dart_plex: ^0.3.2
+  dart_plex: ^0.4.0
 
   # dart_smb2
   #dart_smb2: {path: ../../Tools/dart_smb2}
-  dart_smb2: ^0.5.0
+  dart_smb2: ^0.6.0
 
   # Other dependencies
   file_selector: ^1.1.0
   # 0.8.4 with the Linux portal fix of 0.9.0: see third_party/desktop_drop/VENDORED.md.
   desktop_drop:
     path: third_party/desktop_drop
-  shared_preferences: ^2.5.5
+  shared_preferences: ^2.5.6
   flutter_secure_storage: ^11.2.0
-  go_router: ^18.1.2
+  go_router: ^18.2.1
   infinite_scroll_pagination: ^6.0.0
-  device_info_plus: ^13.2.0
-  uuid: ^4.6.0
+  device_info_plus: ^13.3.0
+  uuid: ^4.7.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   fake_async: ^1.3.3
   flutter_lints: ^6.0.0
-  http: ^1.6.0
+  http: ^1.7.0
   flutter_launcher_icons: ^0.14.4
 
 flutter:

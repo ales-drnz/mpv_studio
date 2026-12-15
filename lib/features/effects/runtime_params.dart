@@ -92,7 +92,7 @@ const Map<String, Set<String>> kRuntimeParams = {
   'afreqshift': {'level', 'shift'},
   'afwtdn': {'adaptive', 'percent', 'profile', 'sigma', 'softness'},
   'agate': {'level_in', 'level_sc', 'link', 'makeup', 'mode', 'range', 'ratio'},
-  'alimiter': {'asc', 'level', 'level_in', 'level_out', 'limit'},
+  'alimiter': {'asc', 'asc_level', 'level', 'level_in', 'level_out', 'limit', 'release'},
   'allpass': {
     'channels',
     'frequency',
