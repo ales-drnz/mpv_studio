@@ -6,6 +6,7 @@ import '../../../audio/biquad.dart';
 import '../../../audio/pcm_analysis.dart';
 import '../../../generated/filter_catalog.dart';
 import '../../../ui/glyphs.dart';
+import '../impulse_stages.dart';
 import '../rack_catalog.dart';
 import '../runtime_params.dart';
 import 'fx_parts.dart';
@@ -17,6 +18,8 @@ import 'stage_levels.dart';
 /// The glyph a stage shows on the board.
 Glyph stageGlyph(AudioEffect e) {
   if (isMeterStage(e)) return Glyphs.diamond;
+  if (e is ConvolutionEffect) return Glyphs.wave;
+  if (e is HeadphoneEffect) return Glyphs.headphones;
   return switch (e.filter) {
     AudioFilter.bass => Glyphs.bass,
     AudioFilter.treble => Glyphs.treble,
@@ -82,6 +85,10 @@ String stageLine(AudioEffect e, {StageLevels? levels}) {
       return '$off${x.strength.toStringAsFixed(2)}';
     case RawAudioEffect r:
       return r.entry.isEmpty ? 'Empty entry' : r.entry;
+    case ConvolutionEffect c:
+      return '$off${irName(c.ir)} · ${(c.mix * 100).round()}% wet';
+    case HeadphoneEffect h:
+      return '$off${headphoneSummary(h)}';
     default:
       final d = descriptorOf(e.filter);
       final shown = [

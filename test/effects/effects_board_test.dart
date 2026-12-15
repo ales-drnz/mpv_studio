@@ -18,6 +18,7 @@ import 'package:mpv_studio/features/effects/effects_page.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
 import 'package:mpv_studio/features/effects/rack_environment.dart';
 import 'package:mpv_studio/features/effects/saved_chains.dart';
+import 'package:mpv_studio/features/effects/widgets/impulse_editors.dart';
 import 'package:mpv_studio/shell/status_notes.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 
@@ -482,5 +483,33 @@ void main() {
     // Under the header, in the middle of what is left.
     expect(note.center.dy, greaterThan(panel.top + panel.height * 0.4));
     expect(note.center.dy, lessThan(panel.top + panel.height * 0.6));
+  });
+
+  testWidgets('a convolution and a headphone stage show their editors', (
+    tester,
+  ) async {
+    const ir = ImpulseResponse(
+      path: '/irs/plate.wav',
+      format: ImpulseResponseFormat.wav,
+      sampleRate: 48000,
+      channels: 2,
+      frames: 28800,
+    );
+    await pump(
+      tester,
+      stages: const [
+        ConvolutionEffect(ir, mix: 0.4),
+        HeadphoneEffect(
+          map: [HeadphoneSpeaker.frontLeft, HeadphoneSpeaker.frontRight],
+          hrirs: [ir, ir],
+        ),
+      ],
+    );
+    expect(find.byType(ConvolutionEditor), findsOneWidget);
+    expect(find.text('Mix'), findsOneWidget);
+    await tester.tap(find.text('Headphones').first);
+    await tester.pump();
+    expect(find.byType(HeadphoneEditor), findsOneWidget);
+    expect(find.text('Speakers'), findsOneWidget);
   });
 }

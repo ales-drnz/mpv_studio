@@ -10,6 +10,7 @@ import '../rack_catalog.dart';
 import '../rack_controller.dart';
 import '../rack_environment.dart';
 import 'featured_editors.dart';
+import 'impulse_editors.dart';
 import 'param_controls.dart';
 import 'stage_editor_parts.dart';
 import 'stage_meters.dart';
@@ -74,6 +75,14 @@ class StageEditor extends StatelessWidget {
           onSubmit: (v) => change(rawEntrySubmitted(e, v)),
         ),
       );
+    } else if (impulseEditorOf(
+          e,
+          onChange: change,
+          onEnd: rack.flush,
+          onError: rack.reportError,
+        )
+        case final editor?) {
+      children.add(editor);
     } else if (isMeterStage(e)) {
       children.add(
         Padding(

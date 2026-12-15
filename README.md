@@ -114,7 +114,7 @@ A table of what plays next, grouped by where it came from, with the format the e
 
 A signal chain you edit while the music plays: a wire of live tiles, each with its meters, and an inspector for the stage picked.
 
-- Quick editors for the 18-band equalizer, compressor, bass, treble, sub boost, stereo width, crossfeed, clarity and loudness; beyond those, the whole lavfi catalog and raw lavfi stages, from a browser with search, categories and what each filter does.
+- Quick editors for the 18-band equalizer, compressor, bass, treble, sub boost, stereo width, crossfeed, clarity and loudness; beyond those, the whole lavfi catalog, convolution with a bundled or your own impulse response, headphones that place stereo, 5.1 or 7.1 speakers around your head, and raw lavfi stages, from a browser with search, categories and what each filter does.
 - An EQ node to drag over the live spectrum, the compressor's transfer curve, presets and A/B.
 - Every change undoes and redoes (Ctrl+Z, Ctrl+Shift+Z). Chains are saved by name; a global bypass compares the chain on and off.
 

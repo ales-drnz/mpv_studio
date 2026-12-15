@@ -1,6 +1,7 @@
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../generated/filter_catalog.dart';
+import 'impulse_stages.dart';
 import 'rack_catalog.dart';
 
 /// Turns the whole effects chain into plain JSON and back, for
@@ -33,6 +34,8 @@ class EffectsCodec {
   /// One stage as JSON, or `null` for a filter the catalog does not know.
   static Map<String, Object?>? encodeStage(AudioEffect e) {
     if (e is RawAudioEffect) return {'raw': e.entry, 'enabled': e.enabled};
+    final impulse = encodeImpulseStage(e);
+    if (impulse != null) return impulse;
     final d = descriptorOf(e.filter);
     if (d == null) return null;
     return {
@@ -81,6 +84,7 @@ class EffectsCodec {
     final enabled = m['enabled'] is bool ? m['enabled'] as bool : true;
     final raw = m['raw'];
     if (raw is String) return RawAudioEffect(raw, enabled: enabled);
+    if (m['stage'] != null) return decodeImpulseStage(m);
     final name = m['filter'];
     if (name is! String) return null;
     final d = descriptorNamed(name);

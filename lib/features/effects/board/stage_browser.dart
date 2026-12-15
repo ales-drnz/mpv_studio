@@ -9,6 +9,7 @@ import '../../../ui/glyphs.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/focus_ring.dart';
 import '../filter_blurbs.dart';
+import '../impulse_stages.dart';
 import '../rack_catalog.dart';
 import '../stage_presets.dart';
 import 'board_graph.dart';
@@ -188,10 +189,14 @@ class StageBrowser extends StatelessWidget {
     required this.onReplace,
     required this.onRaw,
     required this.onClose,
+    this.onImpulse,
   });
 
   final StageBrowserModel model;
   final ValueChanged<FilterDescriptor> onInsert;
+
+  /// Adds an impulse stage of the kind given (see [kImpulseKinds]).
+  final ValueChanged<String>? onImpulse;
 
   /// Puts the focused stage in place of the one before the slot; null
   /// when there is none.
@@ -247,7 +252,19 @@ class StageBrowser extends StatelessWidget {
             const SizedBox(height: 7),
             _section(
               'Featured',
-              trailing: _TextButton(label: 'Raw lavfi…', onTap: onRaw),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 10,
+                children: [
+                  if (onImpulse case final add?)
+                    for (final k in kImpulseKinds)
+                      _TextButton(
+                        label: '${k.title}…',
+                        onTap: () => add(k.kind),
+                      ),
+                  _TextButton(label: 'Raw lavfi…', onTap: onRaw),
+                ],
+              ),
             ),
             const SizedBox(height: 5),
             _featured(),
@@ -1153,11 +1170,15 @@ class PhoneStageBrowser extends StatelessWidget {
     required this.model,
     required this.onInsert,
     required this.onClose,
+    this.onImpulse,
   });
 
   final StageBrowserModel model;
   final ValueChanged<FilterDescriptor> onInsert;
   final VoidCallback onClose;
+
+  /// Adds an impulse stage of the kind given (see [kImpulseKinds]).
+  final ValueChanged<String>? onImpulse;
 
   /// The most results shown at once: the search narrows the rest.
   static const shownMax = 8;
@@ -1185,6 +1206,18 @@ class PhoneStageBrowser extends StatelessWidget {
               query: model.q,
               focused: d == focused,
               onTap: () => onInsert(d),
+            ),
+          if (onImpulse case final add? when model.q.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Wrap(
+                spacing: 14,
+                runSpacing: 6,
+                children: [
+                  for (final k in kImpulseKinds)
+                    _TextButton(label: '${k.title}…', onTap: () => add(k.kind)),
+                ],
+              ),
             ),
         ],
       );

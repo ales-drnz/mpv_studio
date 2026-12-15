@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../studio/app_settings.dart';
+import 'impulse_stages.dart';
 import 'rack_catalog.dart';
 import 'rack_chain.dart';
 import 'runtime_params.dart';
@@ -214,10 +215,24 @@ class RackController extends ChangeNotifier {
 
   /// Plays [effects] as the whole chain (a saved chain loaded), every
   /// stage closed.
+  ///
+  /// A bundled response whose copy the system cleared is copied out
+  /// again first, and a stage whose own file is gone comes in off.
   void replaceAll(List<AudioEffect> effects) {
     _expanded.clear();
-    _set(RackChain.of(effects));
+    if (!impulseFilesMissing(effects)) {
+      _set(RackChain.of(effects));
+      return;
+    }
+    restoreImpulseFiles(effects, onGone: _gone).then((back) {
+      if (!_disposed) _set(RackChain.of(back));
+    });
   }
+
+  void _gone(String path) => reportError(
+    'The response ${path.split(RegExp(r'[/\\]')).last} is gone: '
+    'its stage is off.',
+  );
 
   /// Copies stage [id] right after it and returns the copy's id.
   int? duplicate(int id) {
@@ -373,6 +388,10 @@ class RackController extends ChangeNotifier {
                   'Back to the last chain that played.';
             } else if (e is PlayerDisposedException) {
               return;
+            } else if (e is ImpulseResponseException) {
+              _error =
+                  'A response file cannot be opened (${e.message}). '
+                  'Back to the last chain that played.';
             } else {
               _error = 'The chain could not be applied: $e';
             }

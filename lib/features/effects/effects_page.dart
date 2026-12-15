@@ -369,6 +369,7 @@ class _SignalChainViewState extends State<SignalChainView> {
           child: AddStageCatalog(
             key: const ValueKey('add-stage'),
             onPick: _picked,
+            onError: rack.reportError,
           ),
         ),
       ),

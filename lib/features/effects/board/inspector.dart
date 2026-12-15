@@ -11,6 +11,7 @@ import '../../../ui/widgets/button_group.dart';
 import '../../../ui/widgets/focus_ring.dart';
 import '../rack_catalog.dart';
 import '../widgets/featured_editors.dart';
+import '../widgets/impulse_editors.dart';
 import 'board_graph.dart';
 import 'fx_parts.dart';
 import 'stage_levels.dart';
@@ -101,6 +102,7 @@ class StageInspector extends StatefulWidget {
     required this.onSlot,
     this.loudness,
     this.tapInstance = 0,
+    this.onError,
     this.phone = false,
     this.previous,
     this.next,
@@ -135,6 +137,10 @@ class StageInspector extends StatefulWidget {
   final Stream<Loudness>? loudness;
   final int tapInstance;
 
+  /// Says what went wrong with a change that could not be made (a
+  /// response file that cannot be read).
+  final ValueChanged<String>? onError;
+
   @override
   State<StageInspector> createState() => _StageInspectorState();
 }
@@ -148,6 +154,14 @@ class _StageInspectorState extends State<StageInspector> {
 
   AudioEffect get e => widget.effect;
 
+  /// The editor of a convolution or headphone stage, else `null`.
+  Widget? _impulse() => impulseEditorOf(
+    e,
+    onChange: widget.onChange,
+    onEnd: widget.onEnd,
+    onError: widget.onError ?? (_) {},
+  );
+
   @override
   Widget build(BuildContext context) {
     final d = descriptorOf(e.filter);
@@ -155,6 +169,22 @@ class _StageInspectorState extends State<StageInspector> {
         ? (const <ParamSpec>[], const <ParamSpec>[])
         : boardParams(d, phone: widget.phone);
     if (widget.phone) return _phonePage(main, rest);
+    final impulse = _impulse();
+    if (impulse != null) {
+      return Container(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        decoration: ShapeDecoration(
+          color: Tokens.surface,
+          shape: Tokens.shape(Tokens.rMd),
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [_header(), const SizedBox(height: 10), impulse],
+          ),
+        ),
+      );
+    }
     final display = _display();
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
@@ -234,6 +264,7 @@ class _StageInspectorState extends State<StageInspector> {
 
   Widget _phonePage(List<ParamSpec> main, List<ParamSpec> rest) {
     final display = _phoneDisplay();
+    final impulse = _impulse();
     final link = Tokens.label.copyWith(
       fontSize: 12.5,
       fontWeight: FontWeight.w600,
@@ -289,7 +320,11 @@ class _StageInspectorState extends State<StageInspector> {
                 ],
               ),
             ),
-          if (display == null && main.isEmpty && rest.isEmpty)
+          ?impulse,
+          if (display == null &&
+              impulse == null &&
+              main.isEmpty &&
+              rest.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: Tokens.s24),
               child: Text(

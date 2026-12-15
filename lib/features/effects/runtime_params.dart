@@ -92,7 +92,15 @@ const Map<String, Set<String>> kRuntimeParams = {
   'afreqshift': {'level', 'shift'},
   'afwtdn': {'adaptive', 'percent', 'profile', 'sigma', 'softness'},
   'agate': {'level_in', 'level_sc', 'link', 'makeup', 'mode', 'range', 'ratio'},
-  'alimiter': {'asc', 'asc_level', 'level', 'level_in', 'level_out', 'limit', 'release'},
+  'alimiter': {
+    'asc',
+    'asc_level',
+    'level',
+    'level_in',
+    'level_out',
+    'limit',
+    'release',
+  },
   'allpass': {
     'channels',
     'frequency',
@@ -347,6 +355,10 @@ const Map<String, Set<String>> kRuntimeParams = {
 bool changesLive(AudioEffect from, AudioEffect to) {
   if (from.runtimeType != to.runtimeType || from.enabled != to.enabled) {
     return false;
+  }
+  // A convolution moves its gain and mix on the running graph.
+  if (from is ConvolutionEffect && to is ConvolutionEffect) {
+    return from.ir == to.ir;
   }
   final d = descriptorOf(to.filter);
   if (d == null) return from == to;

@@ -14,6 +14,7 @@ import '../../../ui/undo.dart';
 import '../../../ui/widgets/studio_popover.dart';
 import '../../../util/media_labels.dart' show driverLabel;
 import '../../../generated/filter_catalog.dart';
+import '../impulse_stages.dart';
 import '../rack_catalog.dart';
 import '../rack_chain.dart';
 import '../rack_controller.dart';
@@ -366,6 +367,14 @@ class _EffectsBoardState extends State<EffectsBoard> {
     }
     widget.onCloseAdd?.call();
     rack.open(id, only: true);
+  }
+
+  /// Adds an impulse stage of [kind] at [index], once its bundled
+  /// response is read.
+  Future<void> _insertImpulse(String kind, int index) async {
+    final e = await newImpulseStage(kind, rack.reportError);
+    if (e == null || !mounted) return;
+    _insert(e, index);
   }
 
   void _replace(FilterDescriptor d, RackStage old) {
@@ -873,6 +882,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
             tapInstance: rack.chain.tapInstance(id) ?? 0,
             onChange: (next, {live = false}) => rack.edit(id, next, live: live),
             onEnd: rack.flush,
+            onError: rack.reportError,
             onPower: () => powerStage(rack, id, !stage.effect.enabled),
             onMenu: (at) => _menu(id, at),
             preset: _presetOf[id],
@@ -988,6 +998,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
                                     const RawAudioEffect('', enabled: false),
                                     slot,
                                   ),
+                                  onImpulse: (k) => _insertImpulse(k, slot),
                                   onClose: () => widget.onCloseAdd?.call(),
                                 ),
                                 onClose: () => widget.onCloseAdd?.call(),
@@ -1131,6 +1142,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
                         model: browser,
                         onInsert: (d) =>
                             _insert(stageOf(d), slot, recent: d.name),
+                        onImpulse: (k) => _insertImpulse(k, slot),
                         onClose: () => widget.onCloseAdd?.call(),
                       ),
                       onClose: () => widget.onCloseAdd?.call(),
@@ -1316,6 +1328,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
                 onChange: (next, {live = false}) =>
                     rack.edit(s.id, next, live: live),
                 onEnd: rack.flush,
+                onError: rack.reportError,
                 onPower: () => powerStage(rack, s.id, !s.effect.enabled),
                 onMenu: (at) => _menu(s.id, at),
                 preset: _presetOf[s.id],

@@ -51,6 +51,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/models/
+    # Impulse responses made from formulas by tool/irs/generate_irs.py.
+    - assets/irs/
     - assets/fonts/LICENSE-RobotoMono.txt
     - assets/fonts/LICENSE-Roboto.txt
     # The texts of dart_smb2's libsmb2-rN release (r13 for dart_smb2 0.4.1):

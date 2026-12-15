@@ -13,6 +13,7 @@ import 'package:mpv_studio/features/effects/rack_catalog.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/undo.dart';
+import 'package:mpv_studio/features/effects/widgets/impulse_editors.dart';
 
 import '../support/fake_engine.dart';
 import '../support/layout_harness.dart';
@@ -436,5 +437,27 @@ void main() {
     expect(find.bySemanticsLabel('Stage 1 of 1'), findsNothing);
     final note = tester.getRect(find.textContaining('has no settings'));
     expect(note.center.dx, moreOrLessEquals(206, epsilon: 1));
+  });
+
+  testWidgets('a convolution stage opens its editor as a page', (tester) async {
+    const ir = ImpulseResponse(
+      path: '/irs/plate.wav',
+      format: ImpulseResponseFormat.wav,
+      sampleRate: 48000,
+      channels: 2,
+      frames: 28800,
+    );
+    const size = Size(412, 915);
+    await pumpRack(
+      tester,
+      FakeEngine([const BassEffect(), const ConvolutionEffect(ir)]),
+      size: size,
+      input: InputMode.touch,
+      padding: phoneInsets(size),
+    );
+    await openStage(tester, 'Convolution');
+    expect(inspector(tester).effect, isA<ConvolutionEffect>());
+    expect(find.byType(ConvolutionEditor), findsOneWidget);
+    expect(find.text('Gain'), findsOneWidget);
   });
 }

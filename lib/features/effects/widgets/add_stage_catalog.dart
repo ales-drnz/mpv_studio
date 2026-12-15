@@ -7,6 +7,7 @@ import '../../../ui/tokens.dart';
 import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/controls.dart';
 import '../../../ui/widgets/section_header.dart';
+import '../impulse_stages.dart';
 import '../rack_catalog.dart';
 import '../stage_presets.dart';
 
@@ -15,9 +16,13 @@ import '../stage_presets.dart';
 /// switched off when it needs an option filled in first. The rack shows
 /// it in place, beside the chain or over it, never in a dialog.
 class AddStageCatalog extends StatefulWidget {
-  const AddStageCatalog({super.key, required this.onPick});
+  const AddStageCatalog({super.key, required this.onPick, this.onError});
 
   final ValueChanged<AudioEffect> onPick;
+
+  /// Says why a stage could not be added (a bundled response that could
+  /// not be read).
+  final ValueChanged<String>? onError;
 
   @override
   State<AddStageCatalog> createState() => _AddStageCatalogState();
@@ -83,11 +88,23 @@ class _AddStageCatalogState extends State<AddStageCatalog> {
     widget.onPick(stageReady(e) ? e : d.setEnabled(e, false));
   }
 
+  Future<void> _pickImpulse(String kind) async {
+    final e = await newImpulseStage(kind, widget.onError ?? (_) {});
+    if (e != null && mounted) widget.onPick(e);
+  }
+
   @override
   Widget build(BuildContext context) {
     final groups = _groups();
     final q = _query.trim().toLowerCase();
     final showRaw = q.isEmpty || 'raw lavfi'.contains(q);
+    final impulse = [
+      for (final k in kImpulseKinds)
+        if (q.isEmpty ||
+            k.title.toLowerCase().contains(q) ||
+            k.subtitle.toLowerCase().contains(q))
+          k,
+    ];
     // The dialog and the sheet scroll their content as a whole; a height
     // that fits what the keyboard leaves (less the title, the handle and
     // the padding around) keeps the search field in place over a list
@@ -108,6 +125,14 @@ class _AddStageCatalogState extends State<AddStageCatalog> {
           // and mpv never sees an empty entry.
           onTap: () => widget.onPick(const RawAudioEffect('', enabled: false)),
         ),
+      for (final k in impulse)
+        _Entry(
+          id: k.kind,
+          icon: k.icon,
+          title: k.title,
+          subtitle: k.subtitle,
+          onTap: () => _pickImpulse(k.kind),
+        ),
       for (final (title, list) in groups) ...[
         Padding(
           padding: const EdgeInsets.only(top: Tokens.s8),
@@ -124,7 +149,7 @@ class _AddStageCatalogState extends State<AddStageCatalog> {
             ),
         ]),
       ],
-      if (!showRaw && groups.isEmpty)
+      if (!showRaw && impulse.isEmpty && groups.isEmpty)
         Padding(
           padding: const EdgeInsets.all(Tokens.s24),
           child: Text(

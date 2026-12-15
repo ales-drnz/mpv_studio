@@ -1,6 +1,7 @@
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../features/console/console_log.dart';
+import '../features/effects/impulse_stages.dart';
 import 'app_settings.dart';
 
 /// The audio engine as [startAudioEngine] hands it over.
@@ -46,7 +47,20 @@ Future<AudioEngine> startAudioEngine(AppSettings settings) async {
   // start snapshotting future changes back to disk.
   failures.addAll(await settings.applyTo(player));
   try {
-    await player.setAudioEffects(settings.effects);
+    final gone = <String>[];
+    final effects = await restoreImpulseFiles(
+      settings.effects,
+      onGone: gone.add,
+    );
+    await player.setAudioEffects(effects);
+    for (final path in gone) {
+      failures.add(
+        SettingFailure(
+          'Effects chain',
+          'the response $path is gone: its stage is off',
+        ),
+      );
+    }
   } on Object catch (e) {
     failures.add(SettingFailure('Effects chain', e));
   }

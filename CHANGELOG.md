@@ -1,5 +1,9 @@
 ## [0.5.1] - 15-12-2026
 
+### Added
+- Convolution stage: a room, a hall or a guitar cabinet the app bundles, or a WAV or FLAC response of your own, with gain and mix that move live.
+- Headphones stage: stereo, 5.1 or 7.1 speakers placed around your head, on a built-in head or on a multichannel HRIR file of your own.
+
 ### Changed
 - mpv_audio_kit 0.8.3 with libmpv-r29: the effects go on across a gapless change, with no click at the join of two tracks.
 - dart_jellyfin 0.5.0, dart_plex 0.4.0 and dart_smb2 0.6.0, and every other dependency at its latest version.
