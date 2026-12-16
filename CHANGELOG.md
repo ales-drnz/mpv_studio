@@ -1,3 +1,22 @@
+## [0.5.2] - 16-12-2026
+
+### Changed
+- The waveform is drawn from the true peaks: each pixel column shows the real minimum and maximum of the samples under it, with their RMS as its body, on a linear scale.
+- Settings: every section is a page of its own. A group opens in place on its first section, the section shown is remembered, and Enter in the search opens the first result. Nothing in the outline moves as a group opens or a section is picked, and the open group's box lights whole on its header's hover.
+- Toasts are a capsule at the foot of the window: an icon for what happened, the message, the action as a pill and a close button whose ring runs out with the time.
+- A thin rule in place of the middle dots between the parts of a line, everywhere.
+- One table header for the Console, the Queue and the Lab: the labels over their columns, the drag divider in the gap between two of them.
+- Scroll bars are thin and run in a margin of their own, never over a row.
+- 4 between the rows of every list, as in the sidebar.
+- The transport's play button is square, centred between the bar's top and the seek line.
+- Engine: the signal path is a row of cards joined by lines, each step's quality a pill at its foot.
+
+### Fixed
+- The compact sidebar showed a section's name twice on hover and lit the whole item: now only its pill lights.
+- More's rows lit a band out of line with their card's corners.
+- On phones, a settings section rounded the wrong rows when it showed them in another order or in two cards.
+- The settings page flashed empty for a moment between two sections.
+
 ## [0.5.1] - 15-12-2026
 
 ### Added
