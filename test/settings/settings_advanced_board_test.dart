@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/settings/licenses_panel.dart';
+import 'package:mpv_studio/features/settings/settings_catalog.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
 import 'package:mpv_studio/shell/status_notes.dart';
 import 'package:mpv_studio/studio/settings_restore.dart';
@@ -48,6 +49,17 @@ void main() {
   Future<void> end(WidgetTester tester) =>
       tester.pump(const Duration(seconds: 9));
 
+  /// Opens Advanced's [section], a page of its own.
+  Future<void> page(WidgetTester tester, String section) async {
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('settings-outline')),
+        matching: find.bySemanticsLabel(section),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
   Finder editor() => find.descendant(
     of: find.bySemanticsLabel('Raw engine options'),
     matching: find.byType(EditableText),
@@ -69,6 +81,7 @@ void main() {
     tester,
   ) async {
     await pump(tester);
+    await page(tester, SettingsSections.engineOptions);
     await tester.enterText(editor(), 'volume-max 150\nreplaygain-clip=maybe');
     await tester.pump();
     expect(find.text('Missing "=": write volume-max=150'), findsOneWidget);
@@ -85,6 +98,7 @@ void main() {
     tester,
   ) async {
     await pump(tester);
+    await page(tester, SettingsSections.engineOptions);
     await h.player.setAudioBuffer(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.enterText(editor(), 'audio-buffer=0.25');
@@ -105,6 +119,7 @@ void main() {
     tester,
   ) async {
     await pump(tester);
+    await page(tester, SettingsSections.engineOptions);
     await tester.enterText(editor(), 'user-agent=mine');
     await tester.pump();
     await tester.tap(button('Apply on restart'));
@@ -122,13 +137,14 @@ void main() {
     tester,
   ) async {
     await pump(tester);
+    await page(tester, SettingsSections.engineOptions);
     final long = 'replaygain-clip=${'maybe' * 24}';
     await tester.enterText(editor(), 'volume-max 150\n$long');
     await tester.pump();
     // The short line keeps its hint on the line, the long one under.
     expect(find.text('Missing "=": write volume-max=150'), findsOneWidget);
     expect(
-      find.text('Line 2 · replaygain-clip takes yes or no'),
+      find.text('Line 2: replaygain-clip takes yes or no'),
       findsOneWidget,
     );
     expect(find.text('replaygain-clip takes yes or no'), findsNothing);
@@ -138,6 +154,7 @@ void main() {
 
   testWidgets('Apply keeps the text and waits for the restart', (tester) async {
     await pump(tester);
+    await page(tester, SettingsSections.engineOptions);
     h.player.calls.clear();
     await tester.enterText(editor(), '# mine\naudio-pitch-correction=no');
     await tester.pump();
@@ -167,6 +184,7 @@ void main() {
         ],
       },
     );
+    await page(tester, SettingsSections.engineOptions);
     await tester.enterText(editor(), 'speed=2');
     await tester.pump();
     await tester.tap(button('Revert'));
@@ -179,6 +197,7 @@ void main() {
     tester,
   ) async {
     await pump(tester);
+    await page(tester, SettingsSections.player);
     await h.player.setNetworkTimeout(const Duration(seconds: 30));
     h.settings.recordUserAgent('mine');
     await tester.pump(const Duration(milliseconds: 300));
@@ -206,6 +225,7 @@ void main() {
     tester,
   ) async {
     await pump(tester);
+    await page(tester, SettingsSections.player);
     Finder armed() => find.bySemanticsLabel('Click again to reset');
     await tester.tap(find.bySemanticsLabel('Reset'));
     await tester.pump();
@@ -246,6 +266,7 @@ void main() {
       ]),
     );
     await pump(tester);
+    await page(tester, SettingsSections.about);
     await tester.ensureVisible(find.text('View'));
     await tester.tap(find.text('View'));
     for (var i = 0; i < 3; i++) {

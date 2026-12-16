@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpv_studio/ui/widgets/meta_line.dart';
+import 'package:mpv_studio/features/settings/settings_catalog.dart';
 import 'package:mpv_studio/features/settings/sections/session_parts.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
 import 'package:mpv_studio/shell/status_notes.dart';
@@ -53,6 +55,17 @@ void main() {
   Future<void> end(WidgetTester tester) =>
       tester.pump(const Duration(seconds: 9));
 
+  /// Opens [section] of the open group, a page of its own.
+  Future<void> page(WidgetTester tester, String section) async {
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('settings-outline')),
+        matching: find.bySemanticsLabel(section),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
   /// The content panel's heading bar: as wide as the panel.
   Rect headingBar(WidgetTester tester, String text) => tester.getRect(
     find.ancestor(of: find.text(text), matching: find.byType(Container)).first,
@@ -93,12 +106,14 @@ void main() {
 
   testWidgets('the heading keeps its counts at its right edge', (tester) async {
     await pump(tester, size: const Size(1920, 1080));
-    final text = find.textContaining('sections ·');
+    final text = find.byWidgetPredicate(
+      (w) => w is MetaLine && w.parts.first.endsWith(' sections'),
+    );
     final counts = tester.getRect(text);
     final bar = tester.getRect(
       find.ancestor(of: text, matching: find.byType(Container)).first,
     );
-    expect(counts.right, moreOrLessEquals(bar.right - 32, epsilon: 1));
+    expect(counts.right, moreOrLessEquals(bar.right - 24, epsilon: 1));
     await end(tester);
   });
 
@@ -106,6 +121,7 @@ void main() {
     await pump(tester);
     await tester.tap(find.bySemanticsLabel(RegExp('^Advanced')).first);
     await tester.pump(const Duration(milliseconds: 400));
+    await page(tester, SettingsSections.engineOptions);
     final field = tester.getRect(
       find
           .ancestor(
@@ -128,9 +144,20 @@ void main() {
     tester,
   ) async {
     await pump(tester, size: const Size(1920, 1080));
-    final section = tester.getRect(
-      find.text('Lock screen and media keys').last,
-    );
+    await page(tester, SettingsSections.session);
+    // The page's card: 880 at most, under the heading that names it.
+    final section = tester
+        .getRect(
+          find
+              .ancestor(
+                of: find.text('Shown controls'),
+                matching: find.byWidgetPredicate(
+                  (w) => w is ConstrainedBox && w.constraints.maxWidth == 880,
+                ),
+              )
+              .first,
+        )
+        .deflate(8);
     final shown = tester.getRect(find.text('Shown controls'));
     // The labels run the card's width, 8 in on each side.
     expect(shown.left, section.left);
@@ -208,6 +235,7 @@ void main() {
     await pump(tester);
     await tester.tap(find.bySemanticsLabel(RegExp('^Advanced')).first);
     await tester.pump(const Duration(milliseconds: 400));
+    await page(tester, SettingsSections.about);
     await tester.ensureVisible(find.text('View'));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('View'));

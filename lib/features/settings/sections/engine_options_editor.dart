@@ -243,7 +243,7 @@ class _EngineOptionsEditorState extends State<EngineOptionsEditor> {
                     ? const EdgeInsets.fromLTRB(12, 6, 12, 0)
                     : const EdgeInsets.fromLTRB(36, 6, 16, 0),
                 child: Text(
-                  'Line ${issue.line} · ${issue.message}',
+                  'Line ${issue.line}: ${issue.message}',
                   style: hintStyle.copyWith(
                     color: issue.error ? Tokens.red : Tokens.amber,
                   ),

@@ -150,13 +150,15 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SettingsSearchField(
-            controller: _query,
-            focusNode: _searchField,
-            onSubmit: () {
-              final results = searchSettings(_query.text.trim());
-              if (results.isNotEmpty) _reveal(results.first);
-            },
+          ScrollRoom.fixed(
+            child: SettingsSearchField(
+              controller: _query,
+              focusNode: _searchField,
+              onSubmit: () {
+                final results = searchSettings(_query.text.trim());
+                if (results.isNotEmpty) _reveal(results.first);
+              },
+            ),
           ),
           const SizedBox(height: Tokens.s12),
           Expanded(
@@ -194,7 +196,7 @@ class _SettingsPageState extends State<SettingsPage> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const RestartBanner(),
+          ScrollRoom.fixed(child: const RestartBanner()),
           Expanded(
             child: TwoPane(list: list, detail: detail, onCloseDetail: _close),
           ),

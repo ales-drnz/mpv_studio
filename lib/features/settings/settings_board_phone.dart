@@ -655,7 +655,7 @@ class _PhoneRestartBar extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    names.join(' · '),
+                    names.join(', '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Tokens.body.copyWith(

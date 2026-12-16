@@ -6,13 +6,16 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/settings/setting_anchor.dart';
 import 'package:mpv_studio/features/settings/settings_board.dart';
 import 'package:mpv_studio/features/settings/settings_catalog.dart';
+import 'package:mpv_studio/features/settings/settings_groups.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
 import 'package:mpv_studio/shell/status_notes.dart';
+import 'package:mpv_studio/shell/ui_memory.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/widgets/controls/board_rows.dart';
 
 import '../support/layout_harness.dart';
 import 'studio_fakes.dart';
+import '../support/finders.dart';
 
 /// Settings on a desktop, as the design board draws it: the seven
 /// groups, the changed dot and reset, every change undoable with its
@@ -102,79 +105,217 @@ void main() {
     await end(tester);
   });
 
-  testWidgets('a group clicked stays under the mouse; the last closes '
-      'when it leaves the list', (tester) async {
+  Finder inOutline(String label) => find.descendant(
+    of: find.byKey(const ValueKey('settings-outline')),
+    matching: find.bySemanticsLabel(RegExp('^$label')),
+  );
+
+  /// The section named in the heading, after the group.
+  Finder crumb(String section) => find.descendant(
+    of: find.byWidgetPredicate(
+      (w) => w is Semantics && w.properties.header == true,
+    ),
+    matching: find.text(section),
+  );
+
+  testWidgets('a group opens in place, at its first section; the one open '
+      'before closes', (tester) async {
     await pump(tester);
-    Finder item(String g) => find.descendant(
-      of: find.byKey(const ValueKey('settings-outline')),
-      matching: find.bySemanticsLabel(RegExp('^$g')),
-    );
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
-    await mouse.addPointer(location: tester.getCenter(item('General')));
-    await mouse.moveTo(tester.getCenter(item('General')));
+    await mouse.addPointer(location: tester.getCenter(inOutline('General')));
     await tester.pump();
     // General is open; Loudness, below it, is clicked.
-    expect(find.bySemanticsLabel('Appearance'), findsWidgets);
-    final at = tester.getCenter(item('Loudness').first);
-    final top = tester.getTopLeft(item('Loudness').first);
+    expect(inOutline('Appearance'), findsOneWidget);
+    final top = tester.getTopLeft(inOutline('Loudness').first).dy;
+    final at = tester.getCenter(inOutline('Loudness').first);
     await mouse.moveTo(at);
     await mouse.down(at);
     await mouse.up();
     await tester.pump(const Duration(milliseconds: 400));
-    // It did not move: General's sections stay while the mouse is here,
-    // Loudness's open under it.
-    expect(tester.getTopLeft(item('Loudness').first).dy, top.dy);
+    // General closed with the mouse still on the list: Loudness moved up,
+    // its sections under it.
+    expect(inOutline('Appearance'), findsNothing);
+    expect(inOutline('ReplayGain'), findsOneWidget);
+    expect(tester.getTopLeft(inOutline('Loudness').first).dy, lessThan(top));
+    // Its first section, alone.
+    expect(crumb(SettingsSections.loudness), findsOneWidget);
+    expect(shown(tester), contains(SettingsCatalog.normalize.title));
     expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('settings-outline')),
-        matching: find.bySemanticsLabel('Appearance'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('settings-outline')),
-        matching: find.bySemanticsLabel('ReplayGain'),
-      ),
-      findsOneWidget,
-    );
-    // A section of the group left open goes to it.
-    await mouse.moveTo(
-      tester.getCenter(
-        find
-            .descendant(
-              of: find.byKey(const ValueKey('settings-outline')),
-              matching: find.bySemanticsLabel('Resume'),
-            )
-            .first,
-      ),
-    );
-    await mouse.down(
-      tester.getCenter(
-        find
-            .descendant(
-              of: find.byKey(const ValueKey('settings-outline')),
-              matching: find.bySemanticsLabel('Resume'),
-            )
-            .first,
-      ),
-    );
-    await mouse.up();
-    await tester.pumpAndSettle();
-    expect(find.text('Resume from last position'), findsWidgets);
-    // Out of the list, the groups no longer current close.
-    await mouse.moveTo(const Offset(900, 450));
-    await tester.pump();
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('settings-outline')),
-        matching: find.bySemanticsLabel('ReplayGain'),
-      ),
-      findsNothing,
+      shown(tester),
+      isNot(contains(SettingsCatalog.replayGainMode.title)),
     );
     await end(tester);
   });
+
+  testWidgets('nothing in the outline moves as a group opens or a section '
+      'is picked', (tester) async {
+    await pump(tester);
+    Finder text(String t) => find.descendant(
+      of: find.byKey(const ValueKey('settings-outline')),
+      matching: find.text(t),
+    );
+    // The open group's frame: General is open at first.
+    final closed = tester.getTopLeft(text('Network'));
+    final closedW = tester.getSize(text('Network')).width;
+    await network(tester);
+    final open = tester.getTopLeft(text('Network'));
+    // Not a pixel to the side; down only by what opened above (nothing:
+    // General, above it, closed and Network took its place higher).
+    expect(open.dx, closed.dx);
+    expect(tester.getSize(text('Network')).width, closedW);
+    // A section's label keeps its place and width as it is picked.
+    final before = tester.getRect(text(SettingsSections.streaming));
+    await tester.tap(inOutline(SettingsSections.streaming));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.getRect(text(SettingsSections.streaming)), before);
+    // And the group header sits at the same height inside the frame as a
+    // closed header would: the frame adds nothing above it.
+    final frame = find.byKey(const ValueKey('open-group'));
+    expect(tester.getTopLeft(frame).dx, closed.dx - 12 - 18 - 12);
+    // The picked section's fill keeps 4 from the frame at its sides, and
+    // the last section 4 from its bottom.
+    final box = tester.getRect(frame);
+    Rect fill(String section) => tester.getRect(
+      find
+          .descendant(
+            of: find.byKey(ValueKey('section $section')),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    final picked = fill(SettingsSections.streaming);
+    expect(picked.left - box.left, 4);
+    expect(box.right - picked.right, 4);
+    expect(box.bottom - fill(SettingsSections.demuxer).bottom, 4);
+    await end(tester);
+  });
+
+  testWidgets('the pointer on the open group lights its whole frame, not '
+      'when it is on a section', (tester) async {
+    await pump(tester);
+    await network(tester);
+    final frame = find.byKey(const ValueKey('open-group'));
+    Color fill() =>
+        ((tester.widget<AnimatedContainer>(frame).decoration!
+                as ShapeDecoration)
+            .color)!;
+    final rest = fill();
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(inOutline('Network').first));
+    await tester.pump(const Duration(milliseconds: 300));
+    final lit = fill();
+    expect(lit.a, greaterThan(rest.a));
+    // The header row draws no fill of its own over the lit frame.
+    final header = find.ancestor(
+      of: find.descendant(of: frame, matching: find.text('Network')).first,
+      matching: find.byType(InkWell),
+    );
+    expect(tester.widget<InkWell>(header.first).hoverColor, Colors.transparent);
+    // On a section, the frame is at rest: only the section's pill lights.
+    await mouse.moveTo(tester.getCenter(inOutline(SettingsSections.cache)));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(fill(), rest);
+    await end(tester);
+  });
+
+  testWidgets('a section is a page of its own', (tester) async {
+    await pump(tester);
+    await network(tester);
+    expect(crumb(SettingsSections.connection), findsOneWidget);
+    expect(shown(tester), contains('Network timeout'));
+    expect(shown(tester), isNot(contains('HLS variant')));
+    await tester.tap(inOutline(SettingsSections.streaming));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(crumb(SettingsSections.streaming), findsOneWidget);
+    expect(shown(tester), contains('HLS variant'));
+    expect(shown(tester), isNot(contains('Network timeout')));
+    expect(shown(tester), isNot(contains('Read-ahead memory')));
+    // Its own heading names it: no second one over its card.
+    expect(find.text(SettingsSections.streaming), findsNWidgets(2));
+    // Another group starts at its first page.
+    await tester.tap(inOutline('Advanced'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(crumb(SettingsSections.logging), findsOneWidget);
+    expect(shown(tester), isNot(contains('HLS variant')));
+    await end(tester);
+  });
+
+  testWidgets('Enter in the search opens the first result on its page', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.enterText(find.byType(TextField).first, 'read-ahead');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Results'), findsOneWidget);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(find.text('Results'), findsNothing);
+    expect(crumb(SettingsSections.demuxer), findsOneWidget);
+    expect(shown(tester), contains('Read-ahead memory'));
+    expect(shown(tester), isNot(contains('Network timeout')));
+    // The keyboard is on the row's control.
+    final focused = FocusManager.instance.primaryFocus?.context;
+    expect(focused, isNotNull);
+    expect(
+      find.descendant(
+        of: row('Read-ahead memory'),
+        matching: find.byWidget(focused!.widget),
+      ),
+      findsOneWidget,
+    );
+    await end(tester);
+  });
+
+  testWidgets('the page left is the one Settings opens on', (tester) async {
+    final values = <String, Object?>{
+      'settingsGroup': 'network',
+      'settingsSection': SettingsSections.cache,
+    };
+    h = await SettingsHarness.create(live: true);
+    await pumpStudio(
+      tester,
+      Scaffold(
+        body: TransportPresence(
+          barShown: true,
+          child: MapUiMemory(
+            values: values,
+            child: h.wrap(const SettingsPage()),
+          ),
+        ),
+      ),
+      size: const Size(1440, 900),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(crumb(SettingsSections.cache), findsOneWidget);
+    await tester.tap(inOutline(SettingsSections.demuxer));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(values['settingsSection'], SettingsSections.demuxer);
+    await end(tester);
+  });
+
+  for (final web in [false, true]) {
+    test('every card of a group is on one of its pages (web: $web)', () {
+      for (final g in SettingsGroupId.values) {
+        final pages = settingsPages(g, web: web);
+        expect(
+          [for (final p in pages) ...p.cards.map((c) => c.runtimeType)]
+            ..sort((a, b) => '$a'.compareTo('$b')),
+          [for (final c in settingsSections(g, web: web)) c.runtimeType]
+            ..sort((a, b) => '$a'.compareTo('$b')),
+        );
+        final sections = [for (final p in pages) p.section];
+        expect(sections, [
+          for (final s in g.sections)
+            if (sections.contains(s)) s,
+        ]);
+      }
+    });
+  }
 
   testWidgets('a change shows its dot, its note, and undoes', (tester) async {
     await pump(tester);
@@ -218,7 +359,7 @@ void main() {
     );
     await network(tester);
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.bySemanticsLabel('Reset to default · 60 s'));
+    await tester.tap(find.bySemanticsLabel('Reset to default: 60 s'));
     await tester.pump(const Duration(milliseconds: 400));
     expect(h.player.state.settings.networkTimeout, const Duration(seconds: 60));
     await end(tester);
@@ -263,7 +404,7 @@ void main() {
     await tester.enterText(proxy, 'http://10.0.0.2:3128');
     await tester.pump();
     expect(
-      find.text('Enter or leaving the field applies · Esc reverts'),
+      findMeta(['Enter or leaving the field applies', 'Esc reverts']),
       findsOneWidget,
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -279,6 +420,8 @@ void main() {
   testWidgets('the HLS variant picks from an anchored menu', (tester) async {
     await pump(tester);
     await network(tester);
+    await tester.tap(inOutline(SettingsSections.streaming));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.byWidgetPredicate((w) => w is BoardDropdown));
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('Pick a rendition by bitrate'), findsOneWidget);
@@ -324,8 +467,9 @@ void main() {
       for (var i = 0; i < 4; i++) {
         await tester.pump(const Duration(milliseconds: 300));
       }
-      // The filter let go: Advanced shows whole, the reset among it.
-      expect(shown(tester), contains(SettingsCatalog.logLevel.title));
+      // The filter let go: Advanced shows the reset's page.
+      expect(find.text('Results'), findsNothing);
+      expect(crumb(SettingsSections.player), findsOneWidget);
       expect(find.bySemanticsLabel('Reset').hitTestable(), findsOneWidget);
       expect(SettingsFocus.requested.value, isNull);
       await end(tester);

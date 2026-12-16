@@ -55,7 +55,7 @@ const kNativePackages = <String, ({String role, String source})>{
   ),
   'FFmpeg': (
     role:
-        'Linked dynamically by libmpv · used for decoding, resampling and '
+        'Linked dynamically by libmpv, used for decoding, resampling and '
         'the lavfi filters in Effects',
     source: 'https://ffmpeg.org/download.html',
   ),
@@ -337,12 +337,14 @@ class _LicensesPanelState extends State<LicensesPanel> {
             SizedBox(
               width: 300,
               child: _Card(
-                padding: const EdgeInsets.all(8),
+                // The right 8 is the list's, which keeps the scroll bar's
+                // gutter; the field keeps it too.
+                padding: const EdgeInsets.fromLTRB(8, 8, 0, 8),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+                      padding: const EdgeInsets.fromLTRB(4, 4, 12, 8),
                       child: _FilterField(
                         controller: _filter,
                         count: all?.length ?? 0,
@@ -350,7 +352,9 @@ class _LicensesPanelState extends State<LicensesPanel> {
                     ),
                     Expanded(
                       child: ListView(
-                        padding: EdgeInsets.zero,
+                        padding: const EdgeInsets.only(
+                          right: Tokens.scrollGutter,
+                        ),
                         children: [
                           if (native.isNotEmpty) ...[
                             _GroupHead('Engine, native', native.length),
@@ -452,18 +456,24 @@ class _LicensesPanelState extends State<LicensesPanel> {
               color: Tokens.inset,
               shape: Tokens.shape(Tokens.rSm),
             ),
+            // Its own bar on every platform, the scroll behaviour's off.
             child: Scrollbar(
               controller: _text,
-              child: SingleChildScrollView(
-                controller: _text,
-                padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-                child: SelectableText(
-                  p.text,
-                  style: TextStyle(
-                    fontFamily: Tokens.mono,
-                    fontSize: 12.5,
-                    height: 1.65,
-                    color: Tokens.fgDim,
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(
+                  context,
+                ).copyWith(scrollbars: false),
+                child: SingleChildScrollView(
+                  controller: _text,
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                  child: SelectableText(
+                    p.text,
+                    style: TextStyle(
+                      fontFamily: Tokens.mono,
+                      fontSize: 12.5,
+                      height: 1.65,
+                      color: Tokens.fgDim,
+                    ),
                   ),
                 ),
               ),

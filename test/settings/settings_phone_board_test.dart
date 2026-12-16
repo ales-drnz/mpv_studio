@@ -67,6 +67,62 @@ void main() {
     await end(tester);
   });
 
+  testWidgets('a section rounds its outer corners on the rows that show '
+      'first and last, in the order they show', (tester) async {
+    await pump(tester);
+    await open(tester, 'Network');
+    // Streaming shows HLS variant first, before the catalog's first entry;
+    // Cache ends on its live rows, a second card's.
+    for (final (section, top, bottom) in [
+      ('Streaming', 'HLS variant', 'Force seeking'),
+      ('Cache', 'Cache', 'Paused for cache'),
+    ]) {
+      final label = find.text(section).first;
+      await tester.ensureVisible(label);
+      await tester.pump();
+      final clip = find
+          .descendant(
+            of: find.ancestor(of: label, matching: find.byType(Column)).first,
+            matching: find.byWidgetPredicate(
+              (w) => w is ClipPath && w.clipper is PhoneSectionClip,
+            ),
+          )
+          .first;
+      Rect surface(String title) => tester.getRect(
+        find
+            .ancestor(
+              of: find
+                  .descendant(
+                    of: clip,
+                    matching: find.byWidgetPredicate(
+                      (w) =>
+                          w is RichText &&
+                          w.text.toPlainText().startsWith(title),
+                    ),
+                  )
+                  .first,
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      final box = tester.getRect(clip);
+      // The clip's rounded rectangle starts under the first row's 2.
+      expect(surface(top).top, box.top + 2, reason: section);
+      expect(surface(bottom).bottom, box.bottom, reason: section);
+      // Every row inside is a middle one: only the clip rounds.
+      for (final m in tester.widgetList<Material>(
+        find.descendant(of: clip, matching: find.byType(Material)),
+      )) {
+        if (m.shape case RoundedRectangleBorder(
+          :final BorderRadius borderRadius,
+        ) when borderRadius.topLeft.x > 6) {
+          fail('$section: a row rounds its own outer corners');
+        }
+      }
+    }
+    await end(tester);
+  });
+
   testWidgets('the list\'s arrow goes back to More', (tester) async {
     await pump(tester);
     expect(find.byType(MorePage), findsNothing);

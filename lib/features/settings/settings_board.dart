@@ -9,11 +9,13 @@ import '../../shell/nav_parts.dart' show openMorePage;
 import '../../shell/phone_more.dart' show PhoneMoreScope;
 import '../../shell/sections.dart';
 import '../../shell/status_notes.dart';
+import '../../shell/ui_memory.dart';
 import '../../studio/app_settings.dart';
 import '../../ui/glyphs.dart';
 import '../../ui/layout/layout.dart';
 import '../../ui/theme_host.dart';
 import '../../ui/tokens.dart';
+import '../../ui/widgets/meta_line.dart';
 import '../../ui/undo.dart';
 import '../../ui/widgets/controls/board_rows.dart';
 import '../../ui/widgets/controls/phone_rows.dart';
@@ -43,9 +45,17 @@ final Set<String> kRestartIds = {...kRestartEntries.values, 'rawOptions'};
 /// Settings on a desktop, as the design board draws them: the toolbar
 /// with undo and redo; the outline of the seven groups with the search,
 /// the Modified and Needs restart filters, the sections of the group open
-/// (the one in view marked as the page scrolls) and the changed counts;
-/// the sections as cards of rows, a sticky heading over them; and the
-/// restart bar while something waits for one.
+/// (the one shown marked) and the changed counts; each section a page of
+/// its own, its cards of rows under a heading naming it; the search and the
+/// filters' results across every group; and the restart bar while
+/// something waits for one.
+/// The space the first card keeps above it of its own
+/// (`SettingsGroup`'s board card): the page's top margin counts it.
+const double _cardInset = 12;
+
+/// How far a section's row sits in from the open group's frame.
+const double _sectionInset = 4;
+
 class SettingsBoard extends StatefulWidget {
   const SettingsBoard({
     super.key,
@@ -85,7 +95,10 @@ class _SettingsBoardState extends State<SettingsBoard> {
   Timer? _poll, _seal;
   int _revision = 0;
   bool _modifiedOnly = false, _restartOnly = false;
-  String? _current;
+
+  /// The section shown, as a page; null for the group's first.
+  String? _page;
+  bool _pageRecalled = false;
 
   /// The licenses page is open in place of the group's sections.
   bool _licenses = false;
@@ -141,17 +154,8 @@ class _SettingsBoardState extends State<SettingsBoard> {
     super.initState();
     _poll = Timer.periodic(widget.poll, (_) => _check());
     _history.addListener(_noteFollows);
-    _scroll.addListener(_spy);
     widget.query.addListener(_refresh);
   }
-
-  /// Whether the pointer is on the outline.
-  bool _inOutline = false;
-
-  /// The groups opened while the pointer was on the outline: they stay
-  /// open until it leaves, so the group clicked does not move up under
-  /// it when one above it closes.
-  final _lingering = <SettingsGroupId>{};
 
   /// Whether the group at [index] of the outline is the open one, in its
   /// frame.
@@ -161,18 +165,12 @@ class _SettingsBoardState extends State<SettingsBoard> {
       !_filtering &&
       SettingsGroupId.values[index] == widget.group;
 
-  void _leaveOutline() {
-    _inOutline = false;
-    if (_lingering.isNotEmpty) setState(_lingering.clear);
-  }
-
   @override
   void didUpdateWidget(SettingsBoard old) {
     super.didUpdateWidget(old);
-    if (old.group != widget.group && _inOutline) _lingering.add(old.group);
-    _lingering.remove(widget.group);
     if (old.group != widget.group || old.phoneList != widget.phoneList) {
-      _current = null;
+      // A page asked for in the new group (a row revealed) stays.
+      if (!_pagesOf(widget.group).contains(_page)) _page = null;
       _licenses = false;
       _openRow.value = null;
       if (_scroll.hasClients) _scroll.jumpTo(0);
@@ -347,27 +345,18 @@ class _SettingsBoardState extends State<SettingsBoard> {
 
   GlobalKey _key(String section) => _keys.putIfAbsent(section, GlobalKey.new);
 
-  /// The section at the top of the view.
-  void _spy() {
-    final sections = _shownSections;
-    String? best = sections.firstOrNull;
-    for (final s in sections) {
-      final ctx = _keys[s]?.currentContext;
-      final box = ctx?.findRenderObject() as RenderBox?;
-      final view =
-          _scroll.position.context.notificationContext?.findRenderObject()
-              as RenderBox?;
-      if (box == null || view == null || !box.attached) continue;
-      final top = box.localToGlobal(Offset.zero, ancestor: view).dy;
-      if (top <= 24) best = s;
-    }
-    if (best != _current) setState(() => _current = best);
-  }
-
   /// A row asked for: the search and the filters let go, so it shows.
   void _onFocus() {
-    if (!mounted || _focus?.value == null) return;
+    final id = _focus?.value;
+    if (!mounted || id == null) return;
     _unfilter();
+    if (widget.phone) return;
+    // Its section's page, which the group the page opens keeps.
+    final entry = SettingsCatalog.all.where((e) => e.id == id).firstOrNull;
+    if (entry != null && _pagesOf(entry.group).contains(entry.section)) {
+      _setPage(entry.section);
+    }
+    _closeLicenses();
   }
 
   /// Clears the search and both filters.
@@ -382,42 +371,62 @@ class _SettingsBoardState extends State<SettingsBoard> {
     }
   }
 
-  /// Shows [group], at [section] when one is given.
-  void _openGroup(SettingsGroupId group, {String? section}) {
-    _unfilter();
-    widget.onGroup(group);
-    if (section != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _goTo(section);
-      });
+  /// The sections of [group] that are pages here.
+  static List<String> _pagesOf(SettingsGroupId group) => [
+    for (final p in settingsPages(group)) p.section,
+  ];
+
+  /// The page on show: the one picked, else the one the user left (kept
+  /// between launches), else the group's first.
+  String get _shownPage {
+    final pages = _pagesOf(widget.group);
+    if (!_pageRecalled) {
+      _pageRecalled = true;
+      _page ??= UiMemory.recall<String>(context, 'settingsSection');
     }
+    return pages.contains(_page) ? _page! : pages.first;
   }
 
+  void _setPage(String? section) {
+    setState(() => _page = section);
+    UiMemory.keep(context, 'settingsSection', section);
+  }
+
+  /// Shows [group] at its first section.
+  void _openGroup(SettingsGroupId group) {
+    _unfilter();
+    _closeLicenses();
+    _setPage(null);
+    widget.onGroup(group);
+  }
+
+  /// Shows [section]'s page, in place of the licenses if they are open.
   void _goTo(String section) {
-    if (_licenses) {
-      setState(() => _licenses = false);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _goTo(section);
-      });
-      return;
+    _closeLicenses();
+    _setPage(section);
+  }
+
+  /// Enter in the search: the first row the results show opens on its
+  /// section's page, the keyboard on its control.
+  void _openFirstResult() {
+    if (!_filtering) return;
+    for (final g in SettingsGroupId.values) {
+      for (final section in _pagesOf(g)) {
+        final id = _firstVisible(section);
+        if (id == null) continue;
+        widget.searchFocus.unfocus();
+        SettingsFocus.requested.value = id;
+        return;
+      }
     }
-    final ctx = _keys[section]?.currentContext;
-    if (ctx == null) return;
-    Scrollable.ensureVisible(
-      ctx,
-      duration: Tokens.motion(context, Tokens.motionMedium),
-      curve: Curves.easeOutCubic,
-    );
-    setState(() => _current = section);
   }
 
   @override
   Widget build(BuildContext context) {
     _shown = Visibility.of(context);
     final sections = _shownSections;
-    final current = _licenses
-        ? SettingsSections.about
-        : _current ?? sections.firstOrNull;
+    final page = widget.phone ? null : _shownPage;
+    final current = _licenses ? SettingsSections.about : page;
     final pending = _pending;
     return UndoShortcuts(
       stack: _history,
@@ -433,7 +442,8 @@ class _SettingsBoardState extends State<SettingsBoard> {
         lastVisible: _lastVisible,
         phone: widget.phone,
         sectionLabel: widget.phone ? _phoneLabel : null,
-        isFirstSection: (s) => s == sections.firstOrNull,
+        isFirstSection: (s) =>
+            s == (page == null || _filtering ? sections.firstOrNull : page),
         sectionKey: _key,
         defaultText: (id) {
           final v = kSettingValues[id];
@@ -462,7 +472,7 @@ class _SettingsBoardState extends State<SettingsBoard> {
                               ? _licensesPage()
                               : OpenLicenses(
                                   open: _openLicenses,
-                                  child: _content(sections, current, pending),
+                                  child: _content(page!, pending),
                                 ),
                         ),
                       ],
@@ -566,14 +576,15 @@ class _SettingsBoardState extends State<SettingsBoard> {
           children: [
             Container(
               height: 47,
-              padding: const EdgeInsets.symmetric(horizontal: 32),
+              // At the cards' left edge: one 24 margin round the page.
+              padding: const EdgeInsets.symmetric(horizontal: 24),
               alignment: Alignment.centerLeft,
               child: LicensesCrumb(onBack: _closeLicenses),
             ),
             Container(height: 1, color: Tokens.line),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 12, 32, 16),
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
                 child: LicensesPanel(
                   versions: {
                     if (versions.mpvVersion.isNotEmpty)
@@ -598,94 +609,102 @@ class _SettingsBoardState extends State<SettingsBoard> {
 
   Widget _outline(String? current, List<String> pending) {
     final modifiedCount = kSettingValues.keys.where(_modified).length;
+    // 12 on the right of the search and the chips; the list keeps the
+    // same 12 in its own padding, so the scroll bar runs in it.
+    const right = EdgeInsets.only(right: Tokens.scrollGutter);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 0, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SearchField(
-            controller: widget.query,
-            focus: widget.searchFocus,
-            count: SettingsCatalog.all.length,
+          Padding(
+            padding: right,
+            child: _SearchField(
+              controller: widget.query,
+              focus: widget.searchFocus,
+              onSubmit: _openFirstResult,
+              count: SettingsCatalog.all.length,
+            ),
           ),
           const SizedBox(height: 10),
           // Two lines rather than past the edge, with larger text.
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              _FilterChip(
-                label: 'Modified',
-                count: modifiedCount,
-                on: _modifiedOnly,
-                lead: const _AmberDot(7),
-                onTap: () => setState(() {
-                  _modifiedOnly = !_modifiedOnly;
-                  _revision++;
-                }),
-              ),
-              _FilterChip(
-                label: 'Needs restart',
-                count: pending.length,
-                on: _restartOnly,
-                lead: GlyphIcon(
-                  Glyphs.restart,
-                  size: 14,
-                  color: _restartOnly ? Tokens.onAccentContainer : Tokens.fgDim,
+          Padding(
+            padding: right,
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                _FilterChip(
+                  label: 'Modified',
+                  count: modifiedCount,
+                  on: _modifiedOnly,
+                  lead: const _AmberDot(7),
+                  onTap: () => setState(() {
+                    _modifiedOnly = !_modifiedOnly;
+                    _revision++;
+                  }),
                 ),
-                onTap: () => setState(() {
-                  _restartOnly = !_restartOnly;
-                  _revision++;
-                }),
-              ),
-            ],
+                _FilterChip(
+                  label: 'Needs restart',
+                  count: pending.length,
+                  on: _restartOnly,
+                  lead: GlyphIcon(
+                    Glyphs.restart,
+                    size: 14,
+                    color: _restartOnly
+                        ? Tokens.onAccentContainer
+                        : Tokens.fgDim,
+                  ),
+                  onTap: () => setState(() {
+                    _restartOnly = !_restartOnly;
+                    _revision++;
+                  }),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 14),
           Expanded(
-            child: MouseRegion(
-              onEnter: (_) => _inOutline = true,
-              onExit: (_) => _leaveOutline(),
+            child: FocusTraversalGroup(
               child: ListView(
                 key: const ValueKey('settings-outline'),
-                padding: EdgeInsets.zero,
+                padding: right,
                 children: [
                   for (final (i, g) in SettingsGroupId.values.indexed) ...[
-                    // Groups 4 apart, as the sidebar's items; the open
-                    // group's frame takes its padding from the gaps
-                    // around it, so no header moves as groups open.
-                    SizedBox(height: _framed(i) || _framed(i - 1) ? 0 : 4),
+                    // Groups 4 apart, as the sidebar's items, the open
+                    // group's frame too: its header keeps its place.
+                    if (i > 0) const SizedBox(height: 4),
                     _OpenGroup(
                       open: _framed(i),
+                      header: _GroupItem(
+                        group: g,
+                        framed: _framed(i),
+                        current: !_filtering && g == widget.group,
+                        changed: SettingsCatalog.all
+                            .where((e) => e.group == g && _modified(e.id))
+                            .length,
+                        onTap: () => _openGroup(g),
+                      ),
                       children: [
-                        _GroupItem(
-                          group: g,
-                          current: !_filtering && g == widget.group,
-                          changed: SettingsCatalog.all
-                              .where((e) => e.group == g && _modified(e.id))
-                              .length,
-                          onTap: () => _openGroup(g),
-                        ),
-                        if (!_filtering &&
-                            (g == widget.group || _lingering.contains(g)))
-                          for (final s in g.sections) ...[
+                        // The open group's sections show under it, in
+                        // place: what is below moves down.
+                        if (_framed(i))
+                          for (final s in _pagesOf(g)) ...[
                             const SizedBox(height: 2),
                             _SectionItem(
+                              key: ValueKey('section $s'),
                               label: s,
-                              current: g == widget.group && s == current,
+                              current: s == current,
                               changed: SettingsCatalog.all.any(
                                 (e) => e.section == s && _modified(e.id),
                               ),
-                              onTap: () => g == widget.group
-                                  ? _goTo(s)
-                                  : _openGroup(g, section: s),
+                              onTap: () => _goTo(s),
                             ),
                           ],
                       ],
                     ),
                   ],
-                  SizedBox(
-                    height: _framed(SettingsGroupId.values.length - 1) ? 0 : 4,
-                  ),
+                  const SizedBox(height: 4),
                 ],
               ),
             ),
@@ -758,11 +777,7 @@ class _SettingsBoardState extends State<SettingsBoard> {
     );
   }
 
-  Widget _content(
-    List<String> sections,
-    String? current,
-    List<String> pending,
-  ) {
+  Widget _content(String page, List<String> pending) {
     final count = SettingsCatalog.all.where((e) => _visible(e.id)).length;
     final inGroup = SettingsCatalog.all
         .where((e) => e.group == widget.group)
@@ -803,29 +818,27 @@ class _SettingsBoardState extends State<SettingsBoard> {
                       size: 16,
                       color: Tokens.fgFaint,
                     ),
-                    if (current != null)
-                      Flexible(
-                        child: Text(
-                          current,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: Tokens.body.copyWith(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                            color: Tokens.fgDim,
-                          ),
+                    Flexible(
+                      child: Text(
+                        page,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: Tokens.body.copyWith(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: Tokens.fgDim,
                         ),
                       ),
+                    ),
                   ],
                 ),
               ),
               Flexible(
-                child: Text(
-                  '${widget.group.sections.length} sections · '
-                  '$inGroup settings',
+                child: MetaLine.text(
+                  '${widget.group.sections.length} sections'
+                  '$metaSeparator$inGroup settings',
                   maxLines: 1,
-                  softWrap: false,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.right,
                   style: Tokens.body.copyWith(
@@ -838,7 +851,9 @@ class _SettingsBoardState extends State<SettingsBoard> {
           );
     final body = _filtering
         ? [for (final g in SettingsGroupId.values) ...settingsSections(g)]
-        : settingsSections(widget.group);
+        : settingsPages(
+            widget.group,
+          ).firstWhere((p) => p.section == page).cards;
     final names = [
       for (final id in pending)
         SettingsCatalog.all.firstWhere((e) => e.id == id).title,
@@ -850,7 +865,8 @@ class _SettingsBoardState extends State<SettingsBoard> {
           children: [
             Container(
               height: 47,
-              padding: const EdgeInsets.symmetric(horizontal: 32),
+              // At the cards' left edge: one 24 margin round the page.
+              padding: const EdgeInsets.symmetric(horizontal: 24),
               alignment: Alignment.centerLeft,
               child: Semantics(header: true, child: heading),
             ),
@@ -859,18 +875,26 @@ class _SettingsBoardState extends State<SettingsBoard> {
               child: Stack(
                 children: [
                   Positioned.fill(
-                    child: FocusTraversalGroup(
-                      child: SingleChildScrollView(
-                        controller: _scroll,
-                        padding: EdgeInsets.fromLTRB(
-                          24,
-                          0,
-                          32,
-                          pending.isEmpty ? PageEnd.of(context) : 104,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: body,
+                    // A page of its own, from its top, at once: a fade
+                    // would show the empty panel for a moment between
+                    // two pages.
+                    child: KeyedSubtree(
+                      key: ValueKey(_filtering ? null : page),
+                      child: FocusTraversalGroup(
+                        child: SingleChildScrollView(
+                          controller: _scroll,
+                          // 24 round the cards, as from the panel's
+                          // edge, from the line above them too.
+                          padding: EdgeInsets.fromLTRB(
+                            24,
+                            Tokens.s24 - _cardInset,
+                            24,
+                            pending.isEmpty ? PageEnd.of(context) : 104,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: body,
+                          ),
                         ),
                       ),
                     ),
@@ -894,7 +918,7 @@ class _SettingsBoardState extends State<SettingsBoard> {
           ),
           Positioned(
             left: 24,
-            right: 32,
+            right: 24,
             bottom: 16,
             child: Align(
               alignment: Alignment.centerLeft,
@@ -980,11 +1004,15 @@ class _SearchField extends StatelessWidget {
     required this.controller,
     required this.focus,
     required this.count,
+    required this.onSubmit,
   });
 
   final TextEditingController controller;
   final FocusNode focus;
   final int count;
+
+  /// Enter: the first result opens.
+  final VoidCallback onSubmit;
 
   @override
   Widget build(BuildContext context) {
@@ -1015,6 +1043,7 @@ class _SearchField extends StatelessWidget {
                 controller: controller,
                 focusNode: focus,
                 style: style,
+                onSubmitted: (_) => onSubmit(),
                 cursorColor: Tokens.accent,
                 decoration: InputDecoration(
                   isCollapsed: true,
@@ -1142,12 +1171,18 @@ Glyph _glyphOf(SettingsGroupId g) => switch (g) {
 class _GroupItem extends StatelessWidget {
   const _GroupItem({
     required this.group,
+    this.framed = false,
     required this.current,
     required this.changed,
     required this.onTap,
   });
 
   final SettingsGroupId group;
+
+  /// The header of the open group's frame: the frame lights up as the
+  /// pointer is on it, not the row ([_OpenGroup]), so its hover never
+  /// runs into a section's.
+  final bool framed;
   final bool current;
   final int changed;
   final VoidCallback onTap;
@@ -1171,6 +1206,7 @@ class _GroupItem extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             customBorder: shape,
+            hoverColor: framed ? Colors.transparent : null,
             child: Container(
               height: 40,
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -1182,7 +1218,8 @@ class _GroupItem extends StatelessWidget {
                     child: Text(
                       group.title,
                       style: Tokens.body.copyWith(
-                        fontWeight: current ? FontWeight.w600 : FontWeight.w500,
+                        // One weight: the name does not widen as it opens.
+                        fontWeight: FontWeight.w500,
                         color: fg,
                       ),
                     ),
@@ -1209,29 +1246,67 @@ class _GroupItem extends StatelessWidget {
 
 /// The open group in the outline: its row and its sections held in a
 /// light box, so they read as one place; a closed group is its row.
-class _OpenGroup extends StatelessWidget {
-  const _OpenGroup({required this.open, required this.children});
+class _OpenGroup extends StatefulWidget {
+  const _OpenGroup({
+    required this.open,
+    required this.header,
+    required this.children,
+  });
 
   final bool open;
+  final Widget header;
   final List<Widget> children;
 
   @override
+  State<_OpenGroup> createState() => _OpenGroupState();
+}
+
+class _OpenGroupState extends State<_OpenGroup> {
+  /// The pointer on the header: the whole frame lights up.
+  bool _hot = false;
+
+  @override
+  void didUpdateWidget(_OpenGroup old) {
+    super.didUpdateWidget(old);
+    if (!widget.open) _hot = false;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final header = widget.open
+        ? MouseRegion(
+            onEnter: (_) => setState(() => _hot = true),
+            onExit: (_) => setState(() => _hot = false),
+            child: widget.header,
+          )
+        : widget.header;
     final column = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: children,
+      children: [header, ...widget.children],
     );
-    if (!open) return column;
-    return Container(
+    if (!widget.open) return column;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(14),
+    );
+    return AnimatedContainer(
       key: const ValueKey('open-group'),
-      // 4 in all, with the 1 of the line: the gaps around the frame.
-      padding: const EdgeInsets.all(3),
+      duration: Tokens.motion(context, Tokens.motionShort),
+      // Nothing at the top and sides: the header and its icon stay where
+      // they are as the group opens, the sections hang under them.
+      padding: const EdgeInsets.only(bottom: 4),
+      // Lit, the frame steps up a tone and its line brightens: a
+      // section's own hover (a pill inside it) stays apart.
       decoration: ShapeDecoration(
-        color: Tokens.fg.withValues(alpha: 0.04),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+        color: Tokens.fg.withValues(alpha: _hot ? 0.08 : 0.04),
+        shape: shape,
+      ),
+      // The line over the box, not around its rows: a border in the
+      // decoration pads the rows by its width, and they would move by a
+      // pixel as the group opens.
+      foregroundDecoration: ShapeDecoration(
+        shape: shape.copyWith(
           side: BorderSide(
-            color: Tokens.line,
+            color: _hot ? Tokens.line2 : Tokens.line,
             strokeAlign: BorderSide.strokeAlignInside,
           ),
         ),
@@ -1243,6 +1318,7 @@ class _OpenGroup extends StatelessWidget {
 
 class _SectionItem extends StatelessWidget {
   const _SectionItem({
+    super.key,
     required this.label,
     required this.current,
     required this.changed,
@@ -1256,64 +1332,75 @@ class _SectionItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shape = Tokens.shape(10);
-    return Semantics(
-      container: true,
-      button: true,
-      selected: current,
-      label: label,
-      excludeSemantics: true,
-      onTap: onTap,
-      child: FocusRing(
-        shape: shape,
-        child: Material(
-          color: current ? Tokens.accentWash : Colors.transparent,
+    // 4 in from the open group's frame, as the frame is from its rows'
+    // ends below: the fill never meets the frame. The bar and the label
+    // keep their places in the outline (30 and 42 from its edge).
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: _sectionInset),
+      child: Semantics(
+        container: true,
+        button: true,
+        selected: current,
+        label: label,
+        excludeSemantics: true,
+        onTap: onTap,
+        child: FocusRing(
           shape: shape,
-          child: InkWell(
-            onTap: onTap,
-            customBorder: shape,
-            child: SizedBox(
-              height: 32,
-              child: Stack(
-                children: [
-                  if (current)
-                    Positioned(
-                      left: 30,
-                      top: 9,
-                      bottom: 9,
-                      width: 3,
-                      child: DecoratedBox(
-                        decoration: ShapeDecoration(
-                          color: Tokens.accent,
-                          shape: Tokens.shape(1.5),
+          child: Material(
+            color: current ? Tokens.accentWash : Colors.transparent,
+            shape: shape,
+            child: InkWell(
+              onTap: onTap,
+              customBorder: shape,
+              child: SizedBox(
+                height: 32,
+                child: Stack(
+                  children: [
+                    if (current)
+                      Positioned(
+                        left: 30 - _sectionInset,
+                        top: 9,
+                        bottom: 9,
+                        width: 3,
+                        child: DecoratedBox(
+                          decoration: ShapeDecoration(
+                            color: Tokens.accent,
+                            shape: Tokens.shape(1.5),
+                          ),
+                        ),
+                      ),
+                    // The label centred in the row, on the bar's middle.
+                    Positioned.fill(
+                      child: Padding(
+                        padding: const EdgeInsets.only(
+                          left: 42 - _sectionInset,
+                          right: 12 - _sectionInset,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Tokens.body.copyWith(
+                                  fontSize: 13,
+                                  // One weight, the current one too: a
+                                  // bolder face would widen the label as
+                                  // it is picked; colour, wash and bar
+                                  // say it.
+                                  fontWeight: FontWeight.w500,
+                                  color: current ? Tokens.fg : Tokens.fgFaint,
+                                ),
+                              ),
+                            ),
+                            if (changed) const _AmberDot(6),
+                          ],
                         ),
                       ),
                     ),
-                  // The label centred in the row, on the bar's middle.
-                  Positioned.fill(
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 42, right: 12),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Tokens.body.copyWith(
-                                fontSize: 13,
-                                fontWeight: current
-                                    ? FontWeight.w600
-                                    : FontWeight.w400,
-                                color: current ? Tokens.fg : Tokens.fgFaint,
-                              ),
-                            ),
-                          ),
-                          if (changed) const _AmberDot(6),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -1375,7 +1462,7 @@ class _RestartBar extends StatelessWidget {
                     style: Tokens.body.copyWith(fontWeight: FontWeight.w600),
                   ),
                   Text(
-                    '${names.join(' · ')} · the queue and position are kept',
+                    '${names.join(', ')}: the queue and position are kept',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Tokens.body.copyWith(
