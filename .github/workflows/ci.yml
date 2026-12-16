@@ -165,10 +165,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: mpv_studio
+      # Gradle's downloads are cached: Maven Central answers runners that
+      # fetch the whole plugin tree on every build with 429 Too Many
+      # Requests.
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            mpv_studio/android/*.gradle*
+            mpv_studio/android/**/gradle-wrapper.properties
       - uses: ./mpv_studio/.github/actions/setup
         with:
           mpv-audio-kit-ref: ${{ env.MPV_AUDIO_KIT_REF }}
