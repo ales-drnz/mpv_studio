@@ -1,73 +1,100 @@
 ## [0.5.2] - 16-12-2026
 
-### Changed
-- The waveform is drawn from the true peaks: each pixel column shows the real minimum and maximum of the samples under it, with their RMS as its body, on a linear scale.
-- Settings: every section is a page of its own. A group opens in place on its first section, the section shown is remembered, and Enter in the search opens the first result. Nothing in the outline moves as a group opens or a section is picked, and the open group's box lights whole on its header's hover.
-- Toasts are a capsule at the foot of the window: an icon for what happened, the message, the action as a pill and a close button whose ring runs out with the time.
-- A thin rule in place of the middle dots between the parts of a line, everywhere.
-- One table header for the Console, the Queue and the Lab: the labels over their columns, the drag divider in the gap between two of them.
-- Scroll bars are thin and run in a margin of their own, never over a row.
-- 4 between the rows of every list, as in the sidebar.
-- The transport's play button is square, centred between the bar's top and the seek line.
-- Engine: the signal path is a row of cards joined by lines, each step's quality a pill at its foot.
+### All platforms
+**Changed**
+- The waveform shows the true minimum and maximum of the samples under each pixel, with their RMS.
+- Toasts are a capsule at the foot of the window, with an icon, the action as a pill and a ring that runs out with the time.
+- A thin rule separates the parts of a line, in place of the middle dots.
+- The Console, the Queue and the Lab share one table header, with the drag divider in the gap between columns.
+- Every list keeps 4 between its rows.
+- The Engine's signal path is a row of cards joined by lines, with each step's quality as a pill.
 
-### Fixed
-- The compact sidebar showed a section's name twice on hover and lit the whole item: now only its pill lights.
-- More's rows lit a band out of line with their card's corners.
-- On phones, a settings section rounded the wrong rows when it showed them in another order or in two cards.
-- The settings page flashed empty for a moment between two sections.
+### Desktop
+**Changed**
+- Each Settings section is a page of its own, and the section shown is remembered.
+- Enter in the Settings search opens the first result.
+- Scroll bars are 6 px thin and run in a 12 px margin of their own, never over a row.
+- The transport's play button is square.
+
+**Fixed**
+- The Settings outline no longer moves as a group opens or a section is picked.
+- The Settings page no longer flashes empty between two sections.
+- The compact sidebar lights only the pill on hover, and no longer shows the name twice.
+
+### Phones
+**Fixed**
+- A Settings section rounds its first and last rows as they show, in any order.
+- The rows of More light with their card's corners.
+
+### Tests and CI
+- A version tag publishes its GitHub Release, with the builds of every platform attached.
+- The size sweep fails when a row runs under a scroll bar.
 
 ## [0.5.1] - 15-12-2026
 
-### Added
-- Convolution stage: a room, a hall or a guitar cabinet the app bundles, or a WAV or FLAC response of your own, with gain and mix that move live.
-- Headphones stage: stereo, 5.1 or 7.1 speakers placed around your head, on a built-in head or on a multichannel HRIR file of your own.
+### All platforms
+**Added**
+- A Convolution stage: a bundled room, hall or guitar cabinet, or a WAV or FLAC response of your own.
+- A Headphones stage places stereo, 5.1 or 7.1 speakers around the head, on a built-in head or an HRIR file.
 
-### Changed
-- mpv_audio_kit 0.8.3 with libmpv-r29: the effects go on across a gapless change, with no click at the join of two tracks.
-- dart_jellyfin 0.5.0, dart_plex 0.4.0 and dart_smb2 0.6.0, and every other dependency at its latest version.
+**Changed**
+- mpv_audio_kit 0.8.3 with libmpv-r29: the effects no longer click at a gapless change.
+- dart_jellyfin 0.5.0, dart_plex 0.4.0 and dart_smb2 0.6.0.
 
 ## [0.5.0] - 14-12-2026
 
-A new frame and no dialogs, every page redrawn as the design boards draw it, on desktops and phones. The controls stay in one place, the engine's state is always in view, and what used to open a dialog or a bottom sheet now opens where it is asked for.
+### All platforms
+**Added**
+- Every page redrawn from the design boards, with no dialogs or bottom sheets: what opened one now opens in place or in a popover.
+- The Lab section (Ctrl+7): Streams, Resolver and Live PCM, with a Probe of the stream playing.
+- The Engine page: output, buffers, CPU, the signal path with a link from each step to its setting, and Freeze and Copy diagnostics.
+- Effects undo and redo every change to the chain (Ctrl+Z, Ctrl+Shift+Z).
+- The Effects inspector has presets, A/B, an EQ node to drag over the spectrum and the compressor's curve.
+- The Queue selects several entries (Ctrl or Shift click, Ctrl+A), finds (Ctrl+F) and groups entries by source.
+- The Queue removes failed entries and duplicates, and shuffles once, each with its undo.
+- The Library has a column of sources with their views and counts, and quick filters.
+- The Console is a table with level counts, a search with regular expressions and resizable columns.
+- The Console's side panel has the Reference, the History with pins, and Watches.
+- Settings come in seven groups, with undo and redo, a search, and Modified and Needs restart filters.
+- The raw engine options are an editor that checks each line as it is typed.
+- Speed presets from 0.5x to 2x.
 
-### Added
-- Command palette (Ctrl+K, Cmd+K on Apple) over the sidebar's search field: the sections, the commands with their keys and values, the connected server's albums and tracks (Enter plays, Ctrl+Enter queues), the settings by name, and mpv commands after ">", each run in the Console. New commands: Toggle loudness normalization (Ctrl+L), Show loudness meters (Ctrl+M), ReplayGain mode with its choices in place.
-- Status bar along the foot of wide windows: the output state, the signal path from the decoded format to the audio driver, the cache ahead, the memory in use and new log errors, which open the Console. What a change did is said there, with Undo.
-- Side panel on windows from 1200 wide (Ctrl+I): Up next, Track info as cards (source, loudness, output, stream) with Copy, and the chapters, resizable and remembered.
-- Lab, a section of its own under Tools (Ctrl+7), redrawn on a desktop as a workbench: three tools (Streams, Resolver, Live PCM) as connected segments with their counts.
-- Lab Streams: one URL field (Ctrl+U) with the HTTP options in place under it, filter chips with counts (All, Live, HLS, Lossless, Chapters, which takes the place of the Chapters tab on the desktop) and a text filter, and the reference streams as a table grouped by what they test: codec, bitrate, channels, kind and host, with a line between the headings and the columns resized from them as in the Console (kept, a double click puts one back), Play next, Add to queue and Play on hover, a double click to play, a right-click menu with Copy URL.
-- Lab side panel: Probe reads the stream playing (demuxer, codec and profile, decoded and output format, live bitrate with its trend, cache ahead of the readahead, speed, buffering, the ICY title, the headers and options sent with it) with links to Engine and Console; Chapters lists its chapters and jumps; Recent replays the URLs opened this session.
-- Lab Resolver: the calls as a table with resizable columns (time, the URL mpv was opening, signed, expired, renewed or kept, how long it took), the retry marked in amber, the expiry switch and Clear the log in its bar.
-- Lab Live PCM: the waveforms as connected segments, a scope of the signal generated, frequency and level as large values, and Low latency inline.
-- Engine page: the state, the builds and the uptime with Freeze (F) and Copy diagnostics; output rate, buffer, buffer ahead, underruns and CPU; the signal path with its verdict and a link from each step to its setting; cache, prefetch and network on one time axis; the session's counts since the app started.
-- Effects: every change to the chain undoes and redoes (Ctrl+Z, Ctrl+Shift+Z), a run of edits to one stage as one step. The rack is a wire of live tiles with micro meters; the inspector has presets, A/B, an EQ node to drag over the spectrum and the compressor's transfer curve; Add stage opens a browser in the rack with search, categories and what each filter does.
-- Queue: several entries at once (Ctrl or Shift click, Ctrl+A) with Play next, Move, Save as playlist and Remove; Find in queue (Ctrl+F); the entries grouped by where they came from; the format the engine read for each one; Remove failed, Remove duplicates and Shuffle once, each with its undo.
-- Library: a column of sources with each server's state and its views and counts (Songs, Albums, Artists, Playlists, Favourites, Recently added); quick filters (Lossless, Hi-res, Favourites, Genre, Year); the order, grid or rows and the quality kept per server; an account popover with the server's version, the connection and Sign out; Open URL (Ctrl+U).
-- Console: a table of time, level, module and message with a level row and its counts, a search with case and regular expressions that finds without filtering, a module filter, resizable columns, and a side panel with the Reference following the caret, the History with pins, and Watches of live values.
-- Settings in seven groups (General, Playback, Loudness, Output, Network, Visuals, Advanced) with undo and redo, a search, Modified and Needs restart filters and a dot on every changed row. The raw engine options are an editor that checks each line as it is typed. The open source licenses open as a page inside Settings.
-- Speed presets (0.5x to 2x) one tap away, beside the speed and pitch sliders.
-
-### Changed
-- The sidebar groups the sections under Listen, Process and Tools, with Settings at its foot. One name per section: Playback is Now Playing, FX is Effects, Stream is Library.
-- On wide windows the transport bar runs the whole window under the sidebar and the page, on every section, with the speed, the volume and the side panel switch.
-- Now Playing on a wide window: the cover, the title and the technical chips across the top, the chapters as a lane over the waveform, the spectrum, the PPM with its peaks and the live loudness.
-- Phones: the tabs are Library, Queue, Effects and More. Now Playing opens full screen from the mini-player, with a cookie cover, a wavy seek line and speed and pitch in place. More opens in place over the page. Library, Track info, Effects and Settings each have a phone page of their own.
-- The first run is no longer a screen of its own: on a desktop it is Now Playing's empty state, on a phone it stands in the Library, until something is queued or a server is chosen. Settings › Getting started shows it again.
-- Speed and pitch, the spectrum's settings, the Console's help, chains and a server's playback options open in a popover beside their control. Menus and dropdowns open where they are asked for on touch too, never as a bottom sheet.
-- Reset all settings arms in place and asks for a second press on its own button; the settings are kept, and after the restart the status bar offers to restore them.
-- Raw engine options apply when the player starts again, instead of on the running player too.
-- Ctrl+1 to Ctrl+8 follow the sidebar from top to bottom; Settings is Ctrl+8.
-- Repeat goes off, this track, the queue on every transport, the transport bar too.
+**Changed**
+- The sections are named Now Playing, Library, Queue, Effects, Engine, Console, Lab and Settings.
+- Reset all settings asks for a second press, and the status bar offers to restore them after the restart.
+- Raw engine options apply when the player starts again.
+- Repeat goes off, this track, the queue.
 - Roboto and Roboto Mono are bundled.
 
-### Fixed
-- Nothing overflows any more in windows from 640x480 to 3440x1440, on phones from 320x568, or with the text 1.3 times larger. Effects shows its board where its three columns fit and the split layout below that, and its meters shrink, then scroll, in a low window. The Console's search gets a line of its own under a narrow toolbar, the queue rows grow with the text, and the Settings filters wrap.
-- Less work while sound plays: the Effects meters rebuild 7 widgets an audio frame instead of 125, a loudness reading 116 instead of 1219, the spectrum on Now Playing 19 instead of 49, and the Console about half as many while lines arrive. Turning the loudness meter off clears its reading at once.
-- Settings: a group clicked in the list stays under the mouse. The group open before keeps its sections until the mouse leaves the list, instead of closing and pulling the clicked one up under it.
-- Drag and drop from KDE on Wayland: `desktop_drop` 0.8.4 is vendored with the upstream fix for the portal transfer.
+**Fixed**
 - A track a Plex server plays directly says Direct, not Transcoded.
-- Pages fit windows of about 1000 px: the Library's toolbar, the Console's toolbar and the welcome no longer overflow.
+- The Effects meters, the loudness, the spectrum and the Console rebuild far less while sound plays.
+
+### Desktop
+**Added**
+- The command palette (Ctrl+K, Cmd+K on Apple): sections, commands, the server's albums and tracks, settings, and mpv commands after `>`.
+- A status bar with the output state, the signal path, the cache, the memory and new log errors.
+- A side panel from 1200 px wide (Ctrl+I): Up next, Track info and the chapters.
+
+**Changed**
+- The sidebar groups the sections under Listen, Process and Tools.
+- The transport bar runs the width of the window, on every section.
+- Ctrl+1 to Ctrl+8 follow the sidebar, Settings last.
+- The first run is Now Playing's empty state.
+
+**Fixed**
+- Nothing overflows in windows from 640x480 to 3440x1440, or with text 1.3 times larger.
+- Drag and drop from KDE on Wayland works: `desktop_drop` 0.8.4 is vendored with the upstream fix.
+
+### Phones
+**Changed**
+- The tabs are Library, Queue, Effects and More, and More opens in place.
+- Now Playing opens full screen from the mini-player, with speed and pitch in place.
+- Library, Track info, Effects and Settings have phone pages of their own.
+- The first run stands in the Library until something is queued or a server is chosen.
+
+**Fixed**
+- Nothing overflows on phones from 320x568.
 
 ## [0.4.12] - 29-11-2026
 
