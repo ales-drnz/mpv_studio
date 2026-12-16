@@ -1,11 +1,14 @@
 name: CI
 
-# Checks and builds only: nothing is released or published. Build outputs
-# are kept as workflow artifacts for a week, for trying a build by hand.
+# Checks and builds. Build outputs are kept as workflow artifacts for a
+# week, for trying a build by hand. A pushed version tag (v0.5.2) runs the
+# same checks and builds and then publishes them as that version's GitHub
+# Release (the release job at the end): nothing else is released here.
 
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -289,3 +292,70 @@ jobs:
       - run: |
           app=$(find build/ios/iphoneos -maxdepth 1 -name '*.app' | head -n 1)
           test -d "$app/Frameworks/libmpv_audio_kit.framework"
+
+  # A version tag's release: the tag must name the version in pubspec.yaml
+  # and a section of CHANGELOG.md, whose text becomes the release notes.
+  # It waits for every check and build, so a tag on a commit that fails
+  # any of them releases nothing; the builds are the ones this run made,
+  # renamed with the version.
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [analyze, test, build-linux, build-android, build-web, build-windows, build-macos, build-ios]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: mpv_studio
+      - name: Check the tag against pubspec.yaml
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          declared=$(sed -n 's/^version: *\([^+ ]*\).*/\1/p' pubspec.yaml)
+          if [ "$version" != "$declared" ]; then
+            echo "::error::tag $GITHUB_REF_NAME, but pubspec.yaml says $declared"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Release notes from CHANGELOG.md
+        run: |
+          awk -v v="$VERSION" '
+            index($0, "## [" v "]") == 1 { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            echo "::error::no section for $VERSION in CHANGELOG.md"
+            exit 1
+          fi
+          cat >> "$RUNNER_TEMP/notes.md" <<EOF
+
+          ### Downloads
+          Built by this release's CI run from $GITHUB_REF_NAME ($(git rev-parse --short HEAD)): Linux x64, macOS, Windows x64 and Android. The Windows and macOS builds are not code-signed, so the system may ask before opening them. The web demo is on GitHub Pages.
+          EOF
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/artifacts
+      - name: Name the builds with the version
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir out
+          a=artifacts
+          cp "$a/mpv_studio-linux-x64/mpv_studio-linux-x64.tar.gz" "out/mpv_studio-$VERSION-linux-x64.tar.gz"
+          cp "$a/mpv_studio-macos/mpv_studio-macos.tar.gz" "out/mpv_studio-$VERSION-macos.tar.gz"
+          cp "$a/mpv_studio-android/app-release.apk" "out/mpv_studio-$VERSION-android.apk"
+          # The Windows build is a folder: the executable with its DLLs and
+          # data, zipped under a folder of the app's name.
+          mv "$a/mpv_studio-windows-x64" "mpv_studio-$VERSION-windows-x64"
+          zip -qr "out/mpv_studio-$VERSION-windows-x64.zip" "mpv_studio-$VERSION-windows-x64"
+          ls -l out
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/out/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --verify-tag
