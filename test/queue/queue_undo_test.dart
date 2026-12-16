@@ -84,7 +84,9 @@ void main() {
     await tester.tap(buttonWithText<TextButton>('Clear queue'));
     await tester.pumpAndSettle();
     await tester.tap(buttonWithText<FilledButton>('Add files').last);
-    await tester.pumpAndSettle();
+    // Not pumpAndSettle: the toast's ring runs until it times out.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
     expect(player.items.single.uri, '/m/new.flac');

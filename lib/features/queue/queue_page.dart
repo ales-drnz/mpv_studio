@@ -316,45 +316,44 @@ class _QueueViewState extends State<QueueView> {
                                   context,
                                 ).go(Section.stream.path),
                         )
-                      : Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          child: QueueList(
-                            table: true,
-                            filter: _find.text,
-                            groups: groups,
-                            groupHeader: (g) {
-                              var t = Duration.zero;
-                              for (var i = g.start; i < g.end; i++) {
-                                t +=
-                                    QueueRowInfo.of(
-                                      items[i],
-                                      details[items[i]],
-                                    ).duration ??
-                                    Duration.zero;
-                              }
-                              return QueueGroupHeader(
-                                group: g,
-                                total: t,
-                                onPrevious: g.source == QueueSource.playlist
-                                    ? _queue.previousPlaylist
-                                    : null,
-                                onNext: g.source == QueueSource.playlist
-                                    ? _queue.nextPlaylist
-                                    : null,
-                                onMenu: (at) => _groupMenu(g, at),
-                              );
-                            },
-                            playlist: playlist,
-                            details: details,
-                            outcomes: outcomes,
-                            controller: _queue,
-                            selected: _selected?.resolve(items),
-                            onSelect: (i) => _select(items, i),
-                            onAction: (a, i) => _onAction(a, i, split: true),
-                            onRemove: _removeAt,
-                            onPicked: _onPicked,
-                            onBulk: _bulk,
-                          ),
+                      : QueueList(
+                          table: true,
+                          // 12 in, the right 12 for the scroll bar.
+                          side: Tokens.scrollGutter,
+                          filter: _find.text,
+                          groups: groups,
+                          groupHeader: (g) {
+                            var t = Duration.zero;
+                            for (var i = g.start; i < g.end; i++) {
+                              t +=
+                                  QueueRowInfo.of(
+                                    items[i],
+                                    details[items[i]],
+                                  ).duration ??
+                                  Duration.zero;
+                            }
+                            return QueueGroupHeader(
+                              group: g,
+                              total: t,
+                              onPrevious: g.source == QueueSource.playlist
+                                  ? _queue.previousPlaylist
+                                  : null,
+                              onNext: g.source == QueueSource.playlist
+                                  ? _queue.nextPlaylist
+                                  : null,
+                              onMenu: (at) => _groupMenu(g, at),
+                            );
+                          },
+                          playlist: playlist,
+                          details: details,
+                          outcomes: outcomes,
+                          controller: _queue,
+                          selected: _selected?.resolve(items),
+                          onSelect: (i) => _select(items, i),
+                          onAction: (a, i) => _onAction(a, i, split: true),
+                          onRemove: _removeAt,
+                          onPicked: _onPicked,
+                          onBulk: _bulk,
                         ),
                 ),
               ],
@@ -672,17 +671,19 @@ class _QueueViewState extends State<QueueView> {
               body: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _summary(playlist),
-                  Live<String>(
-                    stream: player.stream.playlistPath,
-                    initial: player.state.file.playlistPath,
-                    builder: (context, path) => path.isEmpty
-                        ? const SizedBox.shrink()
-                        : PlaylistBanner(
-                            path: path,
-                            onPrevious: _queue.previousPlaylist,
-                            onNext: _queue.nextPlaylist,
-                          ),
+                  ScrollRoom.fixed(child: _summary(playlist)),
+                  ScrollRoom.fixed(
+                    child: Live<String>(
+                      stream: player.stream.playlistPath,
+                      initial: player.state.file.playlistPath,
+                      builder: (context, path) => path.isEmpty
+                          ? const SizedBox.shrink()
+                          : PlaylistBanner(
+                              path: path,
+                              onPrevious: _queue.previousPlaylist,
+                              onNext: _queue.nextPlaylist,
+                            ),
+                    ),
                   ),
                   Expanded(
                     child: items.isEmpty
@@ -706,18 +707,21 @@ class _QueueViewState extends State<QueueView> {
                               // when it does not fit.
                               detail: shown == null
                                   ? null
-                                  : SingleChildScrollView(
-                                      padding: PageEnd.padding(context),
-                                      child: Container(
-                                        padding: const EdgeInsets.all(
-                                          Tokens.s16,
-                                        ),
-                                        decoration: ShapeDecoration(
-                                          color: Tokens.surface,
-                                          shape: Tokens.shape(Tokens.rLg),
-                                        ),
-                                        child: _info(playlist, shown),
-                                      ),
+                                  : Builder(
+                                      builder: (context) =>
+                                          SingleChildScrollView(
+                                            padding: PageEnd.padding(context),
+                                            child: Container(
+                                              padding: const EdgeInsets.all(
+                                                Tokens.s16,
+                                              ),
+                                              decoration: ShapeDecoration(
+                                                color: Tokens.surface,
+                                                shape: Tokens.shape(Tokens.rLg),
+                                              ),
+                                              child: _info(playlist, shown),
+                                            ),
+                                          ),
                                     ),
                               placeholder: const _DetailPlaceholder(),
                             ),
@@ -736,25 +740,34 @@ class _QueueViewState extends State<QueueView> {
   /// [panes] with the Now playing column, when [three].
   Widget _withNowPlaying(bool three, Playlist playlist, Widget panes) {
     if (!three) return panes;
-    final gap = context.layout.gap;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(child: panes),
-        SizedBox(width: gap),
-        SizedBox(
-          width: _nowPlayingWidth,
-          child: SingleChildScrollView(
-            padding: PageEnd.padding(context),
-            child: QueueNowPlaying(
-              player: widget.player,
-              details: widget.details,
-              playlist: playlist,
-              onJump: _queue.play,
+    return Builder(
+      builder: (context) {
+        final gap = context.layout.gap;
+        // The panes' scroll bar runs in the gap.
+        final room = math.min(gap, Tokens.scrollGutter);
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: ScrollRoom(right: room, child: panes),
             ),
-          ),
-        ),
-      ],
+            SizedBox(width: gap - room),
+            SizedBox(
+              // With the page margin's room for its scroll bar.
+              width: _nowPlayingWidth + ScrollRoom.of(context),
+              child: SingleChildScrollView(
+                padding: PageEnd.padding(context),
+                child: QueueNowPlaying(
+                  player: widget.player,
+                  details: widget.details,
+                  playlist: playlist,
+                  onJump: _queue.play,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 

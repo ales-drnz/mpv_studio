@@ -106,6 +106,7 @@ class QueueList extends StatefulWidget {
     required this.onAction,
     required this.onRemove,
     this.table = false,
+    this.side = 0,
     this.filter = '',
     this.groups = const [],
     this.groupHeader,
@@ -117,6 +118,11 @@ class QueueList extends StatefulWidget {
   /// a header for each run of [groups], the selection's toolbar with
   /// Play next, Move, Save as playlist and Remove.
   final bool table;
+
+  /// The table's margin at its sides, inside its scroll view: the rows
+  /// and the head stand [side] in, and the scroll bar runs in the right
+  /// one.
+  final double side;
 
   /// Shows only the entries whose title, artist or album holds it,
   /// ignoring case; reordering waits while it is set.
@@ -457,7 +463,9 @@ class _QueueListState extends State<QueueList> {
       onKeyEvent: _onKey,
       child: ReorderableListView.builder(
         scrollController: _scroll,
-        padding: PageEnd.padding(context),
+        padding:
+            PageEnd.padding(context) +
+            EdgeInsets.symmetric(horizontal: widget.side),
         buildDefaultDragHandles: false,
         proxyDecorator: reorderProxy(shape: Tokens.shape(10)),
         itemCount: rows.length,
@@ -521,7 +529,10 @@ class _QueueListState extends State<QueueList> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const QueueTableHead(),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: widget.side),
+          child: const QueueTableHead(),
+        ),
         Expanded(
           child: Stack(
             children: [
@@ -728,7 +739,8 @@ class _QueueListState extends State<QueueList> {
         if (_picked.isNotEmpty)
           Positioned(
             left: 0,
-            right: 0,
+            // Centred on the rows, off the scroll bar's room.
+            right: ScrollRoom.of(context),
             bottom: PageEnd.of(context) + Tokens.s16,
             child: Center(
               child: FloatingToolbar(

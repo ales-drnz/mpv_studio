@@ -11,6 +11,7 @@ import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/studio_popover.dart';
 import '../../../util/duration_format.dart';
 import '../queue_details.dart';
+import '../../../ui/widgets/meta_line.dart';
 
 /// The Queue's toolbar on a desktop, as the design board has it: 64
 /// high, the title, the count, the length and the failures in mono, then
@@ -69,15 +70,14 @@ class QueueBoardToolbar extends StatelessWidget {
             ),
             Expanded(
               child: Row(
-                spacing: 8,
                 children: [
                   Text(count == 1 ? '1 track' : '$count tracks', style: mono),
                   if (total > Duration.zero) ...[
-                    Text('·', style: mono),
+                    MetaRule(style: mono),
                     Text(formatDuration(total), style: mono),
                   ],
                   if (failed > 0) ...[
-                    Text('·', style: mono),
+                    MetaRule(style: mono),
                     Text(
                       '$failed failed',
                       style: mono.copyWith(color: Tokens.amber),

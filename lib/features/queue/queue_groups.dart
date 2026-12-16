@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../util/media_labels.dart';
+import '../../ui/widgets/meta_line.dart';
 
 /// What a run of queue entries came from: a playlist file, a media
 /// server (and the list on it), loose files, web streams.
@@ -25,7 +26,8 @@ class QueueGroup {
 
   final QueueSource source;
 
-  /// "road-trip.m3u", "Jellyfin · Recently added", "Files".
+  /// "road-trip.m3u", "Files", or "Jellyfin" and "Recently added"
+  /// joined with [metaSeparator].
   final String title;
 
   /// Where it lives, when that says something (the playlist's folder).
@@ -67,7 +69,7 @@ List<QueueGroup> groupsOf(
         return (
           QueueSource.server,
           context is String && context.isNotEmpty
-              ? '$origin · $context'
+              ? '$origin$metaSeparator$context'
               : origin,
           null,
         );

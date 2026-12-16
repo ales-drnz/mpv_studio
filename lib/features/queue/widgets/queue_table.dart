@@ -3,23 +3,46 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../ui/glyphs.dart';
 import '../../../ui/tokens.dart';
+import '../../../ui/widgets/meta_line.dart';
 import '../../../ui/widgets/focus_ring.dart';
+import '../../../ui/widgets/table_columns.dart';
 import '../../../util/duration_format.dart';
 import '../queue_details.dart';
 import '../queue_groups.dart';
 import 'queue_tile.dart' show QueueThumb;
 
-/// The queue as the design board's dense table: a 32 high head, then rows
-/// of 44 in six columns (the number, the cover with the title and the
-/// artist, the album, the format, the length, the drag handle), split by
-/// hairlines, under a header for each run of entries from one source.
+/// The queue as the design board's dense table: a head as every table's,
+/// then rows of 44 in six columns (the number, the cover with the title
+/// and the artist, the album, the format, the length, the drag handle),
+/// split by hairlines, under a header for each run of entries from one
+/// source.
 abstract final class QueueTable {
   static const double rowHeight = 44;
-  static const double headHeight = 32;
+  static const double headHeight = TableHeader.defaultHeight;
 
   /// The column widths but the title's, which takes the rest.
   static const double numW = 44, albumW = 172, formatW = 112;
   static const double lengthW = 56, handleW = 28, gap = 12;
+
+  /// The table's padding, 8 on each side.
+  static const padding = EdgeInsets.symmetric(horizontal: 8);
+
+  /// The columns, the head's and the rows' (a getter: the clock takes
+  /// the palette in use). The cover opens the title's column, under its
+  /// heading; the drag handle has none, nor a line.
+  static List<TableColumn> get table => [
+    const TableColumn('#', width: numW, end: true),
+    const TableColumn('Title, artist'),
+    const TableColumn('Album', width: albumW),
+    const TableColumn('Format', width: formatW),
+    TableColumn(
+      'Length',
+      width: lengthW,
+      end: true,
+      heading: GlyphIcon(Glyphs.clock, size: 14, color: Tokens.fgFaint),
+    ),
+    const TableColumn('', width: handleW),
+  ];
 
   /// The columns, in a row padded 8 on each side.
   static Widget columns({
@@ -30,59 +53,29 @@ abstract final class QueueTable {
     required Widget length,
     required Widget handle,
   }) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 8),
-    child: Row(
-      children: [
-        SizedBox(width: numW, child: number),
-        const SizedBox(width: gap),
-        Expanded(child: title),
-        const SizedBox(width: gap),
-        SizedBox(width: albumW, child: album),
-        const SizedBox(width: gap),
-        SizedBox(width: formatW, child: format),
-        const SizedBox(width: gap),
-        SizedBox(width: lengthW, child: length),
-        const SizedBox(width: gap),
-        SizedBox(width: handleW, child: handle),
-      ],
+    padding: padding,
+    child: TableCells(
+      columns: table,
+      gap: gap,
+      children: [number, title, album, format, length, handle],
     ),
   );
 }
 
-/// The table's head: #, Title · Artist, Album, Format, a clock over the
-/// lengths; a hairline under it.
+/// The table's head: #, Title, artist, Album, Format, a clock over the
+/// lengths, as every table's head; a hairline under it.
 class QueueTableHead extends StatelessWidget {
   const QueueTableHead({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final style = Tokens.label.copyWith(
-      fontSize: 12,
-      fontWeight: FontWeight.w600,
-      color: Tokens.fgFaint,
-    );
-    return Container(
-      height: QueueTable.headHeight,
-      foregroundDecoration: _Hairline(Tokens.line, top: false),
-      child: QueueTable.columns(
-        number: Text('#', style: style, textAlign: TextAlign.end),
-        title: Padding(
-          padding: const EdgeInsets.only(left: 38),
-          child: Text('Title · Artist', style: style),
-        ),
-        album: Text('Album', style: style),
-        format: Text('Format', style: style),
-        length: Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: Semantics(
-            label: 'Length',
-            child: GlyphIcon(Glyphs.clock, size: 14, color: Tokens.fgFaint),
-          ),
-        ),
-        handle: const SizedBox.shrink(),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Container(
+    foregroundDecoration: _Hairline(Tokens.line, top: false),
+    child: TableHeader(
+      columns: QueueTable.table,
+      gap: QueueTable.gap,
+      padding: QueueTable.padding,
+    ),
+  );
 }
 
 /// The header of a run of entries from one source: its icon and name, how
@@ -153,13 +146,10 @@ class QueueGroupHeader extends StatelessWidget {
                       ),
                     ),
                   ),
-                  Text(
-                    [
-                      count,
-                      if (total > Duration.zero) formatDuration(total),
-                    ].join(' · '),
-                    style: mono,
-                  ),
+                  MetaLine([
+                    count,
+                    if (total > Duration.zero) formatDuration(total),
+                  ], style: mono),
                 ],
               ),
             ),
@@ -340,10 +330,7 @@ class _QueueTableRowState extends State<QueueTableRow> {
           : Tokens.fg,
     );
     final row = QueueTable.columns(
-      number: Padding(
-        padding: const EdgeInsets.only(right: 4),
-        child: Align(alignment: AlignmentDirectional.centerEnd, child: number),
-      ),
+      number: Align(alignment: AlignmentDirectional.centerEnd, child: number),
       title: Row(
         spacing: 10,
         children: [

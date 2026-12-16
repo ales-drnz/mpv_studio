@@ -6,6 +6,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../../util/duration_format.dart';
 import '../../util/media_import.dart';
 import '../../util/media_labels.dart';
+import '../../ui/widgets/meta_line.dart';
 
 /// What the engine reported about a queue entry once it loaded.
 @immutable
@@ -540,5 +541,5 @@ class QueueRowInfo {
 
   /// The second line of the row: the artist when known, then the source.
   String get subtitle =>
-      artist == null ? origin.label : '$artist · ${origin.label}';
+      artist == null ? origin.label : '$artist$metaSeparator${origin.label}';
 }

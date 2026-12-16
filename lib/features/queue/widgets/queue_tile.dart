@@ -10,6 +10,7 @@ import '../../../util/duration_format.dart';
 import '../../../util/media_labels.dart';
 import '../../../util/reactive.dart';
 import '../queue_details.dart';
+import '../../../ui/widgets/meta_line.dart';
 
 /// The icon of each source.
 extension MediaOriginIcon on MediaOrigin {
@@ -87,7 +88,7 @@ class _QueueTileState extends State<QueueTile> {
     final parts = [
       'Track ${widget.index + 1}',
       info.title,
-      info.subtitle,
+      metaSpoken(info.subtitle),
       if (info.duration != null) formatDuration(info.duration!),
       if (widget.current) 'now playing',
       if (widget.outcome != null)
@@ -160,7 +161,7 @@ class _QueueTileState extends State<QueueTile> {
             // The reason of a failure is in the badge's tooltip and the
             // details: the row keeps its usual subtitle.
             Flexible(
-              child: Text(
+              child: MetaLine.text(
                 info.subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
