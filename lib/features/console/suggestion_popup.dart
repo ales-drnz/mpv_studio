@@ -94,7 +94,14 @@ class _SuggestionPopupState extends State<SuggestionPopup> {
       clipBehavior: Clip.antiAlias,
       child: ListView.builder(
         controller: _scroll,
-        padding: const EdgeInsets.all(Tokens.s4),
+        // Past eight rows it scrolls: then the right side keeps the
+        // scroll bar's gutter.
+        padding: EdgeInsets.fromLTRB(
+          Tokens.s4,
+          Tokens.s4,
+          widget.suggestions.length > 8 ? Tokens.scrollGutter : Tokens.s4,
+          Tokens.s4,
+        ),
         itemExtent: rowHeight,
         shrinkWrap: true,
         itemCount: widget.suggestions.length,

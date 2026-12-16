@@ -193,9 +193,7 @@ extension _Board on _ConsoleViewState {
       ClipboardData(text: picked.map((l) => l.plain).join('\n')),
     );
     if (!mounted) return;
-    _say(
-      picked.length == 1 ? 'Line copied' : 'Copied · ${picked.length} lines',
-    );
+    _say(picked.length == 1 ? 'Line copied' : 'Copied ${picked.length} lines');
   }
 
   void _pickLevel(LogLevel l) {
@@ -293,7 +291,7 @@ extension _Board on _ConsoleViewState {
       if (mounted) _say('Could not save the log: $e');
       return;
     }
-    if (mounted) _say('Log saved · ${lines.length} lines');
+    if (mounted) _say('Log saved, ${lines.length} lines');
   }
 
   // ---- history -------------------------------------------------------
@@ -384,7 +382,7 @@ extension _Board on _ConsoleViewState {
       return type.startsWith('Key/value') || type == 'Object' ? '—' : '""';
     }
     final zero = kPropertyDocs[name]?.zero;
-    if (zero != null && num.tryParse(raw) == 0) return '0 · $zero';
+    if (zero != null && num.tryParse(raw) == 0) return '0 ($zero)';
     return _number(raw);
   }
 
@@ -465,7 +463,10 @@ extension _Board on _ConsoleViewState {
       _update(
         () => _reference = ReferenceInfo(
           name: c.name,
-          kind: ['command', '${c.name} ${c.signature}'.trim()].join(' · '),
+          kind: [
+            'command',
+            '${c.name} ${c.signature}'.trim(),
+          ].join(metaSeparator),
           doc: c.doc.isEmpty ? null : c.doc,
         ),
       );
@@ -526,7 +527,7 @@ extension _Board on _ConsoleViewState {
           active == null
               ? 'set <name> <value>'
               : '${active.name} ${active.signature}'.trim(),
-        ].join(' · '),
+        ].join(metaSeparator),
         doc: doc?.doc,
         facts: facts,
         example:
@@ -655,7 +656,7 @@ extension _Board on _ConsoleViewState {
       case 'copy':
         final v = _watched[name]?.value ?? '';
         await Clipboard.setData(ClipboardData(text: v));
-        if (mounted) _say('Copied · $name');
+        if (mounted) _say('Copied $name');
       case 'set':
         _putLine('set $name ');
       case 'remove':
@@ -1005,7 +1006,7 @@ extension _Board on _ConsoleViewState {
         info: _reference,
         onCopy: (text) async {
           await Clipboard.setData(ClipboardData(text: text));
-          if (mounted) _say('Copied · $text');
+          if (mounted) _say('Copied: $text');
         },
         onLink: () {
           final p = _referenceFor;

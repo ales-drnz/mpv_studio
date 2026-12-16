@@ -332,7 +332,7 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
     expect(find.text('Audio device: pipewire'), findsNothing);
-    expect(notes.note?.message, 'Log cleared · 6 lines');
+    expect(notes.note?.message, 'Log cleared, 6 lines');
     notes.note!.onUndo!();
     await tester.pump();
     expect(find.text('Audio device: pipewire'), findsOneWidget);

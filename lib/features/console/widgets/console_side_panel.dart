@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../ui/layout/page_frame.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/section_header.dart';
@@ -31,7 +32,11 @@ class ConsoleSidePanel extends StatelessWidget {
     final command = active;
     final lines = history.reversed.take(recent).toList();
     return ListView(
-      padding: const EdgeInsets.only(bottom: Tokens.s16),
+      // Off the scroll bar's room at the page's edge (see ScrollRoom).
+      padding: EdgeInsets.only(
+        right: ScrollRoom.of(context),
+        bottom: Tokens.s16,
+      ),
       children: [
         const SectionHeader('Command'),
         Container(

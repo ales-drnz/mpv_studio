@@ -12,11 +12,16 @@ import '../log_search.dart';
 import '../widgets/console_log_view.dart';
 import 'console_toolbar.dart';
 
-/// The columns of the log: time, level, module, then the message. Time
-/// and Module start at the board's widths and the user can drag them.
+/// The columns of the log: time, module, then the message. Time and
+/// Module start at the board's widths and the user can drag them. The
+/// level's badge opens the Module column, under its heading: a column
+/// with no heading of its own would leave a line with nothing after it.
 const double _levelW = 26;
 const double kTimeWidth = 100, kModuleWidth = 104;
 const double _minColumn = 48, _maxColumn = 480;
+
+/// Between two columns, the edge in its middle.
+const double _gap = 12;
 
 /// The least width a wrapped message is given.
 const double _wrapMessage = 240;
@@ -24,6 +29,26 @@ const _rowPadding = EdgeInsets.only(left: 20, right: 16);
 
 /// A row of the log, without wrapping.
 const double kLogRowHeight = 22;
+
+/// The log's columns for a Time [time] wide and a module's name
+/// [module] wide (after the level's badge).
+List<TableColumn> _columns(double time, double module) => [
+  TableColumn(
+    'Time',
+    width: time,
+    initial: kTimeWidth,
+    min: _minColumn,
+    max: _maxColumn,
+  ),
+  TableColumn(
+    'Module',
+    width: _levelW + module,
+    initial: _levelW + kModuleWidth,
+    min: _levelW + _minColumn,
+    max: _levelW + _maxColumn,
+  ),
+  const TableColumn('Message'),
+];
 
 TextStyle get _mono => TextStyle(
   fontFamily: Tokens.mono,
@@ -47,6 +72,7 @@ class LogHeader extends StatelessWidget {
     required this.onDone,
   });
 
+  /// Time's width, and the module's name's (after the level's badge).
   final double time, module;
   final ValueChanged<double> onTime, onModule;
 
@@ -56,25 +82,9 @@ class LogHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TableHeader(
     padding: _rowPadding,
-    columns: [
-      TableColumn(
-        'Time',
-        width: time,
-        initial: kTimeWidth,
-        min: _minColumn,
-        max: _maxColumn,
-      ),
-      const TableColumn('', width: _levelW),
-      TableColumn(
-        'Module',
-        width: module,
-        initial: kModuleWidth,
-        min: _minColumn,
-        max: _maxColumn,
-      ),
-      const TableColumn('Message'),
-    ],
-    onResize: (i, w) => i == 0 ? onTime(w) : onModule(w),
+    gap: _gap,
+    columns: _columns(time, module),
+    onResize: (i, w) => i == 0 ? onTime(w) : onModule(w - _levelW),
     onDone: onDone,
   );
 }
@@ -163,12 +173,23 @@ class _LogTableState extends State<LogTable> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, c) {
-      final fixed = _rowPadding.horizontal + _time + _levelW + _module;
+      // The rows end the scroll bar's gutter short of the table's edge.
+      final fixed =
+          _rowPadding.horizontal +
+          _time +
+          _gap +
+          _levelW +
+          _module +
+          _gap +
+          Tokens.scrollGutter;
       // Wrapped, the message keeps a column of its own however wide Time
       // and Module are made: past the page, the table scrolls across.
       final width = widget.wrap
           ? math.max(c.maxWidth, fixed + _wrapMessage)
           : (fixed + _longest() + 8).clamp(c.maxWidth, double.infinity);
+      // Scrolling across, the rows end the gutter above the foot, where
+      // the sideways bar runs.
+      final across = width > c.maxWidth;
       final table = SizedBox(
         width: width,
         height: c.maxHeight,
@@ -183,7 +204,14 @@ class _LogTableState extends State<LogTable> {
               onDone: _keep,
             ),
             Container(height: 1, color: Tokens.line),
-            Expanded(child: _rows()),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  bottom: across ? Tokens.scrollGutter : 0,
+                ),
+                child: _rows(across: across),
+              ),
+            ),
           ],
         ),
       );
@@ -200,7 +228,7 @@ class _LogTableState extends State<LogTable> {
     },
   );
 
-  Widget _rows() {
+  Widget _rows({required bool across}) {
     final lines = widget.lines;
     if (lines.isEmpty) {
       return EmptyState(
@@ -212,8 +240,13 @@ class _LogTableState extends State<LogTable> {
     }
     return ListView.builder(
       controller: widget.controller,
-      // Room at the foot for the sideways bar.
-      padding: const EdgeInsets.only(top: 4, bottom: 12),
+      // The rows keep the vertical bar's gutter on the right, and at the
+      // foot the sideways bar's, unless the table already leaves it.
+      padding: EdgeInsets.only(
+        top: 4,
+        right: Tokens.scrollGutter,
+        bottom: across ? 0 : Tokens.scrollGutter,
+      ),
       itemExtent: widget.wrap ? null : kLogRowHeight,
       // A row has nothing to keep alive off screen.
       addAutomaticKeepAlives: false,
@@ -401,45 +434,44 @@ class _LogRow extends StatelessWidget {
                 ),
                 child: SizedBox(
                   height: wrap ? null : kLogRowHeight,
-                  child: Row(
+                  child: TableCells(
+                    columns: _columns(time, this.module),
+                    gap: _gap,
                     crossAxisAlignment: wrap
                         ? CrossAxisAlignment.start
                         : CrossAxisAlignment.center,
                     children: [
-                      SizedBox(
-                        width: time,
-                        child: Text(
-                          at == null ? '' : consoleTime(at),
-                          maxLines: 1,
-                          softWrap: false,
-                          style: mono.copyWith(color: Tokens.fgFaint),
-                        ),
+                      Text(
+                        at == null ? '' : consoleTime(at),
+                        maxLines: 1,
+                        softWrap: false,
+                        style: mono.copyWith(color: Tokens.fgFaint),
                       ),
-                      SizedBox(
-                        width: _levelW,
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: _badge,
-                        ),
-                      ),
-                      SizedBox(
-                        width: this.module,
-                        child: MouseRegion(
-                          cursor: SystemMouseCursors.click,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: onTapModule,
+                      Row(
+                        children: [
+                          SizedBox(
+                            width: _levelW,
                             child: Align(
                               alignment: Alignment.centerLeft,
-                              child: Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: module,
+                              child: _badge,
+                            ),
+                          ),
+                          Expanded(
+                            child: MouseRegion(
+                              cursor: SystemMouseCursors.click,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: onTapModule,
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: module,
+                                ),
                               ),
                             ),
                           ),
-                        ),
+                        ],
                       ),
-                      Expanded(child: message),
+                      message,
                     ],
                   ),
                 ),

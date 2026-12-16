@@ -7,6 +7,7 @@ import '../../../shell/command_palette.dart' show KeyCap;
 import '../../../ui/glyphs.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/focus_ring.dart';
+import '../../../ui/widgets/meta_line.dart';
 import '../console_runner.dart' show kConsoleHelp;
 
 /// The tabs of the Console's side panel.
@@ -208,13 +209,15 @@ class ReferencePane extends StatelessWidget {
   Widget build(BuildContext context) {
     final i = info;
     final small = Tokens.body.copyWith(fontSize: 12.5, height: 16 / 12.5);
+    // The right 18 goes inside the scroll view, where its bar runs.
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      padding: const EdgeInsets.fromLTRB(18, 16, 0, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
             child: SingleChildScrollView(
+              padding: const EdgeInsets.only(right: 18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -287,38 +290,44 @@ class ReferencePane extends StatelessWidget {
               ),
             ),
           ),
-          Container(height: 1, color: Tokens.line),
-          Semantics(
-            button: true,
-            expanded: helpOpen,
-            label: 'Quoting, hooks, Player API routing',
-            excludeSemantics: true,
-            onTap: onHelp,
-            child: InkWell(
+          Padding(
+            padding: const EdgeInsets.only(right: 18),
+            child: Container(height: 1, color: Tokens.line),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 18),
+            child: Semantics(
+              button: true,
+              expanded: helpOpen,
+              label: 'Quoting, hooks, Player API routing',
+              excludeSemantics: true,
               onTap: onHelp,
-              child: Container(
-                height: 36,
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Row(
-                  spacing: 8,
-                  children: [
-                    GlyphIcon(Glyphs.notice, size: 16, color: Tokens.fgDim),
-                    Expanded(
-                      child: Text(
-                        'Quoting, hooks, Player API routing',
-                        style: Tokens.body.copyWith(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Tokens.fgDim,
+              child: InkWell(
+                onTap: onHelp,
+                child: Container(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      GlyphIcon(Glyphs.notice, size: 16, color: Tokens.fgDim),
+                      Expanded(
+                        child: Text(
+                          'Quoting, hooks, Player API routing',
+                          style: Tokens.body.copyWith(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: Tokens.fgDim,
+                          ),
                         ),
                       ),
-                    ),
-                    GlyphIcon(
-                      helpOpen ? Glyphs.chevronUp : Glyphs.chevronDown,
-                      size: 16,
-                      color: Tokens.fgDim,
-                    ),
-                  ],
+                      GlyphIcon(
+                        helpOpen ? Glyphs.chevronUp : Glyphs.chevronDown,
+                        size: 16,
+                        color: Tokens.fgDim,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -336,7 +345,12 @@ class ReferencePane extends StatelessWidget {
         style: _mono.copyWith(fontSize: 14, fontWeight: FontWeight.w600),
       ),
       const SizedBox(height: 2),
-      Text(i.kind, style: _mono.copyWith(color: Tokens.fgDim)),
+      MetaLine.text(
+        i.kind,
+        style: _mono.copyWith(color: Tokens.fgDim),
+        maxLines: null,
+        overflow: TextOverflow.clip,
+      ),
       if (i.doc != null) ...[
         const SizedBox(height: 8),
         Text(
@@ -483,7 +497,7 @@ class HistoryPane extends StatelessWidget {
               ),
               for (final p in pins)
                 Padding(
-                  padding: const EdgeInsets.only(top: 6),
+                  padding: const EdgeInsets.only(top: Tokens.s4),
                   child: _HistoryRow(
                     key: ValueKey('pinned $p'),
                     line: p,
@@ -514,7 +528,7 @@ class HistoryPane extends StatelessWidget {
               ),
             for (final i in runs)
               Padding(
-                padding: const EdgeInsets.only(top: 6),
+                padding: const EdgeInsets.only(top: Tokens.s4),
                 child: _HistoryRow(
                   key: ObjectKey(i),
                   line: i.line,
@@ -682,8 +696,8 @@ class _HistoryRowState extends State<_HistoryRow> {
                           color: i.ok ? Tokens.green : Tokens.red,
                         ),
                         Expanded(
-                          child: Text(
-                            _hover ? '$time · ${i.summary}' : i.summary,
+                          child: MetaLine(
+                            [if (_hover) ?time, i.summary],
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: small,

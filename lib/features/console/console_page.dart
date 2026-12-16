@@ -38,6 +38,7 @@ import 'widgets/console_controls.dart';
 import 'widgets/console_log_view.dart';
 import 'widgets/console_side_panel.dart';
 import '../../ui/widgets/studio_snack.dart';
+import '../../ui/widgets/meta_line.dart';
 
 part 'board/console_board_view.dart';
 
@@ -337,7 +338,7 @@ class _ConsoleViewState extends State<ConsoleView>
       _anchor = _extent = null;
     });
     _say(
-      'Log cleared · ${cleared.length} lines',
+      'Log cleared, ${cleared.length} lines',
       onUndo: () {
         if (!mounted) return;
         setState(() {
@@ -365,7 +366,7 @@ class _ConsoleViewState extends State<ConsoleView>
     }
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
-    _say('Log copied · ${lines.length} lines');
+    _say('Log copied, ${lines.length} lines');
   }
 
   /// The history newest first, in a menu hanging from [button]; the line
@@ -628,7 +629,9 @@ class _ConsoleViewState extends State<ConsoleView>
             // Keyed, so crossing the threshold keeps the field and its focus.
             body: three
                 ? _withSide(KeyedSubtree(key: _bodyKey, child: _body(visible)))
-                : KeyedSubtree(key: _bodyKey, child: _body(visible)),
+                : ScrollRoom.fixed(
+                    child: KeyedSubtree(key: _bodyKey, child: _body(visible)),
+                  ),
           );
         },
       ),
@@ -636,28 +639,32 @@ class _ConsoleViewState extends State<ConsoleView>
   }
 
   /// [log] with the side panel beside it.
-  Widget _withSide(Widget log) => Row(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Expanded(child: log),
-      SizedBox(width: context.layout.gap),
-      SizedBox(
-        width: _sideWidth,
-        child: ConsoleSidePanel(
-          history: _history,
-          active: _completion.activeCommand(_input.text),
-          onPick: (line) {
-            _historyIndex = _history.length;
-            _input.value = TextEditingValue(
-              text: line,
-              selection: TextSelection.collapsed(offset: line.length),
-            );
-            _inputFocus.requestFocus();
-            _recompute();
-          },
+  /// The panel's list keeps the page margin's room for its scroll bar
+  /// (see ScrollRoom); the log card, which does not scroll, keeps off it.
+  Widget _withSide(Widget log) => Builder(
+    builder: (context) => Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: log),
+        SizedBox(width: context.layout.gap),
+        SizedBox(
+          width: _sideWidth + ScrollRoom.of(context),
+          child: ConsoleSidePanel(
+            history: _history,
+            active: _completion.activeCommand(_input.text),
+            onPick: (line) {
+              _historyIndex = _history.length;
+              _input.value = TextEditingValue(
+                text: line,
+                selection: TextSelection.collapsed(offset: line.length),
+              );
+              _inputFocus.requestFocus();
+              _recompute();
+            },
+          ),
         ),
-      ),
-    ],
+      ],
+    ),
   );
 
   final _bodyKey = GlobalKey();

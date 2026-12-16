@@ -4,6 +4,7 @@ import '../../../shell/command_palette.dart' show KeyCap;
 import '../../../ui/glyphs.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/focus_ring.dart';
+import '../../../ui/widgets/meta_line.dart';
 import '../command_catalog.dart';
 import '../completion_engine.dart';
 
@@ -257,7 +258,13 @@ class SignatureLine extends StatelessWidget {
                             : null,
                       ),
                     ],
-                    if (c.doc.isNotEmpty) TextSpan(text: ' · ${c.doc}'),
+                    if (c.doc.isNotEmpty) ...[
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.middle,
+                        child: MetaRule(style: style),
+                      ),
+                      TextSpan(text: c.doc),
+                    ],
                   ],
                 ),
                 maxLines: 1,
@@ -336,9 +343,12 @@ class _CompletionCardState extends State<CompletionCard> {
       height: 16 / 11.5,
       color: Tokens.fgFaint,
     );
+    // The card's right 6 is the list's: past eight rows it scrolls, and
+    // its rows keep the scroll bar's gutter.
+    final scrolls = n > shown;
     return Container(
       width: CompletionCard.width,
-      padding: const EdgeInsets.all(6),
+      padding: const EdgeInsets.fromLTRB(6, 6, 0, 6),
       decoration: ShapeDecoration(
         color: Tokens.surface2,
         shape: RoundedRectangleBorder(
@@ -354,7 +364,9 @@ class _CompletionCardState extends State<CompletionCard> {
             height: shown * CompletionCard.rowHeight,
             child: ListView.builder(
               controller: _scroll,
-              padding: EdgeInsets.zero,
+              padding: EdgeInsets.only(
+                right: scrolls ? Tokens.scrollGutter : 6,
+              ),
               itemExtent: CompletionCard.rowHeight,
               itemCount: n,
               itemBuilder: (context, i) => _Row(
@@ -367,9 +379,12 @@ class _CompletionCardState extends State<CompletionCard> {
             ),
           ),
           const SizedBox(height: 4),
-          Container(height: 1, color: Tokens.line),
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 6, 10, 2),
+            padding: const EdgeInsets.only(right: 6),
+            child: Container(height: 1, color: Tokens.line),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 6, 16, 2),
             child: DefaultTextStyle(
               style: faint,
               child: Row(

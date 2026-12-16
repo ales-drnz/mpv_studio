@@ -466,10 +466,13 @@ class _ModuleChipState extends State<ModuleChip> {
       controller: _popover,
       maxWidth: 240,
       semanticLabel: 'Modules',
-      padding: const EdgeInsets.all(6),
+      // The right side is the list's: its rows keep the scroll bar's
+      // gutter.
+      padding: const EdgeInsets.fromLTRB(6, 6, 0, 6),
       builder: (context) => ConstrainedBox(
         constraints: const BoxConstraints(maxHeight: 360),
         child: SingleChildScrollView(
+          padding: const EdgeInsets.only(right: Tokens.scrollGutter),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
