@@ -10,6 +10,7 @@ import 'package:mpv_studio/ui/tokens.dart';
 import '../support/layout_harness.dart';
 import 'playback_fake.dart';
 import 'playback_harness.dart';
+import '../support/finders.dart';
 
 /// The phone's Now Playing as the design board draws it.
 void main() {
@@ -36,10 +37,10 @@ void main() {
   testWidgets('a compact window shows the board page', (tester) async {
     await pumpPhone(tester, playingTrack());
     expect(find.byType(PhoneNowPlaying), findsOneWidget);
-    expect(find.text('Playing from Queue · 1 / 2'), findsOneWidget);
+    expect(findMeta(['Playing from Queue', '1 / 2']), findsOneWidget);
     expect(find.text('Paper Lanterns'), findsOneWidget);
-    expect(find.text('Halvorsen Trio · Portrait in Jazz'), findsOneWidget);
-    expect(find.text('Theme · 2 / 3'), findsOneWidget);
+    expect(findMeta(['Halvorsen Trio', 'Portrait in Jazz']), findsOneWidget);
+    expect(findMeta(['Theme', '2 / 3']), findsOneWidget);
     expect(find.text('−3:34'), findsOneWidget);
   });
 

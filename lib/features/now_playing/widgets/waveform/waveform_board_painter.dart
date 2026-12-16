@@ -6,14 +6,17 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../../ui/tokens.dart';
 import '../../../../util/duration_format.dart';
+import 'waveform_envelope.dart';
 import 'waveform_painter.dart' show rulerTicks;
 import 'waveform_viewport.dart';
 
-/// The waveform as the design board draws it: thin bars, 2 wide and 1
-/// apart, the played ones in the accent and the rest in the faint tone at
-/// half strength; the A-B loop washed between two labelled handles; the
-/// playhead with its triangle; the pointer as a dashed line with the time
-/// and the level beside it.
+/// The waveform as the design board draws it: the true envelope, one
+/// physical pixel column at a time (each column's own min and max, so an
+/// asymmetric signal shows as it is, and the RMS as a fuller body inside
+/// the peaks), the played part in the accent and the rest in the faint
+/// tone; the A-B loop washed between two labelled handles; the playhead
+/// with its triangle; the pointer as a dashed line with the time and the
+/// level beside it.
 class BoardWavePainter extends CustomPainter {
   BoardWavePainter({
     required this.view,
@@ -23,7 +26,9 @@ class BoardWavePainter extends CustomPainter {
     this.abA,
     this.abB,
     this.top = 4,
-  });
+    this.dpr = 1,
+    WaveEnvelopeCache? cache,
+  }) : cache = cache ?? WaveEnvelopeCache();
 
   final WaveformViewport view;
   final Duration position;
@@ -32,10 +37,18 @@ class BoardWavePainter extends CustomPainter {
   final Duration? abA;
   final Duration? abB;
 
-  /// Room above the bars for the playhead's triangle.
+  /// Room above the envelope for the playhead's triangle.
   final double top;
 
-  static const double bar = 2, gap = 1;
+  /// Physical pixels to the logical one: the envelope has a column for
+  /// each.
+  final double dpr;
+
+  /// Where the envelope's paths are kept between frames.
+  final WaveEnvelopeCache cache;
+
+  /// Full scale sits this far inside the lane.
+  static const double margin = 2;
 
   /// The loudest peak, 0 to 1, of the envelope between [t0] and [t1]
   /// (absolute seconds); null where nothing is known yet.
@@ -86,26 +99,35 @@ class BoardWavePainter extends CustomPainter {
     }
 
     final playedX = view.xOf(position, w);
-    final played = Paint()..color = palette.accent;
-    final rest = Paint()..color = palette.fgFaint.withValues(alpha: 0.5);
-    final unknown = Paint()..color = palette.line;
-    final n = (w / (bar + gap)).floor();
-    for (var i = 0; i < n; i++) {
-      final x = i * (bar + gap);
-      final t0 = tLeft + x / pxPerSec;
-      final t1 = tLeft + (x + bar + gap) / pxPerSec;
-      final peak = peakBetween(t0, t1);
-      if (peak == null) {
-        canvas.drawRect(Rect.fromLTWH(x, mid - 0.5, bar, 1), unknown);
-        continue;
-      }
-      final half = math.max(0.5, peak.clamp(0.0, 1.0) * waveH * 0.46);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(x, mid - half, bar, 2 * half),
-          const Radius.circular(1),
-        ),
-        x < playedX ? played : rest,
+    final wv = view.wave;
+    if (wv != null) {
+      final env = cache.resolve(
+        wv,
+        viewStart: tLeft,
+        visibleSecs: view.visibleSecs,
+        width: w,
+        top: top,
+        height: waveH,
+        dpr: dpr,
+        margin: margin,
+      );
+      final rest = palette.fgFaint;
+      paintWaveEnvelope(
+        canvas,
+        env,
+        bounds: Rect.fromLTRB(0, top, w, h),
+        playedX: playedX,
+        dpr: dpr,
+        playedBody: Paint()..color = palette.accent,
+        playedPeaks: Paint()..color = palette.accent.withValues(alpha: 0.45),
+        restBody: Paint()..color = rest.withValues(alpha: 0.5),
+        restPeaks: Paint()..color = rest.withValues(alpha: 0.22),
+        unknown: Paint()..color = palette.line,
+      );
+    } else {
+      canvas.drawRect(
+        Rect.fromLTWH(0, mid - 0.5, w, 1),
+        Paint()..color = palette.line,
       );
     }
 
@@ -163,7 +185,7 @@ class BoardWavePainter extends CustomPainter {
       final label = [
         formatDurationMs(at),
         if (db != null) '${db < 0 ? '−' : ''}${db.abs().toStringAsFixed(1)} dB',
-      ].join(' · ');
+      ].join('   ');
       final tp = _text(
         label,
         Tokens.numeric.copyWith(fontSize: 11, color: palette.fg),
@@ -210,7 +232,8 @@ class BoardWavePainter extends CustomPainter {
       old.hoverX != hoverX ||
       old.abA != abA ||
       old.abB != abB ||
-      old.top != top;
+      old.top != top ||
+      old.dpr != dpr;
 }
 
 /// The board's time ruler: 18 high over a hairline, a label every round

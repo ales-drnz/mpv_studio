@@ -532,36 +532,42 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
     // target laid over the panes around the gap.
     final grip = touch ? 24.0 : 12.0;
     final hit = touch ? math.max(grip, context.layout.minTap) : grip;
-    return Stack(
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _waveform(height: height),
-            SizedBox(height: grip),
-            Expanded(child: below),
-          ],
-        ),
-        ResizeHandle.overlay(
-          offset: height + grip / 2,
-          hit: hit,
-          handle: ResizeHandle(
-            axis: Axis.horizontal,
-            hitThickness: hit,
-            label: 'Waveform height',
-            // From the current height: several drag events can arrive
-            // before the next build.
-            onDelta: (dy) {
-              setState(
-                () => _meterHeight = ((_meterHeight ?? height) + dy)
-                    .clamp(min, top)
-                    .toDouble(),
-              );
-              UiMemory.keep(context, 'meterHeight', _meterHeight);
-            },
+    // The waveform and the handle keep off the scroll bar's room of
+    // [below] (see ScrollRoom).
+    return Builder(
+      builder: (context) => Stack(
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ScrollRoom.fixed(child: _waveform(height: height)),
+              SizedBox(height: grip),
+              Expanded(child: below),
+            ],
           ),
-        ),
-      ],
+          Positioned(
+            left: 0,
+            right: ScrollRoom.of(context),
+            top: height + grip / 2 - hit / 2,
+            height: hit,
+            child: ResizeHandle(
+              axis: Axis.horizontal,
+              hitThickness: hit,
+              label: 'Waveform height',
+              // From the current height: several drag events can arrive
+              // before the next build.
+              onDelta: (dy) {
+                setState(
+                  () => _meterHeight = ((_meterHeight ?? height) + dy)
+                      .clamp(min, top)
+                      .toDouble(),
+                );
+                UiMemory.keep(context, 'meterHeight', _meterHeight);
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -575,6 +581,7 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
         final end = PageEnd.of(context);
         return _bleedingScroll(
           side: side,
+          room: ScrollRoom.of(context),
           slivers: [
             SliverToBoxAdapter(
               child: Column(
@@ -617,13 +624,24 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
 
   /// A scroll view of [slivers] that clips top and bottom at its own
   /// edges but [side] past them at the sides, so the spectrum in it
-  /// shows full bleed.
+  /// shows full bleed. [room] on its right is the scroll bar's (see
+  /// ScrollRoom): the slivers keep off it.
   static Widget _bleedingScroll({
     required double side,
+    required double room,
     required List<Widget> slivers,
   }) => ClipRect(
     clipper: _WideClip(side),
-    child: CustomScrollView(clipBehavior: Clip.none, slivers: slivers),
+    child: CustomScrollView(
+      clipBehavior: Clip.none,
+      slivers: [
+        for (final sliver in slivers)
+          SliverPadding(
+            padding: EdgeInsets.only(right: room),
+            sliver: sliver,
+          ),
+      ],
+    ),
   );
 
   /// The least waveform meter height: on touch its bottom row (the
@@ -639,10 +657,13 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
     return LayoutBuilder(
       builder: (context, c) {
         final h = c.maxHeight;
-        final side = math.max(0.0, (page - c.maxWidth) / 2);
+        // The content's width: the body less the scroll bar's room.
+        final room = ScrollRoom.of(context);
+        final width = c.maxWidth - room;
+        final side = math.max(0.0, (page - width) / 2);
         // The cover gives the wave room: on a phone the meter's ruler
         // and controls took most of a smaller meter.
-        final cover = math.min(c.maxWidth * 0.62, h * 0.22).clamp(120.0, 320.0);
+        final cover = math.min(width * 0.62, h * 0.22).clamp(120.0, 320.0);
         final least = _leastMeter(context);
         final meter = (_meterHeight ?? h * 0.2)
             .clamp(least, math.max(least, h * 0.4))
@@ -650,6 +671,7 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
         final end = PageEnd.of(context);
         return _bleedingScroll(
           side: side,
+          room: room,
           slivers: [
             SliverToBoxAdapter(
               child: Column(
@@ -694,15 +716,19 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
   Widget _sideLayout(BuildContext context) {
     return LayoutBuilder(
       builder: (context, c) {
-        final deck = (c.maxWidth * 0.44).clamp(260.0, 420.0);
+        final room = ScrollRoom.of(context);
+        final deck = ((c.maxWidth - room) * 0.44).clamp(260.0, 420.0);
         final cover = (c.maxHeight * 0.26).clamp(56.0, 96.0);
+        final gap = context.layout.gap;
+        // The deck's scroll bar runs in the gap (see ScrollRoom).
+        final deckRoom = math.min(gap, Tokens.scrollGutter);
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
-              width: deck,
+              width: deck + deckRoom,
               child: SingleChildScrollView(
-                padding: PageEnd.padding(context),
+                padding: PageEnd.padding(context).copyWith(right: deckRoom),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -723,16 +749,18 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
                 ),
               ),
             ),
-            SizedBox(width: context.layout.gap),
+            SizedBox(width: gap - deckRoom),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const PlaybackBanners(),
-                  Expanded(child: _waveform()),
-                  const PositionBar(),
-                  SizedBox(height: PageEnd.of(context)),
-                ],
+              child: ScrollRoom.fixed(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const PlaybackBanners(),
+                    Expanded(child: _waveform()),
+                    const PositionBar(),
+                    SizedBox(height: PageEnd.of(context)),
+                  ],
+                ),
               ),
             ),
           ],
@@ -747,8 +775,10 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
     return LayoutBuilder(
       builder: (context, c) {
         final h = c.maxHeight;
-        final side = math.max(0.0, (page - c.maxWidth) / 2);
-        final cover = (c.maxWidth * 0.18).clamp(120.0, 168.0);
+        // The content's width: the body less the scroll bar's room.
+        final width = c.maxWidth - ScrollRoom.of(context);
+        final side = math.max(0.0, (page - width) / 2);
+        final cover = (width * 0.18).clamp(120.0, 168.0);
         final tap = context.layout.minTap;
         // The title (56), the play row (80) and the mode row (a tap
         // target), 12 apart.

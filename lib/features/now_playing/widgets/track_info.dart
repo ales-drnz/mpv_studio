@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../ui/tokens.dart';
 import '../playback_scope.dart';
 import '../track_identity.dart';
+import '../../../ui/widgets/meta_line.dart';
 
 /// The title over the artist and album of the current track (see
 /// [TrackIdentity] for where each comes from).
@@ -43,7 +44,7 @@ class TrackInfo extends StatelessWidget {
             ),
             if (sub != null) ...[
               const SizedBox(height: Tokens.s4),
-              Text(
+              MetaLine.text(
                 sub,
                 style: Tokens.label,
                 textAlign: align,

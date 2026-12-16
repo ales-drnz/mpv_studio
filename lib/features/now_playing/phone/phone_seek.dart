@@ -52,8 +52,11 @@ class _WavySeekState extends State<WavySeek> {
               final chapters = _player.state.file.chapters;
               final c = chapter ?? -1;
               final label = c >= 0 && chapters.length > 1
-                  ? '${chapterTitle(_player.state, c)} · ${c + 1} / ${chapters.length}'
-                  : '';
+                  ? [
+                      chapterTitle(_player.state, c),
+                      '${c + 1} / ${chapters.length}',
+                    ]
+                  : const <String>[];
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -108,7 +111,7 @@ class _WavySeekState extends State<WavySeek> {
                     children: [
                       Text(formatDuration(shown), style: time),
                       Expanded(
-                        child: Text(
+                        child: MetaLine(
                           label,
                           textAlign: TextAlign.center,
                           maxLines: 1,

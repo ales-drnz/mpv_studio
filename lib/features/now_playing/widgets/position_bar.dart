@@ -491,7 +491,7 @@ class _ChapterBlock extends StatelessWidget {
       excludeSemantics: true,
       onTap: onTap,
       child: Tooltip(
-        message: '$title · $start',
+        message: '$title, $start',
         child: FocusRing(
           shape: shape,
           child: Material(

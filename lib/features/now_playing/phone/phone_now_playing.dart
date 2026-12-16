@@ -30,6 +30,7 @@ import '../widgets/info_sheet.dart';
 import '../widgets/playback_states.dart';
 import '../widgets/speed_pitch.dart';
 import '../../queue/widgets/playlist_banner.dart';
+import '../../../ui/widgets/meta_line.dart';
 
 part 'phone_controls.dart';
 part 'phone_seek.dart';
@@ -295,10 +296,11 @@ class _TopBar extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        n == 0 || pl.index < 0
-                            ? 'Playing from Queue'
-                            : 'Playing from Queue · ${pl.index + 1} / $n',
+                      MetaLine(
+                        [
+                          'Playing from Queue',
+                          if (n > 0 && pl.index >= 0) '${pl.index + 1} / $n',
+                        ],
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Tokens.label.copyWith(
@@ -431,7 +433,7 @@ class _TitleRow extends StatelessWidget {
         final by = [
           ?pick('artist', const ['artist', 'album_artist']),
           ?pick('album', const ['album']),
-        ].join(' · ');
+        ];
         final fav = favorites;
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -459,7 +461,7 @@ class _TitleRow extends StatelessWidget {
                       ),
                     ),
                     if (by.isNotEmpty)
-                      Text(
+                      MetaLine(
                         by,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

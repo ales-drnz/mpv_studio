@@ -12,6 +12,7 @@ import '../../../util/reactive.dart';
 import '../playback_scope.dart';
 import '../track_identity.dart';
 import '../phone/phone_now_playing.dart' show PhoneTrackInfo;
+import '../../../ui/widgets/meta_line.dart';
 
 /// Asks the shell to show the track report in its side panel; an
 /// enabled action answers true when it did.
@@ -190,7 +191,7 @@ class _InfoBody extends StatelessWidget {
     return LiveTrackIdentity(
       player: player,
       builder: (context, id) {
-        final sub = id.subtitle(separator: '  ·  ');
+        final sub = id.subtitle();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -202,7 +203,7 @@ class _InfoBody extends StatelessWidget {
             ),
             if (sub != null) ...[
               const SizedBox(height: Tokens.s4),
-              Text(
+              MetaLine.text(
                 sub,
                 style: Tokens.label,
                 maxLines: 1,

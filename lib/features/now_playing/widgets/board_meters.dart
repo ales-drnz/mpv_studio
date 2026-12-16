@@ -15,6 +15,7 @@ import '../../../ui/widgets/studio_popover.dart';
 import '../../../util/reactive.dart';
 import '../playback_scope.dart';
 import 'spectrum_curve.dart';
+import '../../../ui/widgets/meta_line.dart';
 
 /// The meters of the design board: the output spectrum on its dB and Hz
 /// grid, the stereo PPM with its scale, and the small two-bar PPM of the
@@ -177,8 +178,9 @@ class MeterHead extends StatelessWidget {
     child: Row(
       spacing: 8,
       children: [
-        Text(
+        MetaLine.text(
           title,
+          overflow: TextOverflow.clip,
           style: Tokens.label.copyWith(
             fontSize: 12,
             fontWeight: FontWeight.w600,
@@ -204,8 +206,9 @@ class MeterReadout extends StatelessWidget {
       color: Tokens.surface2,
       shape: Tokens.shape(6, side: BorderSide(color: Tokens.line2)),
     ),
-    child: Text(
+    child: MetaLine.text(
       text,
+      overflow: TextOverflow.clip,
       style: Tokens.numeric.copyWith(fontSize: 11.5, color: Tokens.fg),
     ),
   );
@@ -558,10 +561,9 @@ class _BoardSpectrumState extends State<BoardSpectrum> {
         // Built once per setting, not per frame: the same widgets handed
         // back, the frames rebuild the reading and the curve only.
         final label = Expanded(
-          child: Text(
-            'FFT ${spec.fftSize} · ${_fall(spec.releaseSmoothing)}',
+          child: MetaLine(
+            ['FFT ${spec.fftSize}', _fall(spec.releaseSmoothing)],
             maxLines: 1,
-            softWrap: false,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.right,
             style: Tokens.numeric.copyWith(fontSize: 11, color: Tokens.fgFaint),
@@ -595,7 +597,8 @@ class _BoardSpectrumState extends State<BoardSpectrum> {
                     trailing: [
                       if (reading != null)
                         MeterReadout(
-                          '${_hz(reading.$1)} · ${_minus(reading.$2)} dB',
+                          '${_hz(reading.$1)}$metaSeparator'
+                          '${_minus(reading.$2)} dB',
                         ),
                       // Right-aligned in the room left, the first to give way
                       // in a narrow window.

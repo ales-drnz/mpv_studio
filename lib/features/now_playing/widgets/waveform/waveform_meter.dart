@@ -15,6 +15,7 @@ import '../../playback_scope.dart';
 import '../double_tap_seek.dart';
 import 'waveform_board_painter.dart';
 import 'waveform_controls.dart';
+import 'waveform_envelope.dart';
 import 'waveform_menu.dart';
 import 'waveform_painter.dart';
 import 'waveform_pan.dart';
@@ -176,6 +177,9 @@ class _WaveformMeterState extends State<WaveformMeter>
 
   /// What the demuxer cache holds, drawn only for a network source.
   List<CacheRange> _cached = const [];
+
+  /// The envelope's paths, built once a view and size, not every frame.
+  final _envelope = WaveEnvelopeCache();
 
   @override
   void onSubscribe() {
@@ -344,8 +348,9 @@ class _WaveformMeterState extends State<WaveformMeter>
     );
   }
 
-  Widget _envelope(BuildContext context, bool touch) {
+  Widget _envelopeCanvas(BuildContext context, bool touch) {
     final canSeek = _canSeek;
+    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
     final canvas = LayoutBuilder(
       builder: (context, c) {
         _width = c.maxWidth;
@@ -414,6 +419,8 @@ class _WaveformMeterState extends State<WaveformMeter>
                         hoverX: canSeek && !_dragging ? _hoverX : null,
                         abA: _abA,
                         abB: _abB,
+                        dpr: dpr,
+                        cache: _envelope,
                       )
                     : WaveformPainter(
                         view: _view,
@@ -429,6 +436,8 @@ class _WaveformMeterState extends State<WaveformMeter>
                             ? _cached
                             : const [],
                         scaler: chartTextScaler(context),
+                        dpr: dpr,
+                        cache: _envelope,
                       ),
               ),
             ),
@@ -478,7 +487,7 @@ class _WaveformMeterState extends State<WaveformMeter>
           Expanded(
             child: Stack(
               children: [
-                Positioned.fill(child: _envelope(context, touch)),
+                Positioned.fill(child: _envelopeCanvas(context, touch)),
                 Positioned(
                   top: Tokens.s8,
                   left: Tokens.s8,
@@ -585,7 +594,7 @@ class _WaveformMeterState extends State<WaveformMeter>
                 Expanded(
                   child: Stack(
                     children: [
-                      Positioned.fill(child: _envelope(context, touch)),
+                      Positioned.fill(child: _envelopeCanvas(context, touch)),
                       Positioned(
                         top: WaveformMeter.rulerHeight + Tokens.s8,
                         left: Tokens.s8,

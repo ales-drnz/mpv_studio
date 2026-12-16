@@ -6,36 +6,9 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../../ui/tokens.dart';
 import '../../../../util/duration_format.dart';
+import 'waveform_envelope.dart';
 import 'waveform_marks.dart';
 import 'waveform_viewport.dart';
-
-/// The vertical extent of one waveform bar: [top] to [bottom] spans the
-/// bin's min and max peaks, at least 1 px tall; [body] spans plus and minus
-/// its RMS, inside the peaks, and is null without an RMS value. [lo] and
-/// [hi] are in [-1, 1], [rms] in [0, 1]; [maxHalf] is the pixel height of
-/// full scale above [centreY].
-@visibleForTesting
-({double top, double bottom, ({double top, double bottom})? body}) waveBar({
-  required double lo,
-  required double hi,
-  required double? rms,
-  required double centreY,
-  required double maxHalf,
-}) {
-  final top = centreY - hi.clamp(-1.0, 1.0) * maxHalf;
-  final bottomRaw = centreY - lo.clamp(-1.0, 1.0) * maxHalf;
-  final bottom = bottomRaw < top + 1 ? top + 1 : bottomRaw;
-  if (rms == null || rms.isNaN) return (top: top, bottom: bottom, body: null);
-  final r = rms.clamp(0.0, 1.0) * maxHalf;
-  var bodyTop = (centreY - r).clamp(top, bottom);
-  var bodyBottom = (centreY + r).clamp(top, bottom);
-  // Keep a visible core for quiet bins.
-  if (bodyBottom - bodyTop < 1) {
-    bodyTop = (centreY - 0.5).clamp(top, bottom - 1);
-    bodyBottom = bodyTop + 1;
-  }
-  return (top: top, bottom: bottom, body: (top: bodyTop, bottom: bodyBottom));
-}
 
 /// The times, in seconds, of the ruler's ticks in a view from [viewStart]
 /// to [viewEnd]: every multiple of [step] inside both the view and the
@@ -63,7 +36,8 @@ List<double> rulerTicks({
   ];
 }
 
-/// Paints the waveform meter: the time ruler, the envelope (played part in
+/// Paints the waveform meter: the time ruler, the envelope (one physical
+/// pixel column at a time, each with its own min and max; played part in
 /// the accent, the rest in the secondary tone, each a solid RMS body in a
 /// lighter step of its peaks), the chapter and A-B loop marks, the hover
 /// cursor and the playhead, all in [palette].
@@ -80,7 +54,9 @@ class WaveformPainter extends CustomPainter {
     this.currentChapter,
     this.cached = const [],
     this.scaler = TextScaler.noScaling,
-  });
+    this.dpr = 1,
+    WaveEnvelopeCache? cache,
+  }) : cache = cache ?? WaveEnvelopeCache();
 
   final WaveformViewport view;
   final Duration position;
@@ -103,6 +79,16 @@ class WaveformPainter extends CustomPainter {
 
   /// The text scale of the ruler's labels.
   final TextScaler scaler;
+
+  /// Physical pixels to the logical one: the envelope has a column for
+  /// each.
+  final double dpr;
+
+  /// Where the envelope's paths are kept between frames.
+  final WaveEnvelopeCache cache;
+
+  /// Full scale sits this far inside the lane.
+  static const double margin = 3;
 
   /// The height of the cache band along the ruler's foot.
   static const double cacheBand = 3;
@@ -157,7 +143,7 @@ class WaveformPainter extends CustomPainter {
         ..color = palette.line
         ..strokeWidth = 1,
     );
-    _paintEnvelope(canvas, w, tLeft, tRight, pxPerSec, waveH, centreY);
+    _paintEnvelope(canvas, w, h, tLeft, waveH, playheadX);
 
     if (chapters.isNotEmpty) {
       paintChapterTicks(
@@ -249,132 +235,42 @@ class WaveformPainter extends CustomPainter {
   void _paintEnvelope(
     Canvas canvas,
     double w,
+    double h,
     double tLeft,
-    double tRight,
-    double pxPerSec,
     double waveH,
-    double centreY,
+    double playheadX,
   ) {
     final wv = view.wave;
-    if (wv == null || wv.bins == 0 || wv.duration <= Duration.zero) return;
-    final played = Paint()..color = palette.accent;
+    if (wv == null) return;
+    final env = cache.resolve(
+      wv,
+      viewStart: tLeft,
+      visibleSecs: view.visibleSecs,
+      width: w,
+      top: rulerHeight,
+      height: waveH,
+      dpr: dpr,
+      margin: margin,
+    );
     // The ring grey sits close to white: in dark it steps down a little
     // further so the played part stands apart (still 4:1 on the card);
-    // light's secondary step is already the 3:1 minimum on white.
-    final upcoming = Paint()
-      ..color = palette.accentDim.withValues(alpha: palette.isDark ? 0.7 : 1);
-    // Bins not yet covered (a progressive envelope ahead of the playhead,
-    // or a region a seek skipped) are a faint baseline, not a flat spike.
-    final unloaded = Paint()..color = palette.line;
-    // With RMS the RMS is the solid body and the min and max peaks a
-    // lighter outline around it, which keeps loud, limited masters
-    // readable. Without it the peaks are the body.
-    final playedPeak = Paint()..color = palette.accent.withValues(alpha: 0.45);
-    final upcomingPeak = Paint()
-      ..color = palette.accentDim.withValues(alpha: 0.35);
-    final posSecs = position.inMicroseconds / 1e6;
-    final rms = wv.rms;
-    // Bin i sits at absolute media time `start + i * binSecs`: 0 based for a
-    // track, the oldest cached moment for a live window.
-    final waveStart = wv.start.inMicroseconds / 1e6;
-    final binSecs = wv.duration.inMicroseconds / 1e6 / wv.bins;
-    final maxHalf = waveH / 2 - 3;
-    void paintBar(
-      double x,
-      double width,
-      double lo,
-      double hi,
-      double? r,
-      bool covered,
-      bool isPlayed,
-    ) {
-      final bar = waveBar(
-        lo: lo,
-        hi: hi,
-        rms: covered ? r : null,
-        centreY: centreY,
-        maxHalf: maxHalf,
-      );
-      final peaks = Rect.fromLTRB(x, bar.top, x + width, bar.bottom);
-      if (!covered) {
-        canvas.drawRect(peaks, unloaded);
-      } else if (bar.body == null) {
-        canvas.drawRect(peaks, isPlayed ? played : upcoming);
-      } else {
-        canvas.drawRect(peaks, isPlayed ? playedPeak : upcomingPeak);
-        canvas.drawRect(
-          Rect.fromLTRB(x, bar.body!.top, x + width, bar.body!.bottom),
-          isPlayed ? played : upcoming,
-        );
-      }
-    }
-
-    var i = ((tLeft - waveStart) / binSecs).floor();
-    if (i < 0) i = 0;
-    final binPx = pxPerSec * binSecs;
-    if (binPx < 1) {
-      // More bins than pixels: each pixel column draws the extremes of
-      // the bins that fall in it. Bars narrower than a pixel at
-      // fractional positions beat against the pixel grid (moire).
-      int? col;
-      var lo = 0.0, hi = 0.0;
-      double? r;
-      var covered = false;
-      void flush() {
-        final c = col;
-        if (c == null) return;
-        final colT = tLeft + (c + 0.5) / pxPerSec;
-        paintBar(c.toDouble(), 1, lo, hi, r, covered, colT <= posSecs);
-      }
-
-      for (; i < wv.bins; i++) {
-        final t = waveStart + (i + 0.5) * binSecs;
-        if (t > tRight) break;
-        final x = ((t - tLeft) * pxPerSec).floor();
-        if (x < 0 || x >= w) continue;
-        final binCovered = i >= wv.filled.length || wv.filled[i] != 0;
-        final binRms = binCovered && rms != null && i < rms.length
-            ? rms[i]
-            : null;
-        if (x != col) {
-          flush();
-          col = x;
-          lo = wv.min[i];
-          hi = wv.max[i];
-          r = binRms;
-          covered = binCovered;
-        } else {
-          lo = math.min(lo, wv.min[i]);
-          hi = math.max(hi, wv.max[i]);
-          if (binRms != null) r = r == null ? binRms : math.max(r, binRms);
-          covered = covered || binCovered;
-        }
-      }
-      flush();
-      return;
-    }
-    // Each bar spans its bin's own pixel edges, rounded, so neighbours
-    // tile without beating (from one pixel a bin, every column gets one);
-    // wide bins keep a gap between bars.
-    final gap = binPx >= 3 ? math.max(1.0, (binPx * 0.3).roundToDouble()) : 0.0;
-    for (; i < wv.bins; i++) {
-      final t = waveStart + (i + 0.5) * binSecs;
-      final x0 = ((waveStart + i * binSecs - tLeft) * pxPerSec).roundToDouble();
-      if (x0 > w) break;
-      final x1 = ((waveStart + (i + 1) * binSecs - tLeft) * pxPerSec)
-          .roundToDouble();
-      if (x1 < 0 || x0 > w) continue;
-      final covered = i >= wv.filled.length || wv.filled[i] != 0;
-      paintBar(
-        x0,
-        math.max(1.0, x1 - x0 - gap),
-        wv.min[i],
-        wv.max[i],
-        covered && rms != null && i < rms.length ? rms[i] : null,
-        covered,
-        t <= posSecs,
-      );
-    }
+    // light's secondary step is already the 3:1 minimum on white. With
+    // RMS the RMS is the solid body and the min and max peaks a lighter
+    // outline around it, which keeps loud, limited masters readable.
+    // Bins not yet covered are a faint baseline, not a flat spike.
+    paintWaveEnvelope(
+      canvas,
+      env,
+      bounds: Rect.fromLTRB(0, rulerHeight, w, h),
+      playedX: playheadX,
+      dpr: dpr,
+      playedBody: Paint()..color = palette.accent,
+      playedPeaks: Paint()..color = palette.accent.withValues(alpha: 0.45),
+      restBody: Paint()
+        ..color = palette.accentDim.withValues(alpha: palette.isDark ? 0.7 : 1),
+      restPeaks: Paint()..color = palette.accentDim.withValues(alpha: 0.35),
+      unknown: Paint()..color = palette.line,
+    );
   }
 
   void _paintHover(
@@ -424,5 +320,6 @@ class WaveformPainter extends CustomPainter {
       !listEquals(old.chapters, chapters) ||
       old.currentChapter != currentChapter ||
       !listEquals(old.cached, cached) ||
-      old.scaler != scaler;
+      old.scaler != scaler ||
+      old.dpr != dpr;
 }

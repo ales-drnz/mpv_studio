@@ -19,6 +19,7 @@ import 'cover_art.dart';
 import 'board_meters.dart';
 import 'waveform/waveform_board_painter.dart';
 import 'waveform/waveform_meter.dart';
+import '../../../ui/widgets/meta_line.dart';
 
 /// The wide Now Playing of the design board, in three blocks on the
 /// stage: the hero (cover, title, byline, technical chips, the view
@@ -109,9 +110,7 @@ class BoardHero extends StatelessWidget {
                                     ),
                                   ),
                                   if (from != null) ...[
-                                    const SizedBox(width: 8),
-                                    Text('·', style: over),
-                                    const SizedBox(width: 8),
+                                    MetaRule(style: over),
                                     Flexible(
                                       child: Text(
                                         'from $from',
@@ -144,7 +143,7 @@ class BoardHero extends StatelessWidget {
                               extra: [
                                 ?year,
                                 if (track != null) 'track $track',
-                              ].join(' · '),
+                              ].join(metaSeparator),
                             ),
                             const SizedBox(height: 14),
                             BoardChips(player: player, scope: scope),
@@ -212,8 +211,10 @@ class _Byline extends StatelessWidget {
         if (album != null) Flexible(child: _one(album!, link)),
         if (extra.isNotEmpty) ...[
           const SizedBox(width: 10),
-          Text(
+          MetaLine.text(
             extra,
+            maxLines: null,
+            overflow: TextOverflow.clip,
             style: Tokens.numeric.copyWith(fontSize: 16, color: Tokens.fgFaint),
           ),
         ],
@@ -825,7 +826,8 @@ class MeterCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+    // The right 12 is the loudness column's, where its scroll bar runs.
+    padding: const EdgeInsets.fromLTRB(12, 10, 0, 12),
     decoration: ShapeDecoration(
       color: Tokens.surface,
       shape: Tokens.shape(Tokens.rLg),
@@ -839,22 +841,26 @@ class MeterCard extends StatelessWidget {
         const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            MeterHead('PPM · dBFS'),
+            MeterHead('PPM${metaSeparator}dBFS'),
             Expanded(child: BoardPpm()),
           ],
         ),
         SizedBox(
-          width: 116,
+          width: 116 + Tokens.scrollGutter,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const MeterHead('Loudness'),
+              const Padding(
+                padding: EdgeInsets.only(right: Tokens.scrollGutter),
+                child: MeterHead('Loudness'),
+              ),
               // A short card sets each box on one line, so the three
               // still show; shorter still, the boxes scroll rather than
-              // clip.
+              // clip, the card's right 12 left to the bar.
               Flexible(
                 child: LayoutBuilder(
                   builder: (context, c) => SingleChildScrollView(
+                    padding: const EdgeInsets.only(right: Tokens.scrollGutter),
                     child: BoardLoudness(
                       dense: c.maxHeight < BoardLoudness.fullHeight,
                     ),

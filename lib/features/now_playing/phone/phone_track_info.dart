@@ -211,7 +211,7 @@ class _InfoHead extends StatelessWidget {
                   ),
                 ),
                 if (id.subtitle() case final sub?)
-                  Text(
+                  MetaLine.text(
                     sub,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
