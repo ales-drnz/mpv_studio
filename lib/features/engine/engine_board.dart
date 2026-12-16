@@ -20,6 +20,7 @@ import 'engine_format.dart';
 import 'engine_session.dart';
 import 'engine_snapshot.dart';
 import 'widgets/status_view.dart';
+import '../../ui/widgets/meta_line.dart';
 
 /// Where a link of the Engine board leads.
 enum EngineLink { library, effects, console }
@@ -190,7 +191,7 @@ class _EngineBoardState extends State<EngineBoard> {
     await Clipboard.setData(ClipboardData(text: text));
     final kb = utf8.encode(text).length / 1024;
     widget.onSay?.call(
-      'Diagnostics copied · ${json ? 'JSON' : 'Markdown'} · '
+      'Diagnostics copied: ${json ? 'JSON' : 'Markdown'}, '
       '${kb.toStringAsFixed(1)} KB',
     );
   }
@@ -241,8 +242,20 @@ class _EngineBoardState extends State<EngineBoard> {
                   // figures and the steps of the path take two rows, so
                   // their names and values are not cut to a letter.
                   final narrow = c.maxWidth < scale(EngineBoard.twoRowWidth);
+                  final least = scale(
+                    EngineBoard.minBodyHeight +
+                        (narrow ? EngineBoard.secondRows : 0),
+                  );
+                  // Scrolling (a low window), the cards keep the scroll
+                  // bar's gutter on their right.
+                  final scrolls = c.maxHeight < least;
                   final body = Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                    padding: EdgeInsets.fromLTRB(
+                      8,
+                      0,
+                      scrolls ? Tokens.scrollGutter : 8,
+                      8,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -284,11 +297,7 @@ class _EngineBoardState extends State<EngineBoard> {
                   );
                   // A low window: the page scrolls, the cards keep the
                   // height they need.
-                  final least = scale(
-                    EngineBoard.minBodyHeight +
-                        (narrow ? EngineBoard.secondRows : 0),
-                  );
-                  if (c.maxHeight >= least) return body;
+                  if (!scrolls) return body;
                   return SingleChildScrollView(
                     child: SizedBox(height: least, child: body),
                   );
@@ -313,7 +322,7 @@ class _EngineBoardState extends State<EngineBoard> {
       short(v.mpvVersion, 'mpv'),
       short(v.ffmpegVersion, 'ffmpeg'),
       'up ${_uptime(f.uptime)}',
-    ].where((s) => s.isNotEmpty).join(' · ');
+    ].where((s) => s.isNotEmpty).join(metaSeparator);
     return SizedBox(
       height: 56,
       child: Padding(
@@ -365,7 +374,7 @@ class _EngineBoardState extends State<EngineBoard> {
               ),
             ),
             Flexible(
-              child: Text(
+              child: MetaLine.text(
                 builds,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -414,7 +423,8 @@ class _EngineBoardState extends State<EngineBoard> {
       ..writeln(p.verdict);
     for (final n in p.nodes) {
       b.writeln(
-        '- ${n.name}: ${n.main} · ${n.lines.join(' · ')} (${n.quality})',
+        '- ${n.name}: ${metaSpoken(n.main)}, '
+        '${n.lines.map(metaSpoken).join(', ')} (${metaSpoken(n.quality)})',
       );
     }
     b
@@ -446,9 +456,9 @@ class _EngineBoardState extends State<EngineBoard> {
         for (final n in p.nodes)
           {
             'step': n.name,
-            'main': n.main,
-            'details': n.lines,
-            'quality': n.quality,
+            'main': metaSpoken(n.main),
+            'details': [for (final l in n.lines) metaSpoken(l)],
+            'quality': metaSpoken(n.quality),
           },
       ],
       'underruns': f.underruns,
@@ -606,12 +616,12 @@ class SignalPath {
             ?origin?.label,
             if (delivery != null && origin != MediaOrigin.file)
               delivery.label.toLowerCase(),
-          ].join(' · '),
+          ].join(metaSeparator),
           [
             if (bitrate != null && bitrate > 0)
               '${(bitrate / 1e6).toStringAsFixed(1)} Mb/s',
             if (size > 0) mb(size),
-          ].join(' · '),
+          ].join(metaSeparator),
         ],
         quality: codec == null
             ? 'Nothing playing'
@@ -624,13 +634,13 @@ class SignalPath {
       PathNode(
         name: 'Decoder',
         glyph: Glyphs.chip,
-        main: '${_fmt(src.format)} · ${_k(src.sampleRate)} kHz',
+        main: '${_fmt(src.format)}$metaSeparator${_k(src.sampleRate)} kHz',
         lines: [
           codec ?? Tokens.noValue,
           [
             if (src.channelCount != null) '${src.channelCount} ch',
             ?src.hrChannels,
-          ].join(' · '),
+          ].join(metaSeparator),
         ],
         quality: lossless ? 'Bit-exact' : 'Decoded',
         grade: lossless || codec == null ? Quality.exact : Quality.altered,
@@ -639,16 +649,16 @@ class SignalPath {
       PathNode(
         name: 'Filter chain',
         glyph: Glyphs.effects,
-        main: '${_fmt(src.format)} · ${_k(src.sampleRate)} kHz',
+        main: '${_fmt(src.format)}$metaSeparator${_k(src.sampleRate)} kHz',
         lines: [
-          '${shown.length} ${shown.length == 1 ? 'stage' : 'stages'} · '
+          '${shown.length} ${shown.length == 1 ? 'stage' : 'stages'}$metaSeparator'
               '${bypassed ? 'bypassed' : '$on on'}',
           peakDb.abs() < 0.05
               ? 'flat response'
               : 'net ${signed(peakDb, 1)} dB @ ${hz(peakHz)}',
         ],
         quality: on > 0
-            ? 'Altered · DSP'
+            ? 'Altered${metaSeparator}DSP'
             : bypassed
             ? 'Bypassed'
             : 'Untouched',
@@ -661,11 +671,11 @@ class SignalPath {
         main: '${signed(volumeDb.clamp(-99.0, 99.0), 1)} dB',
         lines: [
           gainDb.abs() > 0.05
-              ? 'softvol · gain ${signed(gainDb, 1)} dB'
+              ? 'softvol${metaSeparator}gain ${signed(gainDb, 1)} dB'
               : 'softvol',
           rg == ReplayGain.no ? 'ReplayGain off' : 'ReplayGain ${rg.name}',
         ],
-        quality: gain ? 'Altered · gain' : 'Unity',
+        quality: gain ? 'Altered${metaSeparator}gain' : 'Unity',
         grade: gain ? Quality.altered : Quality.exact,
         setting: 'replayGainMode',
       ),
@@ -686,17 +696,17 @@ class SignalPath {
       PathNode(
         name: 'Output',
         glyph: Glyphs.speaker,
-        main: '${_fmt(out.format)} · ${_k(out.sampleRate)} kHz',
+        main: '${_fmt(out.format)}$metaSeparator${_k(out.sampleRate)} kHz',
         lines: [
           [
             if (ao.isNotEmpty) driverLabel(ao),
             if (device.description.isNotEmpty) device.description,
-          ].join(' · '),
+          ].join(metaSeparator),
           s.settings.audioExclusive ? 'exclusive' : 'shared',
         ],
         quality: switch (outState) {
           AudioOutputState.active =>
-            'Active · ${s.settings.audioBuffer.inMilliseconds} ms',
+            'Active$metaSeparator${s.settings.audioBuffer.inMilliseconds} ms',
           AudioOutputState.initializing => 'Opening',
           AudioOutputState.failed => 'Failed',
           AudioOutputState.closed => 'Closed',
@@ -776,6 +786,9 @@ class _PathCard extends StatelessWidget {
 
   final SignalPath path;
 
+  /// The space between two steps, the link's.
+  static const double gap = 16;
+
   /// Two rows of steps, three in each.
   final bool narrow;
   final ValueChanged<String>? onSetting;
@@ -827,16 +840,12 @@ class _PathCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (final (i, n) in row.indexed) ...[
+                    // A line from the step before, box to box, at the
+                    // icons' height.
                     if (i > 0)
                       SizedBox(
-                        width: 28,
-                        child: Center(
-                          child: GlyphIcon(
-                            Glyphs.arrowRight,
-                            size: 18,
-                            color: Tokens.fgFaint,
-                          ),
-                        ),
+                        width: _PathCard.gap,
+                        child: CustomPaint(painter: _Link(Tokens.line2)),
                       ),
                     Expanded(
                       child: _Node(
@@ -859,6 +868,28 @@ class _PathCard extends StatelessWidget {
   }
 }
 
+/// The link between two steps: a plain line across the gap, box to box,
+/// at the height of the icons (the middle of a card's header).
+class _Link extends CustomPainter {
+  _Link(this.color);
+
+  final Color color;
+
+  /// The middle of a card's header: its top padding and half its row.
+  static const double y = 10 + 24 / 2;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(
+      Rect.fromLTWH(0, y - 1, size.width, 2),
+      Paint()..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Link old) => old.color != color;
+}
+
 class _Node extends StatelessWidget {
   const _Node({required this.node, this.onTap});
 
@@ -878,7 +909,9 @@ class _Node extends StatelessWidget {
     return Semantics(
       container: true,
       explicitChildNodes: true,
-      label: '${n.name}: ${n.main}, ${n.lines.join(', ')}. ${n.quality}.',
+      label:
+          '${n.name}: ${metaSpoken(n.main)}, '
+          '${n.lines.map(metaSpoken).join(', ')}. ${metaSpoken(n.quality)}.',
       child: Container(
         decoration: ShapeDecoration(
           color: Tokens.inset,
@@ -886,27 +919,15 @@ class _Node extends StatelessWidget {
         ),
         child: Stack(
           children: [
-            Positioned(
-              left: 0,
-              top: 12,
-              bottom: 12,
-              width: 3,
-              child: DecoratedBox(
-                decoration: ShapeDecoration(
-                  color: qc,
-                  shape: Tokens.shape(1.5),
-                ),
-              ),
-            ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+              padding: const EdgeInsets.fromLTRB(10, 10, 8, 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(
-                    height: 22,
+                    height: 24,
                     child: Row(
-                      spacing: 6,
+                      spacing: 8,
                       children: [
                         GlyphIcon(n.glyph, size: 16, color: Tokens.fgDim),
                         Expanded(
@@ -938,7 +959,7 @@ class _Node extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 5),
+                  const SizedBox(height: 4),
                   ExcludeSemantics(
                     child: monoText(
                       n.main,
@@ -968,25 +989,28 @@ class _Node extends StatelessWidget {
                       ),
                     ),
                   const Spacer(),
+                  // What the step leaves the sound, as a pill in its
+                  // colour: the badge above says it at a glance.
                   ExcludeSemantics(
-                    child: Row(
-                      spacing: 6,
-                      children: [
-                        _Dot(qc),
-                        Flexible(
-                          child: Text(
-                            n.quality,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Tokens.label.copyWith(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0,
-                              color: qc,
-                            ),
-                          ),
+                    child: Container(
+                      height: 22,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      decoration: ShapeDecoration(
+                        color: qc.withValues(alpha: Tokens.semanticWash),
+                        shape: Tokens.pill,
+                      ),
+                      child: MetaLine.text(
+                        n.quality,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Tokens.label.copyWith(
+                          fontSize: 11.5,
+                          height: 22 / 11.5,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0,
+                          color: qc,
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ],
@@ -1047,7 +1071,7 @@ class _Kpis extends StatelessWidget {
           if (out.channelCount != null) '${out.channelCount} ch',
           if (src.sampleRate != null && src.sampleRate != rate)
             'from ${_k(src.sampleRate)} kHz',
-        ].join(' · '),
+        ].join(metaSeparator),
       ),
       _Kpi(
         glyph: Glyphs.clock,
@@ -1063,7 +1087,7 @@ class _Kpis extends StatelessWidget {
         unit: 's',
         sub:
             'target ${secondsOf(s.settings.demuxer.readahead).round()} s'
-            ' · demuxer',
+            '${metaSeparator}demuxer',
         spark: [for (final x in recent) x.ahead],
       ),
       _Kpi(
@@ -1079,7 +1103,7 @@ class _Kpis extends StatelessWidget {
         label: 'CPU',
         value: f.cpu == null ? Tokens.noValue : f.cpu!.toStringAsFixed(1),
         unit: f.cpu == null ? null : '%',
-        sub: cores == null ? 'the app' : 'the app · $cores cores',
+        sub: cores == null ? 'the app' : 'the app$metaSeparator$cores cores',
         spark: [for (final x in recent) ?x.cpu],
       ),
     ];
@@ -1118,7 +1142,8 @@ class _Kpi extends StatelessWidget {
   Widget build(BuildContext context) => Expanded(
     child: Semantics(
       container: true,
-      label: '$label: $value${unit == null ? '' : ' $unit'}, $sub',
+      label:
+          '$label: $value${unit == null ? '' : ' $unit'}, ${metaSpoken(sub)}',
       excludeSemantics: true,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -1173,7 +1198,7 @@ class _Kpi extends StatelessWidget {
                   ],
                 ),
                 const Spacer(),
-                Text(
+                MetaLine.text(
                   sub,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1265,15 +1290,17 @@ class _BuffersCard extends StatelessWidget {
     final cached = range != null;
     Widget readout(String label, String value, {Color? color}) => Semantics(
       container: true,
-      label: '$label: $value',
+      label: '$label: ${metaSpoken(value)}',
       excludeSemantics: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 2,
         children: [
           Text(label, style: fxCap()),
-          Text(
+          MetaLine.text(
             value,
+            maxLines: null,
+            overflow: TextOverflow.clip,
             style: Tokens.numeric.copyWith(
               fontSize: 14,
               color: color ?? Tokens.fg,
@@ -1295,7 +1322,7 @@ class _BuffersCard extends StatelessWidget {
     final limit = [
       '${secondsOf(s.settings.cache.secs).round()} s',
       '${(s.settings.demuxer.maxBytes / (1 << 20)).round()} MiB',
-    ].join(' · ');
+    ].join(metaSeparator);
     return _Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1307,10 +1334,11 @@ class _BuffersCard extends StatelessWidget {
               children: [
                 _heading('Buffers'),
                 Expanded(
-                  child: Text(
-                    narrow
-                        ? 'last ${_span(window)}'
-                        : 'cache and prefetch on one time axis · last ${_span(window)}',
+                  child: MetaLine(
+                    [
+                      if (!narrow) 'cache and prefetch on one time axis',
+                      'last ${_span(window)}',
+                    ],
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: fxCap(),
@@ -1348,7 +1376,7 @@ class _BuffersCard extends StatelessWidget {
               readout(
                 'Prefetch',
                 '${s.settings.prefetchPlaylist ? _prefetchState(f) : 'off'}'
-                    '${f.prefetchCached > Duration.zero ? ' · ${secondsOf(f.prefetchCached).toStringAsFixed(1)} s' : ''}',
+                    '${f.prefetchCached > Duration.zero ? '$metaSeparator${secondsOf(f.prefetchCached).toStringAsFixed(1)} s' : ''}',
               ),
             ],
           ),
@@ -1415,9 +1443,8 @@ class _BuffersCard extends StatelessWidget {
               // link still keeps to the end.
               if (next != null)
                 Expanded(
-                  child: Text(
-                    'Next: ${titleOf(next)}'
-                    '${stringExtra(next, 'artist') == null ? '' : ' · ${stringExtra(next, 'artist')}'}',
+                  child: MetaLine(
+                    ['Next: ${titleOf(next)}', ?stringExtra(next, 'artist')],
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: fxCap(),
@@ -1862,7 +1889,7 @@ class _AnalysisCard extends StatelessWidget {
             ),
           ),
           _Row(
-            'Paused for cache · ${f.stalls}×',
+            'Paused for cache (${f.stalls}×)',
             f.stalledFor.toStringAsFixed(1),
             's',
             color: f.stalledFor > 0 ? Tokens.amber : null,

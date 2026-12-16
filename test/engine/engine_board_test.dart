@@ -228,7 +228,7 @@ void main() {
       await tester.pump();
       expect(copied, startsWith('# MPV Studio diagnostics'));
       expect(copied, contains('Bit-perfect'));
-      expect(said.single, startsWith('Diagnostics copied · Markdown · '));
+      expect(said.single, startsWith('Diagnostics copied: Markdown, '));
       await end(tester);
     });
 
@@ -260,7 +260,7 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Copy diagnostics'));
       await tester.pump();
       expect(copied, contains('Bit-perfect'));
-      expect(copied, contains('1 stage · bypassed'));
+      expect(copied, contains('1 stage, bypassed'));
       expect(copied, isNot(contains('DSP')));
       await end(tester);
     });
