@@ -12,6 +12,7 @@ import '../shell/command_palette.dart' show KeyCap;
 import 'status_notes.dart';
 import '../ui/widgets/focus_ring.dart';
 import '../util/media_labels.dart' show driverLabel;
+import '../ui/widgets/meta_line.dart';
 
 /// The status bar at the foot of a wide window: the engine's state at a
 /// glance, always in view, so nothing a professional user watches hides
@@ -23,8 +24,8 @@ import '../util/media_labels.dart' show driverLabel;
 /// playhead when a stream is cached, and on the right the count of new
 /// errors in the log, which opens the Console ([onShowLog]).
 /// The engine in a line, as the phone's More says it: mpv's version,
-/// the output with its rate, the filters on ("mpv 0.40 · AAudio 48 kHz
-/// · 3 filters").
+/// the output with its rate, the filters on ("mpv 0.40", "AAudio 48 kHz",
+/// "3 filters"), joined with [metaSeparator].
 String engineLine(PlayerState state, int filters) {
   final mpv = RegExp(
     r'\d+\.\d+',
@@ -40,7 +41,7 @@ String engineLine(PlayerState state, int filters) {
           '${_StudioStatusBarState._rateK(hz).replaceAll('k', '')} kHz',
       ].join(' '),
     if (filters > 0) filters == 1 ? '1 filter' : '$filters filters',
-  ].join(' · ');
+  ].join(metaSeparator);
 }
 
 class StudioStatusBar extends StatefulWidget {
@@ -257,12 +258,10 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
                           if (noFile) ...[
                             seg(const Text('No file'), first: true),
                             seg(
-                              Text(
-                                [
-                                  'Engine ready',
-                                  if (mpv.isNotEmpty) mpv,
-                                ].join(' · '),
-                              ),
+                              MetaLine([
+                                'Engine ready',
+                                if (mpv.isNotEmpty) mpv,
+                              ]),
                             ),
                             if (driver.isNotEmpty)
                               seg(
@@ -342,7 +341,7 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
                     else if (widget.message case final m?)
                       seg(m)
                     else if (widget.firstRun)
-                      seg(const Text('First run · nothing is saved yet'))
+                      seg(const Text('First run, nothing is saved yet'))
                     else if (widget.memoryBytes case final mem?)
                       seg(
                         Tooltip(

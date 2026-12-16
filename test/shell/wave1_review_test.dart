@@ -41,7 +41,12 @@ void main() {
 
     // Also after a click outside it.
     await ctrl(tester, LogicalKeyboardKey.keyK);
-    await tester.tapAt(const Offset(700, 600));
+    final palette = tester.getRect(
+      find.bySemanticsLabel('Command palette'),
+    );
+    final outside = Offset(palette.right + 40, palette.center.dy);
+    expect(palette.contains(outside), isFalse);
+    await tester.tapAt(outside);
     await tester.pumpAndSettle();
     expect(find.text('Go to Queue'), findsNothing);
     await ctrl(tester, LogicalKeyboardKey.keyK);

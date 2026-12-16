@@ -282,10 +282,13 @@ class _Centre extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final notify = feedbackFor(context);
+    // The play button as far below the bar's top as the seek line is
+    // above its bottom: 8 over the button, 9 under the line (the middle
+    // of its 18 high row), in the bar's 72.
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: Tokens.s24),
+      padding: const EdgeInsets.fromLTRB(Tokens.s24, 8, Tokens.s24, 0),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.start,
         children: [
           SizedBox(
             height: 44,
@@ -467,9 +470,10 @@ class _Play extends StatelessWidget {
               child: InkWell(
                 onTap: () => togglePlay(player, guard),
                 customBorder: shape,
+                // Square: the one primary control of the bar.
                 child: SizedBox(
-                  width: 52,
-                  height: 40,
+                  width: 44,
+                  height: 44,
                   child: Center(
                     child: GlyphIcon(
                       playing && !empty ? Glyphs.pause : Glyphs.play,

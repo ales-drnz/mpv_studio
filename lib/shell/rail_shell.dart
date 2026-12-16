@@ -67,39 +67,46 @@ class RailShell extends StatelessWidget {
               // A low window fits its targets with no padding to spare
               // (a phone in landscape: four tabs, More and the rail
               // mini-player in 336); the fade says when it still scrolls.
+              // The fade is its scroll cue: no bar over the items, whose
+              // pills fill the rail.
               child: ScrollFade(
                 axis: Axis.vertical,
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: Tokens.s8,
-                    vertical: labels ? Tokens.s16 : 0,
-                  ),
-                  child: Column(
-                    children: [
-                      if (labels) ...[
-                        const StudioMark(size: 40),
-                        const SizedBox(height: Tokens.s16),
+                child: ScrollConfiguration(
+                  behavior: ScrollConfiguration.of(
+                    context,
+                  ).copyWith(scrollbars: false),
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: Tokens.s8,
+                      vertical: labels ? Tokens.s16 : 0,
+                    ),
+                    child: Column(
+                      children: [
+                        if (labels) ...[
+                          const StudioMark(size: 40),
+                          const SizedBox(height: Tokens.s16),
+                        ],
+                        for (final s in Section.tabs) item(s),
+                        // A low window has no height for seven targets and
+                        // the mini-player: the tools fold into More, as on
+                        // the phone bar.
+                        if (labels) ...[
+                          const NavGroupGap(),
+                          for (final s in Section.more) item(s),
+                        ] else
+                          MoreDestination(
+                            section: section,
+                            onSelect: onSelect,
+                            layout: NavItemLayout.iconOnly,
+                          ),
+                        if (tools.isNotEmpty) const SizedBox(height: Tokens.s8),
+                        for (final t in tools)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: Tokens.s8),
+                            child: t,
+                          ),
                       ],
-                      for (final s in Section.tabs) item(s),
-                      // A low window has no height for seven targets and
-                      // the mini-player: the tools fold into More, as on
-                      // the phone bar.
-                      if (labels) ...[
-                        const NavGroupGap(),
-                        for (final s in Section.more) item(s),
-                      ] else
-                        MoreDestination(
-                          section: section,
-                          onSelect: onSelect,
-                          layout: NavItemLayout.iconOnly,
-                        ),
-                      if (tools.isNotEmpty) const SizedBox(height: Tokens.s8),
-                      for (final t in tools)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: Tokens.s8),
-                          child: t,
-                        ),
-                    ],
+                    ),
                   ),
                 ),
               ),

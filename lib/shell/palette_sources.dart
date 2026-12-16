@@ -8,6 +8,7 @@ import '../features/stream/media_server.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart' show AudioFilter;
 import '../ui/glyphs.dart';
 import '../util/duration_format.dart';
+import '../ui/widgets/meta_line.dart';
 
 /// The settings in the palette: found by name, keywords or what they do,
 /// with their value on the right; Enter opens the row in Settings.
@@ -160,7 +161,7 @@ class LibraryPaletteSource extends PaletteSource {
               if (a.artist.isNotEmpty) a.artist,
               if (a.year != null) '${a.year}',
               if (a.trackCount case final n?) n == 1 ? '1 track' : '$n tracks',
-            ].join(' · '),
+            ].join(metaSeparator),
             lead: cover(a.artUrl, a.title),
             value: formats[a.id]?.label,
             run: () => playAlbum(server, a),
@@ -173,7 +174,7 @@ class LibraryPaletteSource extends PaletteSource {
               'Track',
               if (t.artist.isNotEmpty) t.artist,
               if (t.album.isNotEmpty) t.album,
-            ].join(' · '),
+            ].join(metaSeparator),
             lead: cover(t.artUrl, t.album.isEmpty ? t.title : t.album),
             value: t.duration > Duration.zero
                 ? formatDuration(t.duration)
@@ -185,7 +186,7 @@ class LibraryPaletteSource extends PaletteSource {
       note: [
         server.name,
         if (host != null && host.isNotEmpty) host,
-      ].join(' · '),
+      ].join(metaSeparator),
     );
   }
 }

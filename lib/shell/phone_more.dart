@@ -9,6 +9,7 @@ import '../ui/widgets/button_group.dart';
 import '../ui/widgets/focus_ring.dart';
 import 'desktop_shell.dart' show SectionTrailing, LargeBadges;
 import 'sections.dart';
+import '../ui/widgets/meta_line.dart';
 
 /// Opens the phone's More in place, from a page under the shell (the
 /// Settings list's way back there).
@@ -163,17 +164,16 @@ class _Group extends StatelessWidget {
       color: Tokens.cardOnChrome,
       shape: Tokens.shape(24),
       clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (i, c) in children.indexed) ...[
-              if (i > 0) Container(height: 1, color: Tokens.line),
-              c,
-            ],
+      // The rows to the card's edges: a row's fill on hover or press is
+      // the card's own shape at the ends, no band of card around it.
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, c) in children.indexed) ...[
+            if (i > 0) Container(height: 1, color: Tokens.line),
+            c,
           ],
-        ),
+        ],
       ),
     ),
   );
@@ -204,9 +204,11 @@ class _MoreRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final noteStyle = Tokens.body.copyWith(fontSize: 12.5, color: Tokens.fgDim);
+    // The card's corners at the ends, square between rows (the hairline
+    // parts them).
     final shape = stackedSegmentShape(
-      top: first ? 20 : 4,
-      bottom: last ? 20 : 4,
+      top: first ? 24 : 0,
+      bottom: last ? 24 : 0,
     );
     return Semantics(
       button: true,
@@ -216,8 +218,10 @@ class _MoreRow extends StatelessWidget {
         child: InkWell(
           customBorder: shape,
           onTap: onTap,
-          child: SizedBox(
-            height: 68,
+          child: Container(
+            // The 4 the card no longer pads with, in the row.
+            padding: EdgeInsets.only(top: first ? 4 : 0, bottom: last ? 4 : 0),
+            height: 68 + (first ? 4 : 0) + (last ? 4 : 0),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
@@ -294,7 +298,7 @@ class _ThemeControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -424,9 +428,10 @@ class _About extends StatelessWidget {
         spacing: 8,
         children: [
           Expanded(
-            child: Text(
-              '$appName $appVersion · mpv_audio_kit $kitVersion',
+            child: MetaLine(
+              ['$appName $appVersion', 'mpv_audio_kit $kitVersion'],
               maxLines: 2,
+              overflow: TextOverflow.clip,
               style: mono,
             ),
           ),

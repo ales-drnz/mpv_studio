@@ -11,6 +11,7 @@ import 'package:mpv_studio/ui/commands.dart';
 
 import '../stream/stream_fakes.dart';
 import '../support/layout_harness.dart';
+import '../support/finders.dart';
 
 /// The command palette of the design board: the commands with their
 /// keys, values and choices in place; the library, the settings and mpv
@@ -119,7 +120,7 @@ void main() {
     expect(result('Settings'), findsOneWidget);
     expect(result('mpv'), findsOneWidget);
     expect(find.text('−14 LUFS'), findsOneWidget);
-    expect(find.text('Listening › Normalize volume · off'), findsOneWidget);
+    expect(findMeta(['Listening › Normalize volume', 'off']), findsOneWidget);
     // Enter runs the first.
     await tester.testTextInput.receiveAction(TextInputAction.go);
     await tester.pumpAndSettle();

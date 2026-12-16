@@ -19,6 +19,7 @@ import '../util/show_in_folder.dart';
 import 'status_notes.dart';
 import '../util/delivery.dart';
 import '../util/media_labels.dart';
+import '../ui/widgets/meta_line.dart';
 
 /// The Info tab of the side panel, as the design board has it: cards of
 /// keys and values (Source, Loudness, Output, and Stream for a track that
@@ -114,10 +115,12 @@ class DockInfoState extends State<DockInfo> {
   /// bits of the source, so it says only its format.
   static String _depth(Format? f) => switch (f) {
     null || Format.auto => Tokens.noValue,
-    Format.u8 || Format.u8Planar => '8 bit · ${f.mpvValue}',
-    Format.s16 || Format.s16Planar => '16 bit · ${f.mpvValue}',
-    Format.float32 || Format.float32Planar => '32 bit float · ${f.mpvValue}',
-    Format.float64 || Format.float64Planar => '64 bit float · ${f.mpvValue}',
+    Format.u8 || Format.u8Planar => '8 bit$metaSeparator${f.mpvValue}',
+    Format.s16 || Format.s16Planar => '16 bit$metaSeparator${f.mpvValue}',
+    Format.float32 ||
+    Format.float32Planar => '32 bit float$metaSeparator${f.mpvValue}',
+    Format.float64 ||
+    Format.float64Planar => '64 bit float$metaSeparator${f.mpvValue}',
     _ => f.mpvValue,
   };
 
@@ -220,7 +223,7 @@ class DockInfoState extends State<DockInfo> {
                 ? Tokens.noValue
                 : '${_minus(20 * math.log(peak) / math.ln10, 1)} dBTP',
           ),
-          ('ReplayGain', rg.isEmpty ? Tokens.noValue : rg.join(' · ')),
+          ('ReplayGain', rg.isEmpty ? Tokens.noValue : rg.join(metaSeparator)),
         ],
         box: null,
       ),
@@ -233,7 +236,7 @@ class DockInfoState extends State<DockInfo> {
             [
               if (out.format case final f? when f != Format.auto) f.mpvValue,
               if ((out.sampleRate ?? 0) > 0) _khz(out.sampleRate),
-            ].join(' · ').ifEmpty(Tokens.noValue),
+            ].join(metaSeparator).ifEmpty(Tokens.noValue),
           ),
           (
             'Device',
@@ -241,7 +244,7 @@ class DockInfoState extends State<DockInfo> {
               if (st.output.currentAo.isNotEmpty)
                 driverLabel(st.output.currentAo),
               if (device.isNotEmpty && device != st.output.currentAo) device,
-            ].join(' · ').ifEmpty(Tokens.noValue),
+            ].join(metaSeparator).ifEmpty(Tokens.noValue),
           ),
           ('Device rate', _hz(out.sampleRate)),
         ],
@@ -254,7 +257,7 @@ class DockInfoState extends State<DockInfo> {
             [
               origin.label,
               if (delivery != null) delivery.label.toLowerCase(),
-            ].join(' · '),
+            ].join(metaSeparator),
             Tokens.fgFaint,
           ),
           rows: const [],
@@ -267,8 +270,8 @@ class DockInfoState extends State<DockInfo> {
   String asText() => [
     for (final c in cards())
       [
-        c.title + (c.note == null ? '' : '  ${c.note!.$1}'),
-        for (final (k, v) in c.rows) '  $k: $v',
+        c.title + (c.note == null ? '' : '  ${metaSpoken(c.note!.$1)}'),
+        for (final (k, v) in c.rows) '  $k: ${metaSpoken(v)}',
         if (c.box case final b?) '  $b',
       ].join('\n'),
   ].join('\n\n');
@@ -294,7 +297,8 @@ class DockInfoState extends State<DockInfo> {
     // a note instead, and the output, which is there.
     if (widget.player.state.playback.playlist.current == null) {
       return ListView(
-        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        // The right 12 is the scroll bar's gutter.
+        padding: const EdgeInsets.fromLTRB(8, 0, Tokens.scrollGutter, 8),
         children: [
           const EmptyState(
             icon: Icons.info_outline_rounded,
@@ -309,7 +313,8 @@ class DockInfoState extends State<DockInfo> {
       );
     }
     return ListView(
-      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      // The right 12 is the scroll bar's gutter.
+      padding: const EdgeInsets.fromLTRB(8, 0, Tokens.scrollGutter, 8),
       children: [for (final c in all) InfoCardView(c)],
     );
   }
@@ -373,7 +378,7 @@ class InfoCardView extends StatelessWidget {
                           const SizedBox(width: 6),
                         ],
                         Flexible(
-                          child: Text(
+                          child: MetaLine.text(
                             text,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -408,7 +413,7 @@ class InfoCardView extends StatelessWidget {
                       ),
                     ),
                     Expanded(
-                      child: Text(
+                      child: MetaLine.text(
                         v,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -532,7 +537,8 @@ class SelectionInfo extends StatelessWidget {
       ],
     );
     return ListView(
-      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      // The right 12 is the scroll bar's gutter.
+      padding: const EdgeInsets.fromLTRB(8, 0, Tokens.scrollGutter, 8),
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
@@ -555,11 +561,13 @@ class SelectionInfo extends StatelessWidget {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    Text(
-                      '${rows.length == 1 ? 'row' : 'rows'} '
-                      '${rows.take(8).join(', ')}'
-                      '${rows.length > 8 ? '…' : ''}'
-                      ' · follows the selection',
+                    MetaLine(
+                      [
+                        '${rows.length == 1 ? 'row' : 'rows'} '
+                            '${rows.take(8).join(', ')}'
+                            '${rows.length > 8 ? '…' : ''}',
+                        'follows the selection',
+                      ],
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Tokens.body.copyWith(
@@ -584,14 +592,14 @@ class SelectionInfo extends StatelessWidget {
               'Sources',
               [
                 for (final e in sources.entries) '${e.key} ${e.value}',
-              ].join(' · '),
+              ].join(metaSeparator),
             ),
             (
               'Formats',
               [
                 for (final e in formats.entries) '${e.key} ×${e.value}',
                 if (allLossless) 'lossless',
-              ].join(' · '),
+              ].join(metaSeparator),
             ),
           ],
           box: null,

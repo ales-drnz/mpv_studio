@@ -28,7 +28,7 @@ enum NavItemLayout {
 /// Material 3, filled with the accent when [active], the icon
 /// switching to its filled form. The tap target is the whole item, never
 /// less than `context.layout.minTap`.
-class NavDestination extends StatelessWidget {
+class NavDestination extends StatefulWidget {
   const NavDestination({
     super.key,
     required this.icon,
@@ -66,14 +66,35 @@ class NavDestination extends StatelessWidget {
   static const _duration = Tokens.motionMedium;
 
   @override
+  State<NavDestination> createState() => _NavDestinationState();
+}
+
+class _NavDestinationState extends State<NavDestination> {
+  /// The pointer on the item: in the stacked and icon-only layouts only
+  /// the pill indicator lights, not the whole item with its label.
+  bool _hover = false;
+
+  @override
   Widget build(BuildContext context) {
+    final w = widget;
+    final icon = w.icon,
+        activeIcon = w.activeIcon,
+        label = w.label,
+        active = w.active,
+        onTap = w.onTap,
+        badge = w.badge,
+        tooltip = w.tooltip,
+        layout = w.layout,
+        indicatorWidth = w.indicatorWidth,
+        semanticsValue = w.semanticsValue;
+    const duration = NavDestination._duration;
     final fg = active ? Tokens.onAccent : Tokens.fgDim;
     Widget glyph = Icon(
       active ? activeIcon ?? icon : icon,
       size: 24,
       color: fg,
     );
-    if (badge != null) glyph = SectionBadge(section: badge!, child: glyph);
+    if (badge != null) glyph = SectionBadge(section: badge, child: glyph);
     final labelStyle = Tokens.label.copyWith(
       fontSize: layout == NavItemLayout.inline ? 14 : 12,
       fontWeight: active ? FontWeight.w700 : FontWeight.w500,
@@ -87,7 +108,7 @@ class NavDestination extends StatelessWidget {
     switch (layout) {
       case NavItemLayout.inline:
         item = AnimatedContainer(
-          duration: Tokens.motion(context, _duration),
+          duration: Tokens.motion(context, duration),
           curve: Curves.easeOutCubic,
           height: math.max(48, minTap),
           padding: const EdgeInsets.symmetric(horizontal: Tokens.s16),
@@ -113,13 +134,17 @@ class NavDestination extends StatelessWidget {
       case NavItemLayout.stacked:
       case NavItemLayout.iconOnly:
         final pill = AnimatedContainer(
-          duration: Tokens.motion(context, _duration),
+          duration: Tokens.motion(context, duration),
           curve: Curves.easeOutCubic,
           width: active ? indicatorWidth : indicatorWidth - 8,
           height: layout == NavItemLayout.iconOnly ? 40 : 32,
           alignment: Alignment.center,
           decoration: ShapeDecoration(
-            color: active ? Tokens.accent : Colors.transparent,
+            color: active
+                ? Tokens.accent
+                : _hover
+                ? Tokens.accentWash
+                : Colors.transparent,
             shape: Tokens.pill,
           ),
           child: glyph,
@@ -159,7 +184,14 @@ class NavDestination extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           customBorder: Tokens.pill,
-          hoverColor: Tokens.accentWash,
+          // Inline, the row is the pill and lights whole; stacked and
+          // icon-only, the indicator lights ([_hover]), not the label.
+          hoverColor: layout == NavItemLayout.inline
+              ? Tokens.accentWash
+              : Colors.transparent,
+          onHover: layout == NavItemLayout.inline
+              ? null
+              : (on) => setState(() => _hover = on),
           child: item,
         ),
       ),
@@ -211,7 +243,15 @@ class SectionDestination extends StatelessWidget {
     icon: section.icon,
     activeIcon: section.activeIcon,
     label: short ? section.shortLabel : section.title,
-    tooltip: layout == NavItemLayout.inline ? null : section.title,
+    // The name on hover only where the item does not already show it: the
+    // icon alone, or a short label that is not the whole name.
+    tooltip:
+        layout == NavItemLayout.iconOnly ||
+            (layout == NavItemLayout.stacked &&
+                short &&
+                section.shortLabel != section.title)
+        ? section.title
+        : null,
     active: active,
     onTap: onTap,
     badge: section,

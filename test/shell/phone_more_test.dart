@@ -12,6 +12,7 @@ import 'package:mpv_studio/ui/layout/layout.dart';
 
 import '../support/demo_page.dart';
 import '../support/layout_harness.dart';
+import '../support/finders.dart';
 
 /// The phone's More as the design board draws it: a destination of the
 /// tab bar, in place, with the bar and the mini-player still there.
@@ -53,7 +54,7 @@ void main() {
       expect(find.text(t), findsOneWidget);
     }
     expect(
-      find.text('$appName $appVersion · mpv_audio_kit $kitVersion'),
+      findMeta(['$appName $appVersion', 'mpv_audio_kit $kitVersion']),
       findsOneWidget,
     );
   });

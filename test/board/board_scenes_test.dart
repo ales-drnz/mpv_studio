@@ -1226,7 +1226,7 @@ void main() {
     );
     StatusNotesScope.read(
       tester.element(find.byType(EngineBoard)),
-    )!.show('Diagnostics copied · Markdown · 3.2 KB');
+    )!.show('Diagnostics copied: Markdown, 3.2 KB');
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(milliseconds: 200));
     }
@@ -1279,6 +1279,10 @@ void main() {
     await mouse.addPointer(location: Offset.zero);
     await mouse.moveTo(Offset(timeout.left + 200, timeout.center.dy));
     await tester.pump(const Duration(milliseconds: 200));
+    // The HLS menu is on the Streaming page: a section is a page of its
+    // own.
+    await tester.tap(find.text('Streaming').first);
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.byWidgetPredicate((w) => w is BoardDropdown));
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(milliseconds: 200));
@@ -1608,7 +1612,7 @@ void main() {
     caretAtEnd(find.byType(EditableText).first);
     StatusNotesScope.read(
       tester.element(find.byType(ConsoleView)),
-    )!.show('Log copied · 25 lines');
+    )!.show('Log copied, 25 lines');
     // set audio-s, the completion open on it.
     await tester.showKeyboard(field);
     await tester.enterText(field, 'set audio-s');

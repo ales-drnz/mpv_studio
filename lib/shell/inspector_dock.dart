@@ -16,6 +16,7 @@ import '../ui/tokens.dart';
 import '../ui/widgets/focus_ring.dart';
 import '../util/duration_format.dart';
 import '../util/reactive.dart';
+import '../ui/widgets/meta_line.dart';
 
 /// The tabs of the side panel.
 enum DockTab {
@@ -284,7 +285,11 @@ class _DockRow extends StatelessWidget {
     return Semantics(
       button: onTap != null,
       selected: current,
-      label: [title, ?subtitle, ?trailing].join(', '),
+      label: [
+        title,
+        if (subtitle case final s?) metaSpoken(s),
+        ?trailing,
+      ].join(', '),
       excludeSemantics: true,
       onTap: onTap,
       child: FocusRing(
@@ -330,7 +335,7 @@ class _DockRow extends StatelessWidget {
                           ),
                           if (subtitle != null) ...[
                             const SizedBox(height: 1),
-                            Text(
+                            MetaLine.text(
                               subtitle!,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -408,7 +413,7 @@ class _UpNext extends StatelessWidget {
           Widget row(int i) {
             final info = QueueRowInfo.of(items[i], loaded[items[i]]);
             final current = i == playlist.index;
-            final sub = [?info.artist, ?info.album].join(' \u00b7 ');
+            final sub = [?info.artist, ?info.album].join(metaSeparator);
             return _DockRow(
               title: info.title,
               subtitle: sub.isEmpty ? info.origin.label : sub,
@@ -455,11 +460,12 @@ class _UpNext extends StatelessWidget {
             foregroundDecoration: _TopHairline(Tokens.line),
             child: Row(
               children: [
-                Text(
+                MetaLine(
                   [
                     '${math.max(rest, 0)} after this',
                     if (known > Duration.zero) formatDuration(known),
-                  ].join(' \u00b7 '),
+                  ],
+                  overflow: TextOverflow.clip,
                   style: Tokens.numeric.copyWith(
                     fontSize: 11.5,
                     color: Tokens.fgDim,
@@ -497,11 +503,12 @@ class _UpNext extends StatelessWidget {
             ),
           );
           final list = ListView.builder(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            // The right 12 is the scroll bar's gutter.
+            padding: const EdgeInsets.fromLTRB(8, 0, Tokens.scrollGutter, 8),
             itemCount: head + 1 + math.max(rest, 0),
             itemBuilder: (context, i) {
               if (current && i == 0) return const _ListCaption('Now playing');
-              if (current && i == 1) return row(playlist.index);
+              if (current && i == 1) return _gap(row(playlist.index));
               if (i == head) {
                 return rest > 0
                     ? _ListCaption('Up next', note: _from())
@@ -510,7 +517,7 @@ class _UpNext extends StatelessWidget {
                         child: _Empty('Nothing after this track'),
                       );
               }
-              return row(next + i - head - 1);
+              return _gap(row(next + i - head - 1));
             },
           );
           return Column(
@@ -542,10 +549,11 @@ class _Chapters extends StatelessWidget {
           return const _Empty('This track has no chapters');
         }
         return ListView(
+          // The right 12 is the scroll bar's gutter.
           padding: const EdgeInsets.fromLTRB(
             Tokens.s8,
             Tokens.s8,
-            Tokens.s8,
+            Tokens.scrollGutter,
             Tokens.s16,
           ),
           children: [
@@ -708,3 +716,10 @@ class _TopPainter extends BoxPainter {
     );
   }
 }
+
+/// [row] with the space under it that every list of the app keeps
+/// between two rows, as the sidebar does.
+Widget _gap(Widget row) => Padding(
+  padding: const EdgeInsets.only(bottom: Tokens.s4),
+  child: row,
+);

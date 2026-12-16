@@ -629,11 +629,15 @@ void main() {
           await tester.tap(find.text(group).first);
           await tester.pumpAndSettle();
           // Visuals and Loudness are short: they may fit, nothing to
-          // scroll.
+          // scroll. On the board a group opens on its first section, a
+          // page of its own, which may fit too.
           await expectScrollEnds(
             tester,
             group,
-            mustScroll: group != 'Visuals' && group != 'Loudness',
+            mustScroll:
+                find.byType(SettingsBoard).evaluate().isEmpty &&
+                group != 'Visuals' &&
+                group != 'Loudness',
           );
           await tester.pump(const Duration(seconds: 1));
         });
@@ -678,7 +682,12 @@ void main() {
         await revealGroup(tester, 'Advanced');
         await tester.tap(find.text('Advanced').first);
         await tester.pumpAndSettle();
-        await expectScrollEnds(tester, 'Advanced');
+        // On the board a section is a page of its own: it may fit.
+        await expectScrollEnds(
+          tester,
+          'Advanced',
+          mustScroll: find.byType(SettingsBoard).evaluate().isEmpty,
+        );
         await tester.pump(const Duration(seconds: 1));
       });
 

@@ -1,7 +1,9 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_test/flutter_test.dart' as flutter_test;
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/console/console_page.dart';
 import 'package:mpv_studio/features/effects/effects_page.dart';
@@ -32,11 +34,15 @@ import '../support/demo_page.dart';
 import '../support/fake_engine.dart';
 import '../support/fake_player.dart';
 import '../support/layout_harness.dart';
+import '../support/scroll_gutter.dart';
 
 /// Every page, with content in it, at every window size a user may give
 /// it: desktop windows from 640x480 to an ultrawide, touch screens from a
 /// small phone to a tablet in landscape, and larger text on some. A page
-/// passes when nothing overflows.
+/// passes when nothing overflows and, with a pointer (on desktop, where
+/// every vertical scrollable shows a bar), no scroll bar runs over the
+/// content: each area that scrolls keeps `Tokens.scrollGutter` free for
+/// it (see `expectScrollGutter`).
 void main() {
   setUpAll(loadStudioFonts);
 
@@ -106,7 +112,9 @@ void main() {
   // each with the widget and the line that made it.
   final dump = Platform.environment['SWEEP_DUMP'] == '1';
   void check(WidgetTester tester, String what) {
-    if (!dump) expectNoOverflow(tester, reason: what);
+    if (dump) return;
+    expectNoOverflow(tester, reason: what);
+    expectScrollGutter(tester, reason: what);
   }
 
   final tracks = [
@@ -122,6 +130,13 @@ void main() {
 
   for (final at in cases) {
     final n = name(at.$1, at.$2, at.$3);
+    // A pointer layout runs as on Linux, where the scroll behaviour puts
+    // a bar on every vertical scrollable; touch stays on Android.
+    final platform = at.$2 == InputMode.pointer
+        ? TargetPlatformVariant.only(TargetPlatform.linux)
+        : TargetPlatformVariant.only(TargetPlatform.android);
+    void testWidgets(String what, WidgetTesterCallback body) =>
+        flutter_test.testWidgets(what, body, variant: platform);
     group(n, () {
       testWidgets('Now Playing', (tester) async {
         final player = playingTrack();
@@ -340,6 +355,24 @@ void main() {
         await tester.pumpAndSettle();
         check(tester, 'console');
       });
+
+      // The palette's list scrolls in its card: its rows keep the bar's
+      // gutter too.
+      if (at.$2 == InputMode.pointer) {
+        testWidgets('Command palette', (tester) async {
+          await pumpPage(
+            tester,
+            at,
+            Section.queue,
+            const DemoPage(section: Section.queue),
+          );
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+          await tester.pumpAndSettle();
+          check(tester, 'command palette');
+        });
+      }
 
       testWidgets('Lab: every tool', (tester) async {
         final item = labStreams[1].items[2];

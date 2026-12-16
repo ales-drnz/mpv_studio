@@ -296,8 +296,15 @@ class _Sidebar extends StatelessWidget {
           MediaQuery.paddingOf(context).left,
       child: SafeArea(
         right: false,
+        // The right 12 goes inside the scroll view, where its bar runs on
+        // a low window; the brand and the search keep it.
         child: Padding(
-          padding: const EdgeInsets.all(Tokens.s12),
+          padding: const EdgeInsets.fromLTRB(
+            Tokens.s12,
+            Tokens.s12,
+            0,
+            Tokens.s12,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -306,7 +313,7 @@ class _Sidebar extends StatelessWidget {
                 child: Padding(
                   padding: EdgeInsets.only(
                     left: narrow ? 0 : Tokens.s8,
-                    right: narrow ? 0 : 10,
+                    right: (narrow ? 0 : 10) + Tokens.scrollGutter,
                   ),
                   child: brand,
                 ),
@@ -315,7 +322,10 @@ class _Sidebar extends StatelessWidget {
               // and the search field's 8 below them each gain those 2.
               const SizedBox(height: 8),
               Padding(
-                padding: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.only(
+                  right: Tokens.scrollGutter,
+                  bottom: 10,
+                ),
                 child: PaletteSearchField(iconOnly: narrow),
               ),
               // Settings sits at the foot while there is room, and scrolls
@@ -323,47 +333,57 @@ class _Sidebar extends StatelessWidget {
               Expanded(
                 child: CustomScrollView(
                   slivers: [
-                    SliverToBoxAdapter(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final group in const [
-                            NavGroup.listen,
-                            NavGroup.process,
-                            NavGroup.tools,
-                          ]) ...[
-                            // The first group goes without a label.
-                            if (group == NavGroup.listen)
-                              const SizedBox.shrink()
-                            else if (narrow)
-                              const NavGroupGap()
-                            else
-                              SidebarGroupLabel(group.label),
-                            for (final s in Section.inGroup(group)) item(s),
+                    SliverPadding(
+                      padding: const EdgeInsets.only(
+                        right: Tokens.scrollGutter,
+                      ),
+                      sliver: SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final group in const [
+                              NavGroup.listen,
+                              NavGroup.process,
+                              NavGroup.tools,
+                            ]) ...[
+                              // The first group goes without a label.
+                              if (group == NavGroup.listen)
+                                const SizedBox.shrink()
+                              else if (narrow)
+                                const NavGroupGap()
+                              else
+                                SidebarGroupLabel(group.label),
+                              for (final s in Section.inGroup(group)) item(s),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const SizedBox(height: Tokens.s16),
-                          if (narrow) ...[
-                            item(Section.settings),
-                            const SizedBox(height: Tokens.s4),
-                            Center(child: toggle),
-                          ] else
-                            Row(
-                              children: [
-                                Expanded(child: item(Section.settings)),
-                                const SizedBox(width: Tokens.s4),
-                                toggle,
-                              ],
-                            ),
-                        ],
+                    SliverPadding(
+                      padding: const EdgeInsets.only(
+                        right: Tokens.scrollGutter,
+                      ),
+                      sliver: SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const SizedBox(height: Tokens.s16),
+                            if (narrow) ...[
+                              item(Section.settings),
+                              const SizedBox(height: Tokens.s4),
+                              Center(child: toggle),
+                            ] else
+                              Row(
+                                children: [
+                                  Expanded(child: item(Section.settings)),
+                                  const SizedBox(width: Tokens.s4),
+                                  toggle,
+                                ],
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ],

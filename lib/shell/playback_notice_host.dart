@@ -74,6 +74,7 @@ class _PlaybackNoticeHostState extends State<PlaybackNoticeHost>
       duration: Duration(seconds: notice.isError ? 6 : 2),
       actionLabel: own ? notice.actionLabel : (showLog ? 'Show log' : null),
       onAction: own ? notice.onAction : (showLog ? widget.onShowLog : null),
+      tone: notice.isError ? ToastTone.error : ToastTone.info,
     );
   }
 

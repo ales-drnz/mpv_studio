@@ -10,6 +10,7 @@ import '../ui/commands.dart';
 import '../ui/glyphs.dart';
 import '../ui/layout/adaptive_menu.dart';
 import '../ui/tokens.dart';
+import '../ui/widgets/meta_line.dart';
 
 /// The id of the command that opens the palette.
 const String paletteCommandId = 'palette.open';
@@ -370,7 +371,7 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
   }
 
   double _heightOf(_Row r) =>
-      r is _Heading ? _GroupHead.height : _ItemRow.height;
+      r is _Heading ? _GroupHead.height : _ItemRow.height + _ItemRow.gap;
 
   void _reveal(int i) {
     if (!_scroll.hasClients) return;
@@ -492,39 +493,24 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
                       height: listH,
                       child: ListView.builder(
                         controller: _scroll,
-                        padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+                        // The right 12 is the scroll bar's gutter.
+                        padding: const EdgeInsets.fromLTRB(
+                          8,
+                          6,
+                          Tokens.scrollGutter,
+                          8,
+                        ),
                         itemCount: _rows.length,
-                        itemBuilder: (context, i) => switch (_rows[i]) {
-                          _Heading(:final group, :final count) => _GroupHead(
-                            group: group,
-                            count: group.title == 'Commands' ? count : null,
-                          ),
-                          _Entry(:final item) => _ItemRow(
-                            item: item,
-                            query: q.startsWith('>')
-                                ? q.substring(1).trim()
-                                : q,
-                            selected: i == _index,
-                            open: item.title == _expanded,
-                            onTap: () {
-                              setState(() => _index = i);
-                              _activate(i);
-                            },
-                            onHover: () {
-                              if (i != _index && item.enabled) {
-                                setState(() => _index = i);
-                              }
-                            },
-                          ),
-                          _Choice(:final choice) => _ChoiceRow(
-                            choice: choice,
-                            selected: i == _index,
-                            onTap: () => _activate(i),
-                            onHover: () {
-                              if (i != _index) setState(() => _index = i);
-                            },
-                          ),
-                        },
+                        // A gap under each row but the headings, as
+                        // between the sidebar's.
+                        itemBuilder: (context, i) => _rows[i] is _Heading
+                            ? _row(i, q)
+                            : Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: _ItemRow.gap,
+                                ),
+                                child: _row(i, q),
+                              ),
                       ),
                     ),
                   _Foot(shown: _shown, total: _total),
@@ -537,6 +523,36 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
     );
     return Positioned(top: at.dy, left: at.dx, width: width, child: panel);
   }
+
+  Widget _row(int i, String q) => switch (_rows[i]) {
+    _Heading(:final group, :final count) => _GroupHead(
+      group: group,
+      count: group.title == 'Commands' ? count : null,
+    ),
+    _Entry(:final item) => _ItemRow(
+      item: item,
+      query: q.startsWith('>') ? q.substring(1).trim() : q,
+      selected: i == _index,
+      open: item.title == _expanded,
+      onTap: () {
+        setState(() => _index = i);
+        _activate(i);
+      },
+      onHover: () {
+        if (i != _index && item.enabled) {
+          setState(() => _index = i);
+        }
+      },
+    ),
+    _Choice(:final choice) => _ChoiceRow(
+      choice: choice,
+      selected: i == _index,
+      onTap: () => _activate(i),
+      onHover: () {
+        if (i != _index) setState(() => _index = i);
+      },
+    ),
+  };
 
   static const double _fieldHeight = 60;
   static const double _footHeight = 40;
@@ -700,12 +716,19 @@ class _GroupHead extends StatelessWidget {
           child: Row(
             spacing: 8,
             children: [
-              Text(group.title, style: style),
               if (group.hint case final h?) ...[
-                Text('· type', style: style),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(group.title, style: style),
+                    MetaRule(style: style),
+                    Text('type', style: style),
+                  ],
+                ),
                 KeyCap(h, fontSize: 10.5),
                 Text('to run a command', style: style),
-              ],
+              ] else
+                Text(group.title, style: style),
               const Spacer(),
               // Roboto Mono has no arrow: drawn.
               if (note != null && note.startsWith('→ ')) ...[
@@ -724,8 +747,9 @@ class _GroupHead extends StatelessWidget {
                   ),
                 ),
               ] else if (note != null)
-                Text(
+                MetaLine.text(
                   note,
+                  overflow: TextOverflow.clip,
                   style: Tokens.numeric.copyWith(
                     fontSize: 11,
                     fontWeight: FontWeight.w500,
@@ -761,6 +785,9 @@ class _ItemRow extends StatelessWidget {
   final VoidCallback onHover;
 
   static const double height = 44;
+
+  /// The space under each row, as between the sidebar's.
+  static const double gap = Tokens.s4;
 
   List<InlineSpan> _title(TextStyle base) {
     final t = item.title;
@@ -832,8 +859,9 @@ class _ItemRow extends StatelessWidget {
           color: Tokens.fgDim,
         ),
       if (item.note case final n?)
-        Text(
+        MetaLine.text(
           n,
+          overflow: TextOverflow.clip,
           style: Tokens.numeric.copyWith(fontSize: 11, color: Tokens.fgDim),
         ),
     ];
@@ -842,7 +870,10 @@ class _ItemRow extends StatelessWidget {
       enabled: enabled,
       selected: selected,
       expanded: item.choices == null ? null : open,
-      label: [item.title, ?item.detail].join(', '),
+      label: [
+        item.title,
+        if (item.detail case final d?) metaSpoken(d),
+      ].join(', '),
       value: item.value,
       hint: item.keys.isEmpty ? null : item.keys.join(' '),
       excludeSemantics: true,
@@ -898,7 +929,7 @@ class _ItemRow extends StatelessWidget {
                               if (item.detail case final d?) ...[
                                 const SizedBox(width: 10),
                                 Expanded(
-                                  child: Text(
+                                  child: MetaLine.text(
                                     d,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,

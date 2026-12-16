@@ -26,6 +26,7 @@ import 'status_bar.dart';
 import 'status_notes.dart';
 import 'studio_shell.dart';
 import 'ui_memory.dart';
+import '../ui/widgets/meta_line.dart';
 
 /// Root chrome of the running app: the [StudioShell] around the routed
 /// section bodies (carried by [navigationShell]), wired to the player. It
@@ -148,7 +149,11 @@ class AppShell extends StatelessWidget {
                         );
                         return line.isEmpty
                             ? Text(PhoneMore.noteOf(section))
-                            : Text(line);
+                            : MetaLine.text(
+                                line,
+                                maxLines: DefaultTextStyle.of(context).maxLines,
+                                overflow: DefaultTextStyle.of(context).overflow,
+                              );
                       },
                     ),
                   ),

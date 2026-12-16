@@ -21,7 +21,9 @@ Future<Rect> _showToast(WidgetTester tester) async {
     actionLabel: 'Undo',
     onAction: () {},
   );
-  await tester.pumpAndSettle();
+  // Not pumpAndSettle: the toast's ring runs until it times out.
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
   return tester.getRect(
     find
         .descendant(of: find.byType(SnackBar), matching: find.byType(Material))

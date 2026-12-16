@@ -21,6 +21,7 @@ import '../now_playing/playback_fake.dart';
 import '../now_playing/playback_harness.dart';
 import '../support/fake_player.dart';
 import '../support/layout_harness.dart';
+import '../support/finders.dart';
 
 /// What the design board's Now Playing does beyond drawing: following the
 /// playhead, the loop button and the repeat count, the clip lights, the
@@ -230,7 +231,7 @@ void main() {
     expect(find.text('lossless'), findsOneWidget);
     expect(find.text('resampled'), findsOneWidget);
     expect(find.text('96 000 Hz'), findsOneWidget);
-    expect(find.text('PipeWire · Auto'), findsOneWidget);
+    expect(findMeta(['PipeWire', 'Auto']), findsOneWidget);
     await key.currentState!.copy();
     expect(copied, contains('Sample rate: 96 000 Hz'));
     expect(copied, contains('Output  resampled'));

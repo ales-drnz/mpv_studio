@@ -9,6 +9,7 @@ import '../studio/playback_issues.dart';
 import '../ui/commands.dart';
 import '../ui/glyphs.dart';
 import 'playback_shortcuts.dart';
+import '../ui/widgets/meta_line.dart';
 
 /// The playback commands for the palette: what the playback keys do,
 /// with those keys shown but not bound here ([PlaybackShortcuts] keeps
@@ -256,7 +257,8 @@ List<StudioCommand> loudnessCommands({
       keyTaken: consoleShown,
       keywords: const ['loudness', 'lufs', 'level', 'normalize'],
       detail: () =>
-          'Listening › Normalize volume · ${normalizing() ? 'on' : 'off'}',
+          'Listening › Normalize volume$metaSeparator'
+          '${normalizing() ? 'on' : 'off'}',
       run: () => setNormalizing(!normalizing()),
     ),
     StudioCommand(
@@ -280,7 +282,7 @@ List<StudioCommand> loudnessCommands({
       group: 'Loudness',
       glyph: Glyphs.tune,
       keywords: const ['loudness', 'tags', 'track', 'album'],
-      detail: () => 'track · album · off',
+      detail: () => 'track${metaSeparator}album${metaSeparator}off',
       value: () => mode(player.state.settings.replayGain.mode),
       choices: () => [
         for (final m in const [
