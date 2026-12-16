@@ -192,8 +192,10 @@ jobs:
           test -n "$ndk"
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           for try in 1 2 3; do
-            if yes | "$sdkmanager" --install "ndk;$ndk" > /dev/null &&
-              test -f "$ANDROID_HOME/ndk/$ndk/source.properties"; then
+            # yes feeds the license prompts; its SIGPIPE when sdkmanager
+            # ends is no failure, so it is not part of a pipeline.
+            "$sdkmanager" --install "ndk;$ndk" < <(yes) | tail -n 3 || true
+            if test -f "$ANDROID_HOME/ndk/$ndk/source.properties"; then
               echo "NDK $ndk installed"
               exit 0
             fi
