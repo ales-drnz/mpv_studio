@@ -181,6 +181,27 @@ jobs:
           mpv-audio-kit-ref: ${{ env.MPV_AUDIO_KIT_REF }}
           libmpv-run: ${{ env.LIBMPV_SCRIPTS_RUN }}
           token: ${{ secrets.LIBMPV_SCRIPTS_TOKEN }}
+      # The NDK the app builds with (Flutter's default, ndkVersion in
+      # android/app/build.gradle.kts) is installed before the build, with
+      # retries: the download Gradle makes of it breaks off now and then,
+      # and the build fails on a truncated archive.
+      - name: Install the NDK
+        run: |
+          ndk=$(sed -n 's/.*val ndkVersion: String = "\(.*\)".*/\1/p' \
+            "$FLUTTER_ROOT/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt")
+          test -n "$ndk"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          for try in 1 2 3; do
+            if yes | "$sdkmanager" --install "ndk;$ndk" > /dev/null &&
+              test -f "$ANDROID_HOME/ndk/$ndk/source.properties"; then
+              echo "NDK $ndk installed"
+              exit 0
+            fi
+            echo "::warning::NDK $ndk: attempt $try failed"
+            rm -rf "$ANDROID_HOME/ndk/$ndk"
+            sleep 20
+          done
+          exit 1
       # android/app/build.gradle.kts signs release builds with the debug
       # keys, so a release APK needs no signing secret.
       - run: flutter build apk --release
