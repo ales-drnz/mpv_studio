@@ -126,8 +126,16 @@ jobs:
           retention-days: 7
 
   build-linux:
-    name: Build Linux
-    runs-on: ubuntu-24.04
+    name: Build Linux (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -141,13 +149,13 @@ jobs:
           token: ${{ secrets.LIBMPV_SCRIPTS_TOKEN }}
       - run: flutter build linux --release
       # The build hook must have bundled libmpv next to the app.
-      - run: test -f build/linux/x64/release/bundle/lib/libmpv_audio_kit.so
+      - run: test -f build/linux/${{ matrix.arch }}/release/bundle/lib/libmpv_audio_kit.so
       # A tarball keeps the executable bit, which artifacts drop.
-      - run: tar -czf mpv_studio-linux-x64.tar.gz -C build/linux/x64/release bundle
+      - run: tar -czf mpv_studio-linux-${{ matrix.arch }}.tar.gz -C build/linux/${{ matrix.arch }}/release bundle
       - uses: actions/upload-artifact@v4
         with:
-          name: mpv_studio-linux-x64
-          path: mpv_studio/mpv_studio-linux-x64.tar.gz
+          name: mpv_studio-linux-${{ matrix.arch }}
+          path: mpv_studio/mpv_studio-linux-${{ matrix.arch }}.tar.gz
           retention-days: 7
 
   build-android:
@@ -213,10 +221,18 @@ jobs:
   # change that does not even analyze does not occupy them.
 
   build-windows:
-    name: Build Windows
+    name: Build Windows (${{ matrix.arch }})
     if: github.event_name == 'push' || inputs.all_platforms
     needs: analyze
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -226,12 +242,13 @@ jobs:
           mpv-audio-kit-ref: ${{ env.MPV_AUDIO_KIT_REF }}
           libmpv-run: ${{ env.LIBMPV_SCRIPTS_RUN }}
           token: ${{ secrets.LIBMPV_SCRIPTS_TOKEN }}
+      # Flutter builds Windows for the host's architecture.
       - run: flutter build windows --release
-      - run: test -f build/windows/x64/runner/Release/mpv_audio_kit.dll
+      - run: test -f build/windows/${{ matrix.arch }}/runner/Release/mpv_audio_kit.dll
       - uses: actions/upload-artifact@v4
         with:
-          name: mpv_studio-windows-x64
-          path: mpv_studio/build/windows/x64/runner/Release/
+          name: mpv_studio-windows-${{ matrix.arch }}
+          path: mpv_studio/build/windows/${{ matrix.arch }}/runner/Release/
           retention-days: 7
 
   build-macos:
@@ -272,7 +289,8 @@ jobs:
 
   # A device build without signing: it compiles the app ahead of time
   # against the ios-arm64 libmpv slice, which a simulator build would not.
-  # Unsigned, it cannot be installed, so nothing is uploaded. The hook needs
+  # Unsigned, it installs only through a tool that signs it with the user's
+  # own Apple ID (AltStore, Sideloadly): it is uploaded as an .ipa. The hook needs
   # a Flutter that targets iOS 15 (3.47.4 or later), which stable is.
   build-ios:
     name: Build iOS
@@ -292,6 +310,15 @@ jobs:
       - run: |
           app=$(find build/ios/iphoneos -maxdepth 1 -name '*.app' | head -n 1)
           test -d "$app/Frameworks/libmpv_audio_kit.framework"
+          # An .ipa is the .app in a Payload folder, zipped.
+          mkdir Payload
+          cp -R "$app" Payload/
+          zip -qry mpv_studio-ios-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mpv_studio-ios
+          path: mpv_studio/mpv_studio-ios-unsigned.ipa
+          retention-days: 7
 
   # A version tag's release: the tag must name the version in pubspec.yaml
   # and a section of CHANGELOG.md, whose text becomes the release notes.
@@ -332,7 +359,15 @@ jobs:
           cat >> "$RUNNER_TEMP/notes.md" <<EOF
 
           ### Downloads
-          Built by this release's CI run from $GITHUB_REF_NAME ($(git rev-parse --short HEAD)): Linux x64, macOS, Windows x64 and Android. The Windows and macOS builds are not code-signed, so the system may ask before opening them. The web demo is on GitHub Pages.
+          Built by this release's CI run from $GITHUB_REF_NAME ($(git rev-parse --short HEAD)).
+          - Linux: x64 and arm64, a folder to unpack and run.
+          - Windows: x64 and arm64, a folder to unzip and run.
+          - macOS: one app for Intel and Apple silicon.
+          - Android: one APK for arm64, armv7 and x86_64.
+          - iOS: an unsigned .ipa, to install with AltStore or Sideloadly.
+          - Web: the demo on GitHub Pages.
+
+          The Windows, macOS and iOS builds are not code-signed, so the system may ask before opening them.
           EOF
       - uses: actions/download-artifact@v4
         with:
@@ -342,13 +377,16 @@ jobs:
         run: |
           mkdir out
           a=artifacts
-          cp "$a/mpv_studio-linux-x64/mpv_studio-linux-x64.tar.gz" "out/mpv_studio-$VERSION-linux-x64.tar.gz"
-          cp "$a/mpv_studio-macos/mpv_studio-macos.tar.gz" "out/mpv_studio-$VERSION-macos.tar.gz"
+          for arch in x64 arm64; do
+            cp "$a/mpv_studio-linux-$arch/mpv_studio-linux-$arch.tar.gz" "out/mpv_studio-$VERSION-linux-$arch.tar.gz"
+            # The Windows build is a folder: the executable with its DLLs
+            # and data, zipped under a folder of the app's name.
+            mv "$a/mpv_studio-windows-$arch" "mpv_studio-$VERSION-windows-$arch"
+            zip -qr "out/mpv_studio-$VERSION-windows-$arch.zip" "mpv_studio-$VERSION-windows-$arch"
+          done
+          cp "$a/mpv_studio-macos/mpv_studio-macos.tar.gz" "out/mpv_studio-$VERSION-macos-universal.tar.gz"
           cp "$a/mpv_studio-android/app-release.apk" "out/mpv_studio-$VERSION-android.apk"
-          # The Windows build is a folder: the executable with its DLLs and
-          # data, zipped under a folder of the app's name.
-          mv "$a/mpv_studio-windows-x64" "mpv_studio-$VERSION-windows-x64"
-          zip -qr "out/mpv_studio-$VERSION-windows-x64.zip" "mpv_studio-$VERSION-windows-x64"
+          cp "$a/mpv_studio-ios/mpv_studio-ios-unsigned.ipa" "out/mpv_studio-$VERSION-ios-unsigned.ipa"
           ls -l out
       - name: Publish the release
         env:

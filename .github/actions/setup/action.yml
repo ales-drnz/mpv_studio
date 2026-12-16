@@ -38,11 +38,30 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: subosito/flutter-action@v2
+    # flutter-action installs the archives Flutter publishes, which are
+    # x64 only on Linux and Windows. On an Arm runner of those the SDK is
+    # a clone of the stable branch instead: the flutter tool fetches the
+    # Dart SDK and the engine for the host it runs on.
+    - if: runner.arch != 'ARM64' || runner.os == 'macOS'
+      uses: subosito/flutter-action@v2
       with:
         channel: stable
         flutter-version: ${{ inputs.flutter-version }}
         cache: true
+    - if: runner.arch == 'ARM64' && runner.os != 'macOS'
+      shell: bash
+      env:
+        VERSION: ${{ inputs.flutter-version }}
+      run: |
+        if [[ "$VERSION" != any ]]; then
+          echo "::error::flutter-version $VERSION on an Arm runner: only the latest stable (any) is installed there."
+          exit 1
+        fi
+        sdk="$RUNNER_TOOL_CACHE/flutter-git"
+        git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$sdk"
+        echo "$sdk/bin" >> "$GITHUB_PATH"
+        "$sdk/bin/flutter" config --no-analytics
+        "$sdk/bin/flutter" --version
 
     # The dependency is either `mpv_audio_kit: {path: ../mpv_audio_kit}`
     # (before the library is on pub.dev) or a version constraint. A path
