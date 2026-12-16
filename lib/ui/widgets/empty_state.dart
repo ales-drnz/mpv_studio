@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../layout/page_frame.dart';
 import '../tokens.dart';
 
 /// The tone of an [EmptyState].
@@ -80,8 +81,17 @@ class _EmptyStateState extends State<EmptyState> {
     final details = widget.details;
     final compact = widget.compact;
     final badge = compact ? EmptyState.badgeCompact : EmptyState.badge;
+    // By default round the body, and off the scroll bar's room of the
+    // area it fills (see ScrollRoom), unless a list it sits in already
+    // keeps it.
+    final room = Scrollable.maybeOf(context) == null
+        ? ScrollRoom.of(context)
+        : 0.0;
     final padding =
-        widget.padding ?? EdgeInsets.all(compact ? Tokens.s16 : Tokens.s24);
+        widget.padding ??
+        EdgeInsets.all(
+          compact ? Tokens.s16 : Tokens.s24,
+        ).add(EdgeInsets.only(right: room));
     Widget text(Widget child) => ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: EmptyState.maxWidth),
       child: child,

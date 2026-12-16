@@ -9,6 +9,7 @@ import '../../tokens.dart';
 import '../button_group.dart';
 import '../focus_ring.dart';
 import 'phone_rows.dart';
+import '../meta_line.dart';
 
 // The settings rows as the design board draws them: a dot for "changed",
 // the title and its help, the reset slot, and a column of controls 320
@@ -133,7 +134,7 @@ class SettingFirstRow extends InheritedWidget {
 bool boardRows(BuildContext context) =>
     SettingsBoardRows.maybeOf(context) != null;
 
-/// The board row: dot · title and help · reset · controls.
+/// The board row: the dot, the title and help, the reset, the controls.
 class BoardSettingRow extends StatefulWidget {
   const BoardSettingRow({
     super.key,
@@ -280,7 +281,7 @@ class _BoardSettingRowState extends State<BoardSettingRow> {
                 lit: lit,
                 tooltip: board.defaultText(id!) == null
                     ? 'Reset to default'
-                    : 'Reset to default · ${board.defaultText(id)}',
+                    : 'Reset to default: ${board.defaultText(id)}',
                 onTap: reset,
               ),
             ),
@@ -1088,9 +1089,9 @@ class BoardFieldHint extends StatelessWidget {
   Widget build(BuildContext context) => FittedBox(
     fit: BoxFit.scaleDown,
     alignment: Alignment.centerRight,
-    child: Text(
-      'Enter or leaving the field applies · Esc reverts',
-      maxLines: 1,
+    child: MetaLine.text(
+      'Enter or leaving the field applies${metaSeparator}Esc reverts',
+      overflow: TextOverflow.clip,
       style: Tokens.numeric.copyWith(fontSize: 11, color: Tokens.fgFaint),
     ),
   );

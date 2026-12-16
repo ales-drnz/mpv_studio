@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../tokens.dart';
 import '../widgets/pill_menu_item.dart';
 import 'layout_scope.dart';
+import '../widgets/meta_line.dart';
 
 /// One entry of [showStudioMenu].
 @immutable
@@ -61,6 +62,12 @@ Future<T?> showStudioMenu<T>(
       anchor = Rect.fromLTWH(centre.dx, centre.dy, 0, 0);
     }
   }
+  // Taller than the window (less the menu's 8 px margins, and a line
+  // for the title), the list scrolls: then its right inset is the scroll
+  // bar's gutter.
+  final scrolls =
+      (items.length + (title == null ? 0 : 1)) * layout.minTap + 2 * Tokens.s4 >
+      overlay.size.height - 16 - MediaQuery.paddingOf(context).vertical;
   return showMenu<T>(
     context: context,
     useRootNavigator: true,
@@ -74,7 +81,12 @@ Future<T?> showStudioMenu<T>(
     clipBehavior: Clip.antiAlias,
     // The items are pills inset from the menu's edge, as the dropdown's
     // are: their hover never meets the menu's corners.
-    menuPadding: const EdgeInsets.all(Tokens.s4),
+    menuPadding: EdgeInsets.fromLTRB(
+      Tokens.s4,
+      Tokens.s4,
+      scrolls ? Tokens.scrollGutter : Tokens.s4,
+      Tokens.s4,
+    ),
     items: [
       if (title != null) _MenuTitle<T>(title),
       for (final item in items)
@@ -214,7 +226,7 @@ class _MenuTitleState<T> extends State<_MenuTitle<T>> {
     ),
     child: Semantics(
       header: true,
-      child: Text(
+      child: MetaLine.text(
         widget.title,
         style: Tokens.labelLg,
         maxLines: 1,

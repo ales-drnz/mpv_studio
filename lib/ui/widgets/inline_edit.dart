@@ -761,7 +761,7 @@ class _InlineConfirmState extends State<InlineConfirm> {
               ? Tokens.onAccent
               : Tokens.surface
         : Tokens.onTonal;
-    final text = _armed ? '${widget.armedLabel} · ${_left}s' : widget.label;
+    final text = _armed ? '${widget.armedLabel} (${_left}s)' : widget.label;
     // Screen readers hear the armed label once, not every second.
     final spoken = _armed ? widget.armedLabel : widget.label;
     final height = math.max(Tokens.controlH, context.layout.minTap);

@@ -74,7 +74,7 @@ class PaletteItem {
 }
 
 /// A group of results under its heading, with a note on the right
-/// ("Jellyfin · home-server").
+/// ("Jellyfin" and "home-server", joined with `metaSeparator`).
 @immutable
 class PaletteGroup {
   const PaletteGroup(this.title, this.items, {this.note, this.hint});

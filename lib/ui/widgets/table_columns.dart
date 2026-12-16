@@ -1,13 +1,15 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 
 import '../tokens.dart';
 
-/// One column of a board table (the Console's log, the Lab's streams):
-/// its heading, and its [width], or none for the one that takes the room
-/// left. A column with an [initial] width is resized from the header and
-/// a double click puts it back.
+/// One column of a board table (the Console's log, the Lab's streams,
+/// the queue): its heading, and its [width], or none for the one that
+/// takes the room left. A column with an [initial] width is resized from
+/// the header and a double click puts it back.
 @immutable
 class TableColumn {
   const TableColumn(
@@ -17,8 +19,11 @@ class TableColumn {
     this.end = false,
     this.min = 24,
     this.max = 480,
+    this.heading,
   });
 
+  /// The heading's text, and the name its edge is read by; empty for a
+  /// column with no heading (a row's actions).
   final String label;
 
   /// Null for the column that takes the room.
@@ -32,19 +37,32 @@ class TableColumn {
   final bool end;
   final double min, max;
 
+  /// A heading drawn in place of [label] (a glyph), which still names it.
+  final Widget? heading;
+
   bool get resizable => width != null && initial != null;
+
+  /// Whether the column shows a heading.
+  bool get headed => heading != null || label.isNotEmpty;
 }
 
 /// [children] laid out on [columns]: a fixed width each, the one without
 /// a width taking the room, [gap] between them. The rows and the header
 /// of a table share it, so they line up.
 class TableCells extends StatelessWidget {
-  const TableCells({super.key, this.columns, required this.children, this.gap});
+  const TableCells({
+    super.key,
+    this.columns,
+    required this.children,
+    this.gap,
+    this.crossAxisAlignment = CrossAxisAlignment.center,
+  });
 
   /// Null for the [TableColumns] above.
   final List<TableColumn>? columns;
   final List<Widget> children;
   final double? gap;
+  final CrossAxisAlignment crossAxisAlignment;
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +70,7 @@ class TableCells extends StatelessWidget {
     final cols = columns ?? scope!.columns;
     final gap = this.gap ?? scope?.gap ?? 0;
     return Row(
+      crossAxisAlignment: crossAxisAlignment,
       children: [
         for (final (i, c) in cols.indexed) ...[
           if (i > 0 && gap > 0) SizedBox(width: gap),
@@ -65,11 +84,13 @@ class TableCells extends StatelessWidget {
   }
 }
 
-/// The head of a board table: the headings over [columns], a hairline
-/// between each two, and on the edge of a column with an initial width a
-/// handle to drag it wider or narrower, as in a spreadsheet; a double
-/// click puts it back. [onResize] reports a column's new width, [onDone]
-/// that a drag or a reset ended (the widths to keep).
+/// The head of a board table: the headings over [columns], laid out as
+/// the rows' [TableCells] lay theirs, so each starts where its cells do;
+/// between two headed columns a short line in the middle of the [gap],
+/// half the gap from each, and on the edge of a column with an initial
+/// width a handle to drag it wider or narrower, as in a spreadsheet; a
+/// double click puts it back. [onResize] reports a column's new width,
+/// [onDone] that a drag or a reset ended (the widths to keep).
 class TableHeader extends StatelessWidget {
   const TableHeader({
     super.key,
@@ -78,8 +99,11 @@ class TableHeader extends StatelessWidget {
     this.onDone,
     this.gap,
     this.padding = EdgeInsets.zero,
-    this.height = 30,
+    this.height = TableHeader.defaultHeight,
   });
+
+  /// The height of every table's head.
+  static const double defaultHeight = 30;
 
   /// Null for the [TableColumns] above, its resize and keep with it.
   final List<TableColumn>? columns;
@@ -97,6 +121,43 @@ class TableHeader extends StatelessWidget {
     color: Tokens.fgFaint,
   );
 
+  /// The column an edge after column [i] resizes: the one on the side
+  /// away from the column that takes the room, so the edge stays under
+  /// the pointer as it is dragged (before that column the one on its
+  /// left, after it the one on its right).
+  static int resizedBy(List<TableColumn> columns, int i) {
+    final flex = columns.indexWhere((c) => c.width == null);
+    return flex >= 0 && flex <= i && i < columns.length - 1 ? i + 1 : i;
+  }
+
+  /// Whether there is an edge after column [i]: between two headed
+  /// columns, or where a column resizes. A column with no heading has no
+  /// line of its own.
+  static bool hasEdge(List<TableColumn> columns, int i, {bool resizes = true}) {
+    if (i >= columns.length - 1) return false;
+    if (resizes && columns[resizedBy(columns, i)].resizable) return true;
+    return columns[i].headed && columns[i + 1].headed;
+  }
+
+  /// Where the edges between [columns] fall, from the start of a row
+  /// [width] wide: the middle of the gap after each column.
+  static List<double> edges(
+    List<TableColumn> columns,
+    double gap,
+    double width,
+  ) {
+    final fixed = columns.fold<double>(0, (a, c) => a + (c.width ?? 0));
+    final flex = math.max(0.0, width - fixed - gap * (columns.length - 1));
+    final out = <double>[];
+    var x = 0.0;
+    for (final c in columns.take(columns.length - 1)) {
+      x += c.width ?? flex;
+      out.add(x + gap / 2);
+      x += gap;
+    }
+    return out;
+  }
+
   @override
   Widget build(BuildContext context) {
     final style = TableHeader.style;
@@ -105,114 +166,82 @@ class TableHeader extends StatelessWidget {
     final gap = this.gap ?? scope?.gap ?? 0;
     final onResize = this.onResize ?? scope?.onResize;
     final onDone = this.onDone ?? scope?.onDone;
-    final last = columns.length - 1;
-    // A line between two headings, or where a column resizes: none in
-    // front of a column without one (a row's actions).
-    // An edge resizes the column on the side away from the one that
-    // takes the room, so it stays under the pointer as it is dragged:
-    // before that column the one on its left, after it the one on its
-    // right.
-    final flex = columns.indexWhere((c) => c.width == null);
-    int target(int i) => flex >= 0 && flex <= i && i < last ? i + 1 : i;
-    bool edge(int i) =>
-        i < last &&
-        (columns[target(i)].resizable || columns[i + 1].label.isNotEmpty);
     return Container(
       height: height,
       padding: padding,
-      // Each column but the last holds the gap after it, the edge in the
-      // middle of the gap: inside the column, where it can be caught.
-      child: Row(
-        children: [
-          for (final (i, c) in columns.indexed)
-            if (c.width == null)
-              Expanded(
-                child: _column(
-                  columns,
-                  i,
-                  target(i),
-                  edge(i),
-                  style,
-                  gap,
-                  onResize,
-                  onDone,
-                ),
-              )
-            else
-              SizedBox(
-                width: c.width! + (i < last ? gap : 0),
-                child: _column(
-                  columns,
-                  i,
-                  target(i),
-                  edge(i),
-                  style,
-                  gap,
-                  onResize,
-                  onDone,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final at = edges(columns, gap, box.maxWidth);
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: ExcludeSemantics(
+                  child: TableCells(
+                    columns: columns,
+                    gap: gap,
+                    children: [
+                      for (final c in columns)
+                        Align(
+                          alignment: c.end
+                              ? AlignmentDirectional.centerEnd
+                              : AlignmentDirectional.centerStart,
+                          child:
+                              c.heading ??
+                              Text(
+                                c.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.clip,
+                                softWrap: false,
+                                style: style,
+                              ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-        ],
+              for (var i = 0; i < columns.length - 1; i++)
+                if (hasEdge(columns, i, resizes: onResize != null))
+                  PositionedDirectional(
+                    start: at[i] - ColumnEdge.catchWidth / 2,
+                    width: ColumnEdge.catchWidth,
+                    top: 0,
+                    bottom: 0,
+                    child: _edge(columns, i, onResize, onDone),
+                  ),
+            ],
+          );
+        },
       ),
     );
   }
 
-  Widget _column(
+  Widget _edge(
     List<TableColumn> columns,
     int i,
-    int t,
-    bool edge,
-    TextStyle style,
-    double gap,
     void Function(int, double)? onResize,
     VoidCallback? onDone,
   ) {
-    final c = columns[i], r = columns[t];
-    return Stack(
-      children: [
-        Positioned.fill(
-          right: edge ? gap : 0,
-          child: Align(
-            alignment: c.end ? Alignment.centerRight : Alignment.centerLeft,
-            child: ExcludeSemantics(
-              child: Text(
-                c.label,
-                maxLines: 1,
-                overflow: TextOverflow.clip,
-                softWrap: false,
-                style: style,
-              ),
-            ),
-          ),
-        ),
-        if (edge)
-          Positioned(
-            right: gap > ColumnEdge.catchWidth
-                ? (gap - ColumnEdge.catchWidth) / 2
-                : 0,
-            top: 0,
-            bottom: 0,
-            child: r.resizable && onResize != null
-                ? ColumnEdge(
-                    label: '${r.label} column width',
-                    width: r.width!,
-                    initial: r.initial!,
-                    min: r.min,
-                    max: r.max,
-                    grows: t == i ? 1 : -1,
-                    onChanged: (w) => onResize(t, w),
-                    onDone: onDone ?? () {},
-                  )
-                : const ColumnEdge.fixed(),
-          ),
-      ],
+    final t = resizedBy(columns, i);
+    final r = columns[t];
+    if (!r.resizable || onResize == null) return const ColumnEdge.fixed();
+    return ColumnEdge(
+      label: '${r.label} column width',
+      width: r.width!,
+      initial: r.initial!,
+      min: r.min,
+      max: r.max,
+      grows: t == i ? 1 : -1,
+      onChanged: (w) => onResize(t, w),
+      onDone: onDone ?? () {},
     );
   }
 }
 
-/// The edge between two headings: a hairline that divides them, and on
-/// a column that resizes a resize cursor, a brighter line while hovered
-/// or dragged, drag to resize, double click to reset.
+/// The edge between two headings: a short line in the middle of the
+/// head's height that divides them, and on a column that resizes a
+/// resize cursor; hovered, the line brightens on a faint handle, and
+/// dragged, it turns the accent; drag to resize, double click to reset.
 class ColumnEdge extends StatefulWidget {
   const ColumnEdge({
     super.key,
@@ -237,8 +266,11 @@ class ColumnEdge extends StatefulWidget {
       max = 0,
       grows = 1;
 
-  /// How wide an edge catches the pointer.
-  static const double catchWidth = 8;
+  /// How wide an edge catches the pointer, centred on its line.
+  static const double catchWidth = 12;
+
+  /// The line's height at rest, and lit (hovered or dragged).
+  static const double lineHeight = 12, litHeight = 18;
 
   final String? label;
 
@@ -263,21 +295,39 @@ class _ColumnEdgeState extends State<ColumnEdge> {
 
   double _clamp(double w) => w.clamp(widget.min, widget.max).toDouble();
 
-  Widget _line(bool lit) => SizedBox(
-    width: ColumnEdge.catchWidth,
-    child: Center(
-      child: Container(
-        width: 1,
-        height: 16,
-        color: lit ? Tokens.fgFaint : Tokens.line2,
+  Widget _line() {
+    final lit = _hover || _drag;
+    return SizedBox(
+      width: ColumnEdge.catchWidth,
+      child: Center(
+        child: Container(
+          width: lit ? 8 : 1,
+          height: lit ? ColumnEdge.litHeight + 4 : ColumnEdge.lineHeight,
+          alignment: Alignment.center,
+          // The handle: a faint pill under the line while it is caught.
+          decoration: ShapeDecoration(
+            color: lit ? Tokens.fg.withValues(alpha: 0.07) : Tokens.line2,
+            shape: Tokens.shape(4),
+          ),
+          child: lit
+              ? Container(
+                  width: 2,
+                  height: ColumnEdge.litHeight,
+                  decoration: ShapeDecoration(
+                    color: _drag ? Tokens.accent : Tokens.fgDim,
+                    shape: Tokens.shape(1),
+                  ),
+                )
+              : null,
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final w = widget.width;
-    if (w == null) return ExcludeSemantics(child: _line(false));
+    if (w == null) return ExcludeSemantics(child: _line());
     final step = 8.0;
     return Semantics(
       label: widget.label,
@@ -317,7 +367,7 @@ class _ColumnEdgeState extends State<ColumnEdge> {
             widget.onChanged!(widget.initial);
             widget.onDone!();
           },
-          child: _line(_hover || _drag),
+          child: _line(),
         ),
       ),
     );
@@ -435,6 +485,7 @@ class _ResizableColumnsState extends State<ResizableColumns> {
               end: c.end,
               min: c.min,
               max: c.max,
+              heading: c.heading,
             ),
         ],
         onResize: (i, w) => setState(() => _widths[i] = w),

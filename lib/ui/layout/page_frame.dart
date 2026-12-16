@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../tokens.dart';
@@ -114,6 +116,7 @@ class PageFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final layout = context.layout;
     final pad = padding ?? layout.pagePadding;
+    final room = math.min(pad.right, Tokens.scrollGutter);
     // Chrome floating over the foot of the page (the phone mini-player):
     // the body runs on under it, and its end clears it by the gutter.
     final floating = FloatingChrome.of(context);
@@ -162,15 +165,22 @@ class PageFrame extends StatelessWidget {
               child: PageEnd(inset: 0, floating: floating, child: body),
             ),
           )
+        // The body takes [ScrollRoom.width] of the right margin: what
+        // scrolls in it runs to the margin and keeps the room in its own
+        // padding, so its bar falls in the margin; the rest keeps it with
+        // [ScrollRoom.fixed]. The content stays where it was.
         : Padding(
-            padding: pad.copyWith(bottom: 0),
+            padding: pad.copyWith(bottom: 0, right: pad.right - room),
             child: ReadableWidth(
-              maxWidth: maxWidth,
+              maxWidth: maxWidth + room,
               fillHeight: true,
-              child: PageEnd(
-                inset: pad.bottom + floating,
-                floating: floating,
-                child: body,
+              child: ScrollRoom(
+                right: room,
+                child: PageEnd(
+                  inset: pad.bottom + floating,
+                  floating: floating,
+                  child: body,
+                ),
               ),
             ),
           );
@@ -240,13 +250,18 @@ class PageEnd extends InheritedWidget {
   /// The padding of a scroll view at the foot of a page body: [of] at the
   /// bottom, plus [top] above the first item.
   static EdgeInsets padding(BuildContext context, {double top = 0}) =>
-      EdgeInsets.only(top: top, bottom: of(context));
+      EdgeInsets.only(
+        top: top,
+        right: ScrollRoom.of(context),
+        bottom: of(context),
+      );
 
   /// The padding of content centred in a page body: the gap of [of] at
   /// both ends, the bottom one clear of the floating chrome, so the
   /// content centres in the part of the page left visible.
   static EdgeInsets centred(BuildContext context) => EdgeInsets.only(
     top: of(context) - floatingOf(context),
+    right: ScrollRoom.of(context),
     bottom: of(context),
   );
 
@@ -348,6 +363,48 @@ class PageHeader extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The strip at the right of an area that belongs to the scroll bars of
+/// what scrolls in it ([Tokens.scrollGutter] at most): a [PageFrame] body,
+/// the list side of a [TwoPane]. The area is that much wider than its
+/// content: a scroll view in it runs to its right edge and keeps [right]
+/// in its own padding ([PageEnd.padding] adds it), so its bar runs in the
+/// margin beside the content and never over it; anything that does not
+/// scroll keeps the strip with [ScrollRoom.fixed]. Zero outside one.
+class ScrollRoom extends InheritedWidget {
+  const ScrollRoom({super.key, required this.right, required super.child});
+
+  /// The width of the strip.
+  final double right;
+
+  /// The strip at the right of the area around [context].
+  static double of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ScrollRoom>()?.right ?? 0;
+
+  /// [child], content that does not scroll, kept off the strip; inside
+  /// it the strip is spent.
+  static Widget fixed({Key? key, required Widget child}) =>
+      _ScrollRoomFixed(key: key, child: child);
+
+  @override
+  bool updateShouldNotify(ScrollRoom old) => old.right != right;
+}
+
+class _ScrollRoomFixed extends StatelessWidget {
+  const _ScrollRoomFixed({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final right = ScrollRoom.of(context);
+    if (right == 0) return child;
+    return Padding(
+      padding: EdgeInsets.only(right: right),
+      child: ScrollRoom(right: 0, child: child),
     );
   }
 }

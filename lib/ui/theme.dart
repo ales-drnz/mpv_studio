@@ -191,6 +191,30 @@ class AppTheme {
         textStyle: text(11, FontWeight.w700, p.onAccent),
       ),
       iconTheme: IconThemeData(color: p.fgDim, size: 22),
+      // A thin pill thumb and no track, in [Tokens.scrollGutter]: 3 off
+      // the edge and 6 thick, so the bar takes 9 of the 12 every
+      // scrolling area leaves free on its right. Faint at rest, firmer
+      // under the pointer or while dragged.
+      scrollbarTheme: ScrollbarThemeData(
+        thickness: const WidgetStatePropertyAll(Tokens.scrollThumb),
+        radius: const Radius.circular(Tokens.scrollThumb / 2),
+        thumbColor: WidgetStateProperty.resolveWith(
+          (s) => p.fg.withValues(
+            alpha:
+                s.contains(WidgetState.hovered) ||
+                    s.contains(WidgetState.dragged)
+                ? 0.40
+                : 0.22,
+          ),
+        ),
+        trackVisibility: const WidgetStatePropertyAll(false),
+        trackColor: const WidgetStatePropertyAll(Colors.transparent),
+        trackBorderColor: const WidgetStatePropertyAll(Colors.transparent),
+        crossAxisMargin: Tokens.scrollThumbMargin,
+        mainAxisMargin: 4,
+        minThumbLength: 32,
+        interactive: true,
+      ),
       tooltipTheme: TooltipThemeData(
         decoration: ShapeDecoration(color: p.surface4, shape: Tokens.pill),
         padding: const EdgeInsets.symmetric(

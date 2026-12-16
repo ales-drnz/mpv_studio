@@ -34,7 +34,7 @@ class StudioCommand {
   });
 
   /// Where it acts and how things stand, beside its label in the palette
-  /// ("Effects › loudnorm · off").
+  /// ("Effects › loudnorm" and "off", joined with `metaSeparator`).
   final String Function()? detail;
 
   /// Its current value, on the right in the palette ("track").

@@ -211,6 +211,11 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
       box.localToGlobal(box.size.bottomRight(Offset.zero), ancestor: overlay),
     );
     final width = box.size.width;
+    // Taller than the window (less the menu's 8 px margins), the list
+    // scrolls: then its right inset is the scroll bar's gutter.
+    final scrolls =
+        widget.items.length * context.layout.minTap + 2 * Tokens.s4 >
+        overlay.size.height - 16 - MediaQuery.paddingOf(context).vertical;
     return showMenu<_Pick<T>>(
       context: context,
       useRootNavigator: true,
@@ -219,7 +224,12 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       clipBehavior: Clip.antiAlias,
-      menuPadding: const EdgeInsets.all(Tokens.s4),
+      menuPadding: EdgeInsets.fromLTRB(
+        Tokens.s4,
+        Tokens.s4,
+        scrolls ? Tokens.scrollGutter : Tokens.s4,
+        Tokens.s4,
+      ),
       constraints: BoxConstraints(minWidth: width, maxWidth: width),
       shape: Tokens.shape(Tokens.rMd),
       items: [

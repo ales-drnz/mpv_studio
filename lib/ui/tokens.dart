@@ -183,6 +183,20 @@ class Tokens {
   /// the 48 target.
   static const double controlH = 40;
 
+  /// The strip every area that scrolls leaves free along its right edge
+  /// (its bottom edge for one that scrolls across and shows a bar): the
+  /// scroll bar's thumb, [scrollThumb] thick, [scrollThumbMargin] off the
+  /// edge, falls in it and never over a card, a row or a pill. Put it in
+  /// the scrollable's own padding, so the content keeps its place and the
+  /// bar runs in the margin that was already there.
+  static const double scrollGutter = 12;
+
+  /// The thickness of a scroll bar's thumb (the theme's `ScrollbarTheme`).
+  static const double scrollThumb = 6;
+
+  /// The gap between a scroll bar's thumb and the edge it runs along.
+  static const double scrollThumbMargin = 3;
+
   // ---- Spacing ----------------------------------------------------
   // The 4 and 8 grid, and nothing off it.
   static const double s4 = 4;

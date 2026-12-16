@@ -1,7 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../tokens.dart';
 import 'layout_scope.dart';
+import 'page_frame.dart';
 import 'window_class.dart';
 import '../widgets/section_switcher.dart';
 
@@ -112,20 +116,28 @@ class _TwoPaneState extends State<TwoPane> {
       builder: (context, c) {
         final list = KeyedSubtree(key: _listKey, child: widget.list);
         final detail = widget.detail;
+        // The content's width: the area's less its scroll bar's room.
         if (TwoPane.splitsAt(
-          c.maxWidth,
+          c.maxWidth - ScrollRoom.of(context),
           listWidth: widget.listWidth,
           minDetailWidth: widget.minDetailWidth,
         )) {
           // Side by side nothing covers: a later narrowing covers anew.
           _covered = false;
+          // The list's scroll bar runs in the gap: the list side takes
+          // its room out of it (see ScrollRoom).
+          final gap = context.layout.gap;
+          final room = math.min(gap, Tokens.scrollGutter);
           return Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(width: widget.listWidth, child: list),
+              SizedBox(
+                width: widget.listWidth + room,
+                child: ScrollRoom(right: room, child: list),
+              ),
               // A gap, not a hairline: the panes are told apart by
               // their tonal fills.
-              SizedBox(width: context.layout.gap),
+              SizedBox(width: gap - room),
               Expanded(
                 child: detail ?? widget.placeholder ?? const SizedBox.shrink(),
               ),

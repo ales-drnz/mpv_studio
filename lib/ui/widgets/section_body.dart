@@ -61,7 +61,8 @@ extension on SettingsGroup {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(12, first ? 4 : 16, 12, 8),
+            // 6 under the label, and the 2 above the first row: 8.
+            padding: EdgeInsets.fromLTRB(12, first ? 4 : 16, 12, 6),
             child: Semantics(
               header: true,
               child:
@@ -76,12 +77,20 @@ extension on SettingsGroup {
                   ),
             ),
           ),
-          for (final (i, c) in children.indexed)
-            PhoneSegment(
-              first: i == 0,
-              last: i == children.length - 1,
-              child: c,
+          // One list of rows across the section's cards: every row a
+          // middle one, the section's clip rounding the outer corners on
+          // the rows that show first and last, in the order they show.
+          ClipPath(
+            clipper: const PhoneSectionClip(),
+            child: PhoneSegment(
+              first: false,
+              last: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: children,
+              ),
             ),
+          ),
         ],
       ),
     );

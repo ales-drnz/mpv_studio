@@ -325,7 +325,7 @@ void main() {
       );
       await tester.tap(find.text('Reset all settings'));
       await tester.pump();
-      expect(find.text('Click again to reset · 3s'), findsOneWidget);
+      expect(find.text('Click again to reset (3s)'), findsOneWidget);
       await tester.tap(find.textContaining('Click again'));
       await tester.pumpAndSettle();
       expect(resets, 1);
@@ -345,7 +345,7 @@ void main() {
       );
       await tester.tap(find.text('Reset'));
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('Again · 1s'), findsOneWidget);
+      expect(find.text('Again (1s)'), findsOneWidget);
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(find.text('Reset'), findsOneWidget);

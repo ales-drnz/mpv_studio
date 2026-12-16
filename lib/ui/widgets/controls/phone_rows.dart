@@ -24,6 +24,23 @@ ShapeBorder phoneSegmentShape({required bool first, required bool last}) =>
       ),
     );
 
+/// The clip of a section's list of rows: its outer corners, 20, on
+/// whatever rows show first and last. The rows inside are all middle
+/// ones (6 corners, 2 above each): the clip starts under the first one's
+/// 2.
+class PhoneSectionClip extends CustomClipper<Path> {
+  const PhoneSectionClip();
+
+  @override
+  Path getClip(Size size) => Path()
+    ..addRRect(
+      RRect.fromLTRBR(0, 2, size.width, size.height, const Radius.circular(20)),
+    );
+
+  @override
+  bool shouldReclip(PhoneSectionClip old) => false;
+}
+
 /// Where a row sits in its section's list: the outer corners round.
 class PhoneSegment extends InheritedWidget {
   const PhoneSegment({
@@ -200,13 +217,11 @@ class PhoneSettingRow extends StatelessWidget {
       onTap?.call();
     }
 
-    // The outer corners go to the first and last rows the filters keep.
+    // The outer corners: a row alone rounds its own; in a section's list
+    // the section clips them ([PhoneSegment.clip]), so they fall on the
+    // first and last rows that show, whatever the order or the filters.
     final seg = PhoneSegment.maybeOf(context);
-    var isFirst = seg?.first ?? true, isLast = seg?.last ?? true;
-    if (id != null && row != null) {
-      isFirst = board.firstVisible(row.section) == id;
-      isLast = board.lastVisible?.call(row.section) == id;
-    }
+    final isFirst = seg?.first ?? true, isLast = seg?.last ?? true;
     final shape = phoneSegmentShape(first: isFirst, last: isLast);
     final tappable = body != null || onTap != null;
     return Padding(

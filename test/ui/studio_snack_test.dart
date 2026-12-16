@@ -32,20 +32,49 @@ void main() {
     await tester.pumpAndSettle();
     final bar = tester.widget<SnackBar>(find.byType(SnackBar));
     expect(bar.behavior, SnackBarBehavior.floating);
-    // No per-call colours: the theme's snack bar tone applies.
-    expect(bar.backgroundColor, isNull);
-    final material = tester.widget<Material>(
-      find
-          .descendant(
-            of: find.byType(SnackBar),
-            matching: find.byType(Material),
-          )
-          .first,
+    // A tonal capsule, not a strip: as wide as what it says, centred.
+    expect(bar.backgroundColor, Palette.light.tonal);
+    expect(bar.shape, isA<StadiumBorder>());
+    final box = tester.getRect(find.byType(ToastCapsule));
+    final screen = tester.getSize(find.byType(Scaffold));
+    expect(box.width, lessThan(screen.width / 2));
+    expect(box.center.dx, moreOrLessEquals(screen.width / 2, epsilon: 1));
+    // Something done with an Undo shows the done tone's check.
+    expect(
+      find.descendant(
+        of: find.byType(ToastCapsule),
+        matching: find.byIcon(Icons.check_rounded),
+      ),
+      findsOneWidget,
     );
-    expect(material.color, Palette.light.surface4);
     await tester.tap(find.text('Undo'));
     expect(undone, 1);
     await tester.pumpAndSettle();
+    // The action closes the toast.
+    expect(find.byType(ToastCapsule), findsNothing);
+  });
+
+  testWidgets('the close button dismisses a toast before its time', (
+    tester,
+  ) async {
+    late BuildContext host;
+    await pumpStudio(
+      tester,
+      Scaffold(
+        body: Builder(
+          builder: (context) {
+            host = context;
+            return const SizedBox.expand();
+          },
+        ),
+      ),
+    );
+    showStudioSnack(host, 'Copied', tone: ToastTone.info);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.info_outline_rounded), findsOneWidget);
+    await tester.tap(find.byTooltip('Dismiss'));
+    await tester.pumpAndSettle();
+    expect(find.text('Copied'), findsNothing);
   });
 
   testWidgets('a new toast replaces the one on screen', (tester) async {
