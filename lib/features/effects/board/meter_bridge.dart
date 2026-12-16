@@ -77,6 +77,9 @@ class _MeterBridgeState extends State<MeterBridge> {
   /// bars give up what it lacks.
   static const _rest = 414.0;
 
+  /// Whether the column scrolls (a low window): its bar's gutter shows.
+  bool _scrolls = false;
+
   @override
   Widget build(BuildContext context) {
     if (widget.phone) return _build(context);
@@ -86,13 +89,25 @@ class _MeterBridgeState extends State<MeterBridge> {
         _bars = c.hasBoundedHeight
             ? (c.maxHeight - rest - 17).clamp(110, 206).toDouble()
             : 206;
-        // Lower still, the column scrolls rather than overflow.
-        return SingleChildScrollView(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minHeight: c.hasBoundedHeight ? c.maxHeight : 0,
+        // Lower still, the column scrolls rather than overflow, with the
+        // scroll bar's gutter beside it once it does.
+        return NotificationListener<ScrollMetricsNotification>(
+          // Sent after the layout, outside it.
+          onNotification: (n) {
+            final scrolls = n.metrics.maxScrollExtent > 0;
+            if (n.depth == 0 && scrolls != _scrolls && mounted) {
+              setState(() => _scrolls = scrolls);
+            }
+            return false;
+          },
+          child: SingleChildScrollView(
+            padding: EdgeInsets.only(right: _scrolls ? Tokens.scrollGutter : 0),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: c.hasBoundedHeight ? c.maxHeight : 0,
+              ),
+              child: IntrinsicHeight(child: _build(context)),
             ),
-            child: IntrinsicHeight(child: _build(context)),
           ),
         );
       },

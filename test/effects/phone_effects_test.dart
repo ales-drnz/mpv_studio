@@ -18,6 +18,8 @@ import 'package:mpv_studio/features/effects/widgets/impulse_editors.dart';
 import '../support/fake_engine.dart';
 import '../support/layout_harness.dart';
 import 'rack_harness.dart';
+import '../support/finders.dart';
+import 'package:mpv_studio/ui/widgets/meta_line.dart';
 
 /// Effects on a phone, as the design board draws it: the page's bar with
 /// the loudness chip and undo, the chain row, the rack on its wire with
@@ -115,7 +117,7 @@ void main() {
     await openStage(tester, 'Compressor');
     expect(inspector(tester).phone, isTrue);
     expect(find.byType(PhoneEffectsToolbar), findsNothing);
-    expect(find.text('02 / 03 · lavfi-acompressor'), findsOneWidget);
+    expect(findMeta(['02 / 03', 'lavfi-acompressor']), findsOneWidget);
     await tester.tap(find.byTooltip('Back to the chain'));
     await tester.pumpAndSettle();
     expect(find.byType(StageInspector), findsNothing);
@@ -315,9 +317,9 @@ void main() {
   }
 
   String header(WidgetTester tester) => tester
-      .widgetList<Text>(find.byType(Text))
-      .map((t) => t.data ?? '')
-      .firstWhere((t) => t.contains(' · lavfi-'));
+      .widgetList<MetaLine>(find.byType(MetaLine))
+      .map((m) => m.parts.join(', '))
+      .firstWhere((t) => t.contains(', lavfi-'));
 
   testWidgets('Move up keeps the page on its stage', (tester) async {
     await pump(tester);

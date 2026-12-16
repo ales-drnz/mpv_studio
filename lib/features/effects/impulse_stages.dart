@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show IconData, Icons;
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../ui/widgets/meta_line.dart' show metaSeparator;
+
 // The two stages that play an impulse response, ConvolutionEffect and
 // HeadphoneEffect: the responses the app bundles (made from formulas by
 // tool/irs/generate_irs.py), a new stage of each, their JSON, and the
@@ -122,7 +124,7 @@ String? speakerSetOf(List<HeadphoneSpeaker> map) {
 String headphoneSummary(HeadphoneEffect e) {
   final set = speakerSetOf(e.map) ?? '${e.map.length} speakers';
   final head = usesBundledHead(e) ? 'built-in head' : irName(e.hrirs.first);
-  return '$set · $head';
+  return '$set$metaSeparator$head';
 }
 
 /// Whether [e] plays the bundled head.

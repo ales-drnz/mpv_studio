@@ -6,6 +6,7 @@ import '../../../ui/glyphs.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/button_group.dart';
 import '../../../ui/widgets/focus_ring.dart';
+import '../../../ui/widgets/meta_line.dart';
 import 'fx_parts.dart';
 
 /// The Effects toolbar as the design board draws it: the title and the
@@ -32,7 +33,7 @@ class EffectsToolbar extends StatelessWidget {
     this.wrapChains,
   });
 
-  /// "4 stages · 3 on".
+  /// "4 stages" and "3 on", joined with [metaSeparator].
   final String count;
 
   /// The chain's name ("Untitled chain" for none).
@@ -83,7 +84,11 @@ class EffectsToolbar extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.only(right: 12),
-              child: Text(count, style: mono, maxLines: 1),
+              child: MetaLine.text(
+                count,
+                style: mono,
+                overflow: TextOverflow.clip,
+              ),
             ),
             (wrapChains ?? (w) => w)(
               _ChainBar(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../ui/tokens.dart';
+import '../../../ui/widgets/meta_line.dart' show metaSpoken;
 import '../../../ui/widgets/round_icon_button.dart';
 import '../rack_catalog.dart';
 import '../rack_controller.dart';
@@ -14,7 +15,7 @@ String stagePlace(RackController rack, int id) {
   final stage = rack.chain.stage(id);
   if (stage == null) return '';
   return 'Stage ${rack.chain.indexOf(id) + 1} of ${rack.chain.length}. '
-      '${stageSubtitle(stage.effect)}';
+      '${metaSpoken(stageSubtitle(stage.effect))}';
 }
 
 /// The power button of stage [id], lit while it is on.

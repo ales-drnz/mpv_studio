@@ -460,29 +460,40 @@ class _SignalChainViewState extends State<SignalChainView> {
   Widget _withLoudness(bool three, Widget panes) {
     final footer = widget.footer;
     if (!three || footer == null) return panes;
-    final gap = context.layout.gap;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(child: panes),
-        SizedBox(width: gap),
-        SizedBox(
-          width: _loudnessWidth,
-          child: SingleChildScrollView(
-            padding: EdgeInsets.only(
-              top: Tokens.s8,
-              bottom: PageEnd.of(context),
+    return Builder(
+      builder: (context) {
+        final gap = context.layout.gap;
+        // The panes' scroll bar runs in the gap, the column's in the page's
+        // margin (see ScrollRoom).
+        final room = math.min(gap, Tokens.scrollGutter);
+        final edge = ScrollRoom.of(context);
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: ScrollRoom(right: room, child: panes),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SectionHeader('Loudness'),
-                KeyedSubtree(key: _footerKey, child: footer),
-              ],
+            SizedBox(width: gap - room),
+            SizedBox(
+              width: _loudnessWidth + edge,
+              child: SingleChildScrollView(
+                padding: EdgeInsets.only(
+                  top: Tokens.s8,
+                  right: edge,
+                  bottom: PageEnd.of(context),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SectionHeader('Loudness'),
+                    KeyedSubtree(key: _footerKey, child: footer),
+                  ],
+                ),
+              ),
             ),
-          ),
-        ),
-      ],
+          ],
+        );
+      },
     );
   }
 
@@ -500,72 +511,78 @@ class _SignalChainViewState extends State<SignalChainView> {
     final below = footer ? widget.footer : null;
     final stages = rack.chain.stages;
     final focused = rack.focused;
-    return CustomScrollView(
-      key: const PageStorageKey('rack-chain'),
-      // Chains are short: building every tile lets a stage that opens
-      // off screen be found and scrolled to.
-      scrollCacheExtent: const ScrollCacheExtent.pixels(4000),
-      slivers: [
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(0, Tokens.s8, end, 0),
-          sliver: SliverList.list(
-            children: [
-              if (quick) ...[
-                QuickEditors(rack: rack, onOpen: _openFilter),
-                const SizedBox(height: Tokens.s16),
-              ],
-              const RackNode(label: 'Input', detail: 'Decoded audio'),
-            ],
-          ),
-        ),
-        SliverPadding(
-          padding: EdgeInsets.only(right: end),
-          sliver: stages.isEmpty
-              ? SliverToBoxAdapter(child: EmptyRack(onAdd: _add))
-              : SliverReorderableList(
-                  itemCount: stages.length,
-                  onReorderItem: rack.move,
-                  proxyDecorator: reorderProxy(
-                    shape: Tokens.shape(Tokens.rMd),
-                    inset: const EdgeInsets.symmetric(vertical: Tokens.s4),
-                  ),
-                  itemBuilder: (context, i) {
-                    final id = stages[i].id;
-                    return StageTile(
-                      key: _tiles.putIfAbsent(id, GlobalKey.new),
-                      rack: rack,
-                      id: id,
-                      index: i,
-                      inline: inline,
-                      selected: !inline && focused == id,
-                      onTap: () => _tap(id),
-                      onAction: (a) => _action(id, a),
-                    );
-                  },
-                ),
-        ),
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(0, 0, end, PageEnd.of(context)),
-          sliver: SliverList.list(
-            children: [
-              RackNode(
-                label: 'Output',
-                detail: 'Then volume and the device',
-                padding: below == null
-                    ? const EdgeInsets.only(top: Tokens.s4)
-                    : const EdgeInsets.symmetric(vertical: Tokens.s4),
+    // Read where the chain goes: the scroll bar's room, past the end.
+    return Builder(
+      builder: (context) {
+        final right = end + ScrollRoom.of(context);
+        return CustomScrollView(
+          key: const PageStorageKey('rack-chain'),
+          // Chains are short: building every tile lets a stage that opens
+          // off screen be found and scrolled to.
+          scrollCacheExtent: const ScrollCacheExtent.pixels(4000),
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(0, Tokens.s8, right, 0),
+              sliver: SliverList.list(
+                children: [
+                  if (quick) ...[
+                    QuickEditors(rack: rack, onOpen: _openFilter),
+                    const SizedBox(height: Tokens.s16),
+                  ],
+                  const RackNode(label: 'Input', detail: 'Decoded audio'),
+                ],
               ),
-              if (below != null) ...[
-                const SizedBox(height: Tokens.s24),
-                const SectionHeader('Loudness'),
-                // Keyed, so the panel keeps its state across the column
-                // threshold.
-                KeyedSubtree(key: _footerKey, child: below),
-              ],
-            ],
-          ),
-        ),
-      ],
+            ),
+            SliverPadding(
+              padding: EdgeInsets.only(right: right),
+              sliver: stages.isEmpty
+                  ? SliverToBoxAdapter(child: EmptyRack(onAdd: _add))
+                  : SliverReorderableList(
+                      itemCount: stages.length,
+                      onReorderItem: rack.move,
+                      proxyDecorator: reorderProxy(
+                        shape: Tokens.shape(Tokens.rMd),
+                        inset: const EdgeInsets.symmetric(vertical: Tokens.s4),
+                      ),
+                      itemBuilder: (context, i) {
+                        final id = stages[i].id;
+                        return StageTile(
+                          key: _tiles.putIfAbsent(id, GlobalKey.new),
+                          rack: rack,
+                          id: id,
+                          index: i,
+                          inline: inline,
+                          selected: !inline && focused == id,
+                          onTap: () => _tap(id),
+                          onAction: (a) => _action(id, a),
+                        );
+                      },
+                    ),
+            ),
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(0, 0, right, PageEnd.of(context)),
+              sliver: SliverList.list(
+                children: [
+                  RackNode(
+                    label: 'Output',
+                    detail: 'Then volume and the device',
+                    padding: below == null
+                        ? const EdgeInsets.only(top: Tokens.s4)
+                        : const EdgeInsets.symmetric(vertical: Tokens.s4),
+                  ),
+                  if (below != null) ...[
+                    const SizedBox(height: Tokens.s24),
+                    const SectionHeader('Loudness'),
+                    // Keyed, so the panel keeps its state across the column
+                    // threshold.
+                    KeyedSubtree(key: _footerKey, child: below),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -636,7 +653,10 @@ class _SignalChainViewState extends State<SignalChainView> {
             final Widget content;
             switch (mode) {
               case _ when addingOver:
-                content = _catalog(PageEnd.padding(context, top: Tokens.s8));
+                content = Builder(
+                  builder: (context) =>
+                      _catalog(PageEnd.padding(context, top: Tokens.s8)),
+                );
               case RackMode.inline:
                 content = _chain(inline: true, quick: true);
               case RackMode.detail:
@@ -646,14 +666,16 @@ class _SignalChainViewState extends State<SignalChainView> {
                   list: _chain(inline: false, quick: true),
                   detail: focus == null
                       ? null
-                      : StageDetail(
-                          key: ValueKey('detail-$focus'),
-                          rack: rack,
-                          id: focus,
-                          showHeader: false,
-                          padding: PageEnd.padding(context, top: Tokens.s4),
-                          onClose: rack.closeAll,
-                          onAction: (a) => _action(focus, a),
+                      : Builder(
+                          builder: (context) => StageDetail(
+                            key: ValueKey('detail-$focus'),
+                            rack: rack,
+                            id: focus,
+                            showHeader: false,
+                            padding: PageEnd.padding(context, top: Tokens.s4),
+                            onClose: rack.closeAll,
+                            onAction: (a) => _action(focus, a),
+                          ),
                         ),
                   onCloseDetail: rack.closeAll,
                 );
@@ -661,15 +683,17 @@ class _SignalChainViewState extends State<SignalChainView> {
                 content = Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.only(
-                        top: Tokens.s8,
-                        bottom: Tokens.s12,
-                      ),
-                      child: QuickEditors(
-                        rack: rack,
-                        onOpen: _openFilter,
-                        singleRow: true,
+                    ScrollRoom.fixed(
+                      child: Padding(
+                        padding: const EdgeInsets.only(
+                          top: Tokens.s8,
+                          bottom: Tokens.s12,
+                        ),
+                        child: QuickEditors(
+                          rack: rack,
+                          onOpen: _openFilter,
+                          singleRow: true,
+                        ),
                       ),
                     ),
                     Expanded(
@@ -692,34 +716,40 @@ class _SignalChainViewState extends State<SignalChainView> {
                           // An editor past ~880 px stretched its sliders
                           // and flattened its curve (6:1 at 2560).
                           detail: adding
-                              ? _catalog(
-                                  EdgeInsets.fromLTRB(
-                                    layout.gap,
-                                    Tokens.s8,
-                                    0,
-                                    PageEnd.of(context),
+                              ? Builder(
+                                  builder: (context) => _catalog(
+                                    EdgeInsets.fromLTRB(
+                                      layout.gap,
+                                      Tokens.s8,
+                                      ScrollRoom.of(context),
+                                      PageEnd.of(context),
+                                    ),
                                   ),
                                 )
                               : focus == null
                               ? null
-                              : Align(
-                                  alignment: AlignmentDirectional.topStart,
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: _editorMaxWidth,
-                                    ),
-                                    child: StageDetail(
-                                      key: ValueKey('detail-$focus'),
-                                      rack: rack,
-                                      id: focus,
-                                      padding: EdgeInsets.fromLTRB(
-                                        layout.gap,
-                                        Tokens.s8,
-                                        0,
-                                        PageEnd.of(context),
+                              : Builder(
+                                  builder: (context) => Align(
+                                    alignment: AlignmentDirectional.topStart,
+                                    child: ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxWidth:
+                                            _editorMaxWidth +
+                                            ScrollRoom.of(context),
                                       ),
-                                      onClose: rack.closeAll,
-                                      onAction: (a) => _action(focus, a),
+                                      child: StageDetail(
+                                        key: ValueKey('detail-$focus'),
+                                        rack: rack,
+                                        id: focus,
+                                        padding: EdgeInsets.fromLTRB(
+                                          layout.gap,
+                                          Tokens.s8,
+                                          ScrollRoom.of(context),
+                                          PageEnd.of(context),
+                                        ),
+                                        onClose: rack.closeAll,
+                                        onAction: (a) => _action(focus, a),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -851,9 +881,11 @@ class _SignalChainViewState extends State<SignalChainView> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (rack.error != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: Tokens.s8),
-                            child: RackErrorBanner(rack: rack),
+                          ScrollRoom.fixed(
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: Tokens.s8),
+                              child: RackErrorBanner(rack: rack),
+                            ),
                           ),
                         Expanded(child: content),
                       ],

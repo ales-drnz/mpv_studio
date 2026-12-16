@@ -8,6 +8,7 @@ import '../../../generated/filter_catalog.dart';
 import '../../../ui/glyphs.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/focus_ring.dart';
+import '../../../ui/widgets/meta_line.dart';
 import '../filter_blurbs.dart';
 import '../impulse_stages.dart';
 import '../rack_catalog.dart';
@@ -209,8 +210,12 @@ class StageBrowser extends StatelessWidget {
     builder: (context, _) {
       final results = model.results;
       final focused = model.focused;
+      // The box's right 10 is the results list's, which keeps the
+      // scroll bar's gutter; the rest keeps the 10.
+      Widget right(Widget child) =>
+          Padding(padding: const EdgeInsets.only(right: 10), child: child);
       return Container(
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.fromLTRB(10, 10, 0, 10),
         decoration: ShapeDecoration(
           color: Tokens.inset,
           shape: Tokens.shape(Tokens.rMd),
@@ -218,22 +223,25 @@ class StageBrowser extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _field(context, results.length, focused),
+            right(_field(context, results.length, focused)),
             const SizedBox(height: 7),
-            _chips(),
+            right(_chips()),
             const SizedBox(height: 7),
-            _section('Results'),
+            right(_section('Results')),
             const SizedBox(height: 3),
             Expanded(
               child: results.isEmpty
                   ? Padding(
-                      padding: const EdgeInsets.all(8),
+                      padding: const EdgeInsets.fromLTRB(8, 8, 18, 8),
                       child: Text('No stage matches.', style: fxCap()),
                     )
                   : ListView.separated(
-                      padding: EdgeInsets.zero,
+                      padding: const EdgeInsets.only(
+                        right: Tokens.scrollGutter,
+                      ),
                       itemCount: results.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 2),
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(height: Tokens.s4),
                       itemBuilder: (context, i) => _Result(
                         d: results[i],
                         query: model.q,
@@ -245,29 +253,31 @@ class StageBrowser extends StatelessWidget {
             ),
             if (recentStages.value.isNotEmpty) ...[
               const SizedBox(height: 7),
-              _section('Recent'),
+              right(_section('Recent')),
               const SizedBox(height: 5),
-              _recent(),
+              right(_recent()),
             ],
             const SizedBox(height: 7),
-            _section(
-              'Featured',
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 10,
-                children: [
-                  if (onImpulse case final add?)
-                    for (final k in kImpulseKinds)
-                      _TextButton(
-                        label: '${k.title}…',
-                        onTap: () => add(k.kind),
-                      ),
-                  _TextButton(label: 'Raw lavfi…', onTap: onRaw),
-                ],
+            right(
+              _section(
+                'Featured',
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 10,
+                  children: [
+                    if (onImpulse case final add?)
+                      for (final k in kImpulseKinds)
+                        _TextButton(
+                          label: '${k.title}…',
+                          onTap: () => add(k.kind),
+                        ),
+                    _TextButton(label: 'Raw lavfi…', onTap: onRaw),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 5),
-            _featured(),
+            right(_featured()),
           ],
         ),
       );
@@ -913,8 +923,8 @@ class StagePreview extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 2),
-                      Text(
-                        '${d.wire} · ${categoryTitle(d)}',
+                      MetaLine(
+                        [d.wire, categoryTitle(d)],
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Tokens.numeric.copyWith(
@@ -1363,7 +1373,7 @@ class _PhoneResult extends StatelessWidget {
 
   /// What [d] does, and where it comes from.
   static String _line(FilterDescriptor d) {
-    if (_isFeatured(d)) return '${blurbOf(d)} · Featured';
+    if (_isFeatured(d)) return '${blurbOf(d)}${metaSeparator}Featured';
     final twin = kFeaturedCatalog.any((f) => f.filter == d.filter);
     return twin ? 'Same filter, all parameters' : blurbOf(d);
   }
@@ -1397,7 +1407,7 @@ class _PhoneResult extends StatelessWidget {
     return Semantics(
       button: true,
       selected: focused,
-      label: 'Add ${d.title}: ${_line(d)}',
+      label: 'Add ${d.title}: ${metaSpoken(_line(d))}',
       excludeSemantics: true,
       onTap: onTap,
       child: FocusRing(
@@ -1439,7 +1449,7 @@ class _PhoneResult extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        Text(
+                        MetaLine.text(
                           _line(d),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

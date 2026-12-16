@@ -25,6 +25,8 @@ import 'package:mpv_studio/ui/layout/layout.dart';
 import '../board/board_signal.dart';
 import '../support/fake_engine.dart';
 import '../support/layout_harness.dart';
+import '../support/finders.dart';
+import 'package:mpv_studio/ui/widgets/meta_line.dart';
 
 /// The Effects page of the design board, on a desktop: the inspector of
 /// the stage picked, values typed in place, A and B, the chain saved
@@ -95,17 +97,17 @@ void main() {
 
   testWidgets('the first stage shows; a tile picks another', (tester) async {
     await pump(tester);
-    expect(find.text('lavfi-bass · low shelf · 01 / 03'), findsOneWidget);
+    expect(findMeta(['lavfi-bass', 'low shelf', '01 / 03']), findsOneWidget);
     await tester.tap(find.text('Treble'));
     await tester.pump();
-    expect(find.text('lavfi-treble · high shelf · 03 / 03'), findsOneWidget);
+    expect(findMeta(['lavfi-treble', 'high shelf', '03 / 03']), findsOneWidget);
   });
 
   testWidgets('a value typed in place sets the stage', (tester) async {
     await pump(tester);
     await type(tester, 'Frequency', '150');
     expect((rack.chain.effects.first as BassEffect).frequency, 150);
-    expect(find.text('+4.5 dB · 150 Hz'), findsOneWidget);
+    expect(findMeta(['+4.5 dB', '150 Hz']), findsOneWidget);
   });
 
   testWidgets('B keeps a second setting; A brings the first back', (
@@ -261,7 +263,14 @@ void main() {
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
-    expect(find.textContaining(RegExp(r'^−3\.\d GR · 4:1$')), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is MetaLine &&
+            RegExp(r'^−3\.\d GR, 4:1$').hasMatch(w.parts.join(', ')),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('the compressor shows decibels and takes them typed', (

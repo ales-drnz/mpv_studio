@@ -4,6 +4,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/controls.dart';
+import '../../../ui/widgets/meta_line.dart';
 import '../../../ui/widgets/studio_chip.dart';
 import '../impulse_stages.dart';
 
@@ -80,7 +81,7 @@ String irFacts(ImpulseResponse ir) {
     length,
     if (latency != null && latency > 0)
       'latency ${(latency * 1000 / ir.sampleRate).toStringAsFixed(1)} ms',
-  ].join(' · ');
+  ].join(metaSeparator);
 }
 
 class _Section extends StatelessWidget {
@@ -98,7 +99,13 @@ class _Section extends StatelessWidget {
       children: [
         Text(title, style: Tokens.label),
         Wrap(spacing: Tokens.s8, runSpacing: Tokens.s8, children: children),
-        if (note != null) Text(note!, style: Tokens.caption),
+        if (note != null)
+          MetaLine.text(
+            note!,
+            style: Tokens.caption,
+            maxLines: null,
+            overflow: TextOverflow.clip,
+          ),
       ],
     ),
   );
@@ -134,7 +141,7 @@ class ConvolutionEditor extends StatelessWidget {
       children: [
         _Section(
           'Response',
-          note: '${irName(effect.ir)} · ${irFacts(effect.ir)}',
+          note: '${irName(effect.ir)}$metaSeparator${irFacts(effect.ir)}',
           children: [
             for (final b in kBundledIrs)
               StudioChip(
@@ -279,7 +286,7 @@ class HeadphoneEditor extends StatelessWidget {
           'Head',
           note: bundled
               ? 'A spherical head, made from formulas'
-              : '${irName(effect.hrirs.first)} · '
+              : '${irName(effect.hrirs.first)}$metaSeparator'
                     '${irFacts(effect.hrirs.first)}',
           children: [
             StudioChip(label: 'Built-in', selected: bundled, onTap: _builtIn),

@@ -8,7 +8,7 @@ import 'graphic_height.dart';
 
 /// A before and after sketch of the crystalizer. A representative waveform
 /// is drawn faintly (the input) under the same waveform run through the
-/// crystalizer's sample-difference law, `y[n] = x[n] + i·(x[n]−x[n−1])`,
+/// crystalizer's sample-difference law, `y[n] = x[n] + i * (x[n] − x[n−1])`,
 /// drawn in the accent. Positive intensity sharpens transients (the accent
 /// trace grows spikier than the input); negative intensity smooths them.
 /// It's an illustration of the control's behaviour, not a live capture.

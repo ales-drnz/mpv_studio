@@ -11,6 +11,7 @@ import '../../../ui/glyphs.dart';
 import '../../../ui/layout/adaptive_menu.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/undo.dart';
+import '../../../ui/widgets/meta_line.dart';
 import '../../../ui/widgets/studio_popover.dart';
 import '../../../util/media_labels.dart' show driverLabel;
 import '../../../generated/filter_catalog.dart';
@@ -54,7 +55,7 @@ class BoardSignal {
 }
 
 /// The rack's ports for [s]: the source as the Input chip writes it
-/// ("FLAC 44.1k/16", "2 ch · float"), the output after the volume
+/// ("FLAC 44.1k/16", "2 ch" and "float"), the output after the volume
 /// ("→ volume → PipeWire 48k") and the rate the filters run at.
 RackPorts rackPortsOf(PlayerState s) {
   String k(int hz) {
@@ -82,7 +83,7 @@ RackPorts rackPortsOf(PlayerState s) {
   final detail = [
     if (src.channelCount case final n? when n > 0) '$n ch',
     if (float) 'float',
-  ].join(' · ');
+  ].join(metaSeparator);
   final ao = s.output.currentAo;
   final outRate = s.output.audioOutParams.sampleRate ?? 0;
   return RackPorts(
@@ -323,8 +324,8 @@ class _EffectsBoardState extends State<EffectsBoard> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           _say(
-            'Browsing ${StageBrowserModel.total} stages'
-            ' · / search · Esc close',
+            'Browsing ${StageBrowserModel.total} stages: '
+            '/ to search, Esc to close',
           );
         }
       });
@@ -802,7 +803,8 @@ class _EffectsBoardState extends State<EffectsBoard> {
         final library = widget.chains;
         final toolbar = EffectsToolbar(
           count:
-              '${shown.length} ${shown.length == 1 ? 'stage' : 'stages'} · $on on',
+              '${shown.length} ${shown.length == 1 ? 'stage' : 'stages'}'
+              '$metaSeparator$on on',
           name: _name ?? 'Untitled chain',
           dirty: dirty || (_name == null && stages.isNotEmpty),
           onPrevious: _saved.isEmpty ? null : () => _step(-1),
@@ -1093,13 +1095,17 @@ class _EffectsBoardState extends State<EffectsBoard> {
           ),
           if (_meters)
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              // The right 12 is the scroll view's, for its bar.
+              padding: const EdgeInsets.fromLTRB(12, 0, 0, 8),
               // At most half the page: the rack stays under it.
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   maxHeight: MediaQuery.sizeOf(context).height / 2,
                 ),
-                child: SingleChildScrollView(child: bridge()),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(right: Tokens.scrollGutter),
+                  child: bridge(),
+                ),
               ),
             ),
           Expanded(
@@ -1222,9 +1228,11 @@ class _EffectsBoardState extends State<EffectsBoard> {
                           ),
                         ),
                       ),
-                      Text(
-                        '${n(i + 1)} / ${n(shown.length)} · '
-                        '${d?.wire ?? e.filterName}',
+                      MetaLine(
+                        [
+                          '${n(i + 1)} / ${n(shown.length)}',
+                          d?.wire ?? e.filterName,
+                        ],
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Tokens.numeric.copyWith(
@@ -1444,7 +1452,7 @@ class _NamingFieldState extends State<_NamingField> {
     } else {
       check = _row([
         GlyphIcon(Glyphs.check, size: 14, color: Tokens.green),
-        Text('Name is free · $n saved ${n == 1 ? 'chain' : 'chains'}'),
+        Text('Name is free, $n saved ${n == 1 ? 'chain' : 'chains'}'),
       ], color: Tokens.green);
     }
     return Container(

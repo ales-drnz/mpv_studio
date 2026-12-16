@@ -9,6 +9,7 @@ import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/button_group.dart';
 import '../../../ui/widgets/focus_ring.dart';
+import '../../../ui/widgets/meta_line.dart';
 import '../rack_catalog.dart';
 import '../widgets/featured_editors.dart';
 import '../widgets/impulse_editors.dart';
@@ -171,13 +172,15 @@ class _StageInspectorState extends State<StageInspector> {
     if (widget.phone) return _phonePage(main, rest);
     final impulse = _impulse();
     if (impulse != null) {
+      // The card's right 16 is the scroll view's, where its bar runs.
       return Container(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        padding: const EdgeInsets.fromLTRB(16, 12, 0, 16),
         decoration: ShapeDecoration(
           color: Tokens.surface,
           shape: Tokens.shape(Tokens.rMd),
         ),
         child: SingleChildScrollView(
+          padding: const EdgeInsets.only(right: 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [_header(), const SizedBox(height: 10), impulse],
@@ -186,8 +189,11 @@ class _StageInspectorState extends State<StageInspector> {
       );
     }
     final display = _display();
+    // The card's right 16 is the scroll view's, where its bar runs; the
+    // layouts that do not scroll keep it.
+    const right = EdgeInsets.only(right: 16);
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      padding: const EdgeInsets.fromLTRB(16, 12, 0, 16),
       decoration: ShapeDecoration(
         color: Tokens.surface,
         shape: Tokens.shape(Tokens.rMd),
@@ -210,26 +216,30 @@ class _StageInspectorState extends State<StageInspector> {
           // A stage with nothing to set or draw (earwax): a note in the
           // middle of the panel, not a bare header over a blank.
           if (display == null && main.isEmpty && rest.isEmpty) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                head,
-                Expanded(
-                  child: Center(
-                    child: Text(
-                      _nothingToSet,
-                      textAlign: TextAlign.center,
-                      style: Tokens.body.copyWith(color: Tokens.fgDim),
+            return Padding(
+              padding: right,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  head,
+                  Expanded(
+                    child: Center(
+                      child: Text(
+                        _nothingToSet,
+                        textAlign: TextAlign.center,
+                        style: Tokens.body.copyWith(color: Tokens.fgDim),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             );
           }
           // With "Advanced" open the page scrolls, the display a fixed
           // height; closed, the display takes what is left.
           if (_advanced || display == null) {
             return SingleChildScrollView(
+              padding: right,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -243,14 +253,17 @@ class _StageInspectorState extends State<StageInspector> {
               ),
             );
           }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              head,
-              const SizedBox(height: 10),
-              Expanded(child: display),
-              ...below,
-            ],
+          return Padding(
+            padding: right,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                head,
+                const SizedBox(height: 10),
+                Expanded(child: display),
+                ...below,
+              ],
+            ),
           );
         },
       ),
@@ -495,7 +508,7 @@ class _StageInspectorState extends State<StageInspector> {
       if (kind.isNotEmpty && _isTone) kind,
       '${widget.index.toString().padLeft(2, '0')} / '
           '${widget.count.toString().padLeft(2, '0')}',
-    ].join(' · ');
+    ];
     final presets = stagePresetsOf(e);
     final on = e.enabled;
     return SizedBox(
@@ -528,7 +541,7 @@ class _StageInspectorState extends State<StageInspector> {
                   ),
                 ),
                 const SizedBox(height: 2),
-                Text(
+                MetaLine(
                   sub,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -959,10 +972,8 @@ class _StageInspectorState extends State<StageInspector> {
                   ),
                   Text('Advanced', style: fxLabel(Tokens.fg)),
                   Expanded(
-                    child: Text(
-                      rest
-                          .map((p) => paramLabel(p.name).toLowerCase())
-                          .join(' · '),
+                    child: MetaLine(
+                      [for (final p in rest) paramLabel(p.name).toLowerCase()],
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: fxCap(),
@@ -1228,7 +1239,7 @@ class _ParamCell extends StatelessWidget {
           // The keys' hint, where there are keys.
           if (editing && !context.layout.isTouch)
             monoText(
-              '↵ apply · Esc cancel',
+              '↵ apply${metaSeparator}Esc cancel',
               style: Tokens.numeric.copyWith(
                 fontSize: 10.5,
                 color: Tokens.fgFaint,

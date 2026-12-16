@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart' show SpectrumSettings;
 
 import '../../../ui/tokens.dart';
+import '../../../ui/widgets/meta_line.dart' show MetaRule;
 
 /// The frequency axis of the board's graphs: 20 Hz to 20 kHz, log.
 const double _fMin = 20, _fMax = 20000;
@@ -345,14 +346,29 @@ class _EqPainter extends CustomPainter {
     );
     canvas.drawCircle(p, 7 + 1.25, Paint()..color = palette.surface);
     canvas.drawCircle(p, 7 - 1.25, Paint()..color = palette.accent);
-    final label =
-        '${hz >= 1000 ? '${(hz / 1000).toStringAsFixed(hz >= 10000 ? 0 : 1)} kHz' : '${hz.round()} Hz'}'
-        ' · ${db > 0
+    final freq = hz >= 1000
+        ? '${(hz / 1000).toStringAsFixed(hz >= 10000 ? 0 : 1)} kHz'
+        : '${hz.round()} Hz';
+    final gain =
+        '${db > 0
             ? '+'
             : db < 0
             ? '−'
             : ''}${db.abs().toStringAsFixed(1)} dB';
-    final lw = 9 + 6.6 * label.length;
+    // The two read apart, a hairline between, as a MetaLine sets them.
+    double width(String s) {
+      final tp = TextPainter(
+        text: TextSpan(text: s, style: Tokens.numeric.copyWith(fontSize: 11)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final w = tp.width;
+      tp.dispose();
+      return w;
+    }
+
+    final freqW = width(freq);
+    const gap = MetaRule.space;
+    final lw = 9 + freqW + width(gain) + 2 * gap + 1;
     final lx = math.min(p.dx + 18, geo.right - lw - 4);
     final r = RRect.fromRectAndRadius(
       Rect.fromLTWH(lx, p.dy - 30, lw, 22),
@@ -367,8 +383,22 @@ class _EqPainter extends CustomPainter {
     );
     _text(
       canvas,
-      label,
-      Offset(lx + lw / 2, p.dy - 15),
+      freq,
+      Offset(lx + 4.5, p.dy - 15),
+      align: TextAlign.left,
+      size: 11,
+      color: palette.fg,
+    );
+    final rx = lx + 4.5 + freqW + gap;
+    canvas.drawRect(
+      Rect.fromLTWH(rx, p.dy - 19 - 4, 1, 8),
+      Paint()..color = palette.fg.withValues(alpha: 0.35),
+    );
+    _text(
+      canvas,
+      gain,
+      Offset(rx + 1 + gap, p.dy - 15),
+      align: TextAlign.left,
       size: 11,
       color: palette.fg,
     );

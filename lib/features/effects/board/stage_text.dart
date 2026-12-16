@@ -6,6 +6,7 @@ import '../../../audio/biquad.dart';
 import '../../../audio/pcm_analysis.dart';
 import '../../../generated/filter_catalog.dart';
 import '../../../ui/glyphs.dart';
+import '../../../ui/widgets/meta_line.dart' show metaSeparator;
 import '../impulse_stages.dart';
 import '../rack_catalog.dart';
 import '../runtime_params.dart';
@@ -66,27 +67,28 @@ double? gainReduction(StageLevels? l, {double makeupDb = 0}) {
 double makeupDb(AcompressorEffect c) => _toDb(c.makeup);
 
 /// A stage's line under its title: its values, live where they move
-/// (the compressor's gain reduction).
+/// (the compressor's gain reduction), parts joined with [metaSeparator].
 String stageLine(AudioEffect e, {StageLevels? levels}) {
-  final off = e.enabled ? '' : 'Off · ';
+  const s = metaSeparator;
+  final off = e.enabled ? '' : 'Off$s';
   switch (e) {
     case BassEffect b:
-      return '$off${signed(b.gain, 1)} dB · ${hz(b.frequency)}';
+      return '$off${signed(b.gain, 1)} dB$s${hz(b.frequency)}';
     case TrebleEffect t:
-      return '$off${signed(t.gain, 1)} dB · ${hz(t.frequency)}';
+      return '$off${signed(t.gain, 1)} dB$s${hz(t.frequency)}';
     case AcompressorEffect c:
       final ratio = '${_trim(c.ratio)}:1';
       final gr = e.enabled
           ? gainReduction(levels, makeupDb: makeupDb(c))
           : null;
-      if (gr != null) return '${signed(gr, 1, plus: false)} GR · $ratio';
-      return '$off$ratio · ${signed(amplitudeToDb(c.threshold), 1)} dB';
+      if (gr != null) return '${signed(gr, 1, plus: false)} GR$s$ratio';
+      return '$off$ratio$s${signed(amplitudeToDb(c.threshold), 1)} dB';
     case CrossfeedEffect x:
       return '$off${x.strength.toStringAsFixed(2)}';
     case RawAudioEffect r:
       return r.entry.isEmpty ? 'Empty entry' : r.entry;
     case ConvolutionEffect c:
-      return '$off${irName(c.ir)} · ${(c.mix * 100).round()}% wet';
+      return '$off${irName(c.ir)}$s${(c.mix * 100).round()}% wet';
     case HeadphoneEffect h:
       return '$off${headphoneSummary(h)}';
     default:
@@ -96,7 +98,7 @@ String stageLine(AudioEffect e, {StageLevels? levels}) {
           if (p is DoubleParam || p is IntParam) paramValue(p, e),
       ].take(2).toList();
       if (shown.isEmpty) return '$off${stageSubtitle(e)}';
-      return '$off${shown.join(' · ')}';
+      return '$off${shown.join(s)}';
   }
 }
 

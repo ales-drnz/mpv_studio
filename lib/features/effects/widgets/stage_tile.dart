@@ -5,6 +5,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/focus_ring.dart';
+import '../../../ui/widgets/meta_line.dart';
 import '../../../ui/widgets/round_icon_button.dart';
 import '../rack_catalog.dart';
 import '../rack_controller.dart';
@@ -125,7 +126,7 @@ class StageTile extends StatelessWidget {
                     if (e is RawAudioEffect) _Tag('Raw', selected: selected),
                   ],
                 ),
-                Text(
+                MetaLine.text(
                   stageSubtitle(e),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

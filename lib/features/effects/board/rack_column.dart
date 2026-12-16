@@ -6,6 +6,7 @@ import '../../../ui/glyphs.dart';
 import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/focus_ring.dart';
+import '../../../ui/widgets/meta_line.dart';
 import '../../../generated/filter_catalog.dart';
 import '../rack_catalog.dart';
 import '../rack_chain.dart';
@@ -16,7 +17,7 @@ import 'stage_levels.dart';
 import 'stage_text.dart';
 
 /// What comes into the chain and where it goes: "FLAC 96k/24" with
-/// "2 ch · float", and "→ volume → PipeWire 48k".
+/// "2 ch" and "float" set apart, and "→ volume → PipeWire 48k".
 /// The browser docked in the rack: the slot it adds at, the stage before
 /// it, the place shown on the ghost (from 1), the browser itself.
 typedef RackBrowse = ({
@@ -181,9 +182,12 @@ class _RackColumnState extends State<RackColumn> {
     final response = chainResponse([for (final s in stages) s.effect]);
     final (peakHz, peakDb) = chainPeak(response);
     final rate = widget.ports.rate;
+    // The card's right 12 goes inside: the chain's scroll bar runs in it,
+    // the rest keeps off it.
+    const right = EdgeInsets.only(right: 12);
     return Container(
       width: 320,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
       decoration: ShapeDecoration(
         color: Tokens.surface,
         shape: Tokens.shape(Tokens.rMd),
@@ -191,34 +195,38 @@ class _RackColumnState extends State<RackColumn> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            height: 28,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Row(
-                children: [
-                  Semantics(
-                    header: true,
-                    child: Text('Signal chain', style: fxLabel(Tokens.fg)),
-                  ),
-                  const Spacer(),
-                  Builder(
-                    builder: (context) => FxIconButton(
-                      glyph: Glyphs.moreH,
-                      tooltip: 'Chain actions',
-                      size: 28,
-                      iconSize: 18,
-                      color: Tokens.fgDim,
-                      onTap: () => widget.onRackMenu(_centre(context)),
+          Padding(
+            padding: right,
+            child: SizedBox(
+              height: 28,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Row(
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text('Signal chain', style: fxLabel(Tokens.fg)),
                     ),
-                  ),
-                ],
+                    const Spacer(),
+                    Builder(
+                      builder: (context) => FxIconButton(
+                        glyph: Glyphs.moreH,
+                        tooltip: 'Chain actions',
+                        size: 28,
+                        iconSize: 18,
+                        color: Tokens.fgDim,
+                        onTap: () => widget.onRackMenu(_centre(context)),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
           const SizedBox(height: 6),
           Expanded(
             child: SingleChildScrollView(
+              padding: right,
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
@@ -245,42 +253,45 @@ class _RackColumnState extends State<RackColumn> {
               ),
             ),
           ),
-          Container(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
-            decoration: ShapeDecoration(
-              color: Tokens.palette.isDark ? Tokens.surface2 : Tokens.bg,
-              shape: Tokens.shape(Tokens.rSm),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  height: 20,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 2),
-                    child: Row(
-                      children: [
-                        Text('Chain response', style: fxLabel(Tokens.fg)),
-                        const Spacer(),
-                        Text(
-                          peakDb.abs() < 0.05
-                              ? 'flat'
-                              : 'net ${signed(peakDb, 1)} dB @ ${hz(peakHz)}',
-                          style: fxCap(mono: true),
-                        ),
-                      ],
+          Padding(
+            padding: right,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+              decoration: ShapeDecoration(
+                color: Tokens.palette.isDark ? Tokens.surface2 : Tokens.bg,
+                shape: Tokens.shape(Tokens.rSm),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    height: 20,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 0, 4, 2),
+                      child: Row(
+                        children: [
+                          Text('Chain response', style: fxLabel(Tokens.fg)),
+                          const Spacer(),
+                          Text(
+                            peakDb.abs() < 0.05
+                                ? 'flat'
+                                : 'net ${signed(peakDb, 1)} dB @ ${hz(peakHz)}',
+                            style: fxCap(mono: true),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                SizedBox(
-                  height: 104,
-                  child: BoardEqGraph(response: response, compact: true),
-                ),
-              ],
+                  SizedBox(
+                    height: 104,
+                    child: BoardEqGraph(response: response, compact: true),
+                  ),
+                ],
+              ),
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
+            padding: const EdgeInsets.fromLTRB(4, 8, 16, 10),
             child: Row(
               children: [
                 const Spacer(),
@@ -289,7 +300,10 @@ class _RackColumnState extends State<RackColumn> {
               ],
             ),
           ),
-          _AddField(onTap: widget.onAdd),
+          Padding(
+            padding: right,
+            child: _AddField(onTap: widget.onAdd),
+          ),
         ],
       ),
     );
@@ -657,7 +671,8 @@ class _Port extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
-    label: '$label: $chip${trailing == null ? '' : ', $trailing'}',
+    label:
+        '$label: $chip${trailing == null ? '' : ', ${metaSpoken(trailing!)}'}',
     excludeSemantics: true,
     child: SizedBox(
       height: 34,
@@ -690,9 +705,9 @@ class _Port extends StatelessWidget {
                   else ...[
                     FxTag(chip, mono: true),
                     Expanded(
-                      child: Text(
+                      child: MetaLine.text(
                         trailing!,
-                        maxLines: 1,
+                        overflow: TextOverflow.clip,
                         textAlign: TextAlign.right,
                         style: fxCap(mono: true),
                       ),
@@ -790,7 +805,7 @@ class _StageTileState extends State<_StageTile> {
                 ),
               ),
               levels == null
-                  ? Text(
+                  ? MetaLine.text(
                       stageLine(e),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -802,7 +817,7 @@ class _StageTileState extends State<_StageTile> {
                     )
                   : ListenableBuilder(
                       listenable: levels,
-                      builder: (context, _) => Text(
+                      builder: (context, _) => MetaLine.text(
                         stageLine(e, levels: levels),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -874,7 +889,7 @@ class _StageTileState extends State<_StageTile> {
                   selected: widget.selected,
                   label:
                       'Stage ${widget.index} of ${widget.of}: $title, '
-                      '${stageLine(e, levels: levels)}',
+                      '${metaSpoken(stageLine(e, levels: levels))}',
                   onTap: widget.onTap,
                   child: FocusRing(
                     shape: shape,
@@ -1387,10 +1402,8 @@ class _Ghost extends StatelessWidget {
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            Text(
-                              after == null
-                                  ? 'at $at'
-                                  : 'at $at · after $after',
+                            MetaLine(
+                              ['at $at', if (after != null) 'after $after'],
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: Tokens.numeric.copyWith(
@@ -1462,8 +1475,8 @@ class _MoreBelow extends StatelessWidget {
                   ),
                 ),
                 Expanded(
-                  child: Text(
-                    names.join(' · '),
+                  child: MetaLine(
+                    names,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.right,
