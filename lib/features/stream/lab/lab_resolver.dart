@@ -266,7 +266,7 @@ class _LogRow extends StatelessWidget {
                       style: labMono.copyWith(color: Tokens.fgFaint),
                     ),
                     Text(
-                      '${e.isRetry ? 'retry · ' : ''}$shown',
+                      '${e.isRetry ? 'retry: ' : ''}$shown',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: labMono.copyWith(color: Tokens.fg),

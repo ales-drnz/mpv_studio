@@ -8,6 +8,7 @@ import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
 import '../../../ui/glyphs.dart';
 import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
+import '../widgets/stream_row.dart';
 import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/studio_snack.dart';
 import '../../../util/duration_format.dart';
@@ -26,6 +27,7 @@ import 'server_playback.dart';
 import 'server_state.dart';
 import 'stream_options.dart';
 import 'track_rows.dart';
+import '../../../ui/widgets/meta_line.dart';
 
 /// The views of a signed-in library, as the sources column lists them.
 enum BoardView {
@@ -151,7 +153,12 @@ class _ServerBoardState extends State<ServerBoard> {
       widget.onSessionExpired();
       return;
     }
-    showStudioSnack(context, describeFailure(kind, error), replace: false);
+    showStudioSnack(
+      context,
+      describeFailure(kind, error),
+      replace: false,
+      tone: ToastTone.error,
+    );
   }
 
   // ---- paging ----
@@ -717,7 +724,8 @@ class _ServerBoardState extends State<ServerBoard> {
     );
   }
 
-  /// "398 of 412 · lossless" while a filter keeps some albums out.
+  /// "398 of 412" and "lossless", joined with [metaSeparator], while a
+  /// filter keeps some albums out.
   String? _summary() {
     final on = [
       if (_lossless) 'lossless',
@@ -729,8 +737,11 @@ class _ServerBoardState extends State<ServerBoard> {
     if (on.isEmpty) return null;
     final total = widget.state.counts?.albums;
     final kept = _formatFilter ? _kept?.length : _albumTotal;
-    if (kept == null) return on.join(' · ');
-    return [total == null ? '$kept' : '$kept of $total', ...on].join(' · ');
+    if (kept == null) return on.join(metaSeparator);
+    return [
+      total == null ? '$kept' : '$kept of $total',
+      ...on,
+    ].join(metaSeparator);
   }
 
   Widget _albumPane() {
@@ -817,10 +828,11 @@ class _ServerBoardState extends State<ServerBoard> {
       return PagingListener<int, ServerTrack>(
         controller: _songs,
         builder: (context, state, fetchNextPage) =>
-            PagedListView<int, ServerTrack>(
+            PagedListView<int, ServerTrack>.separated(
               state: state,
               fetchNextPage: fetchNextPage,
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              separatorBuilder: (_, _) => const SizedBox(height: StreamRow.gap),
               builderDelegate: PagedChildBuilderDelegate<ServerTrack>(
                 itemBuilder: (context, track, index) => ServerTrackRow(
                   track: track,
@@ -906,7 +918,7 @@ class _ServerBoardState extends State<ServerBoard> {
       subtitle: [
         if (p.trackCount case final n?) n == 1 ? '1 track' : '$n tracks',
         if (p.duration case final d?) formatDuration(d),
-      ].join(' · '),
+      ].join(metaSeparator),
       onOpen: () => setState(() => _openPlaylist = p),
     ),
   );
@@ -930,7 +942,8 @@ class _ServerBoardState extends State<ServerBoard> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
             children: [
-              for (final (i, t) in tracks.indexed)
+              for (final (i, t) in tracks.indexed) ...[
+                if (i > 0) const SizedBox(height: StreamRow.gap),
                 ServerTrackRow(
                   track: t,
                   kind: _server.kind,
@@ -939,6 +952,7 @@ class _ServerBoardState extends State<ServerBoard> {
                   onTap: () => _playback.playFrom(tracks, i),
                   onAction: (a) => _playback.run(context, a, [t]),
                 ),
+              ],
             ],
           );
         },
@@ -1302,7 +1316,7 @@ class _AlbumTileState extends State<AlbumTile> {
     final sub = [
       if (a.artist.isNotEmpty) a.artist,
       if (a.year != null && !phone) '${a.year}',
-    ].join(' · ');
+    ];
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -1311,7 +1325,7 @@ class _AlbumTileState extends State<AlbumTile> {
         child: Semantics(
           button: true,
           selected: widget.selected,
-          label: [a.title, sub, ?widget.format?.label].join(', '),
+          label: [a.title, ...sub, ?widget.format?.label].join(', '),
           onTap: widget.onOpen,
           child: GestureDetector(
             onTap: widget.onOpen,
@@ -1399,7 +1413,7 @@ class _AlbumTileState extends State<AlbumTile> {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                Text(
+                MetaLine(
                   sub,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1513,7 +1527,7 @@ class NamedTile extends StatelessWidget {
     width: AlbumTile.widthOf(context),
     child: Semantics(
       button: true,
-      label: subtitle.isEmpty ? title : '$title, $subtitle',
+      label: subtitle.isEmpty ? title : '$title, ${metaSpoken(subtitle)}',
       excludeSemantics: true,
       onTap: onOpen,
       child: InkWell(
@@ -1550,8 +1564,10 @@ class NamedTile extends StatelessWidget {
               ),
             ),
             if (subtitle.isNotEmpty)
-              Text(
+              MetaLine.text(
                 subtitle,
+                maxLines: null,
+                overflow: TextOverflow.clip,
                 style: Tokens.numeric.copyWith(
                   fontSize: 11,
                   color: Tokens.fgFaint,

@@ -18,6 +18,7 @@ import 'phone_library.dart';
 import 'server_board.dart';
 import 'server_library_tab.dart';
 import 'server_state.dart';
+import '../../../ui/widgets/meta_line.dart';
 
 /// Where the Library looks: one of the servers, the Samba share, or an
 /// address typed in.
@@ -221,9 +222,13 @@ class _LibraryBoardState extends State<LibraryBoard> {
     }
     return switch (_source) {
       // The share's browser inset as the URL page is, off the divider.
+      // The right side's room is the folder list's scroll bar's.
       LibrarySource.samba => Padding(
-        padding: EdgeInsets.fromLTRB(_side, 12, _side, 0),
-        child: CentredSignIn(child: widget.samba),
+        padding: EdgeInsets.fromLTRB(_side, 12, _side - _room, 0),
+        child: ScrollRoom(
+          right: _room,
+          child: CentredSignIn(child: widget.samba),
+        ),
       ),
       _ => SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(_side, _phone ? 20 : 0, _side, 24),
@@ -263,6 +268,10 @@ class _LibraryBoardState extends State<LibraryBoard> {
 
   /// The page's side margin.
   double get _side => _phone ? 16 : 24;
+
+  /// The part of the right margin a scrolling page keeps for its bar
+  /// (see ScrollRoom).
+  static const double _room = Tokens.scrollGutter;
 
   /// A phone's row of sources: the servers (a dot when one asks to sign
   /// in or is offline), the share, the address bar, Add.
@@ -355,13 +364,15 @@ class _LibraryBoardState extends State<LibraryBoard> {
         Container(
           width: 248,
           foregroundDecoration: const _RightLine(),
-          padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+          // The right side is the list's, 12 for the scroll bar's gutter.
+          padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
           child: ListenableBuilder(
             listenable: Listenable.merge(_states.values.toList()),
             builder: (context, _) => SingleChildScrollView(
+              padding: const EdgeInsets.only(right: Tokens.scrollGutter),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 2,
+                spacing: Tokens.s4,
                 children: [
                   _Head(onAdd: _addSource),
                   for (final s in [
@@ -392,7 +403,7 @@ class _LibraryBoardState extends State<LibraryBoard> {
                   SourceRow(
                     glyph: Glyphs.link,
                     title: 'Open URL…',
-                    place: 'http · hls',
+                    place: 'http${metaSeparator}hls',
                     open: _source == LibrarySource.url,
                     trailing: KeyCap(apple ? 'Cmd U' : 'Ctrl U'),
                     onTap: () => _open(LibrarySource.url),
@@ -564,7 +575,7 @@ class SourceRow extends StatelessWidget {
     return Semantics(
       button: true,
       selected: open,
-      label: '$title, $place',
+      label: '$title, ${metaSpoken(place)}',
       onTap: onTap,
       child: FocusRing(
         shape: shape,
@@ -604,7 +615,7 @@ class SourceRow extends StatelessWidget {
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            Text(
+                            MetaLine.text(
                               place,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,

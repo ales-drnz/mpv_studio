@@ -255,7 +255,8 @@ class _SambaTabState extends State<SambaTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _pathBar(),
+          // Off the folder list's scroll bar room (see ScrollRoom).
+          ScrollRoom.fixed(child: _pathBar()),
           Expanded(child: _folder()),
         ],
       ),
@@ -410,7 +411,7 @@ class _SambaTabState extends State<SambaTab> {
               padding: PageEnd.padding(context),
               itemCount: entries.length,
               // Rows 8 apart: a folder list reads as separate places.
-              separatorBuilder: (_, _) => const SizedBox(height: Tokens.s8),
+              separatorBuilder: (_, _) => const SizedBox(height: StreamRow.gap),
               itemBuilder: (context, i) {
                 final e = entries[i];
                 if (e.isDirectory) {

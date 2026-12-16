@@ -126,7 +126,12 @@ class _LibraryBrowserState extends State<LibraryBrowser> {
       widget.onSessionExpired();
       return;
     }
-    showStudioSnack(context, describeFailure(kind, error), replace: false);
+    showStudioSnack(
+      context,
+      describeFailure(kind, error),
+      replace: false,
+      tone: ToastTone.error,
+    );
   }
 
   /// The page key is the start offset, the count of items already loaded;
@@ -279,7 +284,8 @@ class _LibraryBrowserState extends State<LibraryBrowser> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _toolbar(context),
+        // Off the lists' scroll bar room (see ScrollRoom).
+        ScrollRoom.fixed(child: _toolbar(context)),
         const SizedBox(height: Tokens.s8),
         Expanded(
           child: switch (_view) {
@@ -416,13 +422,15 @@ class _LibraryBrowserState extends State<LibraryBrowser> {
     return LayoutBuilder(
       builder: (context, c) {
         // The grid takes the page until an album opens; then the album
-        // opens beside a narrower grid, which keeps its scroll.
+        // opens beside a narrower grid, which keeps its scroll. The
+        // widths are the content's, less the scroll bar's room.
+        final width = c.maxWidth - ScrollRoom.of(context);
         final listWidth = album == null
             ? c.maxWidth
-            : TwoPane.listWidthFor(c.maxWidth);
+            : TwoPane.listWidthFor(width);
         final split = TwoPane.splitsAt(
-          c.maxWidth,
-          listWidth: TwoPane.listWidthFor(c.maxWidth),
+          width,
+          listWidth: TwoPane.listWidthFor(width),
         );
         void close() => setState(() => _openAlbum = null);
         return TwoPane(

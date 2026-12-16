@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
@@ -65,7 +67,9 @@ class ResolverTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, c) {
-        final split = WidthClass.of(c.maxWidth).atLeast(WidthClass.expanded);
+        final split = WidthClass.of(
+          c.maxWidth - ScrollRoom.of(context),
+        ).atLeast(WidthClass.expanded);
         final controls = _ResolverControls(
           actions: actions,
           resolver: resolver,
@@ -80,11 +84,23 @@ class ResolverTab extends StatelessWidget {
             ],
           );
         }
+        // Two halves of the content; the first's scroll bar runs in the
+        // gap, the second's in the room past it (see ScrollRoom).
+        final gap = context.layout.gap;
+        final room = ScrollRoom.of(context);
+        final inner = math.min(gap, Tokens.scrollGutter);
+        final half = (c.maxWidth - room - gap) / 2;
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: StreamTabBody(children: [controls])),
-            SizedBox(width: context.layout.gap),
+            SizedBox(
+              width: half + inner,
+              child: ScrollRoom(
+                right: inner,
+                child: StreamTabBody(children: [controls]),
+              ),
+            ),
+            SizedBox(width: gap - inner),
             Expanded(child: StreamTabBody(children: [log])),
           ],
         );

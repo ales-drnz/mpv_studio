@@ -14,6 +14,7 @@ import 'package:mpv_studio/ui/layout/layout.dart';
 
 import '../now_playing/playback_fake.dart';
 import '../support/layout_harness.dart';
+import '../support/finders.dart';
 
 /// The first run on a desktop, as the design board draws it: the welcome
 /// is Now Playing's empty state, goes once the queue has something, comes
@@ -222,9 +223,9 @@ void main() {
       size: const Size(1440, 900),
     );
     expect(find.text('No file'), findsOneWidget);
-    expect(find.text('Engine ready · mpv 0.42.0'), findsOneWidget);
+    expect(findMeta(['Engine ready', 'mpv 0.42.0']), findsOneWidget);
     expect(find.text('PipeWire 48k float'), findsOneWidget);
-    expect(find.text('First run · nothing is saved yet'), findsOneWidget);
+    expect(find.text('First run, nothing is saved yet'), findsOneWidget);
   });
 
   group('a tablet', () {

@@ -19,6 +19,7 @@ import 'package:mpv_studio/shell/ui_memory.dart';
 
 import '../support/layout_harness.dart';
 import 'stream_fakes.dart';
+import '../support/finders.dart';
 
 /// The Lab as the design board draws it: three tools, the reference
 /// streams as a table, the probe of the stream playing.
@@ -133,7 +134,7 @@ void main() {
         hasTapAction: true,
       ),
     );
-    expect(find.text('Auphonic demo · 8 chapters (MP4, m4a)'), findsOneWidget);
+    expect(find.text('Auphonic demo — 8 chapters (MP4, m4a)'), findsOneWidget);
     expect(find.text('MP3 128k Stereo (standard)'), findsNothing);
   });
 
@@ -440,7 +441,7 @@ void main() {
       ),
     );
     expect(find.text('HE-AAC v2 64k Stereo (SBR+PS)'), findsNWidgets(2));
-    expect(find.text('aac · ICY'), findsOneWidget);
+    expect(findMeta(['aac', 'ICY']), findsOneWidget);
     expect(find.text('aac (HE-AACv2) 48 kHz 2ch'), findsOneWidget);
     // The arrow, drawn: Roboto Mono has none.
     expect(find.textContaining('floatp'), findsOneWidget);
@@ -548,7 +549,7 @@ void main() {
     expect(find.text('renewed'), findsOneWidget);
     // The retry opens the expired link the first call handed out.
     expect(
-      find.textContaining('retry · http://localhost:8000/'),
+      find.textContaining('retry: http://localhost:8000/'),
       findsOneWidget,
     );
     expect(find.bySemanticsLabel('Resolver, 2'), findsOneWidget);
@@ -599,7 +600,7 @@ void main() {
     await tester.tap(find.text('Pink noise'));
     await tester.pump();
     expect(find.text('—'), findsWidgets);
-    expect(find.text('PCM s16 · 48 kHz · 2ch'), findsOneWidget);
+    expect(findMeta(['PCM s16', '48 kHz', '2ch']), findsOneWidget);
   });
 
   for (final size in const [Size(1024, 700), Size(1280, 800)]) {

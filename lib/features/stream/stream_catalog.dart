@@ -203,20 +203,20 @@ const chapterStreams = <StreamCategory>[
     name: 'Embedded chapters',
     items: [
       StreamItem(
-        label: 'Auphonic demo · 8 chapters (MP4, m4a)',
+        label: 'Auphonic demo — 8 chapters (MP4, m4a)',
         url: 'https://auphonic.com/media/blog/auphonic_chapters_demo.m4a',
         codec: 'AAC',
         chapters: true,
       ),
       StreamItem(
-        label: 'Auphonic demo · 8 chapters (MP3, ID3 CHAP)',
+        label: 'Auphonic demo — 8 chapters (MP3, ID3 CHAP)',
         url: 'https://auphonic.com/media/blog/auphonic_chapters_demo.mp3',
         codec: 'MP3',
         chapters: true,
       ),
       StreamItem(
         label:
-            'LibriVox · Saga of Grettir the Strong (long M4B, many chapters)',
+            'LibriVox — Saga of Grettir the Strong (long M4B, many chapters)',
         url:
             'https://ia800905.us.archive.org/17/items/sagaofgrettirthestrong_2507_librivox/SagaGrettir_LibriVox.m4b',
         codec: 'AAC',

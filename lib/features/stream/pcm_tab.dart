@@ -13,6 +13,7 @@ import '../../ui/widgets/state_pill.dart';
 import 'lab/lab_parts.dart' show LabToggle;
 import 'stream_actions.dart';
 import 'widgets/reference_list.dart';
+import '../../ui/widgets/meta_line.dart';
 
 /// A live PCM input as the Live PCM tab drives it: the part of a
 /// [PcmSource] it uses, so a test can stand in for the engine.
@@ -310,9 +311,11 @@ class _PcmTabState extends State<PcmTab> {
     final g = _generator;
     final tone = g.kind == ToneKind.sine || g.kind == ToneKind.pulses;
     final f = PcmTab.format;
-    final fmt =
-        'PCM ${f.encoding.name.replaceAll('le', '')} · '
-        '${f.sampleRate ~/ 1000} kHz · ${f.channels}ch';
+    final fmt = [
+      'PCM ${f.encoding.name.replaceAll('le', '')}',
+      '${f.sampleRate ~/ 1000} kHz',
+      '${f.channels}ch',
+    ];
     final on = playing && _player.state.playback.playing;
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 14, 20, 16),
@@ -326,7 +329,7 @@ class _PcmTabState extends State<PcmTab> {
               onPick: (k) => setState(() => g.kind = k),
             ),
             const Spacer(),
-            Text(
+            MetaLine(
               fmt,
               style: Tokens.numeric.copyWith(
                 fontSize: 12,
@@ -455,7 +458,7 @@ class _PcmTabState extends State<PcmTab> {
                   'A 100 ms output buffer instead of 200 ms; set when the '
                   'input opens',
               child: LabToggle(
-                label: 'Low latency · set when it opens',
+                label: 'Low latency, set when it opens',
                 value: _lowLatency,
                 enabled: !playing,
                 onChanged: (v) => setState(() => _lowLatency = v),

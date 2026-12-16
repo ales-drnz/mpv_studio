@@ -11,10 +11,12 @@ import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/features/stream/stream_actions.dart';
 import 'package:mpv_studio/features/stream/widgets/stream_states.dart';
 import 'package:mpv_studio/shell/ui_memory.dart';
+import 'package:mpv_studio/ui/layout/page_frame.dart' show ScrollRoom;
 import 'package:mpv_studio/studio/playback_issues.dart';
 
 import '../support/layout_harness.dart';
 import 'stream_fakes.dart';
+import '../support/finders.dart';
 
 /// The desktop Library of the design board: the sources column with the
 /// open server's views and counts, the order, the quick filters, the
@@ -113,7 +115,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Tidal Clocks'), findsNothing);
     expect(find.text('Field Lines'), findsOneWidget);
-    expect(find.text('2 of 412 · lossless'), findsOneWidget);
+    expect(findMeta(['2 of 412', 'lossless']), findsOneWidget);
   });
 
   testWidgets('a reading that lands after a newer search is not kept', (
@@ -173,8 +175,11 @@ void main() {
     final (jf, _) = await pump(tester);
     await tester.tap(find.bySemanticsLabel('home-server account'));
     await tester.pumpAndSettle();
-    expect(find.text('Jellyfin 10.11.2 · signed in as marta'), findsOneWidget);
-    expect(find.text('Music · 2 418 tracks'), findsOneWidget);
+    expect(
+      findMeta(['Jellyfin 10.11.2', 'signed in as marta']),
+      findsOneWidget,
+    );
+    expect(findMeta(['Music', '2 418 tracks']), findsOneWidget);
     await tester.tap(find.text('Sign out'));
     await tester.pumpAndSettle();
     expect(jf.log, contains('logout'));
@@ -244,10 +249,14 @@ void main() {
     await tester.pumpAndSettle();
     final page = find.text('share page');
     final pad = find.ancestor(of: page, matching: find.byType(Padding)).first;
+    // 24 on the right too: 12 outside, 12 the folder list keeps inside
+    // for its scroll bar.
     expect(
       tester.widget<Padding>(pad).padding,
-      const EdgeInsets.fromLTRB(24, 12, 24, 0),
+      const EdgeInsets.fromLTRB(24, 12, 12, 0),
     );
+    final room = find.ancestor(of: page, matching: find.byType(ScrollRoom));
+    expect(tester.widget<ScrollRoom>(room.first).right, 12);
   });
 
   // A window of 1000 leaves the library a pane of about 500 beside the

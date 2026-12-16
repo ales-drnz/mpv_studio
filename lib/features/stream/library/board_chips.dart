@@ -11,6 +11,7 @@ import '../../../ui/widgets/studio_popover.dart';
 import '../media_server.dart';
 import 'server_state.dart';
 import 'stream_options.dart';
+import '../../../ui/widgets/meta_line.dart';
 
 /// A toolbar too narrow for its labels: the order and the quality show
 /// their glyphs alone.
@@ -479,7 +480,7 @@ class _AccountPanelState extends State<AccountPanel> {
             ),
           ),
           Expanded(
-            child: Text(
+            child: MetaLine.text(
               v,
               textAlign: TextAlign.end,
               maxLines: 1,
@@ -518,11 +519,11 @@ class _AccountPanelState extends State<AccountPanel> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  Text(
+                  MetaLine(
                     [
                       [widget.server.name, ?info?.version].join(' '),
                       if (info?.user case final u?) 'signed in as $u',
-                    ].join(' · '),
+                    ],
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Tokens.body.copyWith(
@@ -560,12 +561,13 @@ class _AccountPanelState extends State<AccountPanel> {
               ),
               const Spacer(),
               if (latency != null || ago != null)
-                Text(
+                MetaLine(
                   [
                     if (latency != null && !st.unreachable)
                       '${latency.inMilliseconds} ms',
                     if (ago != null) 'checked $ago s ago',
-                  ].join(' · '),
+                  ],
+                  overflow: TextOverflow.clip,
                   style: mono,
                 ),
             ],
@@ -578,7 +580,7 @@ class _AccountPanelState extends State<AccountPanel> {
           [
             info?.library ?? 'Music',
             if (info?.tracks case final n?) '${_grouped(n)} tracks',
-          ].join(' · '),
+          ].join(metaSeparator),
         ),
         if (widget.quality case final q?) kv('Default quality', q),
         Container(
@@ -772,8 +774,10 @@ class FilterRow extends StatelessWidget {
           if (summary case final s?)
             Padding(
               padding: const EdgeInsets.only(left: 8),
-              child: Text(
+              child: MetaLine.text(
                 s,
+                maxLines: null,
+                overflow: TextOverflow.clip,
                 style: Tokens.numeric.copyWith(
                   fontSize: 11,
                   color: Tokens.fgFaint,

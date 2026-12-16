@@ -68,8 +68,9 @@ class LabColumns extends StatelessWidget {
   Widget build(BuildContext context) => ResizableColumns(
     columns: _columns,
     gap: _gap,
-    // The rows' insets: 24 at the start, 16 at the end.
-    inset: 40,
+    // The rows' insets: 24 at the start, 20 at the end (the row's 12
+    // off the edge, the scroll bar's gutter, and its own 8).
+    inset: 44,
     restored: [
       for (final c in _columns)
         c.resizable ? UiMemory.recall<double>(context, _key(c)) : null,
@@ -342,10 +343,7 @@ class LabTableHeader extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Container(height: 1, color: Tokens.line),
-      const TableHeader(
-        height: 28,
-        padding: EdgeInsets.only(left: 24, right: 16),
-      ),
+      const TableHeader(padding: EdgeInsets.only(left: 24, right: 20)),
       Container(height: 1, color: Tokens.line),
     ],
   );
@@ -571,7 +569,13 @@ class _LabStreamRowState extends State<LabStreamRow> {
               value: playing ? 'playing' : null,
               onLongPress: () => _menu(null),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+                // The right 12 keeps the scroll bar's gutter.
+                padding: const EdgeInsets.fromLTRB(
+                  8,
+                  0,
+                  Tokens.scrollGutter,
+                  0,
+                ),
                 child: Material(
                   color: playing
                       ? Tokens.accentWash

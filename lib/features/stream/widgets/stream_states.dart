@@ -19,9 +19,19 @@ class StreamLoading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Centred off the scroll bar's room of the area it fills (see
+    // ScrollRoom), unless a list it sits in already keeps it.
+    final room = Scrollable.maybeOf(context) == null
+        ? ScrollRoom.of(context)
+        : 0.0;
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(Tokens.s16),
+        padding: EdgeInsets.fromLTRB(
+          Tokens.s16,
+          Tokens.s16,
+          Tokens.s16 + room,
+          Tokens.s16,
+        ),
         child: Semantics(
           liveRegion: true,
           label: label ?? 'Loading',

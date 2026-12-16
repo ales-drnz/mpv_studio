@@ -158,14 +158,14 @@ class PhoneWelcome extends StatelessWidget {
                                 title: 'Connect a server',
                                 line: [
                                   for (final s in ServerChoice.values) s.label,
-                                ].join(' · '),
+                                ].join(metaSeparator),
                                 onTap: () => _pickServer(context),
                               ),
                             ),
                             _PhoneWay(
                               glyph: Glyphs.radio,
                               title: 'Try a demo stream',
-                              line: 'Plays at once · MP3 128k',
+                              line: 'Plays at once${metaSeparator}MP3 128k',
                               onTap: onDemo,
                             ),
                           ],
@@ -225,7 +225,7 @@ class _PhoneWay extends StatelessWidget {
     final ink = primary ? Tokens.onAccent : Tokens.fg;
     return Semantics(
       button: true,
-      label: '$title, $line',
+      label: '$title, ${metaSpoken(line)}',
       excludeSemantics: true,
       onTap: onTap,
       child: FocusRing(
@@ -268,8 +268,10 @@ class _PhoneWay extends StatelessWidget {
                             color: ink,
                           ),
                         ),
-                        Text(
+                        MetaLine.text(
                           line,
+                          maxLines: null,
+                          overflow: TextOverflow.clip,
                           style: Tokens.body.copyWith(
                             fontSize: 12.5,
                             color: primary

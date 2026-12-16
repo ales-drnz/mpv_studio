@@ -10,6 +10,7 @@ import '../../ui/layout/layout.dart';
 import '../../ui/tokens.dart';
 import '../../ui/widgets/focus_ring.dart';
 import 'onboarding.dart';
+import '../../ui/widgets/meta_line.dart';
 
 part 'phone_welcome.dart';
 
@@ -204,7 +205,8 @@ class WelcomeStage extends StatelessWidget {
                                   child: _Way(
                                     glyph: Glyphs.radio,
                                     title: 'Try a demo stream',
-                                    line: 'Radiomast reference · MP3 128k',
+                                    line:
+                                        'Radiomast reference${metaSeparator}MP3 128k',
                                     onTap: onDemo,
                                   ),
                                 ),
@@ -305,7 +307,7 @@ class _Way extends StatelessWidget {
     final shade = Tokens.onAccent.withValues(alpha: 0.1);
     return Semantics(
       button: true,
-      label: [title, ?line].join(', '),
+      label: [title, if (line case final l?) metaSpoken(l)].join(', '),
       onTap: onTap,
       child: FocusRing(
         shape: shape,
@@ -351,7 +353,7 @@ class _Way extends StatelessWidget {
                       if (line != null) ...[
                         const SizedBox(height: 3),
                         ExcludeSemantics(
-                          child: Text(
+                          child: MetaLine.text(
                             line!,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

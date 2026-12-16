@@ -13,6 +13,7 @@ import '../http_options.dart' show formatChunkSize;
 import '../signed_url_resolver.dart';
 import '../stream_actions.dart';
 import 'lab_parts.dart';
+import '../../../ui/widgets/meta_line.dart';
 
 /// The tabs of the Lab's side panel.
 enum LabSideTab { probe, chapters, recent }
@@ -258,7 +259,7 @@ class _LabSideState extends State<LabSide> {
                   [
                     if (f.currentDemuxer.isNotEmpty) f.currentDemuxer,
                     if (icy) 'ICY',
-                  ].join(' · ').ifEmpty('—'),
+                  ].join(metaSeparator).ifEmpty('—'),
                 ),
                 ('Codec', _codec(track, f.audioParams)),
                 (
@@ -401,7 +402,8 @@ class _LabSideState extends State<LabSide> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
       children: [
-        for (final (i, c) in chapters.indexed)
+        for (final (i, c) in chapters.indexed) ...[
+          if (i > 0) const SizedBox(height: Tokens.s4),
           _ChapterRow(
             index: i,
             title: c.title?.isNotEmpty == true ? c.title! : 'Chapter ${i + 1}',
@@ -409,6 +411,7 @@ class _LabSideState extends State<LabSide> {
             current: i == now,
             onTap: () => widget.actions.guard(() => _player.setChapter(i)),
           ),
+        ],
       ],
     );
   }
@@ -425,7 +428,8 @@ class _LabSideState extends State<LabSide> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
       children: [
-        for (final e in entries)
+        for (final (i, e) in entries.indexed) ...[
+          if (i > 0) const SizedBox(height: Tokens.s4),
           _RecentRow(
             entry: e,
             onTap: () {
@@ -433,6 +437,7 @@ class _LabSideState extends State<LabSide> {
               widget.actions.play(e.media);
             },
           ),
+        ],
       ],
     );
   }
