@@ -89,13 +89,19 @@ void main() {
     await scene.click();
     await scene.wait(500);
 
-    // Loop A from the toolbar, B a moment later with the L key: playback
-    // goes back to A.
+    // Loop A from the toolbar at the playhead, then B from the
+    // waveform's menu well after it: a loop wide enough to see, the
+    // playback running inside it.
     await scene.moveOnto(find.byTooltip('Loop from here'));
     await scene.click();
-    await scene.wait(1300);
-    await scene.press(LogicalKeyboardKey.keyL, label: 'L');
-    await scene.wait(900);
+    await scene.wait(500);
+    final a = player.state.playback.abLoopA!;
+    await scene.moveTo(waveAt(a + const Duration(seconds: 14), dy: -20));
+    await scene.rightClick();
+    await scene.wait(450);
+    await scene.moveOnto(find.textContaining('Set loop B at'));
+    await scene.click();
+    await scene.wait(1400);
 
     // The side panel's Info, then back to Up next.
     await scene.moveOnto(find.text('Info'));

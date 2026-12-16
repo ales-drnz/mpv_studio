@@ -86,23 +86,32 @@ class ShowcaseSong {
 
   /// The waveform the engine would hand over: [bins] min, max and RMS
   /// points over the song, or over a track of [duration] that follows
-  /// the same shape, stretched.
-  static WaveformData waveform({int bins = 2920, Duration? duration}) {
+  /// the same shape, stretched. Each bin is the true minimum and maximum
+  /// of the signal sampled inside it, as the engine reads them, so the
+  /// kicks and snares stand out as spikes over the bed of the chords,
+  /// the sections swell and fall, and a crash opens each one.
+  static WaveformData waveform({int bins = 8760, Duration? duration}) {
     final min = Float32List(bins);
     final max = Float32List(bins);
     final rms = Float32List(bins);
     final secs = length.inMicroseconds / 1e6;
+    const inside = 10;
     for (var i = 0; i < bins; i++) {
-      final t = (i + 0.5) * secs / bins;
-      final e = energy(t);
-      final d = drums(t);
-      final grain = 0.9 + 0.1 * sceneNoise(t * 4.0, 3);
-      final peak = (e * (0.7 + 0.16 * d.kick + 0.05 * d.snare) * grain)
-          .clamp(0.015, 0.97)
-          .toDouble();
-      max[i] = peak;
-      min[i] = -peak * 0.93;
-      rms[i] = peak * 0.45;
+      var hi = 0.0, lo = 0.0, sq = 0.0;
+      for (var k = 0; k < inside; k++) {
+        final t = (i + (k + 0.5) / inside) * secs / bins;
+        final a = amplitude(t);
+        // The signal's swing at this sample: up and down unevenly, as a
+        // real mix is.
+        final up = a * (0.72 + 0.28 * sceneNoise(t * 37.0, 41));
+        final down = a * (0.68 + 0.3 * sceneNoise(t * 41.0 + 7, 43));
+        if (up > hi) hi = up;
+        if (down > lo) lo = down;
+        sq += a * a;
+      }
+      max[i] = hi.clamp(0.006, 0.985).toDouble();
+      min[i] = -lo.clamp(0.006, 0.985).toDouble();
+      rms[i] = (math.sqrt(sq / inside) * 0.5).clamp(0.003, 0.7).toDouble();
     }
     return WaveformData(
       duration: duration ?? length,
@@ -111,6 +120,27 @@ class ShowcaseSong {
       rms: rms,
       filled: Uint8List.fromList(List.filled(bins, 1)),
     );
+  }
+
+  /// The mix's peak level at [t] seconds (0 to 1): the bed of the chords,
+  /// changing every two bars, with the drums over it, a slow swell over
+  /// each four-bar phrase and a crash at the start of every section.
+  static double amplitude(double t) {
+    final e = energy(t);
+    final d = drums(t);
+    final bar = beat * 4;
+    // A chord every two bars: a soft attack, a long sustain.
+    final inChord = t % (bar * 2);
+    final chord = 0.82 + 0.18 * math.exp(-inChord / 1.6);
+    final phrase = 1 + 0.07 * math.sin(2 * math.pi * t / (bar * 4));
+    final bed = e * 0.4 * chord * phrase * (0.9 + 0.2 * sceneNoise(t * 3, 5));
+    final hits = e * (0.36 * d.kick + 0.24 * d.snare + 0.06 * d.hats);
+    var crash = 0.0;
+    for (final c in chapters.skip(1)) {
+      final since = t - c.time.inMicroseconds / 1e6;
+      if (since >= 0 && since < 6) crash += 0.18 * e * math.exp(-since / 1.4);
+    }
+    return (bed + hits + crash).clamp(0.0, 0.985).toDouble();
   }
 
   /// The spectrum at [t] seconds, in [n] perceptual bands from 20 Hz to
