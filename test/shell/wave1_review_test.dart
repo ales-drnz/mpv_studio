@@ -41,9 +41,7 @@ void main() {
 
     // Also after a click outside it.
     await ctrl(tester, LogicalKeyboardKey.keyK);
-    final palette = tester.getRect(
-      find.bySemanticsLabel('Command palette'),
-    );
+    final palette = tester.getRect(find.bySemanticsLabel('Command palette'));
     final outside = Offset(palette.right + 40, palette.center.dy);
     expect(palette.contains(outside), isFalse);
     await tester.tapAt(outside);
