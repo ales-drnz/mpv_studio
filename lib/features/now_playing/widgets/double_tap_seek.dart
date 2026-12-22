@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../studio/control_steps.dart';
 import '../../../ui/tokens.dart';
 
 /// Double tap on the left half of [child] to go back [step], on the right
@@ -12,12 +13,14 @@ class DoubleTapSeek extends StatefulWidget {
     super.key,
     required this.onSeek,
     required this.child,
-    this.step = const Duration(seconds: 10),
+    this.step,
     this.enabled = true,
   });
 
   final ValueChanged<Duration> onSeek;
-  final Duration step;
+
+  /// How far a double tap goes; null for the skip step of Settings.
+  final Duration? step;
   final bool enabled;
   final Widget child;
 
@@ -32,8 +35,10 @@ class _DoubleTapSeekState extends State<DoubleTapSeek> {
   bool? _flash;
   Timer? _hide;
 
+  Duration get _step => widget.step ?? ControlSteps.now.value.skip;
+
   void _seek() {
-    widget.onSeek(_forward ? widget.step : -widget.step);
+    widget.onSeek(_forward ? _step : -_step);
     _hide?.cancel();
     setState(() => _flash = _forward);
     _hide = Timer(const Duration(milliseconds: 600), () {
@@ -71,10 +76,7 @@ class _DoubleTapSeekState extends State<DoubleTapSeek> {
                     alignment: flash
                         ? const Alignment(0.7, 0)
                         : const Alignment(-0.7, 0),
-                    child: _Badge(
-                      forward: flash,
-                      seconds: widget.step.inSeconds,
-                    ),
+                    child: _Badge(forward: flash, seconds: _step.inSeconds),
                   ),
                 ),
               ),

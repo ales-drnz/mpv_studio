@@ -187,7 +187,7 @@ void main() {
     final picked = fill(SettingsSections.streaming);
     expect(picked.left - box.left, 4);
     expect(box.right - picked.right, 4);
-    expect(box.bottom - fill(SettingsSections.demuxer).bottom, 4);
+    expect(box.bottom - fill(SettingsSections.serverQuality).bottom, 4);
     await end(tester);
   });
 

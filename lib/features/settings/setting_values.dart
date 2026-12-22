@@ -5,6 +5,13 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import 'sections/advanced_sections.dart' show EngineOptionsSection;
 import 'sections/connection_section.dart' show ConnectionSection;
+import '../../audio/resampler.dart';
+import '../../audio/spectrum.dart';
+import '../../studio/control_steps.dart';
+import '../../studio/engine_setting.dart';
+import '../stream/library/server_quality.dart';
+import '../stream/library/stream_options.dart';
+import '../stream/media_server.dart';
 import 'settings_scope.dart';
 
 /// What the Settings page knows of one setting's value.
@@ -134,6 +141,48 @@ SettingValue _spectrum<T>(
   fallback,
   (p, v) async => p.setSpectrum(change(p.state.settings.spectrum, v)),
   format: format,
+);
+
+/// Sets the engine option of [e] to [value], and keeps it once the engine
+/// took it.
+Future<void> writeEngineSetting(
+  SettingsScope s,
+  EngineSetting e,
+  String value,
+) async {
+  await s.player.setRawProperty(e.option, value);
+  s.settings.recordEngineValue(e, value);
+}
+
+SettingValue _engine(EngineSetting e, {String Function(String v)? format}) =>
+    _app<String>(
+      (s) => s.settings.engineValue(e),
+      e.fallback,
+      (s, v) => writeEngineSetting(s, e, v),
+      format: format,
+    );
+
+/// The playback quality of the server [kind], as the library keeps it.
+StreamOptions serverQualityOf(SettingsScope s, ServerKind kind) =>
+    ServerQuality.read(
+      kind,
+      s.settings.uiValue<String>(ServerQuality.key(kind)),
+    );
+
+Future<void> writeServerQuality(
+  SettingsScope s,
+  ServerKind kind,
+  StreamOptions o,
+) async {
+  s.settings.recordUiValue(ServerQuality.key(kind), encodeStreamOptions(o));
+  ServerQuality.changed.value++;
+}
+
+SettingValue _quality(ServerKind kind) => _app<StreamOptions>(
+  (s) => serverQualityOf(s, kind),
+  ServerQuality.fallback(kind),
+  (s, v) => writeServerQuality(s, kind, v),
+  format: describeStreamOptions,
 );
 
 /// Records the session with one part changed and publishes it, as the
@@ -278,6 +327,61 @@ final Map<String, SettingValue> kSettingValues = {
     format: _db0,
   ),
 
+  // ---- Listening: controls and files --------------------------------------
+  'keySeek': _app<Duration>(
+    (s) => s.settings.controlSteps.seek,
+    const Duration(seconds: 5),
+    (s, v) {
+      final c = s.settings.controlSteps;
+      s.settings.recordControlSteps(
+        ControlSteps(seek: v, skip: c.skip, volume: c.volume, rate: c.rate),
+      );
+    },
+    format: (v) => '${v.inSeconds} s',
+  ),
+  'skipStep': _app<Duration>(
+    (s) => s.settings.controlSteps.skip,
+    const Duration(seconds: 10),
+    (s, v) {
+      final c = s.settings.controlSteps;
+      s.settings.recordControlSteps(
+        ControlSteps(seek: c.seek, skip: v, volume: c.volume, rate: c.rate),
+      );
+    },
+    format: (v) => '${v.inSeconds} s',
+  ),
+  'volumeStep': _app<double>((s) => s.settings.controlSteps.volume, 5, (s, v) {
+    final c = s.settings.controlSteps;
+    s.settings.recordControlSteps(
+      ControlSteps(seek: c.seek, skip: c.skip, volume: v, rate: c.rate),
+    );
+  }, format: (v) => '${v.round()}%'),
+  'speedStep': _app<double>((s) => s.settings.controlSteps.rate, 0.1, (s, v) {
+    final c = s.settings.controlSteps;
+    s.settings.recordControlSteps(
+      ControlSteps(seek: c.seek, skip: c.skip, volume: c.volume, rate: v),
+    );
+  }, format: (v) => '${v}x'),
+  'queueFolder': _app<bool>(
+    (s) => s.settings.queueFolder,
+    false,
+    (s, v) => s.settings.recordQueueFolder(v),
+    format: _onOff,
+  ),
+  'audioLanguages': _engine(
+    EngineSetting.audioLanguages,
+    format: (v) => v.isEmpty ? 'any' : v,
+  ),
+  'companionAudio': _engine(
+    EngineSetting.companionAudio,
+    format: (v) => switch (v) {
+      'exact' => 'Same name',
+      'fuzzy' => 'Similar',
+      'all' => 'All',
+      _ => 'Off',
+    },
+  ),
+
   // ---- Listening: resume --------------------------------------------------
   'resume': _app<bool>(
     (s) => s.settings.resumePlayback,
@@ -340,6 +444,11 @@ final Map<String, SettingValue> kSettingValues = {
     format: _onOff,
   ),
 
+  'ac3Compression': _engine(
+    EngineSetting.ac3Compression,
+    format: (v) => '${((double.tryParse(v) ?? 0) * 100).round()}%',
+  ),
+
   // ---- Listening: visualizer, cover art -----------------------------------
   'fftWindow': _spectrum<WindowFunction>(
     (x) => x.window,
@@ -356,10 +465,56 @@ final Map<String, SettingValue> kSettingValues = {
     2048,
     (x, v) => x.copyWith(fftSize: v),
   ),
-  'spectrumBands': _spectrum<int>(
-    (x) => x.bandCount,
-    64,
-    (x, v) => x.copyWith(bandCount: v),
+  'spectrumChannels': _app<SpectrumChannels>(
+    (s) => s.settings.spectrumView.value.channels,
+    SpectrumChannels.all,
+    (s, v) => s.settings.spectrumView.value = s.settings.spectrumView.value
+        .copyWith(channels: v),
+    format: (v) => v.label,
+  ),
+  'spectrumDetail': _app<SpectrumDetail>(
+    (s) => s.settings.spectrumView.value.detail,
+    SpectrumDetail.full,
+    (s, v) => s.settings.spectrumView.value = s.settings.spectrumView.value
+        .copyWith(detail: v),
+    format: (v) => v.label,
+  ),
+  'spectrumRise': _spectrum<double>(
+    (x) => x.attackSmoothing,
+    0.5,
+    (x, v) => x.copyWith(attackSmoothing: v),
+    format: (v) => v.toStringAsFixed(2),
+  ),
+  'spectrumFall': _spectrum<double>(
+    (x) => x.releaseSmoothing,
+    0.1,
+    (x, v) => x.copyWith(releaseSmoothing: v),
+    format: (v) => v.toStringAsFixed(2),
+  ),
+  'spectrumFloor': _spectrum<double>(
+    (x) => x.minDb,
+    kSpectrumFloorDb,
+    (x, v) => x.copyWith(minDb: v),
+    format: _db0,
+  ),
+  'spectrumCeiling': _spectrum<double>(
+    (x) => x.maxDb,
+    kSpectrumCeilingDb,
+    (x, v) => x.copyWith(maxDb: v),
+    format: _db0,
+  ),
+  'spectrumLow': _spectrum<double>(
+    (x) => x.bandLowHz,
+    20,
+    (x, v) => x.copyWith(bandLowHz: v),
+    format: (v) => '${v.round()} Hz',
+  ),
+  'spectrumHigh': _spectrum<double>(
+    (x) => x.bandHighHz,
+    20000,
+    (x, v) => x.copyWith(bandHighHz: v),
+    format: (v) =>
+        '${(v / 1000).toStringAsFixed(1).replaceFirst('.0', '')} kHz',
   ),
   'coverArt': _player<Cover>(
     (p) => p.coverArtAuto,
@@ -475,7 +630,11 @@ final Map<String, SettingValue> kSettingValues = {
     (p, v) => p.setAudioDriver(v),
     format: (v) => v.isEmpty ? 'auto' : v,
   ),
-  'nullFallback': _player<bool>(
+  'nullFallback': _engine(
+    EngineSetting.nullFallback,
+    format: (v) => _onOff(v == 'yes'),
+  ),
+  'nullUntimed': _player<bool>(
     (p) => p.audioNullUntimed,
     false,
     (p, v) => p.setAudioNullUntimed(v),
@@ -503,6 +662,19 @@ final Map<String, SettingValue> kSettingValues = {
     (p) => p.audioClientName,
     _kit.audioClientName,
     (p, v) => p.setAudioClientName(v),
+  ),
+
+  // One value for the five rows: a quality is all of them.
+  'resampler': SettingValue(
+    read: (s) => ResamplerSettings.parse(
+      s.settings.engineValue(EngineSetting.resampler),
+    ),
+    fallback: (_) => ResamplerSettings.standard,
+    write: (s, v) => writeEngineSetting(
+      s,
+      EngineSetting.resampler,
+      (v! as ResamplerSettings).encode(),
+    ),
   ),
 
   // ---- Network: cache -----------------------------------------------------
@@ -599,6 +771,9 @@ final Map<String, SettingValue> kSettingValues = {
     },
   ),
 
+  'jellyfinQuality': _quality(ServerKind.jellyfin),
+  'plexQuality': _quality(ServerKind.plex),
+
   // ---- Network: connection ------------------------------------------------
   'networkTimeout': _player<Duration>(
     (p) => p.networkTimeout,
@@ -649,6 +824,19 @@ final Map<String, SettingValue> kSettingValues = {
       final agent = (v as String?) ?? '';
       return agent.isEmpty ? ConnectionSection.engineUserAgent : agent;
     },
+  ),
+
+  'tlsCertificate': _engine(
+    EngineSetting.tlsCertificate,
+    format: (v) => v.isEmpty ? 'none' : v,
+  ),
+  'tlsKey': _engine(
+    EngineSetting.tlsKey,
+    format: (v) => v.isEmpty ? 'none' : v,
+  ),
+  'rtspTransport': _engine(
+    EngineSetting.rtspTransport,
+    format: (v) => v.toUpperCase(),
   ),
 
   // ---- Advanced -----------------------------------------------------------

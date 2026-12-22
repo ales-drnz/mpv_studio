@@ -54,12 +54,17 @@ class EffectsPage extends StatelessWidget {
     return Live<SpectrumSettings>(
       stream: player.stream.spectrum,
       initial: player.state.settings.spectrum,
-      builder: (context, spectrum) => RackEnvironment(
-        taps: (f, instance, side) =>
-            player.stream.tap(f, instance: instance, side: side),
-        pcm: player.stream.pcm,
-        spectrum: spectrum,
-        loudness: player.stream.loudnessMeter,
+      builder: (context, spectrum) => ValueListenableBuilder(
+        valueListenable: settings.spectrumView,
+        builder: (context, view, child) => RackEnvironment(
+          taps: (f, instance, side) =>
+              player.stream.tap(f, instance: instance, side: side),
+          pcm: player.stream.pcm,
+          spectrum: spectrum,
+          view: view,
+          loudness: player.stream.loudnessMeter,
+          child: child!,
+        ),
         child: BoardSignalOf(
           player: player,
           normalizer: normalizer,

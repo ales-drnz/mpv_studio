@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../../util/reactive.dart';
 import '../../../audio/pcm_analysis.dart' show amplitudeToDb;
 import '../rack_catalog.dart';
 import '../rack_environment.dart';
@@ -138,10 +139,11 @@ class StageGraph extends StatelessWidget {
         );
       case StageView.loudness:
         final n = effect as LoudnormEffect;
-        return StreamBuilder<Loudness>(
-          stream: loudness,
-          builder: (context, snap) => LoudnessGauge(
-            reading: snap.data,
+        return Live<Loudness?>(
+          stream: loudness ?? const Stream.empty(),
+          initial: null,
+          builder: (context, reading) => LoudnessGauge(
+            reading: reading,
             target: n.i,
             range: n.lra,
             truePeak: n.tp,
@@ -152,7 +154,12 @@ class StageGraph extends StatelessWidget {
         return l == null
             ? graph()!
             : ListenableBuilder(
-                listenable: l,
+                // A response changes with the rate; its spectra repaint on
+                // their own.
+                listenable: switch (stageView(effect)) {
+                  StageView.response || StageView.spectrum => l.format,
+                  _ => l,
+                },
                 builder: (context, _) => graph()!,
               );
     }
@@ -211,8 +218,7 @@ class StageGraph extends StatelessWidget {
         nodes: nodes,
         selected: held,
         enabled: e.enabled,
-        pre: l?.pre.bands,
-        post: l?.post.bands,
+        levels: l,
         spectrum: spectrum,
         onSelect: onSelect,
         onNode: nodes.isEmpty && !adds
@@ -390,7 +396,9 @@ class _LiveStageGraphState extends State<LiveStageGraph> {
         (view == StageView.response ||
             view == StageView.transfer ||
             view == StageView.spectrum);
-    final key = wants ? (f, widget.tapInstance, env.taps, env.spectrum) : null;
+    final key = wants
+        ? (f, widget.tapInstance, env.taps, env.spectrum, env.view)
+        : null;
     if (key != _key) {
       _levels?.dispose();
       _levels = !wants
@@ -400,6 +408,7 @@ class _LiveStageGraphState extends State<LiveStageGraph> {
               filter: f,
               instance: widget.tapInstance,
               spectrum: view == StageView.transfer ? null : env.spectrum,
+              view: env.view,
             );
       _key = key;
     }

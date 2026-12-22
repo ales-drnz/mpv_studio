@@ -6,6 +6,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../features/now_playing/transport_actions.dart';
 import '../features/effects/rack_controller.dart';
+import '../studio/control_steps.dart';
 import '../studio/playback_issues.dart';
 import '../ui/tokens.dart';
 
@@ -42,13 +43,14 @@ class PlaybackShortcuts extends StatelessWidget {
   /// The effects rack B bypasses; no B without.
   final RackController? rack;
 
-  static const Duration seekStep = Duration(seconds: 5);
+  /// How far Left and Right go.
+  static Duration get seekStep => ControlSteps.now.value.seek;
 
   /// The volume step of Up and Down, in percent.
-  static const double volumeStep = 5;
+  static double get volumeStep => ControlSteps.now.value.volume;
 
   /// The speed step of [ and ] (also - and +).
-  static const double rateStep = 0.1;
+  static double get rateStep => ControlSteps.now.value.rate;
 
   @override
   Widget build(BuildContext context) {
@@ -77,9 +79,12 @@ class PlaybackShortcuts extends StatelessWidget {
 
 /// The keyboard shortcuts, as (keys, action) pairs, in the order the help
 /// lists them.
-const List<(String, String)> playbackShortcutList = [
+List<(String, String)> get playbackShortcutList => [
   ('Space', 'Play or pause'),
-  ('Left, Right', 'Seek 5 s back or forward (hold to repeat)'),
+  (
+    'Left, Right',
+    'Seek ${PlaybackShortcuts.seekStep.inSeconds} s back or forward (hold to repeat)',
+  ),
   ('U', 'Undo the last seek'),
   ('Up, Down', 'Volume up or down'),
   ('M', 'Mute or unmute'),
@@ -396,7 +401,7 @@ final Map<LogicalKeyboardKey, _Action> _pressActions = {
 /// something else on another, and Shift with [ types {. Without a
 /// character, the logical key does.
 double? _rateDelta(KeyEvent event) {
-  const step = PlaybackShortcuts.rateStep;
+  final step = PlaybackShortcuts.rateStep;
   final c = event.character;
   if (c != null && c.isNotEmpty) {
     return switch (c) {

@@ -19,7 +19,8 @@ void main() {
           alignment: Alignment.topCenter,
           child: StatefulBuilder(
             builder: (context, setState) => StreamOptionsButton(
-              server: FakeServer(),
+              name: FakeServer().name,
+              protocols: FakeServer().protocols,
               options: options,
               onChanged: (o) => setState(() => options = o),
             ),

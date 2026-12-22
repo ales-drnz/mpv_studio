@@ -1,15 +1,11 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
-import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../audio/level_follower.dart';
-import '../../../audio/pcm_analysis.dart';
 import '../../../ui/chart_text.dart';
 import '../../../ui/tokens.dart';
-import '../../../util/reactive.dart';
-import '../playback_scope.dart';
+import 'board_meters.dart' show StereoLevels, levelInWords;
 
 /// A stereo peak meter fed by `player.stream.pcm`. Two bars (left and
 /// right) with pro PPM ballistics (fast attack, slow release, a latched
@@ -31,72 +27,22 @@ class VuMeter extends StatefulWidget {
 }
 
 class _VuMeterState extends State<VuMeter>
-    with SingleTickerProviderStateMixin, StreamListenerState<VuMeter> {
-  static const double _minDb = -60;
+    with SingleTickerProviderStateMixin, StereoLevels {
+  static const double _minDb = StereoLevels.minDb;
   static const double _maxDb = 0;
 
-  final _left = LevelFollower(minDb: _minDb);
-  final _right = LevelFollower(minDb: _minDb);
-
-  // Made on the first frame, not lazily on first use: dispose would
-  // otherwise make one for a meter that never ran, and a ticker cannot be
-  // made from a deactivated widget.
-  Ticker? _ticker;
-  Duration _lastTick = Duration.zero;
-
   @override
-  void onSubscribe() {
-    listen(PlaybackScope.of(context).player.stream.pcm, _onFrame);
-  }
-
-  void _onFrame(PcmFrame f) {
-    final peaks = channelPeaks(f);
-    _left.push(peaks.left);
-    _right.push(peaks.right);
-    final ticker = _ticker ??= createTicker(_onTick);
-    if (!ticker.isActive) {
-      _lastTick = Duration.zero;
-      ticker.start();
-    }
-  }
-
-  bool get _resting =>
-      _left.db <= _minDb &&
-      _right.db <= _minDb &&
-      _left.holdDb <= _minDb &&
-      _right.holdDb <= _minDb;
-
-  void _onTick(Duration elapsed) {
-    final dtS = (elapsed - _lastTick).inMicroseconds / 1e6;
-    _lastTick = elapsed;
-    if (dtS <= 0) return;
-    _left.tick(dtS, elapsed);
-    _right.tick(dtS, elapsed);
-    // Silence and the bars back at the floor: nothing moves until the
-    // next frame, so stop asking for frames.
-    if (_resting) _ticker!.stop();
-    setState(() {});
-  }
-
-  /// A level for screen readers, in 6 dB steps so the value does not
-  /// change on every frame.
-  static String _level(double db) =>
-      db <= _minDb ? 'silent' : '${(db / 6).round() * 6} dB';
-
-  @override
-  void dispose() {
-    _ticker?.dispose();
-    super.dispose();
-  }
+  String get spoken =>
+      'left ${levelInWords(left.db)}, right ${levelInWords(right.db)}, '
+      'peak ${levelInWords(math.max(left.holdDb, right.holdDb))}';
 
   @override
   Widget build(BuildContext context) {
     final painter = _VuPainter(
       axis: widget.axis,
-      dbL: _left.db.clamp(_minDb, _maxDb),
-      dbR: _right.db.clamp(_minDb, _maxDb),
-      holdL: _left.holdDb.clamp(_minDb, _maxDb),
-      holdR: _right.holdDb.clamp(_minDb, _maxDb),
+      left: left,
+      right: right,
+      moved: moved,
       minDb: _minDb,
       maxDb: _maxDb,
       palette: Tokens.palette,
@@ -105,14 +51,14 @@ class _VuMeterState extends State<VuMeter>
     final vertical = widget.axis == Axis.vertical;
     return Semantics(
       label: 'Output level',
-      value:
-          'left ${_level(_left.db)}, right ${_level(_right.db)}, '
-          'peak ${_level(math.max(_left.holdDb, _right.holdDb))}',
+      value: spoken,
       excludeSemantics: true,
       child: SizedBox(
         width: vertical ? 40 : null,
         height: vertical ? null : 30,
-        child: CustomPaint(size: Size.infinite, painter: painter),
+        child: RepaintBoundary(
+          child: CustomPaint(size: Size.infinite, painter: painter),
+        ),
       ),
     );
   }
@@ -120,7 +66,13 @@ class _VuMeterState extends State<VuMeter>
 
 class _VuPainter extends CustomPainter {
   final Axis axis;
-  final double dbL, dbR, holdL, holdR, minDb, maxDb;
+  final LevelFollower left, right;
+  final double minDb, maxDb;
+
+  double get dbL => left.db.clamp(minDb, maxDb);
+  double get dbR => right.db.clamp(minDb, maxDb);
+  double get holdL => left.holdDb.clamp(minDb, maxDb);
+  double get holdR => right.holdDb.clamp(minDb, maxDb);
   final Palette palette;
   final TextScaler scaler;
   static const double _amberDb = -18;
@@ -134,15 +86,14 @@ class _VuPainter extends CustomPainter {
 
   _VuPainter({
     required this.axis,
-    required this.dbL,
-    required this.dbR,
-    required this.holdL,
-    required this.holdR,
+    required this.left,
+    required this.right,
+    required Listenable moved,
     required this.minDb,
     required this.maxDb,
     required this.palette,
     required this.scaler,
-  });
+  }) : super(repaint: moved);
 
   double _t(double db) => ((db - minDb) / (maxDb - minDb)).clamp(0.0, 1.0);
 
@@ -308,12 +259,13 @@ class _VuPainter extends CustomPainter {
   }
 
   @override
+  bool shouldRebuildSemantics(_VuPainter oldDelegate) => false;
+
+  @override
   bool shouldRepaint(_VuPainter old) =>
       old.axis != axis ||
-      old.dbL != dbL ||
-      old.dbR != dbR ||
-      old.holdL != holdL ||
-      old.holdR != holdR ||
+      old.left != left ||
+      old.right != right ||
       old.palette != palette ||
       old.scaler != scaler;
 }

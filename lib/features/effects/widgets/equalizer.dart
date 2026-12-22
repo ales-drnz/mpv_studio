@@ -364,6 +364,9 @@ class _EqPainter extends CustomPainter {
   }
 
   @override
+  bool shouldRebuildSemantics(_EqPainter oldDelegate) => false;
+
+  @override
   bool shouldRepaint(_EqPainter old) =>
       old.active != active ||
       old.rate != rate ||

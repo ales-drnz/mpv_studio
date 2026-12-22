@@ -633,6 +633,9 @@ class _TrackPainter extends CustomPainter {
   }
 
   @override
+  bool shouldRebuildSemantics(_TrackPainter oldDelegate) => false;
+
+  @override
   bool shouldRepaint(_TrackPainter old) =>
       old.share != share ||
       old.centred != centred ||

@@ -246,9 +246,11 @@ class _MeterBridgeState extends State<MeterBridge> {
         children: meters(),
       );
       if (levels == null) return col();
-      return ListenableBuilder(
-        listenable: levels,
-        builder: (context, _) => col(),
+      return RepaintBoundary(
+        child: ListenableBuilder(
+          listenable: levels,
+          builder: (context, _) => col(),
+        ),
       );
     }
 
@@ -557,6 +559,9 @@ class _LufsBar extends CustomPainter {
       Paint()..color = palette.amber,
     );
   }
+
+  @override
+  bool shouldRebuildSemantics(_LufsBar oldDelegate) => false;
 
   @override
   bool shouldRepaint(_LufsBar old) =>

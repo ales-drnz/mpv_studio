@@ -70,7 +70,7 @@ The sidebar groups the sections under **Listen** (Now Playing, Library, Queue), 
 The cover, the title and the technical chips (format, rate, channels, loudness, how the track is delivered) across the top, then:
 
 - **Waveform**: the seekbar, with zoom, follow, an A-B loop with a repeat count, and the chapters as a lane over it. It fills in as a network track decodes.
-- **Spectrum**: a smooth real-time curve with its FFT settings.
+- **Spectrum**: a precise real-time curve, for all channels or one, with its FFT settings.
 - **PPM**: the stereo peak meter with held peaks and clip lights.
 - **Loudness**: momentary, short-term and integrated, live.
 
@@ -145,12 +145,12 @@ What the engine is doing right now:
 | Group | What it holds |
 | :--- | :--- |
 | **General** | Theme, the session and resume |
-| **Playback** | Playback, volume and audio tracks |
+| **Playback** | Playback, volume, audio tracks, the steps of the controls, files and languages |
 | **Loudness** | Normalization, ReplayGain and downmix |
-| **Output** | Device, driver, passthrough and the output's state |
-| **Network** | Connection, streaming, cache and demuxer |
+| **Output** | Device, driver, passthrough, the resampler and the output's state |
+| **Network** | Connection, streaming, cache, demuxer and the quality of each media server |
 | **Visuals** | The visualizers and cover art |
-| **Advanced** | Logging, raw engine options, restart, reset and about |
+| **Advanced** | Logging, raw engine options, restart, reset, backup and about |
 
 A search finds any setting; Modified and Needs restart filter the list, and every change undoes and redoes. The raw engine options are an editor that checks each line as it is typed. Settings read only at startup apply with **Restart player**, which keeps the queue and the position.
 

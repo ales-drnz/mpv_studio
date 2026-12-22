@@ -3,14 +3,19 @@ import 'package:flutter/widgets.dart';
 
 import 'sections/advanced_sections.dart';
 import 'sections/audio_track_section.dart';
+import 'sections/backup_section.dart';
 import 'sections/cache_sections.dart';
 import 'sections/connection_section.dart';
+import 'sections/controls_section.dart';
 import 'sections/device_section.dart';
 import 'sections/driver_section.dart';
+import 'sections/files_section.dart';
 import 'sections/normalization_section.dart';
 import 'sections/output_status_section.dart';
 import 'sections/playback_section.dart';
+import 'sections/resampler_section.dart';
 import 'sections/resume_section.dart';
+import 'sections/server_quality_section.dart';
 import 'sections/session_section.dart';
 import 'sections/visuals_section.dart';
 import 'settings_catalog.dart';
@@ -25,10 +30,12 @@ List<Widget> settingsSections(SettingsGroupId group, {bool web = kIsWeb}) =>
         SessionSection(),
         ResumeSection(),
       ],
-      SettingsGroupId.playback => const [
-        PlaybackSection(),
-        VolumeSection(),
-        AudioTrackSection(),
+      SettingsGroupId.playback => [
+        const PlaybackSection(),
+        const VolumeSection(),
+        const AudioTrackSection(),
+        const ControlsSection(),
+        FilesSection(web: web),
       ],
       SettingsGroupId.loudness => const [
         LoudnessSection(),
@@ -37,7 +44,11 @@ List<Widget> settingsSections(SettingsGroupId group, {bool web = kIsWeb}) =>
       ],
       SettingsGroupId.output => [
         const DeviceSection(),
-        if (!web) ...const [DriverSection(), PassthroughSection()],
+        if (!web) ...const [
+          DriverSection(),
+          PassthroughSection(),
+          ResamplerSection(),
+        ],
         const OutputStatusSection(),
       ],
       SettingsGroupId.network => [
@@ -45,12 +56,14 @@ List<Widget> settingsSections(SettingsGroupId group, {bool web = kIsWeb}) =>
         const StreamingSection(),
         const CacheSection(),
         const DemuxerSection(),
+        const ServerQualitySection(),
       ],
       SettingsGroupId.visuals => const [VisualizerSection(), CoverArtSection()],
       SettingsGroupId.advanced => const [
         LoggingSection(),
         EngineOptionsSection(),
         PlayerSection(),
+        BackupSection(),
         AboutSection(),
       ],
     };
@@ -68,10 +81,12 @@ List<({String section, List<Widget> cards})> settingsPages(
     (section: SettingsSections.session, cards: [SessionSection()]),
     (section: SettingsSections.resume, cards: [ResumeSection()]),
   ],
-  SettingsGroupId.playback => const [
-    (section: SettingsSections.playback, cards: [PlaybackSection()]),
-    (section: SettingsSections.volume, cards: [VolumeSection()]),
-    (section: SettingsSections.audioTrack, cards: [AudioTrackSection()]),
+  SettingsGroupId.playback => [
+    (section: SettingsSections.playback, cards: const [PlaybackSection()]),
+    (section: SettingsSections.volume, cards: const [VolumeSection()]),
+    (section: SettingsSections.audioTrack, cards: const [AudioTrackSection()]),
+    (section: SettingsSections.controls, cards: const [ControlsSection()]),
+    (section: SettingsSections.files, cards: [FilesSection(web: web)]),
   ],
   SettingsGroupId.loudness => const [
     (section: SettingsSections.loudness, cards: [LoudnessSection()]),
@@ -86,6 +101,7 @@ List<({String section, List<Widget> cards})> settingsPages(
     if (!web) ...const [
       (section: SettingsSections.driver, cards: [DriverSection()]),
       (section: SettingsSections.passthrough, cards: [PassthroughSection()]),
+      (section: SettingsSections.resampler, cards: [ResamplerSection()]),
     ],
   ],
   SettingsGroupId.network => [
@@ -96,6 +112,10 @@ List<({String section, List<Widget> cards})> settingsPages(
     (section: SettingsSections.streaming, cards: const [StreamingSection()]),
     (section: SettingsSections.cache, cards: const [CacheSection()]),
     (section: SettingsSections.demuxer, cards: const [DemuxerSection()]),
+    (
+      section: SettingsSections.serverQuality,
+      cards: const [ServerQualitySection()],
+    ),
   ],
   SettingsGroupId.visuals => const [
     (section: SettingsSections.visualizer, cards: [VisualizerSection()]),
@@ -105,6 +125,7 @@ List<({String section, List<Widget> cards})> settingsPages(
     (section: SettingsSections.logging, cards: [LoggingSection()]),
     (section: SettingsSections.engineOptions, cards: [EngineOptionsSection()]),
     (section: SettingsSections.player, cards: [PlayerSection()]),
+    (section: SettingsSections.backup, cards: [BackupSection()]),
     (section: SettingsSections.about, cards: [AboutSection()]),
   ],
 };

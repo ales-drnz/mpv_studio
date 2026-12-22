@@ -79,6 +79,8 @@ extension AppSettingsSync on AppSettings {
       }
     }
 
+    ControlSteps.now.value = controlSteps;
+    QueueController.wholeFolder = queueFolder;
     // The ceiling first, so a volume above 100 is accepted.
     await step('Volume limit', () => p.setVolumeMax(volumeMax));
     await step('Volume', () => p.setVolume(volume));
@@ -119,7 +121,7 @@ extension AppSettingsSync on AppSettings {
     );
     await step('Music media role', () => p.setAudioMediaRole(audioMediaRole));
     await step(
-      'Null output fallback',
+      'Untimed null output',
       () => p.setAudioNullUntimed(audioNullUntimed),
     );
     await step(
@@ -163,6 +165,11 @@ extension AppSettingsSync on AppSettings {
     await step('Cover art', () => p.setCoverArtAuto(coverArtAuto));
     await step('Visualizer', () => p.setSpectrum(spectrumSettings));
     await step('Log level', () => p.setLogLevel(logLevel));
+    for (final e in EngineSetting.values) {
+      final value = engineValue(e);
+      if (value == e.fallback) continue;
+      await step(e.label, () => p.setRawProperty(e.option, value));
+    }
     _launchedRawOptions = rawOptions;
     for (final (name, value) in rawOptions) {
       await step('Engine option $name', () => p.setRawProperty(name, value));
@@ -246,6 +253,8 @@ extension AppSettingsSync on AppSettings {
           'specWindow': v.window.name,
           'specFft': v.fftSize,
           'specBands': v.bandCount,
+          'specLowHz': v.bandLowHz,
+          'specHighHz': v.bandHighHz,
           'specAttack': v.attackSmoothing,
           'specRelease': v.releaseSmoothing,
           'specMinDb': v.minDb,
@@ -254,6 +263,15 @@ extension AppSettingsSync on AppSettings {
           'specFull': true,
         }),
       ),
+      // A tap holds 4096 samples: at a high rate they pass sooner than the
+      // usual interval, and a peak could pass between two readings.
+      s.audioOutParams.listen((v) {
+        final spectrum = p.state.settings.spectrum;
+        final every = tapInterval(v.sampleRate ?? 0);
+        if (spectrum.emitInterval != every) {
+          p.setSpectrum(spectrum.copyWith(emitInterval: every));
+        }
+      }),
       s.audioEffects.listen((v) {
         if (!holdEffects) recordEffects(v);
       }),

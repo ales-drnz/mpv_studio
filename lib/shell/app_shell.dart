@@ -7,6 +7,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../features/now_playing/transport_actions.dart';
 import '../features/now_playing/now_playing_page.dart' show NowPlayingRequests;
 import '../features/queue/queue_controller.dart';
+import '../studio/control_steps.dart';
 import '../studio/player_scope.dart';
 import '../studio/settings_restore.dart';
 import '../ui/layout/layout.dart';
@@ -41,7 +42,7 @@ class AppShell extends StatelessWidget {
 
   const AppShell({super.key, required this.navigationShell});
 
-  /// After "Reset all settings": the settings before it, to put back.
+  /// After "Reset all settings" or an import: the settings before it, to put back.
   static void _offerRestore(BuildContext context, StatusNotes? notes) {
     final held = SettingsRestore.take();
     if (held == null) return;
@@ -55,14 +56,14 @@ class AppShell extends StatelessWidget {
     const label = 'Restore previous settings';
     if (notes != null) {
       notes.show(
-        'Settings reset',
+        SettingsRestore.said,
         undoLabel: label,
         sticky: true,
         onUndo: () => unawaited(restore()),
       );
     } else {
       PlayerScope.issuesOf(context).offer(
-        'Settings reset',
+        SettingsRestore.said,
         actionLabel: label,
         onAction: () => unawaited(restore()),
       );
@@ -70,7 +71,13 @@ class AppShell extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    // The seek commands name their step.
+    valueListenable: ControlSteps.now,
+    builder: (context, _, _) => _shell(context),
+  );
+
+  Widget _shell(BuildContext context) {
     final section = Section.values[navigationShell.currentIndex];
     // The next launch opens where this one was left.
     UiMemory.keep(context, 'section', section.name);

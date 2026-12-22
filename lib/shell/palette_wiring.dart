@@ -5,7 +5,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../features/console/console_page.dart' show ConsoleRequest;
 import '../features/settings/setting_anchor.dart';
 import '../features/stream/library/server_playback.dart';
-import '../features/stream/library/stream_options.dart';
+import '../features/stream/library/server_quality.dart';
 import '../features/stream/media_server.dart';
 import '../features/stream/stream_actions.dart';
 import '../studio/playback_issues.dart';
@@ -42,14 +42,10 @@ List<PaletteSource> appPaletteSources(
     server: server,
     actions: actions,
     favorites: favorites,
-    options:
-        decodeStreamOptions(
-          UiMemory.recall<String>(
-            context,
-            'libraryQuality.${server.kind.name}',
-          ),
-        ) ??
-        StreamOptions(protocol: server.protocols.first),
+    options: ServerQuality.read(
+      server.kind,
+      UiMemory.recall<String>(context, ServerQuality.key(server.kind)),
+    ),
     onFailure: (e) =>
         issues.notify(describeFailure(server.classify(e), e), isError: true),
   );

@@ -992,7 +992,12 @@ class _MicroMeter extends StatelessWidget {
         height: 24,
         child: l == null
             ? bars()
-            : ListenableBuilder(listenable: l, builder: (context, _) => bars()),
+            : RepaintBoundary(
+                child: ListenableBuilder(
+                  listenable: l,
+                  builder: (context, _) => bars(),
+                ),
+              ),
       ),
     );
   }
@@ -1091,6 +1096,9 @@ class _Dashes extends CustomPainter {
       );
     }
   }
+
+  @override
+  bool shouldRebuildSemantics(_Dashes oldDelegate) => false;
 
   @override
   bool shouldRepaint(_Dashes old) => old.color != color;
@@ -1336,6 +1344,9 @@ class _Hatch extends CustomPainter {
     }
     canvas.restore();
   }
+
+  @override
+  bool shouldRebuildSemantics(_Hatch oldDelegate) => false;
 
   @override
   bool shouldRepaint(_Hatch old) => old.color != color;

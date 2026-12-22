@@ -358,7 +358,8 @@ class _LibraryBrowserState extends State<LibraryBrowser> {
                 onSelect: (v) => setState(() => _view = v),
               ),
               StreamOptionsButton(
-                server: _server,
+                name: _server.name,
+                protocols: _server.protocols,
                 options: _options,
                 onChanged: (o) => setState(() => _options = o),
               ),

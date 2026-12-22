@@ -1,3 +1,41 @@
+## [0.5.4] - 22-12-2026
+
+### All platforms
+**Added**
+- Settings, Seeking and controls: how far the arrow keys, the skip buttons, the volume keys and the speed keys go.
+- Settings, Resampler: three qualities, with the filter length, cutoff and window behind them.
+- Settings, Files and languages: the audio languages to prefer, and the audio files next to a video.
+- Settings, Server quality: the playback quality of Jellyfin and Plex, the same as in the Library.
+- Settings, Backup: export and import the settings and the effect chains, without passwords or the queue.
+- An import can be undone from its message.
+- The visualizer's rise, fall, floor, ceiling and frequency range are in Settings.
+- A client certificate with its key, for servers that ask for one.
+- The transport of RTSP streams.
+- The range compression of Dolby AC-3 tracks.
+- The spectrum of one channel, or of the mid or the side signal.
+- The spectrum's detail: full, or averaged over a twelfth, a sixth or a third of an octave.
+
+**Changed**
+- The skip buttons show the seconds they skip where an icon has them, and arrows otherwise.
+- The spectrum draws 1024 points instead of a few bands, with a finer resolution in the bass.
+- A tone reads its true level and frequency, within 0.02 dB with the Hann window.
+- The spectrum's axis follows the frequency range in Settings.
+- The level meters fall 20 dB in 1.7 seconds, as broadcast peak meters do.
+- The app rests while paused, and uses less of the processor while playing.
+
+**Fixed**
+- Fallback to null output now does what it says. It ran the null output at full speed instead, which is now a setting of its own, off again for everyone.
+- A sound in opposite phase on the two channels no longer vanishes from the spectrum.
+- The spectrum behind an equalizer sits on its own scale for every range.
+- Narrow equalizer peaks reach their full height on the curve.
+- Short peaks show in full on the meters of each stage.
+- The output meters miss no samples at high sample rates.
+- A value that is cleared, such as a loop point, no longer stays on screen.
+
+### Desktop
+**Added**
+- Opening one file on an empty queue can bring the rest of its folder, off by default.
+
 ## [0.5.3] - 22-12-2026
 
 ### All platforms

@@ -334,6 +334,9 @@ class _ScopePainter extends CustomPainter {
   }
 
   @override
+  bool shouldRebuildSemantics(_ScopePainter oldDelegate) => false;
+
+  @override
   bool shouldRepaint(_ScopePainter old) =>
       old.enabled != enabled || old.scaler != scaler;
 }

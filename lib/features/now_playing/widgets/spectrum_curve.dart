@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -14,11 +13,10 @@ import '../../../ui/widgets/round_icon_button.dart';
 import '../../../ui/widgets/studio_popover.dart';
 import '../../../util/reactive.dart';
 import '../playback_scope.dart';
+import 'spectrum_levels.dart';
 
-/// Flat real-time spectrum drawn as a line (not bars). Subscribes
-/// to `player.stream.fft` and renders one continuous accent line through
-/// the perceptual bands, over a faint fill. Subscribing arms the
-/// analyzer; it disarms on unmount.
+/// Flat real-time spectrum drawn as a line (not bars). One
+/// continuous accent line over a faint fill, from [SpectrumFeed].
 ///
 /// The curve runs edge to edge and its baseline sits on the bottom edge,
 /// so the Playback page lays it full bleed, out to the edges of the page:
@@ -45,8 +43,6 @@ class SpectrumCurve extends StatefulWidget {
 }
 
 class _SpectrumCurveState extends State<SpectrumCurve> {
-  final _reader = SpectrumReader();
-
   double get inset => widget.inset;
   double? get height => widget.height;
 
@@ -54,24 +50,24 @@ class _SpectrumCurveState extends State<SpectrumCurve> {
   Widget build(BuildContext context) {
     final player = PlaybackScope.of(context).player;
     final scaler = chartTextScaler(context);
-    final curve = Live<SpectrumSettings>(
-      stream: player.stream.spectrum,
-      initial: player.state.settings.spectrum,
-      builder: (context, spec) => StreamBuilder<FftFrame>(
-        stream: player.stream.fft,
-        builder: (context, snap) => CustomPaint(
-          size: Size.infinite,
-          painter: _CurvePainter(
-            switch (snap.data) {
-              final frame? => _reader.read(frame, spec),
-              null => null,
-            },
-            Tokens.palette,
-            low: spec.bandLowHz,
-            high: spec.bandHighHz,
-            inset: inset,
-            scaler: scaler,
-            bandCount: spec.bandCount,
+    final curve = SpectrumFeed(
+      builder: (context, spec, view, levels) => Semantics(
+        image: true,
+        label:
+            'Output spectrum, ${spectrumHz(spec.bandLowHz)} to '
+            '${spectrumHz(spec.bandHighHz)}',
+        excludeSemantics: true,
+        child: RepaintBoundary(
+          child: CustomPaint(
+            size: Size.infinite,
+            painter: _CurvePainter(
+              levels,
+              Tokens.palette,
+              low: spec.bandLowHz,
+              high: spec.bandHighHz,
+              inset: inset,
+              scaler: scaler,
+            ),
           ),
         ),
       ),
@@ -79,18 +75,13 @@ class _SpectrumCurveState extends State<SpectrumCurve> {
     final paint = Stack(
       children: [
         Positioned.fill(
-          child: Semantics(
-            image: true,
-            label: 'Output spectrum, 20 Hz to 20 kHz',
-            excludeSemantics: true,
-            child: Live<bool>(
-              stream: player.stream.playWhenReady,
-              initial: player.state.playback.playWhenReady,
-              builder: (context, playing) => AnimatedOpacity(
-                opacity: playing ? 1 : 0.4,
-                duration: Tokens.motion(context, Tokens.motionMedium),
-                child: curve,
-              ),
+          child: Live<bool>(
+            stream: player.stream.playWhenReady,
+            initial: player.state.playback.playWhenReady,
+            builder: (context, playing) => AnimatedOpacity(
+              opacity: playing ? 1 : 0.4,
+              duration: Tokens.motion(context, Tokens.motionMedium),
+              child: curve,
             ),
           ),
         ),
@@ -173,7 +164,10 @@ class _SettingsButtonState extends State<_SettingsButton> {
       preferAbove: true,
       maxWidth: 400,
       semanticLabel: 'Spectrum settings',
-      builder: (context) => SpectrumSettingsPanel(player: player),
+      builder: (_) => SpectrumSettingsPanel(
+        player: player,
+        view: PlaybackScope.of(context).spectrumView,
+      ),
       child: ListenableBuilder(
         listenable: _popover,
         builder: (context, _) => RoundIconButton(
@@ -190,9 +184,12 @@ class _SettingsButtonState extends State<_SettingsButton> {
 
 /// The spectrum's rise, fall, floor and ceiling.
 class SpectrumSettingsPanel extends StatelessWidget {
-  const SpectrumSettingsPanel({super.key, required this.player});
+  const SpectrumSettingsPanel({super.key, required this.player, this.view});
 
   final PlayerApi player;
+
+  /// The channels and the detail, where the app keeps them.
+  final ValueNotifier<SpectrumView>? view;
 
   @override
   Widget build(BuildContext context) => Live<SpectrumSettings>(
@@ -204,6 +201,39 @@ class SpectrumSettingsPanel extends StatelessWidget {
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (view case final view?)
+            ValueListenableBuilder(
+              valueListenable: view,
+              builder: (context, v, _) => Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SettingTile(
+                    title: 'Channels',
+                    description: 'All shows the loudest at each frequency',
+                    below: SegmentedControl<SpectrumChannels>(
+                      selected: v.channels,
+                      onSelect: (c) => view.value = v.copyWith(channels: c),
+                      options: [
+                        for (final c in SpectrumChannels.values)
+                          SegmentOption(c, c.label),
+                      ],
+                    ),
+                  ),
+                  SettingTile(
+                    title: 'Detail',
+                    description: 'Every point, or fractions of an octave',
+                    below: SegmentedControl<SpectrumDetail>(
+                      selected: v.detail,
+                      onSelect: (d) => view.value = v.copyWith(detail: d),
+                      options: [
+                        for (final d in SpectrumDetail.values)
+                          SegmentOption(d, d.label),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           SliderRow(
             label: 'Rise',
             description: 'How fast a band climbs to a louder value',
@@ -257,24 +287,20 @@ class SpectrumSettingsPanel extends StatelessWidget {
 }
 
 class _CurvePainter extends CustomPainter {
-  final Float32List? bands;
+  final SpectrumLevels levels;
   final Palette palette;
   final double low;
   final double high;
   final double inset;
   final TextScaler scaler;
-
-  /// The bands drawn when no frame has come yet.
-  final int bandCount;
   _CurvePainter(
-    this.bands,
+    this.levels,
     this.palette, {
     required this.low,
     required this.high,
     required this.inset,
     required this.scaler,
-    required this.bandCount,
-  });
+  }) : super(repaint: levels);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -282,7 +308,7 @@ class _CurvePainter extends CustomPainter {
     final h = size.height;
     if (w <= 0 || h <= 0) return;
 
-    final b = bands;
+    final b = levels.bands;
     final n = b?.length ?? 0;
 
     // Baseline always drawn so the visualizer reads even when silent: a
@@ -305,7 +331,7 @@ class _CurvePainter extends CustomPainter {
           f,
           low: low,
           high: high,
-          bands: b?.length ?? bandCount,
+          bands: b?.length ?? 1024,
           width: w,
         );
         if (x < inset + Tokens.s16 || x > w - inset - Tokens.s16) continue;
@@ -352,17 +378,16 @@ class _CurvePainter extends CustomPainter {
   }
 
   @override
-  // The stream hands over a fresh Float32List per frame, so identity tracks
-  // new data. Repaint only then (or on a theme change), not on unrelated
-  // parent rebuilds.
   bool shouldRepaint(_CurvePainter old) =>
-      !identical(old.bands, bands) ||
+      old.levels != levels ||
       old.palette != palette ||
       old.low != low ||
       old.high != high ||
       old.inset != inset ||
-      old.scaler != scaler ||
-      old.bandCount != bandCount;
+      old.scaler != scaler;
+
+  @override
+  bool shouldRebuildSemantics(_CurvePainter oldDelegate) => false;
 }
 
 /// Shows [child] only when it gets at least [height]; in a shorter slot

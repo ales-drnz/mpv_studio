@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 /// Drop-in for a [State] that needs to listen to one or more streams for
 /// the lifetime of the widget. Removes the `didChangeDependencies` guard +
@@ -58,7 +59,11 @@ mixin StreamListenerState<T extends StatefulWidget> on State<T> {
 /// State streams replay their current value to each new listener, but that
 /// first event arrives after the first frame. [initial] fills that frame, so
 /// a widget never flashes a default before showing the real value.
-class Live<T> extends StatelessWidget {
+///
+/// It builds for a new value only, and not at all on a page kept alive
+/// behind another: that one catches up when it shows again. The engine
+/// repeats some values ten times a second, even while paused.
+class Live<T> extends StatefulWidget {
   final Stream<T> stream;
   final T initial;
   final Widget Function(BuildContext context, T value) builder;
@@ -71,11 +76,89 @@ class Live<T> extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<T>(
-      stream: stream,
-      initialData: initial,
-      builder: (context, snap) => builder(context, snap.data ?? initial),
-    );
+  State<Live<T>> createState() => _LiveState<T>();
+}
+
+class _LiveState<T> extends State<Live<T>> {
+  late T _value = widget.initial;
+  StreamSubscription<T>? _sub;
+  bool _shown = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _listen();
   }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Showing again builds on its own, with the last value.
+    _shown = TickerMode.valuesOf(context).enabled;
+  }
+
+  @override
+  void didUpdateWidget(Live<T> old) {
+    super.didUpdateWidget(old);
+    if (old.stream == widget.stream) return;
+    _sub?.cancel();
+    _listen();
+  }
+
+  void _listen() {
+    _sub = widget.stream.listen((v) {
+      if (v == _value) return;
+      _value = v;
+      if (_shown) setState(() {});
+    }, onError: (Object _) {});
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _value);
+}
+
+/// The position of [player] for a clock and a progress line: [builder]
+/// runs when the second turns or the line moves by one part in [steps]
+/// (under a pixel), not on each of the engine's many events.
+class LivePosition extends StatefulWidget {
+  const LivePosition({super.key, required this.player, required this.builder});
+
+  static const int steps = 2000;
+
+  final PlayerApi player;
+  final Widget Function(BuildContext context, Duration position) builder;
+
+  @override
+  State<LivePosition> createState() => _LivePositionState();
+}
+
+class _LivePositionState extends State<LivePosition> {
+  late Stream<Duration> _steps = _of(widget.player);
+
+  static Stream<Duration> _of(PlayerApi player) =>
+      player.stream.position.distinct((a, b) {
+        if (a.inSeconds != b.inSeconds) return false;
+        final length = player.state.playback.duration.inMicroseconds;
+        return length <= 0 ||
+            (a - b).inMicroseconds.abs() * LivePosition.steps < length;
+      });
+
+  @override
+  void didUpdateWidget(LivePosition old) {
+    super.didUpdateWidget(old);
+    if (old.player != widget.player) _steps = _of(widget.player);
+  }
+
+  @override
+  Widget build(BuildContext context) => Live<Duration>(
+    stream: _steps,
+    initial: widget.player.state.playback.position,
+    builder: widget.builder,
+  );
 }

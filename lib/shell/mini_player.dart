@@ -9,6 +9,7 @@ import '../features/now_playing/transport_actions.dart';
 import '../features/now_playing/widgets/cover_art.dart';
 import '../features/now_playing/widgets/transport_controls.dart'
     show PlaybackBusy, PlaybackWait;
+import '../studio/control_steps.dart';
 import '../studio/playback_issues.dart';
 import '../ui/layout/layout.dart';
 import '../ui/glyphs.dart';
@@ -395,9 +396,8 @@ class _TimedProgress extends StatelessWidget {
         builder: (context, pl) => Live<Duration>(
           stream: player.stream.duration,
           initial: player.state.playback.duration,
-          builder: (context, d) => Live<Duration>(
-            stream: player.stream.position,
-            initial: player.state.playback.position,
+          builder: (context, d) => LivePosition(
+            player: player,
             builder: (context, p) {
               // Nothing on: no time, as the full transport bar says it.
               final none = pl.current == null;
@@ -519,9 +519,8 @@ class _RailMini extends StatelessWidget {
         Live<Duration>(
           stream: player.stream.duration,
           initial: player.state.playback.duration,
-          builder: (context, duration) => Live<Duration>(
-            stream: player.stream.position,
-            initial: player.state.playback.position,
+          builder: (context, duration) => LivePosition(
+            player: player,
             builder: (context, position) {
               final total = duration.inMilliseconds;
               final f = total <= 0
@@ -577,9 +576,8 @@ class MiniProgressBar extends StatelessWidget {
     return Live<Duration>(
       stream: player.stream.duration,
       initial: player.state.playback.duration,
-      builder: (context, duration) => Live<Duration>(
-        stream: player.stream.position,
-        initial: player.state.playback.position,
+      builder: (context, duration) => LivePosition(
+        player: player,
         builder: (context, position) {
           final total = duration.inMilliseconds;
           final f = total <= 0
@@ -593,21 +591,23 @@ class MiniProgressBar extends StatelessWidget {
                 ? '${formatDuration(position)} of ${formatDuration(duration)}'
                 : 'Not seekable',
             increasedValue: seekable
-                ? _of(position + const Duration(seconds: 5), duration)
+                ? _of(position + ControlSteps.now.value.seek, duration)
                 : null,
             decreasedValue: seekable
-                ? _of(position - const Duration(seconds: 5), duration)
+                ? _of(position - ControlSteps.now.value.seek, duration)
                 : null,
             onIncrease: seekable
                 ? () => guard(
-                    () =>
-                        player.seek(const Duration(seconds: 5), relative: true),
+                    () => player.seek(
+                      ControlSteps.now.value.seek,
+                      relative: true,
+                    ),
                   )
                 : null,
             onDecrease: seekable
                 ? () => guard(
                     () => player.seek(
-                      const Duration(seconds: -5),
+                      -ControlSteps.now.value.seek,
                       relative: true,
                     ),
                   )
@@ -988,9 +988,8 @@ class _ThinProgress extends StatelessWidget {
     child: Live<Duration>(
       stream: player.stream.duration,
       initial: player.state.playback.duration,
-      builder: (context, duration) => Live<Duration>(
-        stream: player.stream.position,
-        initial: player.state.playback.position,
+      builder: (context, duration) => LivePosition(
+        player: player,
         builder: (context, position) {
           final total = duration.inMilliseconds;
           final f = total <= 0

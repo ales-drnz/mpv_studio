@@ -38,7 +38,15 @@ GoRouter createAppRouter({
             IndexedStack(
               index: navigationShell.currentIndex,
               sizing: StackFit.expand,
-              children: children,
+              // Kept alive, but still: a page unseen animates nothing and
+              // analyzes no sound.
+              children: [
+                for (final (i, child) in children.indexed)
+                  TickerMode(
+                    enabled: i == navigationShell.currentIndex,
+                    child: child,
+                  ),
+              ],
             ),
         branches: [
           for (final section in Section.values)

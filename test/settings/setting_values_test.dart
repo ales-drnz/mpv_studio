@@ -22,11 +22,21 @@ const _actions = {
   'reset',
   'about',
   'licenses',
+  'exportSettings',
+  'importSettings',
 };
 
 /// Catalog entries that show a live reading with no fresh-install value:
 /// the OS mixer's level and mute, and the current file's audio track.
 const _liveReadings = {'systemVolume', 'systemMute', 'audioTrack'};
+
+/// The rows whose value is part of another's: undone and reset with it.
+const _parts = {
+  'resamplerLength',
+  'resamplerCutoff',
+  'resamplerWindow',
+  'resamplerBeta',
+};
 
 /// A [StudioFakePlayer] whose one-argument setters land in its state, as
 /// the engine's would: `setNetworkTimeout(v)` sets `networkTimeout`.
@@ -81,6 +91,7 @@ void main() {
       for (final id in ids)
         if (!kSettingValues.containsKey(id) &&
             !_actions.contains(id) &&
+            !_parts.contains(id) &&
             !_liveReadings.contains(id))
           id,
     ];

@@ -509,5 +509,8 @@ class _PlotPainter extends CustomPainter {
   }
 
   @override
+  bool shouldRebuildSemantics(_PlotPainter oldDelegate) => false;
+
+  @override
   bool shouldRepaint(_PlotPainter old) => true;
 }

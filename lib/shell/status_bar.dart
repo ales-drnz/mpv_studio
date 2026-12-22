@@ -86,6 +86,9 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
 
   Timer? _memoryTimer;
 
+  /// What the bar last said of the cache.
+  String? _cacheSaid;
+
   @override
   void initState() {
     super.initState();
@@ -119,22 +122,20 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
       if (mounted) setState(() {});
     }
 
+    void cache(Object? _) {
+      if (_cacheAhead(widget.player.state) != _cacheSaid) rebuild(null);
+    }
+
     _subs
       ..add(s.audioParams.listen(rebuild))
       ..add(s.audioOutParams.listen(rebuild))
       ..add(s.audioOutputState.listen(rebuild))
       ..add(s.currentAo.listen(rebuild))
-      ..add(s.demuxerCacheState.listen(rebuild))
       ..add(s.audioEffects.listen(rebuild))
-      // The cache ahead moves with the playhead, for a cached stream only.
-      ..add(
-        s.position.listen((_) {
-          final cached =
-              widget.player.state.network.demuxerCacheState.rawInputRate !=
-              null;
-          if (cached && mounted) setState(() {});
-        }),
-      );
+      // The cache ahead moves with the playhead and with what comes in,
+      // many times a second; what the bar says of it, far less.
+      ..add(s.demuxerCacheState.listen(cache))
+      ..add(s.position.listen(cache));
   }
 
   void _cancel() {
@@ -201,7 +202,7 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
     // No file: the engine's own state instead of a signal path.
     final noFile = codec == null && (src.sampleRate ?? 0) <= 0;
     final mpv = state.versions.mpvVersion;
-    final cache = _cacheAhead(state);
+    final cache = _cacheSaid = _cacheAhead(state);
     final style = Tokens.numeric.copyWith(fontSize: 11.5, color: Tokens.fgDim);
     // Segments split by hairlines, as the board draws them.
     Widget seg(Widget child, {bool first = false}) => Row(

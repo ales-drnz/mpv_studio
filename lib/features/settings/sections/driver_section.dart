@@ -9,7 +9,9 @@ import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/controls.dart';
 import '../../../ui/widgets/section_body.dart';
 import '../../../util/reactive.dart';
+import '../../../studio/engine_setting.dart';
 import '../setting_anchor.dart';
+import '../setting_values.dart';
 import '../settings_catalog.dart';
 import '../settings_scope.dart';
 import 'anchored_rows.dart';
@@ -94,12 +96,26 @@ class _DriverSectionState extends State<DriverSection> {
             );
           },
         ),
+        ListenableBuilder(
+          listenable: scope.settings.changes,
+          builder: (context, _) => anchoredSwitch(
+            scope,
+            SettingsCatalog.nullFallback,
+            value:
+                scope.settings.engineValue(EngineSetting.nullFallback) == 'yes',
+            set: (v) => writeEngineSetting(
+              scope,
+              EngineSetting.nullFallback,
+              v ? 'yes' : 'no',
+            ),
+          ),
+        ),
         Live<bool>(
           stream: p.stream.audioNullUntimed,
           initial: p.state.settings.audioNullUntimed,
           builder: (context, v) => anchoredSwitch(
             scope,
-            SettingsCatalog.nullFallback,
+            SettingsCatalog.nullUntimed,
             value: v,
             set: p.setAudioNullUntimed,
           ),

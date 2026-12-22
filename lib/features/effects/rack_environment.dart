@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../audio/spectrum.dart';
+
 /// The samples on one side of one stage: `player.stream.tap`.
 typedef TapSource =
     Stream<PcmFrame> Function(AudioFilter filter, int instance, TapSide side);
@@ -17,6 +19,9 @@ class RackEnvironment extends InheritedWidget {
   /// How the stage meters split the spectrum into bands.
   final SpectrumSettings spectrum;
 
+  /// The channels and the detail of the spectra.
+  final SpectrumView view;
+
   /// The live loudness meter: `player.stream.loudnessMeter`.
   final Stream<Loudness> loudness;
 
@@ -25,6 +30,7 @@ class RackEnvironment extends InheritedWidget {
     required this.taps,
     required this.pcm,
     required this.spectrum,
+    this.view = const SpectrumView(),
     required this.loudness,
     required super.child,
   });
@@ -37,5 +43,6 @@ class RackEnvironment extends InheritedWidget {
       old.taps != taps ||
       old.pcm != pcm ||
       old.spectrum != spectrum ||
+      old.view != view ||
       old.loudness != loudness;
 }

@@ -21,7 +21,7 @@ void main() {
     await tester.tap(find.text('Network').first);
     await tester.pumpAndSettle();
     final first = card(tester, SettingsSections.connection);
-    final later = card(tester, SettingsSections.cache);
+    final later = card(tester, SettingsSections.demuxer);
     expect(later.left, greaterThan(first.right));
     expect(later.top, lessThan(first.bottom + 400));
     await drain(tester);
@@ -43,11 +43,11 @@ void main() {
     await pumpSettings(tester, size: '2560x1080');
     await tester.tap(find.text('Network').first);
     await tester.pumpAndSettle();
-    final split = card(tester, SettingsSections.cache).left;
+    final split = card(tester, SettingsSections.demuxer).left;
     final cardsLeft = card(tester, SettingsSections.connection).left;
     final columns = <int>[];
     // Less than a round of the Network group: Tab wraps after it.
-    for (var i = 0; i < 20; i++) {
+    for (var i = 0; i < 40; i++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
       final ctx = FocusManager.instance.primaryFocus?.context;

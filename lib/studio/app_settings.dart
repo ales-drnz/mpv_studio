@@ -6,6 +6,9 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../audio/spectrum.dart';
 import '../features/effects/effects_codec.dart';
+import '../features/queue/queue_controller.dart';
+import 'control_steps.dart';
+import 'engine_setting.dart';
 import 'saved_queue.dart';
 import 'settings_store.dart';
 import 'studio_log.dart';
@@ -28,7 +31,15 @@ part 'app_settings_sync.dart';
 /// live values from its streams and writes through its setters. This
 /// store only records and replays.
 class AppSettings {
-  AppSettings(this._store);
+  AppSettings(this._store) {
+    spectrumView.addListener(() {
+      final v = spectrumView.value;
+      _store.writeAll({
+        'specChannels': v.channels.name,
+        'specDetail': v.detail.name,
+      });
+    });
+  }
 
   /// Loads the persisted settings (or defaults on first run).
   static Future<AppSettings> load() async =>
@@ -162,6 +173,40 @@ class AppSettings {
   /// The user agent is set through a raw property, with no stream.
   void recordUserAgent(String v) => _snap('userAgent', v);
 
+  /// The value of an engine option the kit has no setter for.
+  String engineValue(EngineSetting e) => _string(e.key, e.fallback);
+
+  void recordEngineValue(EngineSetting e, String v) => _snap(e.key, v);
+
+  // ---- Controls and files -----------------------------------------------
+  ControlSteps get controlSteps {
+    const d = ControlSteps();
+    return ControlSteps(
+      seek: Duration(seconds: _int('stepSeek', d.seek.inSeconds).clamp(1, 60)),
+      skip: Duration(seconds: _int('stepSkip', d.skip.inSeconds).clamp(1, 60)),
+      volume: _double('stepVolume', d.volume).clamp(1, 20),
+      rate: _double('stepRate', d.rate).clamp(0.01, 0.5),
+    );
+  }
+
+  /// Records [v] and puts it in use.
+  void recordControlSteps(ControlSteps v) {
+    _store.writeAll({
+      'stepSeek': v.seek.inSeconds,
+      'stepSkip': v.skip.inSeconds,
+      'stepVolume': v.volume,
+      'stepRate': v.rate,
+    });
+    ControlSteps.now.value = v;
+  }
+
+  /// Whether opening one file on an empty queue queues its folder too.
+  bool get queueFolder => _bool('queueFolder', false);
+  void recordQueueFolder(bool v) {
+    _snap('queueFolder', v);
+    QueueController.wholeFolder = v;
+  }
+
   // ---- Advanced ---------------------------------------------------------
   /// The severity the engine log reaches the Console at.
   LogLevel get logLevel => _enum('logLevel', LogLevel.values, LogLevel.info);
@@ -269,8 +314,22 @@ class AppSettings {
   int get specBands => _int('specBands', 64);
   double get specAttack => _double('specAttack', 0.5).clamp(0.0, 1.0);
   double get specRelease => _double('specRelease', 0.1).clamp(0.0, 1.0);
+  double get specLowHz => _double('specLowHz', 20);
+  double get specHighHz => _double('specHighHz', 20000);
   double get specMinDb => _double('specMinDb', kSpectrumFloorDb);
   double get specMaxDb => _double('specMaxDb', kSpectrumCeilingDb);
+
+  /// The channels the spectra show and how finely, kept as it changes.
+  late final spectrumView = ValueNotifier(
+    SpectrumView(
+      channels: _enum(
+        'specChannels',
+        SpectrumChannels.values,
+        SpectrumChannels.all,
+      ),
+      detail: _enum('specDetail', SpectrumDetail.values, SpectrumDetail.full),
+    ),
+  );
 
   SpectrumSettings get spectrumSettings {
     // A range the spectrum's dialog cannot show (a hand-edited blob) falls
@@ -283,10 +342,15 @@ class AppSettings {
         specMinDb >= -120 &&
         specMaxDb <= 0 &&
         specMaxDb - specMinDb >= 10;
+    // Likewise for the ends of the frequency axis.
+    final bandsOk =
+        specLowHz >= 10 && specHighHz <= 24000 && specHighHz >= specLowHz * 2;
     return SpectrumSettings(
       window: specWindow,
       fftSize: specFft,
       bandCount: specBands,
+      bandLowHz: bandsOk ? specLowHz : 20,
+      bandHighHz: bandsOk ? specHighHz : 20000,
       attackSmoothing: specAttack,
       releaseSmoothing: specRelease,
       minDb: floorOk ? specMinDb : kSpectrumFloorDb,

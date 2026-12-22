@@ -33,9 +33,8 @@ class _WavySeekState extends State<WavySeek> {
     return Live<Duration>(
       stream: _player.stream.duration,
       initial: _player.state.playback.duration,
-      builder: (context, total) => Live<Duration>(
-        stream: _player.stream.position,
-        initial: _player.state.playback.position,
+      builder: (context, total) => LivePosition(
+        player: _player,
         builder: (context, position) => Live<bool>(
           stream: _player.stream.playWhenReady,
           initial: _player.state.playback.playWhenReady,
@@ -199,6 +198,9 @@ class WavySeekPainter extends CustomPainter {
       fill,
     );
   }
+
+  @override
+  bool shouldRebuildSemantics(WavySeekPainter oldDelegate) => false;
 
   @override
   bool shouldRepaint(WavySeekPainter old) =>

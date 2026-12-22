@@ -352,5 +352,8 @@ class _TransferPainter extends CustomPainter {
   }
 
   @override
+  bool shouldRebuildSemantics(_TransferPainter oldDelegate) => false;
+
+  @override
   bool shouldRepaint(_TransferPainter old) => true;
 }

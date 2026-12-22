@@ -26,9 +26,8 @@ class PositionBar extends StatelessWidget {
     final player = PlaybackScope.of(context).player;
     return Row(
       children: [
-        Live<Duration>(
-          stream: player.stream.position,
-          initial: player.state.playback.position,
+        LivePosition(
+          player: player,
           builder: (context, p) => Text(
             formatDuration(p),
             key: const ValueKey('position-elapsed'),

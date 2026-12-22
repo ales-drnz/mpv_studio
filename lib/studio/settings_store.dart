@@ -147,11 +147,12 @@ const schemaKey = 'schema';
 /// 2: MPV Studio 0.3: adds the network, logging and raw option keys,
 ///    stores an automatic output driver as an empty string, and marks a
 ///    0.2 user as past the welcome screen.
-const settingsSchema = 2;
+/// 3: MPV Studio 0.5.4: forgets the untimed null output. Its switch was
+///    called "Fallback to null output", so nobody chose what it did.
+const settingsSchema = 3;
 
 /// Upgrades [data] from whichever schema wrote it to [settingsSchema],
 /// keeping every value an older version stored.
-@visibleForTesting
 Map<String, Object?> migrateSettings(Map<String, Object?> data) {
   final out = Map<String, Object?>.of(data);
   final version = out[schemaKey];
@@ -164,6 +165,7 @@ Map<String, Object?> migrateSettings(Map<String, Object?> data) {
     // first launch (Settings still opens it).
     if (out.isNotEmpty) out['onboarded'] = true;
   }
+  if (from < 3) out.remove('audioNullUntimed');
   out[schemaKey] = settingsSchema;
   return out;
 }

@@ -72,7 +72,7 @@ class _LoudnessPanelState extends State<LoudnessPanel> {
     _last = null;
     if (!widget.meterOn) return;
     _sub = widget.readings.listen((l) {
-      if (mounted) setState(() => _last = l);
+      if (mounted && l != _last) setState(() => _last = l);
     });
   }
 

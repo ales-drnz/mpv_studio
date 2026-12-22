@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../../studio/control_steps.dart';
 import '../../../studio/playback_issues.dart';
 import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
@@ -15,7 +16,7 @@ import '../transport_actions.dart';
 import 'info_sheet.dart';
 import 'speed_pitch.dart';
 
-/// The full transport: previous, back 10 s, play and pause, forward 10 s
+/// The full transport: previous, skip back, play and pause, skip forward
 /// and next, over a row of modes (shuffle, stop, repeat, undo seek, speed
 /// and track info). Play and pause is the big accent circle, previous and
 /// next tonal circles, the rest bare icons in round hit areas. Play and
@@ -29,10 +30,22 @@ class TransportControls extends StatelessWidget {
   /// Smaller circles, for short windows.
   final bool dense;
 
-  static const _skip = Duration(seconds: 10);
+  /// The arrow with [secs] in it where there is one.
+  static IconData _skipIcon(int secs, {required bool forward}) =>
+      switch (secs) {
+        5 => forward ? Icons.forward_5_rounded : Icons.replay_5_rounded,
+        10 => forward ? Icons.forward_10_rounded : Icons.replay_10_rounded,
+        30 => forward ? Icons.forward_30_rounded : Icons.replay_30_rounded,
+        _ => forward ? Icons.fast_forward_rounded : Icons.fast_rewind_rounded,
+      };
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: ControlSteps.now,
+    builder: (context, steps, _) => _controls(context, steps.skip),
+  );
+
+  Widget _controls(BuildContext context, Duration step) {
     final scope = PlaybackScope.of(context);
     final player = scope.player;
     final guard = scope.guard;
@@ -77,23 +90,22 @@ class TransportControls extends StatelessWidget {
                   ),
                   SizedBox(width: gap),
                   RoundIconButton(
-                    icon: Icons.replay_10_rounded,
+                    icon: _skipIcon(step.inSeconds, forward: false),
                     diameter: seek,
                     size: 26,
-                    tooltip: 'Back 10 s',
+                    tooltip: 'Back ${step.inSeconds} s',
                     onTap: () =>
-                        guard(() => player.seek(-_skip, relative: true)),
+                        guard(() => player.seek(-step, relative: true)),
                   ),
                   SizedBox(width: gap),
                   PlayPauseButton(player: player, guard: guard, size: play),
                   SizedBox(width: gap),
                   RoundIconButton(
-                    icon: Icons.forward_10_rounded,
+                    icon: _skipIcon(step.inSeconds, forward: true),
                     diameter: seek,
                     size: 26,
-                    tooltip: 'Forward 10 s',
-                    onTap: () =>
-                        guard(() => player.seek(_skip, relative: true)),
+                    tooltip: 'Forward ${step.inSeconds} s',
+                    onTap: () => guard(() => player.seek(step, relative: true)),
                   ),
                   SizedBox(width: gap),
                   RoundIconButton(

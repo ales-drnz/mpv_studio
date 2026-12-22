@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../../audio/level_follower.dart';
 import '../../../audio/pcm_analysis.dart';
 import '../../../audio/spectrum.dart';
 import '../../../ui/chart_text.dart';
@@ -40,8 +41,8 @@ class StageMeters extends StatefulWidget {
 }
 
 class _Side {
-  BandProcessor? bands;
-  final reader = SpectrumReader();
+  SpectrumAnalyzer? analyzer;
+  Duration at = Duration.zero;
   Float32List? shown;
   double peakDb = _floor;
   double rmsDb = _floor;
@@ -62,12 +63,15 @@ class _StageMetersState extends State<StageMeters> {
   final _tick = ValueNotifier<int>(0);
   TapSource? _taps;
   SpectrumSettings? _spectrum;
+  SpectrumView _view = const SpectrumView();
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final env = RackEnvironment.maybeOf(context);
-    if (env?.taps != _taps || env?.spectrum != _spectrum) {
+    final view = env?.view ?? const SpectrumView();
+    if (env?.taps != _taps || env?.spectrum != _spectrum || view != _view) {
+      _view = view;
       _taps = env?.taps;
       _spectrum = env?.spectrum;
       _resubscribe();
@@ -89,7 +93,9 @@ class _StageMetersState extends State<StageMeters> {
     final taps = _taps;
     if (!widget.active || taps == null) return;
     for (final (side, s) in [(TapSide.pre, _pre), (TapSide.post, _post)]) {
-      s.bands = _spectrum == null ? null : BandProcessor(_spectrum!);
+      s.analyzer = _spectrum == null
+          ? null
+          : SpectrumAnalyzer(_spectrum!, view: _view, points: 512);
       s.sub = taps(widget.filter, widget.instance, side).listen((pcm) {
         _onFrame(s, pcm);
       });
@@ -100,10 +106,14 @@ class _StageMetersState extends State<StageMeters> {
     if (!mounted) return;
     final peak = amplitudeToDb(framePeak(pcm), floorDb: _floor);
     final rms = amplitudeToDb(frameRms(pcm), floorDb: _floor);
-    s.peakDb = emaTowards(s.peakDb, peak, peak > s.peakDb ? 0.6 : 0.08);
-    s.rmsDb = emaTowards(s.rmsDb, rms, 0.25);
-    final fft = s.bands?.process(pcm);
-    if (fft != null) s.shown = s.reader.read(fft, _spectrum!);
+    var dt = (pcm.timestamp - s.at).inMicroseconds / 1e6;
+    s.at = pcm.timestamp;
+    // A seek or a new track turns the clock back.
+    if (dt <= 0 || dt > 1) dt = 0.033;
+    // The peak up at once, down as a meter falls; the RMS over 0.1 s.
+    s.peakDb = math.max(peak, math.max(s.peakDb - kMeterFall * dt, _floor));
+    s.rmsDb = emaTowardsTau(s.rmsDb, rms, dt, 0.115);
+    if (s.analyzer?.push(pcm) case final bands?) s.shown = bands;
     _tick.value++;
   }
 
@@ -272,6 +282,9 @@ class _MetersPainter extends CustomPainter {
       );
     }
   }
+
+  @override
+  bool shouldRebuildSemantics(_MetersPainter oldDelegate) => false;
 
   @override
   bool shouldRepaint(_MetersPainter old) =>

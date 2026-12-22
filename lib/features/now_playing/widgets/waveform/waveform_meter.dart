@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -141,9 +144,54 @@ class _WaveformMeterState extends State<WaveformMeter>
   // would otherwise make one for a meter that never played, and a ticker
   // cannot be made from a deactivated widget.
   Ticker? _ticker;
-  Ticker get _frames => _ticker ??= createTicker((_) {
-    if (mounted) setState(() {});
-  });
+  Ticker get _frames => _ticker ??= createTicker((_) => _advance());
+
+  /// Where the playhead and the clock were last built.
+  double _builtX = double.nan;
+  int _builtSecond = -1;
+
+  double _playheadX() => _view.xOf(_livePos(), _width).clamp(-20, _width + 20);
+
+  /// Builds again once the playhead moved enough to be seen: on a whole
+  /// track it crosses a few pixels a second, not one each frame.
+  void _advance() {
+    if (!mounted || !TickerMode.valuesOf(context).enabled) return;
+    _pace();
+    if (!_view.live &&
+        _width > 0 &&
+        _anchor.inSeconds == _builtSecond &&
+        (_playheadX() - _builtX).abs() < _step) {
+      return;
+    }
+    setState(() {});
+  }
+
+  /// A quarter of a pixel of the screen.
+  double get _step => 0.25 / (MediaQuery.maybeDevicePixelRatioOf(context) ?? 1);
+
+  Timer? _slow;
+
+  /// Asks for each frame while the playhead moves a step in a few; when
+  /// it is slower, wakes up once a step and leaves the screen alone.
+  void _pace() {
+    _slow?.cancel();
+    if (!_playWhenReady) {
+      if (_ticker?.isActive ?? false) _ticker!.stop();
+      return;
+    }
+    final speed = _width * _rate / _view.visibleSecs;
+    final wait = _step / speed;
+    if (_view.live || !wait.isFinite || wait < 0.03) {
+      if (!_frames.isActive) _frames.start();
+      return;
+    }
+    if (_ticker?.isActive ?? false) _ticker!.stop();
+    _slow = Timer(
+      Duration(microseconds: (math.min(wait, 0.5) * 1e6).round()),
+      _advance,
+    );
+  }
+
   late final WaveformPan _pan = WaveformPan(
     onPan: _panBy,
     canPan: () => _view.canScroll,
@@ -199,7 +247,7 @@ class _WaveformMeterState extends State<WaveformMeter>
     _cached = s.network.demuxerCacheState.seekableRanges;
     if (_playWhenReady) {
       _sw.start();
-      _frames.start();
+      _pace();
     }
 
     void update(VoidCallback change) {
@@ -211,7 +259,7 @@ class _WaveformMeterState extends State<WaveformMeter>
       _sw
         ..reset()
         ..start();
-      update(() {});
+      _advance();
     });
     listen(_player.stream.duration, (d) {
       update(() => _view = _view.withSource(duration: d));
@@ -225,10 +273,11 @@ class _WaveformMeterState extends State<WaveformMeter>
       update(() {});
     });
     listen(_player.stream.rate, (r) => update(() => _rate = r));
-    listen(
-      _player.stream.demuxerCacheState,
-      (c) => update(() => _cached = c.seekableRanges),
-    );
+    listen(_player.stream.demuxerCacheState, (c) {
+      _cached = c.seekableRanges;
+      // Drawn for a network source alone.
+      if (_player.state.network.demuxerViaNetwork) update(() {});
+    });
     listen(_player.stream.seekable, (v) => update(() => _seekable = v));
     listen(_player.stream.waveform, (w) {
       update(
@@ -249,11 +298,11 @@ class _WaveformMeterState extends State<WaveformMeter>
         _sw
           ..reset()
           ..start();
-        if (!_frames.isActive) _frames.start();
+        _pace();
       } else {
         _anchor = _livePos();
         _sw.stop();
-        if (_ticker?.isActive ?? false) _ticker!.stop();
+        _pace();
       }
       update(() {});
     });
@@ -263,6 +312,7 @@ class _WaveformMeterState extends State<WaveformMeter>
   void dispose() {
     _unbind(widget.controller);
     _pan.stop();
+    _slow?.cancel();
     _ticker?.dispose();
     super.dispose();
   }
@@ -535,6 +585,8 @@ class _WaveformMeterState extends State<WaveformMeter>
     }
 
     const step = WaveformMeter.semanticStep;
+    _builtSecond = _anchor.inSeconds;
+    _builtX = _width > 0 ? _playheadX() : double.nan;
     _bind(widget.controller);
     // Following: a zoomed view pages on once the playhead leaves it.
     // A live stream follows its newest end on its own.

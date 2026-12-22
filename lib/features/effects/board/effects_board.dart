@@ -19,6 +19,7 @@ import '../impulse_stages.dart';
 import '../rack_catalog.dart';
 import '../rack_chain.dart';
 import '../rack_controller.dart';
+import '../../../audio/spectrum.dart' show SpectrumView;
 import '../rack_environment.dart';
 import '../stage_curve.dart';
 import '../saved_chains.dart';
@@ -493,6 +494,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
         s.id == selected,
         env.taps,
         env.spectrum,
+        env.view,
       );
     }
     for (final id in _levels.keys.toList()) {
@@ -504,8 +506,17 @@ class _EffectsBoardState extends State<EffectsBoard> {
     }
     for (final MapEntry(key: id, value: key) in wanted.entries) {
       if (_levels.containsKey(id)) continue;
-      final (f, instance, both, spectrum, taps, settings) =
-          key as (AudioFilter, int, bool, bool, TapSource, SpectrumSettings);
+      final (f, instance, both, spectrum, taps, settings, view) =
+          key
+              as (
+                AudioFilter,
+                int,
+                bool,
+                bool,
+                TapSource,
+                SpectrumSettings,
+                SpectrumView,
+              );
       _levels[id] = (
         key,
         StageLevels(
@@ -513,6 +524,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
           filter: f,
           instance: instance,
           spectrum: spectrum ? settings : null,
+          view: view,
           sides: both
               ? const {TapSide.pre, TapSide.post}
               : const {TapSide.post},

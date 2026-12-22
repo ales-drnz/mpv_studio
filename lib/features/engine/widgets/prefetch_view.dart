@@ -247,5 +247,8 @@ class PrefetchTimelinePainter extends CustomPainter {
   }
 
   @override
+  bool shouldRebuildSemantics(PrefetchTimelinePainter oldDelegate) => false;
+
+  @override
   bool shouldRepaint(PrefetchTimelinePainter old) => true;
 }

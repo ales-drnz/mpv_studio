@@ -266,7 +266,8 @@ class QualityChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => StreamOptionsButton(
-    server: server,
+    name: server.name,
+    protocols: server.protocols,
     options: options,
     onChanged: onChanged,
     trigger: (open, toggle) {

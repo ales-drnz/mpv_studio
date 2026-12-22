@@ -959,6 +959,9 @@ class _Link extends CustomPainter {
   }
 
   @override
+  bool shouldRebuildSemantics(_Link oldDelegate) => false;
+
+  @override
   bool shouldRepaint(_Link old) => old.color != color;
 }
 
@@ -1321,6 +1324,9 @@ class _Spark extends CustomPainter {
         ..strokeWidth = 1.5,
     );
   }
+
+  @override
+  bool shouldRebuildSemantics(_Spark oldDelegate) => false;
 
   @override
   bool shouldRepaint(_Spark old) => true;
@@ -1860,6 +1866,9 @@ class _BuffersPainter extends CustomPainter {
   }
 
   @override
+  bool shouldRebuildSemantics(_BuffersPainter oldDelegate) => false;
+
+  @override
   bool shouldRepaint(_BuffersPainter old) => true;
 }
 
@@ -2111,6 +2120,9 @@ class _WavePainter extends CustomPainter {
         ..strokeWidth = 2,
     );
   }
+
+  @override
+  bool shouldRebuildSemantics(_WavePainter oldDelegate) => false;
 
   @override
   bool shouldRepaint(_WavePainter old) => true;

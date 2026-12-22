@@ -186,7 +186,7 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
     }
     final queue = QueueController(player: scope.player, guard: scope.guard);
     try {
-      await queue.enqueue(paths);
+      await queue.enqueue(paths, picked: true);
     } finally {
       queue.dispose();
     }

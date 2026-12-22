@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../../audio/level_follower.dart';
 import '../../../audio/pcm_analysis.dart';
 import '../../../audio/spectrum.dart';
 import '../rack_environment.dart';
@@ -16,21 +18,28 @@ class SideLevels {
   double left = floor, right = floor;
   double holdLeft = floor, holdRight = floor;
   Float32List? bands;
-  final _reader = SpectrumReader();
+  Duration _at = Duration.zero;
 
   double get level => left > right ? left : right;
   double get hold => holdLeft > holdRight ? holdLeft : holdRight;
 
-  void _push(PcmFrame f, BandProcessor? processor, [SpectrumSettings? spec]) {
+  /// Up at once, so a transient reads its own level; down as a meter
+  /// falls, by the time of the audio.
+  void _push(PcmFrame f, [SpectrumAnalyzer? analyzer]) {
     final p = channelPeaks(f);
-    final l = amplitudeToDb(p.left, floorDb: floor);
-    final r = amplitudeToDb(p.right, floorDb: floor);
-    left = emaTowards(left, l, l > left ? 0.6 : 0.12);
-    right = emaTowards(right, r, r > right ? 0.6 : 0.12);
+    final passed = (f.timestamp - _at).inMicroseconds / 1e6;
+    _at = f.timestamp;
+    // A seek or a new track turns the clock back.
+    final fall = kMeterFall * (passed > 0 && passed < 1 ? passed : 0.033);
+    double follow(double from, double amplitude) => math.max(
+      math.max(from - fall, floor),
+      amplitudeToDb(amplitude, floorDb: floor),
+    );
+    left = follow(left, p.left);
+    right = follow(right, p.right);
     if (left > holdLeft) holdLeft = left;
     if (right > holdRight) holdRight = right;
-    final fft = processor?.process(f);
-    if (fft != null && spec != null) bands = _reader.read(fft, spec);
+    if (analyzer?.push(f) case final b?) bands = b;
   }
 }
 
@@ -43,17 +52,21 @@ class StageLevels extends ChangeNotifier {
     required this.filter,
     required this.instance,
     this.spectrum,
+    this.view = const SpectrumView(),
     this.sides = const {TapSide.pre, TapSide.post},
     this.effect,
   }) {
     for (final side in sides) {
       final levels = side == TapSide.pre ? pre : post;
-      final processor = spectrum == null ? null : BandProcessor(spectrum!);
+      final analyzer = spectrum == null
+          ? null
+          : SpectrumAnalyzer(spectrum!, view: view, points: 512);
       _subs.add(
         taps(filter, instance, side).listen((f) {
-          levels._push(f, processor, spectrum);
-          if (f.sampleRate > 0) rate = f.sampleRate.toDouble();
-          if (f.channels > 0) channels = f.channels;
+          levels._push(f, analyzer);
+          if (f.sampleRate > 0 && f.channels > 0) {
+            format.value = (f.sampleRate.toDouble(), f.channels);
+          }
           if (side == TapSide.pre) _detect(f);
           notifyListeners();
         }),
@@ -65,6 +78,7 @@ class StageLevels extends ChangeNotifier {
   final AudioFilter filter;
   final int instance;
   final SpectrumSettings? spectrum;
+  final SpectrumView view;
   final Set<TapSide> sides;
 
   /// The stage as it is set, whose detector runs on what goes in.
@@ -74,8 +88,10 @@ class StageLevels extends ChangeNotifier {
   final post = SideLevels();
 
   /// The rate and the channels of the sound that goes through.
-  double rate = kCurveRate;
-  int channels = 2;
+  /// It changes far less than the levels: a curve listens to this alone.
+  final format = ValueNotifier<(double, int)>((kCurveRate, 2));
+  double get rate => format.value.$1;
+  int get channels => format.value.$2;
 
   final _detector = StageDetector();
 
@@ -130,6 +146,7 @@ class StageLevels extends ChangeNotifier {
     for (final s in _subs) {
       s.cancel();
     }
+    format.dispose();
     super.dispose();
   }
 }
@@ -138,7 +155,7 @@ class StageLevels extends ChangeNotifier {
 class StreamLevels extends ChangeNotifier {
   StreamLevels(Stream<PcmFrame> frames) {
     _sub = frames.listen((f) {
-      side._push(f, null);
+      side._push(f);
       notifyListeners();
     });
   }

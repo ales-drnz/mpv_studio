@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../queue/queue_fake.dart';
+import 'package:mpv_studio/audio/spectrum.dart';
 import 'showcase_library.dart';
 import 'showcase_track.dart';
 
@@ -103,7 +104,15 @@ class ShowcasePlayer extends QueueFakePlayer {
           position: at,
           seekable: true,
         ),
-        settings: PlayerSettings(volume: 80, volumeMax: 130),
+        settings: PlayerSettings(
+          volume: 80,
+          volumeMax: 130,
+          // As the app sets it.
+          spectrum: SpectrumSettings(
+            minDb: kSpectrumFloorDb,
+            maxDb: kSpectrumCeilingDb,
+          ),
+        ),
         output: OutputState(
           audioOutParams: const AudioParams(
             format: Format.float32,
@@ -258,7 +267,7 @@ class ShowcasePlayer extends QueueFakePlayer {
     final t = _songSecs(pos);
     if (s.playback.playWhenReady && (every == null || bucket != _lastBucket)) {
       _lastBucket = bucket;
-      _fft.add(ShowcaseSong.spectrum(t));
+      _fft.add(ShowcaseSong.spectrum(t, s.settings.spectrum));
     }
     if (!s.playback.playWhenReady) return;
     if (!pcmBlocks && _taps.isEmpty) {

@@ -12,7 +12,7 @@ enum SettingsGroupId {
   playback(
     'Playback',
     Icons.play_circle_outline_rounded,
-    'Playback, volume and audio tracks',
+    'Playback, volume, tracks, controls and files',
   ),
   loudness(
     'Loudness',
@@ -22,18 +22,18 @@ enum SettingsGroupId {
   output(
     'Output',
     Icons.speaker_rounded,
-    'Device, driver, sample format and buffer',
+    'Device, driver, sample format and resampler',
   ),
   network(
     'Network',
     Icons.cloud_outlined,
-    'Connection, streaming, cache and demuxer',
+    'Connection, streaming, cache and server quality',
   ),
   visuals('Visuals', Icons.bar_chart_rounded, 'Visualizer and cover art'),
   advanced(
     'Advanced',
     Icons.build_outlined,
-    'Logging, engine options, the player, about and licenses',
+    'Logging, engine options, backup, about and licenses',
   );
 
   const SettingsGroupId(this.title, this.icon, this.summary);
@@ -55,6 +55,8 @@ enum SettingsGroupId {
       SettingsSections.playback,
       SettingsSections.volume,
       SettingsSections.audioTrack,
+      SettingsSections.controls,
+      SettingsSections.files,
     ],
     loudness => const [
       SettingsSections.loudness,
@@ -65,18 +67,21 @@ enum SettingsGroupId {
       SettingsSections.device,
       SettingsSections.driver,
       SettingsSections.passthrough,
+      SettingsSections.resampler,
     ],
     network => const [
       SettingsSections.connection,
       SettingsSections.streaming,
       SettingsSections.cache,
       SettingsSections.demuxer,
+      SettingsSections.serverQuality,
     ],
     visuals => const [SettingsSections.visualizer, SettingsSections.coverArt],
     advanced => const [
       SettingsSections.logging,
       SettingsSections.engineOptions,
       SettingsSections.player,
+      SettingsSections.backup,
       SettingsSections.about,
     ],
   };
@@ -118,6 +123,7 @@ class SettingEntry {
   bool get nativeOnly =>
       section == SettingsSections.driver ||
       section == SettingsSections.passthrough ||
+      section == SettingsSections.resampler ||
       const {
         'tlsVerify',
         'tlsCaFile',
@@ -126,6 +132,11 @@ class SettingEntry {
         'exclusive',
         'resumeFolder',
         'diskCacheFolder',
+        'queueFolder',
+        'companionAudio',
+        'tlsCertificate',
+        'tlsKey',
+        'rtspTransport',
       }.contains(id);
 
   /// How well this entry matches [query], 0 for not at all. Every word of
@@ -244,6 +255,11 @@ abstract final class SettingsSections {
   static const coverArt = 'Cover art';
   static const session = 'Lock screen and media keys';
   static const appearance = 'Appearance';
+  static const controls = 'Seeking and controls';
+  static const files = 'Files and languages';
+  static const resampler = 'Resampler';
+  static const serverQuality = 'Server quality';
+  static const backup = 'Backup';
   static const device = 'Device';
   static const driver = 'Driver';
   static const passthrough = 'Passthrough and identity';
@@ -443,7 +459,7 @@ abstract final class SettingsCatalog {
     'rescanExternal',
     SettingsSections.audioTrack,
     'Rescan external files',
-    'Look again for audio files next to the current file',
+    'Look again for the companion audio files of this video',
     keywords: ['refresh', 'dub'],
   );
   static const fftWindow = SettingEntry(
@@ -457,15 +473,22 @@ abstract final class SettingsCatalog {
     'fftSize',
     SettingsSections.visualizer,
     'FFT size',
-    'Samples per frame; higher resolves finer detail',
+    'Samples per reading of the highs; the bass always has 16384',
     keywords: ['spectrum', 'resolution'],
   );
-  static const spectrumBands = SettingEntry(
-    'spectrumBands',
+  static const spectrumChannels = SettingEntry(
+    'spectrumChannels',
     SettingsSections.visualizer,
-    'Spectrum bands',
-    'Number of bars drawn in the spectrum',
-    keywords: ['bars', 'visualizer'],
+    'Spectrum channels',
+    'All shows the loudest channel at each frequency',
+    keywords: ['stereo', 'left', 'right', 'mid', 'side', 'visualizer'],
+  );
+  static const spectrumDetail = SettingEntry(
+    'spectrumDetail',
+    SettingsSections.visualizer,
+    'Spectrum detail',
+    'Every point, or bands of a fraction of an octave',
+    keywords: ['bands', 'octave', 'resolution', 'visualizer'],
   );
   static const coverArt = SettingEntry(
     'coverArt',
@@ -811,6 +834,196 @@ abstract final class SettingsCatalog {
     ],
   );
 
+  static const keySeek = SettingEntry(
+    'keySeek',
+    SettingsSections.controls,
+    'Arrow key seek',
+    'How far Left and Right go',
+    keywords: ['keyboard', 'step', 'rewind', 'forward'],
+  );
+  static const skipStep = SettingEntry(
+    'skipStep',
+    SettingsSections.controls,
+    'Skip buttons',
+    'How far the skip buttons and a double tap on the cover go',
+    keywords: ['step', 'rewind', 'forward', 'double tap', '10 s'],
+  );
+  static const volumeStep = SettingEntry(
+    'volumeStep',
+    SettingsSections.controls,
+    'Volume step',
+    'How much Up and Down change the volume',
+    keywords: ['keyboard', 'louder', 'quieter'],
+  );
+  static const speedStep = SettingEntry(
+    'speedStep',
+    SettingsSections.controls,
+    'Speed step',
+    'How much the [ and ] keys change the speed',
+    keywords: ['keyboard', 'rate', 'faster', 'slower'],
+  );
+  static const audioLanguages = SettingEntry(
+    'audioLanguages',
+    SettingsSections.files,
+    'Preferred languages',
+    'The audio track to pick in files with more than one, best first',
+    keywords: ['alang', 'dub', 'track', 'code'],
+  );
+  static const queueFolder = SettingEntry(
+    'queueFolder',
+    SettingsSections.files,
+    'Queue the whole folder',
+    'On a computer, one file opened on an empty queue brings its folder',
+    keywords: ['directory', 'album', 'next'],
+  );
+  static const companionAudio = SettingEntry(
+    'companionAudio',
+    SettingsSections.files,
+    'Companion audio files',
+    'Load the audio files next to a video as tracks',
+    keywords: ['external', 'dub', 'commentary', 'audio-file-auto'],
+  );
+  static const nullUntimed = SettingEntry(
+    'nullUntimed',
+    SettingsSections.driver,
+    'Untimed null output',
+    'With no output, run through the audio as fast as it decodes',
+    keywords: ['null', 'headless', 'speed'],
+  );
+  static const resampler = SettingEntry(
+    'resampler',
+    SettingsSections.resampler,
+    'Resampler quality',
+    'The filter used when the output runs at another sample rate',
+    keywords: ['swresample', 'conversion', 'src', 'treble', 'aliasing'],
+  );
+  static const resamplerLength = SettingEntry(
+    'resamplerLength',
+    SettingsSections.resampler,
+    'Filter length',
+    'In taps; longer is steeper and uses more processor',
+    keywords: ['swresample', 'taps', 'resampler'],
+  );
+  static const resamplerCutoff = SettingEntry(
+    'resamplerCutoff',
+    SettingsSections.resampler,
+    'Cutoff',
+    'Where the treble ends, as a share of half the lower sample rate',
+    keywords: ['swresample', 'resampler', 'treble', 'nyquist'],
+  );
+  static const resamplerWindow = SettingEntry(
+    'resamplerWindow',
+    SettingsSections.resampler,
+    'Filter window',
+    'The shape the filter is cut with',
+    keywords: ['swresample', 'resampler', 'kaiser', 'blackman'],
+  );
+  static const resamplerBeta = SettingEntry(
+    'resamplerBeta',
+    SettingsSections.resampler,
+    'Kaiser beta',
+    'Higher rejects more, over a wider slope',
+    keywords: ['swresample', 'resampler', 'window'],
+  );
+  static const ac3Compression = SettingEntry(
+    'ac3Compression',
+    SettingsSections.downmix,
+    'Dolby range compression',
+    'Apply the night mode gain in AC-3 tracks, from the next file',
+    keywords: ['ac3', 'drc', 'dynamic range', 'dolby', 'night'],
+  );
+  static const tlsCertificate = SettingEntry(
+    'tlsCertificate',
+    SettingsSections.connection,
+    'Client certificate',
+    'Sent to servers that ask for one, from the next stream',
+    keywords: ['https', 'mtls', 'ssl', 'pem'],
+  );
+  static const tlsKey = SettingEntry(
+    'tlsKey',
+    SettingsSections.connection,
+    'Client certificate key',
+    'The private key of the client certificate',
+    keywords: ['https', 'mtls', 'ssl', 'pem'],
+  );
+  static const rtspTransport = SettingEntry(
+    'rtspTransport',
+    SettingsSections.connection,
+    'RTSP transport',
+    'How RTSP streams travel, from the next stream',
+    keywords: ['tcp', 'udp', 'camera', 'radio'],
+  );
+  static const jellyfinQuality = SettingEntry(
+    'jellyfinQuality',
+    SettingsSections.serverQuality,
+    'Jellyfin quality',
+    'The original file or a transcode, from the next track',
+    keywords: ['bitrate', 'transcode', 'direct', 'opus', 'aac'],
+  );
+  static const plexQuality = SettingEntry(
+    'plexQuality',
+    SettingsSections.serverQuality,
+    'Plex quality',
+    'The original file or a transcode, from the next track',
+    keywords: ['bitrate', 'transcode', 'direct', 'opus', 'aac'],
+  );
+  static const spectrumRise = SettingEntry(
+    'spectrumRise',
+    SettingsSections.visualizer,
+    'Rise',
+    'How fast a band climbs to a louder value',
+    keywords: ['spectrum', 'attack', 'smoothing'],
+  );
+  static const spectrumFall = SettingEntry(
+    'spectrumFall',
+    SettingsSections.visualizer,
+    'Fall',
+    'How fast it sinks back; low leaves an afterglow',
+    keywords: ['spectrum', 'release', 'smoothing'],
+  );
+  static const spectrumFloor = SettingEntry(
+    'spectrumFloor',
+    SettingsSections.visualizer,
+    'Floor',
+    'The level drawn as silence',
+    keywords: ['spectrum', 'range', 'db'],
+  );
+  static const spectrumCeiling = SettingEntry(
+    'spectrumCeiling',
+    SettingsSections.visualizer,
+    'Ceiling',
+    'The level drawn at the top',
+    keywords: ['spectrum', 'range', 'db'],
+  );
+  static const spectrumLow = SettingEntry(
+    'spectrumLow',
+    SettingsSections.visualizer,
+    'Lowest frequency',
+    'The left edge of the spectrum',
+    keywords: ['spectrum', 'bass', 'hz'],
+  );
+  static const spectrumHigh = SettingEntry(
+    'spectrumHigh',
+    SettingsSections.visualizer,
+    'Highest frequency',
+    'The right edge of the spectrum',
+    keywords: ['spectrum', 'treble', 'hz'],
+  );
+  static const exportSettings = SettingEntry(
+    'exportSettings',
+    SettingsSections.backup,
+    'Export settings',
+    'Settings and effects chains, without passwords or the queue',
+    keywords: ['backup', 'save', 'copy', 'json'],
+  );
+  static const importSettings = SettingEntry(
+    'importSettings',
+    SettingsSections.backup,
+    'Import settings',
+    'Replaces these settings and restarts the player',
+    keywords: ['backup', 'restore', 'load', 'json'],
+  );
+
   /// Every entry, in page order.
   static const all = <SettingEntry>[
     speed,
@@ -832,6 +1045,7 @@ abstract final class SettingsCatalog {
     replayGainFallback,
     replayGainClip,
     normalizeDownmix,
+    ac3Compression,
     resume,
     resumeFolder,
     saveResume,
@@ -839,9 +1053,23 @@ abstract final class SettingsCatalog {
     audioTrack,
     addExternal,
     rescanExternal,
+    keySeek,
+    skipStep,
+    volumeStep,
+    speedStep,
+    audioLanguages,
+    queueFolder,
+    companionAudio,
     fftWindow,
     fftSize,
-    spectrumBands,
+    spectrumChannels,
+    spectrumDetail,
+    spectrumRise,
+    spectrumFall,
+    spectrumFloor,
+    spectrumCeiling,
+    spectrumLow,
+    spectrumHigh,
     coverArt,
     theme,
     sessionPublish,
@@ -858,19 +1086,30 @@ abstract final class SettingsCatalog {
     mediaRole,
     driver,
     nullFallback,
+    nullUntimed,
     streamSilence,
     reloadOutput,
     spdif,
     clientName,
+    resampler,
+    resamplerLength,
+    resamplerCutoff,
+    resamplerWindow,
+    resamplerBeta,
     networkTimeout,
     tlsVerify,
     tlsCaFile,
     httpProxy,
     cookies,
     userAgent,
+    tlsCertificate,
+    tlsKey,
+    rtspTransport,
     prefetch,
     forceSeeking,
     hlsVariant,
+    jellyfinQuality,
+    plexQuality,
     cacheMode,
     cacheDuration,
     cacheOnDisk,
@@ -886,6 +1125,8 @@ abstract final class SettingsCatalog {
     restartPlayer,
     welcome,
     reset,
+    exportSettings,
+    importSettings,
     about,
     licenses,
   ];

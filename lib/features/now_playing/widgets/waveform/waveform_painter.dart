@@ -309,6 +309,9 @@ class WaveformPainter extends CustomPainter {
   }
 
   @override
+  bool shouldRebuildSemantics(WaveformPainter oldDelegate) => false;
+
+  @override
   bool shouldRepaint(WaveformPainter old) =>
       old.view != view ||
       old.position != position ||

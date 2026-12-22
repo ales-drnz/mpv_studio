@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../../audio/spectrum.dart';
 import '../../../ui/theme_host.dart';
 import '../../../ui/widgets/controls.dart';
 import '../../../ui/widgets/section_body.dart';
@@ -51,16 +54,102 @@ class VisualizerSection extends StatelessWidget {
               SegmentOption(4096, '4096'),
             ],
           ),
+          ValueListenableBuilder(
+            valueListenable: scope.settings.spectrumView,
+            builder: (context, view, _) => anchoredSegments(
+              scope,
+              SettingsCatalog.spectrumChannels,
+              selected: view.channels,
+              set: (v) async => scope.settings.spectrumView.value = view
+                  .copyWith(channels: v),
+              options: [
+                for (final c in SpectrumChannels.values)
+                  SegmentOption(c, c.label),
+              ],
+            ),
+          ),
+          ValueListenableBuilder(
+            valueListenable: scope.settings.spectrumView,
+            builder: (context, view, _) => anchoredSegments(
+              scope,
+              SettingsCatalog.spectrumDetail,
+              selected: view.detail,
+              set: (v) async =>
+                  scope.settings.spectrumView.value = view.copyWith(detail: v),
+              options: [
+                for (final d in SpectrumDetail.values)
+                  SegmentOption(d, d.label),
+              ],
+            ),
+          ),
           anchoredSlider(
             scope,
-            SettingsCatalog.spectrumBands,
-            value: spec.bandCount.toDouble(),
-            min: 16,
-            max: 128,
-            divisions: 112,
-            format: (x) => x.round().toString(),
+            SettingsCatalog.spectrumRise,
+            value: spec.attackSmoothing,
+            min: 0.05,
+            max: 1,
+            resetTo: 0.5,
+            format: (x) => x.toStringAsFixed(2),
+            set: (x) async => p.setSpectrum(spec.copyWith(attackSmoothing: x)),
+          ),
+          anchoredSlider(
+            scope,
+            SettingsCatalog.spectrumFall,
+            value: spec.releaseSmoothing,
+            min: 0.02,
+            max: 1,
+            resetTo: 0.1,
+            format: (x) => x.toStringAsFixed(2),
+            set: (x) async => p.setSpectrum(spec.copyWith(releaseSmoothing: x)),
+          ),
+          anchoredSlider(
+            scope,
+            SettingsCatalog.spectrumFloor,
+            value: spec.minDb,
+            min: -120,
+            max: math.max(spec.maxDb - 10, -119),
+            step: 1,
+            resetTo: kSpectrumFloorDb,
+            format: (x) => '${x.round()} dB',
             set: (x) async =>
-                p.setSpectrum(spec.copyWith(bandCount: x.round())),
+                p.setSpectrum(spec.copyWith(minDb: x.roundToDouble())),
+          ),
+          anchoredSlider(
+            scope,
+            SettingsCatalog.spectrumCeiling,
+            value: spec.maxDb,
+            min: math.min(spec.minDb + 10, -1),
+            max: 0,
+            step: 1,
+            resetTo: kSpectrumCeilingDb,
+            format: (x) => '${x.round()} dB',
+            set: (x) async =>
+                p.setSpectrum(spec.copyWith(maxDb: x.roundToDouble())),
+          ),
+          anchoredSlider(
+            scope,
+            SettingsCatalog.spectrumLow,
+            value: spec.bandLowHz,
+            min: 10,
+            max: 500,
+            scale: SliderScale.log,
+            resetTo: 20,
+            format: (x) => '${x.round()} Hz',
+            set: (x) async =>
+                p.setSpectrum(spec.copyWith(bandLowHz: x.roundToDouble())),
+          ),
+          anchoredSlider(
+            scope,
+            SettingsCatalog.spectrumHigh,
+            value: spec.bandHighHz,
+            min: 2000,
+            max: 20000,
+            scale: SliderScale.log,
+            resetTo: 20000,
+            format: (x) =>
+                '${(x / 1000).toStringAsFixed(1).replaceFirst('.0', '')} kHz',
+            set: (x) async =>
+                p.setSpectrum(spec.copyWith(bandHighHz: x.roundToDouble())),
           ),
         ],
       ),

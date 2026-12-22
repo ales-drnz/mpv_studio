@@ -51,7 +51,7 @@ StreamOptions? decodeStreamOptions(String? line) {
   );
 }
 
-/// The playback options of [server] behind a button that sums them up
+/// The playback options of the server behind a button that sums them up
 /// ("Direct play", "Opus 128 kbps, HLS"): direct play or a transcode, and
 /// for a transcode its codec, bitrate, protocol and container, in a
 /// popover under the button, not a dialog. Every change goes to
@@ -59,13 +59,16 @@ StreamOptions? decodeStreamOptions(String? line) {
 class StreamOptionsButton extends StatefulWidget {
   const StreamOptionsButton({
     super.key,
-    required this.server,
+    required this.name,
+    required this.protocols,
     required this.options,
     required this.onChanged,
     this.trigger,
   });
 
-  final MediaServer server;
+  /// The server's name and its streaming protocols.
+  final String name;
+  final List<StreamProtocol> protocols;
   final StreamOptions options;
   final ValueChanged<StreamOptions> onChanged;
 
@@ -90,18 +93,19 @@ class _StreamOptionsButtonState extends State<StreamOptionsButton> {
   Widget build(BuildContext context) => StudioPopover(
     controller: _popover,
     maxWidth: 440,
-    semanticLabel: '${widget.server.name} playback',
+    semanticLabel: '${widget.name} playback',
     builder: (context) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         Semantics(
           header: true,
-          child: Text('${widget.server.name} playback', style: Tokens.heading),
+          child: Text('${widget.name} playback', style: Tokens.heading),
         ),
         const SizedBox(height: Tokens.s12),
-        _StreamOptionsForm(
-          server: widget.server,
+        StreamOptionsForm(
+          name: widget.name,
+          protocols: widget.protocols,
           initial: widget.options,
           onChanged: widget.onChanged,
         ),
@@ -125,23 +129,34 @@ class _StreamOptionsButtonState extends State<StreamOptionsButton> {
   );
 }
 
-class _StreamOptionsForm extends StatefulWidget {
-  const _StreamOptionsForm({
-    required this.server,
+/// The choices of a server's playback, without the popover.
+class StreamOptionsForm extends StatefulWidget {
+  const StreamOptionsForm({
+    super.key,
+    required this.name,
+    required this.protocols,
     required this.initial,
     required this.onChanged,
   });
 
-  final MediaServer server;
+  /// The server's name and its streaming protocols.
+  final String name;
+  final List<StreamProtocol> protocols;
   final StreamOptions initial;
   final ValueChanged<StreamOptions> onChanged;
 
   @override
-  State<_StreamOptionsForm> createState() => _StreamOptionsFormState();
+  State<StreamOptionsForm> createState() => _StreamOptionsFormState();
 }
 
-class _StreamOptionsFormState extends State<_StreamOptionsForm> {
+class _StreamOptionsFormState extends State<StreamOptionsForm> {
   late StreamOptions _o = widget.initial;
+
+  @override
+  void didUpdateWidget(StreamOptionsForm old) {
+    super.didUpdateWidget(old);
+    if (old.initial != widget.initial) _o = widget.initial;
+  }
 
   void _set(StreamOptions next) {
     setState(() => _o = next);
@@ -150,7 +165,7 @@ class _StreamOptionsFormState extends State<_StreamOptionsForm> {
 
   @override
   Widget build(BuildContext context) {
-    final protocols = widget.server.protocols;
+    final protocols = widget.protocols;
     final dash = _o.protocol == StreamProtocol.dash;
     const gap = SizedBox(height: Tokens.s16);
     return Column(
@@ -211,7 +226,7 @@ class _StreamOptionsFormState extends State<_StreamOptionsForm> {
                   p.label,
                   disabledReason: protocols.contains(p)
                       ? null
-                      : '${p.label} is not available on ${widget.server.name}',
+                      : '${p.label} is not available on ${widget.name}',
                 ),
             ],
             onSelected: (p) => _set(_o.copyWith(protocol: p)),

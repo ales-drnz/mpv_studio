@@ -704,9 +704,11 @@ class _StageInspectorState extends State<StageInspector> {
           ExcludeSemantics(
             child: l == null
                 ? meters()
-                : ListenableBuilder(
-                    listenable: l,
-                    builder: (context, _) => meters(),
+                : RepaintBoundary(
+                    child: ListenableBuilder(
+                      listenable: l,
+                      builder: (context, _) => meters(),
+                    ),
                   ),
           ),
         ],
@@ -1090,6 +1092,9 @@ class _DashLine extends CustomPainter {
       );
     }
   }
+
+  @override
+  bool shouldRebuildSemantics(_DashLine oldDelegate) => false;
 
   @override
   bool shouldRepaint(_DashLine old) => old.color != color;

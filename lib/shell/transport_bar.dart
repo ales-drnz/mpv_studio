@@ -527,9 +527,8 @@ class _SeekRowState extends State<_SeekRow> {
     return Live<Duration>(
       stream: _player.stream.duration,
       initial: _player.state.playback.duration,
-      builder: (context, total) => Live<Duration>(
-        stream: _player.stream.position,
-        initial: _player.state.playback.position,
+      builder: (context, total) => LivePosition(
+        player: _player,
         builder: (context, position) => Live<List<Chapter>>(
           stream: _player.stream.chapters,
           initial: _player.state.file.chapters,
@@ -701,6 +700,9 @@ class SeekLinePainter extends CustomPainter {
       Paint()..color = palette.accent,
     );
   }
+
+  @override
+  bool shouldRebuildSemantics(SeekLinePainter oldDelegate) => false;
 
   @override
   bool shouldRepaint(SeekLinePainter old) =>
@@ -1103,6 +1105,9 @@ class _VolumeLine extends CustomPainter {
       Paint()..color = fg,
     );
   }
+
+  @override
+  bool shouldRebuildSemantics(_VolumeLine oldDelegate) => false;
 
   @override
   bool shouldRepaint(_VolumeLine old) =>

@@ -278,6 +278,9 @@ class _GaugePainter extends CustomPainter {
   }
 
   @override
+  bool shouldRebuildSemantics(_GaugePainter oldDelegate) => false;
+
+  @override
   bool shouldRepaint(_GaugePainter old) =>
       old.reading != reading ||
       old.target != target ||

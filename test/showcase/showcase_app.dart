@@ -223,7 +223,7 @@ Future<void> rewindToLoop(
   Duration first, {
   int tailMs = 700,
 }) async {
-  const stepBack = PlaybackShortcuts.seekStep;
+  final stepBack = PlaybackShortcuts.seekStep;
   final ahead = player.playhead - first + Duration(milliseconds: tailMs + 1000);
   final presses = (ahead.inMicroseconds / stepBack.inMicroseconds).ceil();
   for (var i = 0; i < presses; i++) {

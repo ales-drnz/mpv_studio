@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart';
 
 /// Audio container/extension whitelist used for both the file picker
 /// filter and folder scanning. Lower-case, no leading dot.
@@ -117,6 +117,32 @@ List<String> droppedFilePaths(Iterable<XFile> files) {
     for (final f in files)
       if (isAudioPath(f.name)) _pickedPath(f),
   ];
+}
+
+/// Whether the app can list the folder of a picked file: a phone hands
+/// over a copy of the file alone, a browser a `blob:` URL.
+bool get canListFolders =>
+    !kIsWeb &&
+    switch (defaultTargetPlatform) {
+      TargetPlatform.linux ||
+      TargetPlatform.macOS ||
+      TargetPlatform.windows => true,
+      _ => false,
+    };
+
+/// The audio files in the folder of [path], sorted, itself among them;
+/// [path] alone when the folder cannot be read (a sandbox).
+Future<List<String>> audioBeside(String path) async {
+  final out = <String>[];
+  try {
+    await for (final e in File(path).parent.list()) {
+      if (e is File && isAudioPath(e.path)) out.add(e.path);
+    }
+  } on FileSystemException {
+    return [path];
+  }
+  out.sort();
+  return out.contains(path) ? out : [path];
 }
 
 /// Whether [path] names a playlist file, which opens with Load playlist.

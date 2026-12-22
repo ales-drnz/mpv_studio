@@ -109,6 +109,8 @@ class _MpvStudioAppState extends State<MpvStudioApp> {
       _studio = studio;
       _router = createAppRouter()..go(location.toString());
     });
+    // An import may bring another theme.
+    _theme.mode = studio.settings.themeMode;
     widget.errors?.target = studio;
     WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }

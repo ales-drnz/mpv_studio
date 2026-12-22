@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../audio/spectrum.dart';
 import '../../studio/playback_issues.dart';
 import '../../studio/player_scope.dart';
 
@@ -17,6 +18,7 @@ class PlaybackScope extends InheritedWidget {
     this.failed,
     this.loudnessSeed,
     this.onAddMeter,
+    this.spectrumView,
     required super.child,
   });
 
@@ -32,6 +34,7 @@ class PlaybackScope extends InheritedWidget {
       failed: studio.issues.failed,
       loudnessSeed: () => studio.normalizer.lastScan,
       onAddMeter: () => studio.rack.setMeter(true),
+      spectrumView: studio.settings.spectrumView,
       child: child,
     );
   }
@@ -51,6 +54,9 @@ class PlaybackScope extends InheritedWidget {
   /// live reading. Null when there is no chain to put it in.
   final VoidCallback? onAddMeter;
 
+  /// The channels and the detail of the spectrum; written to change them.
+  final ValueNotifier<SpectrumView>? spectrumView;
+
   static PlaybackScope of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<PlaybackScope>();
     assert(scope != null, 'No PlaybackScope above this widget');
@@ -59,5 +65,8 @@ class PlaybackScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(PlaybackScope old) =>
-      old.player != player || old.guard != guard || old.failed != failed;
+      old.player != player ||
+      old.guard != guard ||
+      old.failed != failed ||
+      old.spectrumView != spectrumView;
 }

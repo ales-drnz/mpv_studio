@@ -291,6 +291,9 @@ class CacheBarPainter extends CustomPainter {
   }
 
   @override
+  bool shouldRebuildSemantics(CacheBarPainter oldDelegate) => false;
+
+  @override
   bool shouldRepaint(CacheBarPainter old) => true;
 }
 
@@ -428,6 +431,9 @@ class CacheHistoryPainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round,
     );
   }
+
+  @override
+  bool shouldRebuildSemantics(CacheHistoryPainter oldDelegate) => false;
 
   @override
   bool shouldRepaint(CacheHistoryPainter old) => true;

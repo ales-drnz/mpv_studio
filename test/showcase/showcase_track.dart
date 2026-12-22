@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/audio/spectrum.dart';
 
 /// A made-up song for the showcase scenes: its loudness over time, beat
 /// by beat, from which the waveform, the spectrum and the level meter all
@@ -143,36 +144,34 @@ class ShowcaseSong {
     return (bed + hits + crash).clamp(0.0, 0.985).toDouble();
   }
 
-  /// The spectrum at [t] seconds, in [n] perceptual bands from 20 Hz to
-  /// 20 kHz: a falling tilt scaled by the energy, with peaks and dips
-  /// that drift slowly, a soft kick in the lows, the snare in the mids
-  /// and the hats on top. The motion stays gentle, as an analyser's
-  /// smoothing shows it (and a GIF stays small).
-  static FftFrame spectrum(double t, {int n = 64}) {
-    final e = energy(t);
-    final d = drums(t);
-    final bands = Float32List(n);
-    for (var i = 0; i < n; i++) {
-      final x = i / (n - 1);
-      final tilt = 0.94 - 0.6 * math.pow(x, 0.85);
-      final body = (0.28 + 0.6 * e) * tilt;
-      final shape =
-          0.13 * (sceneNoise(i * 0.13 + t * 0.22, 23) - 0.5) +
-          0.05 * (sceneNoise(i * 0.31 - t * 0.12, 17) - 0.5);
-      final kick = 0.09 * d.kick * math.exp(-math.pow(x / 0.14, 2));
-      final snare = 0.05 * d.snare * math.exp(-math.pow((x - 0.46) / 0.2, 2));
-      final hats = 0.035 * d.hats * _smoothstep(0.62, 0.86, x);
-      bands[i] = (body + shape * (0.5 + e) + kick + snare + hats)
-          .clamp(0.0, 0.96)
-          .toDouble();
+  /// The spectrum at [t] seconds as the app reads it: its own analysis
+  /// of the last stretch of [block], so the curve is the one the samples
+  /// have.
+  static FftFrame spectrum(double t, SpectrumSettings settings) {
+    const rate = 48000, chunk = 2048, before = 16 * chunk;
+    final analyzer = SpectrumAnalyzer(settings);
+    final from = math.max(0.0, t - before / rate);
+    var bands = Float32List(1024);
+    for (var at = 0; at < before; at += chunk) {
+      final secs = from + at / rate;
+      bands =
+          analyzer.push(
+            PcmFrame(
+              samples: block(secs, chunk, rate: rate),
+              timestamp: Duration(microseconds: (secs * 1e6).round()),
+              sampleRate: rate,
+              channels: 2,
+            ),
+          ) ??
+          bands;
     }
     return FftFrame(
       bins: Float32List(0),
       bands: bands,
       timestamp: Duration(microseconds: (t * 1e6).round()),
-      sampleRate: 48000,
-      bandLowHz: 20,
-      bandHighHz: 20000,
+      sampleRate: rate,
+      bandLowHz: settings.bandLowHz,
+      bandHighHz: settings.bandHighHz,
     );
   }
 
@@ -258,11 +257,6 @@ class ShowcaseSong {
     samplePeak: 0.933,
     truePeak: 0.966,
   );
-}
-
-double _smoothstep(double a, double b, double x) {
-  final t = ((x - a) / (b - a)).clamp(0.0, 1.0);
-  return t * t * (3 - 2 * t);
 }
 
 /// Smooth 1D value noise in 0 to 1, from a [seed]ed integer hash.

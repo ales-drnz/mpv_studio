@@ -226,6 +226,9 @@ class BoardWavePainter extends CustomPainter {
   }
 
   @override
+  bool shouldRebuildSemantics(BoardWavePainter oldDelegate) => false;
+
+  @override
   bool shouldRepaint(BoardWavePainter old) =>
       old.view != view ||
       old.position != position ||
@@ -309,6 +312,9 @@ class BoardRulerPainter extends CustomPainter {
       tp.dispose();
     }
   }
+
+  @override
+  bool shouldRebuildSemantics(BoardRulerPainter oldDelegate) => false;
 
   @override
   bool shouldRepaint(BoardRulerPainter old) =>

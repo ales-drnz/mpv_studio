@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import '../../../ui/widgets/controls.dart';
 import '../../../ui/widgets/section_body.dart';
 import '../../../util/reactive.dart';
+import '../../../studio/engine_setting.dart';
 import '../setting_anchor.dart';
+import '../setting_values.dart';
 import '../settings_catalog.dart';
 import '../settings_scope.dart';
 import '../../../ui/tokens.dart';
@@ -87,6 +89,23 @@ class ConnectionSection extends StatelessWidget {
               },
             ),
           ),
+          for (final (e, entry) in const [
+            (EngineSetting.tlsCertificate, SettingsCatalog.tlsCertificate),
+            (EngineSetting.tlsKey, SettingsCatalog.tlsKey),
+          ])
+            ListenableBuilder(
+              listenable: settings.changes,
+              builder: (context, _) => anchoredPath(
+                entry,
+                path: settings.engineValue(e),
+                unset: 'None chosen.',
+                placeholder: 'None',
+                phoneEmpty: 'None',
+                pick: pickCertificateFile,
+                onChanged: (path) =>
+                    scope.run(() => writeEngineSetting(scope, e, path)),
+              ),
+            ),
           Live<String>(
             stream: p.stream.httpProxy,
             initial: p.state.settings.httpProxy,
@@ -121,6 +140,21 @@ class ConnectionSection extends StatelessWidget {
               SettingsCatalog.cookies,
               value: v,
               set: p.setCookies,
+            ),
+          ),
+          ListenableBuilder(
+            listenable: settings.changes,
+            builder: (context, _) => anchoredSegments<String>(
+              scope,
+              SettingsCatalog.rtspTransport,
+              selected: settings.engineValue(EngineSetting.rtspTransport),
+              set: (v) =>
+                  writeEngineSetting(scope, EngineSetting.rtspTransport, v),
+              options: const [
+                SegmentOption('tcp', 'TCP'),
+                SegmentOption('udp', 'UDP'),
+                SegmentOption('http', 'HTTP'),
+              ],
             ),
           ),
         ],

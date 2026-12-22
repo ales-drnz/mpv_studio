@@ -94,11 +94,18 @@ class QueueController {
     this.scanFolder = scanAudioFolder,
     this.pickPlaylist = pickPlaylistFile,
     this.savePlaylist = savePlaylistFile,
+    this.besideOf = audioBeside,
     this.notify,
   });
 
   /// Writes a playlist file the user names; true when it was written.
   final PlaylistSaver savePlaylist;
+
+  /// Lists the audio in the folder of a file, itself among it.
+  final Future<List<String>> Function(String path) besideOf;
+
+  /// Whether one opened file brings its folder, as set in Settings.
+  static bool wholeFolder = false;
 
   final PlayerApi player;
   final CallGuard guard;
@@ -132,14 +139,27 @@ class QueueController {
 
   /// Queues the files at [paths]: they become the queue and start playing
   /// when it is empty, else they are appended.
-  Future<void> enqueue(List<String> paths) async {
+  ///
+  /// One file [picked] by the user, on an empty queue, brings the audio of
+  /// its folder along when Settings asks for it, and plays first.
+  Future<void> enqueue(List<String> paths, {bool picked = false}) async {
     if (paths.isEmpty) return;
+    var index = 0;
+    if (picked &&
+        wholeFolder &&
+        canListFolders &&
+        paths.length == 1 &&
+        _items.isEmpty) {
+      final file = paths.single;
+      paths = await _looking(() => besideOf(file));
+      index = paths.indexOf(file);
+    }
     QueueSnapshot.noteEdit();
     _setAdding(_adding.value + paths.length);
     try {
       final medias = [for (final p in paths) mediaFor(p)];
       if (_items.isEmpty) {
-        await guard(() => player.openAll(medias, play: true));
+        await guard(() => player.openAll(medias, play: true, index: index));
         return;
       }
       for (final m in medias) {
@@ -157,7 +177,7 @@ class QueueController {
 
   Future<void> addFiles() async {
     final paths = await _pick(pickFiles);
-    if (paths != null) await enqueue(paths);
+    if (paths != null) await enqueue(paths, picked: true);
   }
 
   /// Queues the audio files of a picked folder, searched without holding
@@ -183,7 +203,10 @@ class QueueController {
       // started playing.
       final appended = _items.isNotEmpty;
       final before = _items.length;
-      await enqueue(audio);
+      await enqueue(
+        audio,
+        picked: paths.length == 1 && audio.first == paths.first,
+      );
       final added = _items.length - before;
       if (appended && added > 0) {
         _notify(

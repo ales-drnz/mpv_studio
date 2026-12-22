@@ -25,6 +25,7 @@ import '../../now_playing/phone/phone_now_playing.dart' show PhoneIconButton;
 import 'server_cover.dart';
 import 'server_playback.dart';
 import 'server_state.dart';
+import 'server_quality.dart';
 import 'stream_options.dart';
 import 'track_rows.dart';
 import '../../../ui/widgets/meta_line.dart';
@@ -113,20 +114,21 @@ class _ServerBoardState extends State<ServerBoard> {
   int? _year;
 
   /// The quality the user chose for this server last, else the default.
-  late StreamOptions _options =
-      decodeStreamOptions(
-        UiMemory.recall<String>(
-          context,
-          'libraryQuality.${widget.server.kind.name}',
-        ),
-      ) ??
-      StreamOptions(protocol: widget.server.protocols.first);
+  late StreamOptions _options = _keptOptions;
+
+  StreamOptions get _keptOptions => ServerQuality.read(
+    widget.server.kind,
+    UiMemory.recall<String>(context, ServerQuality.key(widget.server.kind)),
+  );
+
+  /// Settings changed the quality of a server.
+  void _onQuality() => setState(() => _options = _keptOptions);
 
   void _setOptions(StreamOptions o) {
     setState(() => _options = o);
     UiMemory.keep(
       context,
-      'libraryQuality.${widget.server.kind.name}',
+      ServerQuality.key(widget.server.kind),
       encodeStreamOptions(o),
     );
   }
@@ -384,6 +386,7 @@ class _ServerBoardState extends State<ServerBoard> {
   @override
   void initState() {
     super.initState();
+    ServerQuality.changed.addListener(_onQuality);
     widget.state.addListener(_onState);
   }
 
@@ -413,6 +416,7 @@ class _ServerBoardState extends State<ServerBoard> {
 
   @override
   void dispose() {
+    ServerQuality.changed.removeListener(_onQuality);
     widget.state.removeListener(_onState);
     _debounce?.cancel();
     _search.dispose();
@@ -697,7 +701,8 @@ class _ServerBoardState extends State<ServerBoard> {
                   ),
                 ),
               StreamOptionsButton(
-                server: _server,
+                name: _server.name,
+                protocols: _server.protocols,
                 options: _options,
                 onChanged: _setOptions,
                 trigger: (open, toggle) => PhoneIconButton(

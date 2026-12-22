@@ -1,9 +1,15 @@
+import 'dart:math' as math;
+
 import 'pcm_analysis.dart';
+
+/// How fast a peak meter falls, by the broadcast standard for PPMs
+/// (IEC 60268-10, type I): 20 dB in 1.7 seconds, whatever its scale.
+const double kMeterFall = 20 / 1.7;
 
 /// A sample-peak follower with peak-hold, in dBFS: the ballistics behind
 /// a level bar, as pure Dart state. It rises at once to the highest
 /// sample, so a transient reads its own level at any refresh rate, and
-/// falls smoothly. Feed it frame peaks as they
+/// falls by [kMeterFall], down to its floor. Feed it frame peaks as they
 /// arrive, then [tick] it once per render frame; read [db] for the live
 /// bar and [holdDb] for the latched marker.
 ///
@@ -12,7 +18,6 @@ import 'pcm_analysis.dart';
 class LevelFollower {
   LevelFollower({
     this.minDb = -120,
-    this.releaseTau = 1.7,
     this.holdMillis = 1500,
     this.fallDbPerSecond = 12,
   }) : _db = minDb,
@@ -20,9 +25,6 @@ class LevelFollower {
 
   /// Floor of the meter range; the follower never reports below this.
   final double minDb;
-
-  /// The release time constant, in seconds.
-  final double releaseTau;
 
   /// How long the peak-hold marker stays latched before it starts to
   /// fall, and how fast it falls afterwards.
@@ -40,6 +42,13 @@ class LevelFollower {
   /// Latched peak-hold level, dBFS.
   double get holdDb => _holdDb;
 
+  /// Back to the floor at once, for a meter that stops following.
+  void reset() {
+    _db = _holdDb = minDb;
+    _pendingAmp = 0;
+    _holdSetAt = Duration.zero;
+  }
+
   /// Accumulate the loudest amplitude seen since the last [tick].
   void push(double amplitude) {
     if (amplitude > _pendingAmp) _pendingAmp = amplitude;
@@ -56,7 +65,7 @@ class LevelFollower {
 
     _db = targetDb >= _db
         ? targetDb
-        : emaTowardsTau(_db, targetDb, dtSeconds, releaseTau);
+        : math.max(targetDb, _db - kMeterFall * dtSeconds);
 
     if (_db > _holdDb) {
       _holdDb = _db;

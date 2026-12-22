@@ -16,7 +16,7 @@ Future<String?> pickFolder() async {
 Future<String?> pickCertificateFile() async {
   const group = XTypeGroup(
     label: 'Certificates',
-    extensions: ['pem', 'crt', 'cer'],
+    extensions: ['pem', 'crt', 'cer', 'key'],
     uniformTypeIdentifiers: ['public.x509-certificate', 'public.data'],
   );
   try {

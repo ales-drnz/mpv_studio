@@ -5,7 +5,9 @@ import '../../../ui/tokens.dart';
 import '../../../ui/widgets/controls.dart';
 import '../../../ui/widgets/section_body.dart';
 import '../../../util/reactive.dart';
+import '../../../studio/engine_setting.dart';
 import '../setting_anchor.dart';
+import '../setting_values.dart';
 import '../settings_catalog.dart';
 import '../settings_scope.dart';
 import 'anchored_rows.dart';
@@ -152,7 +154,8 @@ class DownmixSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final settings = SettingsScope.of(context).settings;
+    final scope = SettingsScope.of(context);
+    final settings = scope.settings;
     return ListenableBuilder(
       listenable: settings.changes,
       builder: (context, _) => SettingsGroup(
@@ -165,6 +168,27 @@ class DownmixSection extends StatelessWidget {
               subtitle: SettingsCatalog.normalizeDownmix.description,
               value: settings.normalizeDownmix,
               onChanged: settings.recordNormalizeDownmix,
+            ),
+          ),
+          anchoredSlider(
+            scope,
+            SettingsCatalog.ac3Compression,
+            value:
+                (double.tryParse(
+                          settings.engineValue(EngineSetting.ac3Compression),
+                        ) ??
+                        0)
+                    .clamp(0, 1) *
+                100,
+            min: 0,
+            max: 100,
+            step: 5,
+            resetTo: 0,
+            format: (x) => '${x.round()}%',
+            set: (x) => writeEngineSetting(
+              scope,
+              EngineSetting.ac3Compression,
+              x.round() == 0 ? '0' : (x.round() / 100).toStringAsFixed(2),
             ),
           ),
         ],
