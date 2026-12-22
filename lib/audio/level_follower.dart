@@ -1,7 +1,9 @@
 import 'pcm_analysis.dart';
 
-/// A peak-program meter follower with peak-hold, in dBFS: the ballistics
-/// behind a VU/PPM bar, as pure Dart state. Feed it frame peaks as they
+/// A sample-peak follower with peak-hold, in dBFS: the ballistics behind
+/// a level bar, as pure Dart state. It rises at once to the highest
+/// sample, so a transient reads its own level at any refresh rate, and
+/// falls smoothly. Feed it frame peaks as they
 /// arrive, then [tick] it once per render frame; read [db] for the live
 /// bar and [holdDb] for the latched marker.
 ///
@@ -10,7 +12,6 @@ import 'pcm_analysis.dart';
 class LevelFollower {
   LevelFollower({
     this.minDb = -120,
-    this.attackTau = 0.005,
     this.releaseTau = 1.7,
     this.holdMillis = 1500,
     this.fallDbPerSecond = 12,
@@ -20,9 +21,7 @@ class LevelFollower {
   /// Floor of the meter range; the follower never reports below this.
   final double minDb;
 
-  /// Attack / release time constants (seconds). Fast attack snaps to
-  /// transients; slow release decays smoothly.
-  final double attackTau;
+  /// The release time constant, in seconds.
   final double releaseTau;
 
   /// How long the peak-hold marker stays latched before it starts to
@@ -55,8 +54,9 @@ class LevelFollower {
         : amplitudeToDb(_pendingAmp, floorDb: minDb);
     _pendingAmp = 0;
 
-    final tau = targetDb > _db ? attackTau : releaseTau;
-    _db = emaTowardsTau(_db, targetDb, dtSeconds, tau);
+    _db = targetDb >= _db
+        ? targetDb
+        : emaTowardsTau(_db, targetDb, dtSeconds, releaseTau);
 
     if (_db > _holdDb) {
       _holdDb = _db;

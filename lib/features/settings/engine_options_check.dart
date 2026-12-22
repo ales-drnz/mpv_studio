@@ -77,7 +77,6 @@ const kRowOptions = {
   'hlsVariant': 'hls-bitrate',
   'networkTimeout': 'network-timeout',
   'tlsVerify': 'tls-verify',
-  'tlsCaFile': 'tls-ca-file',
   'httpProxy': 'http-proxy',
   'cookies': 'cookies',
   'userAgent': 'user-agent',

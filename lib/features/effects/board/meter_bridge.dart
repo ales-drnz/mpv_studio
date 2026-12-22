@@ -220,7 +220,7 @@ class _MeterBridgeState extends State<MeterBridge> {
                 )
               : _Button(
                   glyph: Glyphs.reset,
-                  label: 'Reset I',
+                  label: 'Reset',
                   tooltip: 'Start the integrated reading over',
                   onTap: has ? widget.onReset : null,
                 ),

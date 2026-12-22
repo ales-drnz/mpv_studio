@@ -434,7 +434,7 @@ void main() {
       input: InputMode.touch,
       padding: phoneInsets(const Size(412, 915)),
     );
-    await tester.tap(find.text('earwax'));
+    await tester.tap(find.text('Earwax'));
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Stage 1 of 1'), findsNothing);
     final note = tester.getRect(find.textContaining('has no settings'));

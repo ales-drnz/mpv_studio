@@ -80,6 +80,7 @@ class PlaybackShortcuts extends StatelessWidget {
 const List<(String, String)> playbackShortcutList = [
   ('Space', 'Play or pause'),
   ('Left, Right', 'Seek 5 s back or forward (hold to repeat)'),
+  ('U', 'Undo the last seek'),
   ('Up, Down', 'Volume up or down'),
   ('M', 'Mute or unmute'),
   ('N', 'Next track'),
@@ -384,6 +385,7 @@ final Map<LogicalKeyboardKey, _Action> _pressActions = {
       skipTrack(p, g, forward: true, notify: n),
   LogicalKeyboardKey.keyP: (p, g, n) =>
       skipTrack(p, g, forward: false, notify: n),
+  LogicalKeyboardKey.keyU: (p, g, n) => g(p.revertSeek),
   LogicalKeyboardKey.keyL: (p, g, n) => cycleAbLoop(p, g, notify: n),
   LogicalKeyboardKey.backspace: (p, g, n) =>
       stepRate(p, g, reset: true, notify: n),

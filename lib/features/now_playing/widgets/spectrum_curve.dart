@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../../audio/spectrum.dart';
 import '../../../ui/chart_text.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/controls.dart';
@@ -14,7 +15,7 @@ import '../../../ui/widgets/studio_popover.dart';
 import '../../../util/reactive.dart';
 import '../playback_scope.dart';
 
-/// Flat real-time spectrum drawn as a smooth curve (not bars). Subscribes
+/// Flat real-time spectrum drawn as a line (not bars). Subscribes
 /// to `player.stream.fft` and renders one continuous accent line through
 /// the perceptual bands, over a faint fill. Subscribing arms the
 /// analyzer; it disarms on unmount.
@@ -25,7 +26,7 @@ import '../playback_scope.dart';
 /// the edge. When there is room it names itself, marks 100 Hz, 1 kHz and
 /// 10 kHz along its foot, and offers its settings; [inset] keeps those
 /// inside the page when the curve bleeds past it. Paused, it dims.
-class SpectrumCurve extends StatelessWidget {
+class SpectrumCurve extends StatefulWidget {
   /// Fixed height, or null to fill the parent (e.g. inside an [Expanded]).
   final double? height;
 
@@ -40,6 +41,16 @@ class SpectrumCurve extends StatelessWidget {
   static const List<double> marks = [100, 1000, 10000];
 
   @override
+  State<SpectrumCurve> createState() => _SpectrumCurveState();
+}
+
+class _SpectrumCurveState extends State<SpectrumCurve> {
+  final _reader = SpectrumReader();
+
+  double get inset => widget.inset;
+  double? get height => widget.height;
+
+  @override
   Widget build(BuildContext context) {
     final player = PlaybackScope.of(context).player;
     final scaler = chartTextScaler(context);
@@ -51,7 +62,10 @@ class SpectrumCurve extends StatelessWidget {
         builder: (context, snap) => CustomPaint(
           size: Size.infinite,
           painter: _CurvePainter(
-            snap.data?.bands,
+            switch (snap.data) {
+              final frame? => _reader.read(frame, spec),
+              null => null,
+            },
             Tokens.palette,
             low: spec.bandLowHz,
             high: spec.bandHighHz,
@@ -82,7 +96,7 @@ class SpectrumCurve extends StatelessWidget {
         ),
         Positioned.fill(
           child: _ShowFrom(
-            height: labelledHeight,
+            height: SpectrumCurve.labelledHeight,
             child: Padding(
               padding: EdgeInsets.only(
                 left: inset + Tokens.s16,
@@ -222,7 +236,7 @@ class SpectrumSettingsPanel extends StatelessWidget {
             max: math.max(spec.maxDb - 10, -119),
             step: 1,
             format: db,
-            resetTo: const SpectrumSettings().minDb,
+            resetTo: kSpectrumFloorDb,
             onChanged: (v) => player.setSpectrum(spec.copyWith(minDb: v)),
           ),
           SliderRow(
@@ -233,7 +247,7 @@ class SpectrumSettingsPanel extends StatelessWidget {
             max: 0,
             step: 1,
             format: db,
-            resetTo: const SpectrumSettings().maxDb,
+            resetTo: kSpectrumCeilingDb,
             onChanged: (v) => player.setSpectrum(spec.copyWith(maxDb: v)),
           ),
         ],
@@ -316,12 +330,9 @@ class _CurvePainter extends CustomPainter {
 
     final top = Path()..moveTo(xOf(0), yOf(0));
     for (var i = 1; i < n; i++) {
-      final x0 = xOf(i - 1), y0 = yOf(i - 1);
-      final x1 = xOf(i), y1 = yOf(i);
-      // Quadratic through the midpoint: smooths the band envelope.
-      top.quadraticBezierTo(x0, y0, (x0 + x1) / 2, (y0 + y1) / 2);
+      // Straight between the bands: a curve would shave their peaks.
+      top.lineTo(xOf(i), yOf(i));
     }
-    top.lineTo(xOf(n - 1), yOf(n - 1));
 
     final fill = Path.from(top)
       ..lineTo(w, h)

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
-import 'package:mpv_studio/features/effects/widgets/compressor_curve.dart';
+import 'package:mpv_studio/features/effects/board/stage_graph.dart';
 import 'package:mpv_studio/features/effects/widgets/equalizer.dart';
 import 'package:mpv_studio/features/effects/widgets/loudness_gauge.dart';
 
@@ -25,7 +25,7 @@ void main() {
     final node = tester.getSemantics(
       find.bySemanticsLabel('18-band equalizer curve'),
     );
-    expect(node.value, '65 Hz +3.0 dB, 1 kHz -2.0 dB');
+    expect(node.value, 'under 65 Hz +3.0 dB, 740 Hz to 1 kHz -2.0 dB');
     handle.dispose();
   });
 
@@ -33,19 +33,15 @@ void main() {
     final handle = tester.ensureSemantics();
     await _pump(
       tester,
-      const CompressorCurve(
-        threshold: 0.125,
-        ratio: 4,
-        knee: 2.8,
-        makeup: 1,
-        enabled: true,
-        live: false,
+      LiveStageGraph(
+        effect: const AcompressorEffect(threshold: 0.125, ratio: 4),
+        onChange: (_, {live = false}) {},
+        onEnd: () {},
       ),
     );
-    expect(find.bySemanticsLabel('Compressor transfer curve'), findsOneWidget);
     expect(
-      tester.getSemantics(find.byType(CompressorCurve)).value,
-      'threshold -18 dB, ratio 4.0 to 1, make-up 0 dB',
+      tester.getSemantics(find.bySemanticsLabel('Transfer curve')).value,
+      'Threshold −18.1 dB, Ratio 4.0:1',
     );
     handle.dispose();
   });

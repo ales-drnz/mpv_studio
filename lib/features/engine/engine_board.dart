@@ -431,7 +431,7 @@ class _EngineBoardState extends State<EngineBoard> {
       ..writeln()
       ..writeln('## Session')
       ..writeln()
-      ..writeln('- Underruns: ${f.underruns}')
+      ..writeln('- Cache ran dry: ${f.underruns}×')
       ..writeln(
         '- Paused for cache: ${f.stalls}×, '
         '${f.stalledFor.toStringAsFixed(1)} s',
@@ -547,21 +547,57 @@ class PathNode {
 /// user's filters (at the decoder's rate), the volume, the conversion to
 /// the output's rate and format, the output.
 class SignalPath {
-  const SignalPath(this.nodes, this.causes, {required this.lossy});
+  const SignalPath(
+    this.nodes,
+    this.causes, {
+    required this.lossy,
+    this.exclusive = false,
+  });
 
   final List<PathNode> nodes;
 
-  /// Why the path is not bit-perfect: DSP, gain, resampling.
+  /// What alters the sound on its way: DSP, speed, gain, resampling...
   final List<String> causes;
   final bool lossy;
+
+  /// Whether the output is the player's alone. Shared, the system's mixer
+  /// comes after it and may alter what the player leaves as it was.
+  final bool exclusive;
 
   bool get perfect => causes.isEmpty && !lossy;
 
   String get verdict => perfect
-      ? 'Bit-perfect'
+      ? (exclusive ? 'Bit-perfect' : 'Unaltered by the player')
       : lossy && causes.isEmpty
       ? 'Lossy source'
       : 'Not bit-perfect: ${causes.join(', ')}';
+
+  /// The bits of precision a sample format carries; null when unknown.
+  static int? _bits(Format? f) => switch (f) {
+    Format.u8 || Format.u8Planar => 8,
+    Format.s16 || Format.s16Planar => 16,
+    Format.float32 || Format.float32Planar => 24,
+    Format.s32 || Format.s32Planar => 32,
+    Format.float64 || Format.float64Planar => 53,
+    _ => null,
+  };
+
+  static bool _isFloat(Format? f) => switch (f) {
+    Format.float32 ||
+    Format.float32Planar ||
+    Format.float64 ||
+    Format.float64Planar => true,
+    _ => false,
+  };
+
+  /// Whether going [from] a format [to] another drops precision. A 32-bit
+  /// integer holds 24-bit sources too, which a 32-bit float keeps whole:
+  /// that step is not called a loss.
+  static bool _narrows(Format? from, Format? to) {
+    final a = _bits(from), b = _bits(to);
+    if (a == null || b == null || b >= a) return false;
+    return !(a == 32 && b == 24 && _isFloat(to));
+  }
 
   /// The path of [s]. [chain] is the user's chain when the engine plays
   /// a muted copy of it, [bypassed] then: its stages count, none plays.
@@ -586,7 +622,10 @@ class SignalPath {
     final shown = effects.where((e) => !isMeterStage(e)).toList();
     final on = bypassed ? 0 : shown.where((e) => e.enabled).length;
     final (peakHz, peakDb) = chainPeak(
-      chainResponse(bypassed ? const [] : shown),
+      chainResponse(
+        bypassed ? const [] : shown,
+        fs: (src.sampleRate ?? 0) > 0 ? src.sampleRate!.toDouble() : kCurveRate,
+      ),
     );
     final volume = s.settings.volume;
     final volumeDb = volume <= 0
@@ -600,6 +639,12 @@ class SignalPath {
         (src.sampleRate ?? 0) > 0 &&
         (out.sampleRate ?? 0) > 0 &&
         src.sampleRate != out.sampleRate;
+    final inCh = src.channelCount ?? 0, outCh = out.channelCount ?? 0;
+    final remixed = inCh > 0 && outCh > 0 && inCh != outCh;
+    final narrowed = _narrows(src.format, out.format);
+    final speed = s.settings.rate, pitch = s.settings.pitch;
+    final paced = (speed - 1).abs() > 1e-6, pitched = (pitch - 1).abs() > 1e-6;
+    final mute = s.settings.mute;
     final device = s.output.audioDevice;
     final ao = s.output.currentAo;
     final outState = s.output.audioOutputState;
@@ -657,12 +702,14 @@ class SignalPath {
               ? 'flat response'
               : 'net ${signed(peakDb, 1)} dB @ ${hz(peakHz)}',
         ],
-        quality: on > 0
+        quality: paced || pitched
+            ? 'Altered$metaSeparator${paced ? 'speed' : 'pitch'}'
+            : on > 0
             ? 'Altered${metaSeparator}DSP'
             : bypassed
             ? 'Bypassed'
             : 'Untouched',
-        grade: on > 0 ? Quality.altered : Quality.exact,
+        grade: on > 0 || paced || pitched ? Quality.altered : Quality.exact,
         link: EngineLink.effects,
       ),
       PathNode(
@@ -675,22 +722,37 @@ class SignalPath {
               : 'softvol',
           rg == ReplayGain.no ? 'ReplayGain off' : 'ReplayGain ${rg.name}',
         ],
-        quality: gain ? 'Altered${metaSeparator}gain' : 'Unity',
-        grade: gain ? Quality.altered : Quality.exact,
+        quality: mute
+            ? 'Muted'
+            : gain
+            ? 'Altered${metaSeparator}gain'
+            : 'Unity',
+        grade: gain || mute ? Quality.altered : Quality.exact,
         setting: 'replayGainMode',
       ),
       PathNode(
-        name: 'Resampler',
+        name: 'Conversion',
         glyph: Glyphs.wave,
         main: resampled
             ? '${_k(src.sampleRate)} → ${_k(out.sampleRate)} kHz'
             : '${_k(out.sampleRate)} kHz',
         lines: [
           resampled ? 'swresample' : 'no conversion of rate',
-          '${_fmt(src.format)} → ${_fmt(out.format)}',
+          [
+            '${_fmt(src.format)} → ${_fmt(out.format)}',
+            if (remixed) '$inCh → $outCh ch',
+          ].join(metaSeparator),
         ],
-        quality: resampled ? 'Resampled' : 'Same rate',
-        grade: resampled ? Quality.altered : Quality.exact,
+        quality: resampled
+            ? 'Resampled'
+            : remixed
+            ? 'Channels mixed'
+            : narrowed
+            ? 'Fewer bits'
+            : 'Exact',
+        grade: resampled || remixed || narrowed
+            ? Quality.altered
+            : Quality.exact,
         setting: 'sampleRate',
       ),
       PathNode(
@@ -706,7 +768,7 @@ class SignalPath {
         ],
         quality: switch (outState) {
           AudioOutputState.active =>
-            'Active$metaSeparator${s.settings.audioBuffer.inMilliseconds} ms',
+            s.settings.audioExclusive ? 'Active' : 'Active, system mixer',
           AudioOutputState.initializing => 'Opening',
           AudioOutputState.failed => 'Failed',
           AudioOutputState.closed => 'Closed',
@@ -719,11 +781,21 @@ class SignalPath {
         setting: 'device',
       ),
     ];
-    return SignalPath(nodes, [
-      if (on > 0) 'DSP',
-      if (gain) 'gain',
-      if (resampled) 'resampling',
-    ], lossy: codec != null && !lossless);
+    return SignalPath(
+      nodes,
+      [
+        if (on > 0) 'DSP',
+        if (paced) 'speed',
+        if (pitched) 'pitch',
+        if (mute) 'mute',
+        if (gain) 'gain',
+        if (resampled) 'resampling',
+        if (remixed) 'channel mix',
+        if (narrowed) 'fewer bits',
+      ],
+      lossy: codec != null && !lossless,
+      exclusive: s.settings.audioExclusive,
+    );
   }
 }
 
@@ -1075,10 +1147,10 @@ class _Kpis extends StatelessWidget {
       ),
       _Kpi(
         glyph: Glyphs.clock,
-        label: 'Output buffer',
+        label: 'Requested buffer',
         value: '${buffer.inMilliseconds}',
         unit: 'ms',
-        sub: smp == null ? 'audio-buffer' : 'AO buffer $smp smp',
+        sub: smp == null ? 'audio-buffer' : '$smp samples',
       ),
       _Kpi(
         glyph: Glyphs.buffer,
@@ -1092,7 +1164,7 @@ class _Kpis extends StatelessWidget {
       ),
       _Kpi(
         glyph: Glyphs.pulse,
-        label: 'Underruns',
+        label: 'Cache ran dry',
         value: '${f.underruns}',
         valueColor: stallColor,
         dot: stallColor,

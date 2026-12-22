@@ -146,6 +146,39 @@ class _GaugePainter extends CustomPainter {
       );
     }
 
+    // The true peak's limit is in another unit: written, not on the scale.
+    if (truePeak case final tp?) {
+      final words = 'peaks under ${tp.toStringAsFixed(1)} dBTP';
+      final end = left + w;
+      final room = t == null
+          ? double.infinity
+          : end -
+                x(t) -
+                chartLabelWidth('target ${t.round()}', scaler: scaler) / 2;
+      final before = t == null
+          ? double.infinity
+          : x(t) -
+                left -
+                chartLabelWidth('target ${t.round()}', scaler: scaler) / 2;
+      final fits = chartLabelWidth(words, scaler: scaler) + Tokens.s8 <= room;
+      final wide = chartLabelWidth(words, scaler: scaler) + Tokens.s8;
+      // Under the scale where neither side of the target has the room.
+      final beside = fits || wide <= before;
+      paintChartLabel(
+        canvas,
+        words,
+        beside
+            ? Offset(fits ? end : left, 6)
+            : Offset(
+                left,
+                barTop + barH + 2 * chartLabelHeight(scaler: scaler),
+              ),
+        Tokens.fgDim,
+        end: fits,
+        scaler: scaler,
+      );
+    }
+
     // Painted over the target, which otherwise crossed the words.
     if (reading?.momentary == null) {
       canvas.drawRRect(
@@ -208,15 +241,6 @@ class _GaugePainter extends CustomPainter {
         ..lineTo(xi + 4, barTop + barH + 7)
         ..close();
       canvas.drawPath(tri, Paint()..color = Tokens.amber);
-    }
-
-    // True peak ceiling.
-    final tp = truePeak;
-    if (tp != null) {
-      canvas.drawRect(
-        Rect.fromLTWH(x(tp) - 1, barTop - 2, 2, barH + 4),
-        Paint()..color = enabled ? Tokens.red : Tokens.fgFaint,
-      );
     }
 
     // Scale.

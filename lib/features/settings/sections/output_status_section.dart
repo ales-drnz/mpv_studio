@@ -52,7 +52,7 @@ class OutputStatusSection extends StatelessWidget {
                     ? Tokens.noValue
                     : a.format!.mpvValue,
               ),
-              InfoRow(label: 'Bit depth', value: bitDepthLabel(a.format)),
+              InfoRow(label: 'Decoded as', value: bitDepthLabel(a.format)),
               InfoRow(
                 label: 'Sample rate',
                 value: sampleRateLabel(a.sampleRate),

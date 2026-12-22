@@ -20,6 +20,7 @@ import '../rack_catalog.dart';
 import '../rack_chain.dart';
 import '../rack_controller.dart';
 import '../rack_environment.dart';
+import '../stage_curve.dart';
 import '../saved_chains.dart';
 import '../stage_presets.dart';
 import '../widgets/chain_menu.dart';
@@ -483,7 +484,8 @@ class _EffectsBoardState extends State<EffectsBoard> {
           ].take(rack.maxTappedStages);
     for (final s in picked) {
       final f = s.effect.filter!;
-      final both = s.id == selected || s.effect is AcompressorEffect;
+      final both =
+          s.id == selected || (stageTransfer(s.effect)?.reduces ?? false);
       wanted[s.id] = (
         f,
         rack.chain.tapInstance(s.id) ?? 0,
@@ -516,6 +518,9 @@ class _EffectsBoardState extends State<EffectsBoard> {
               : const {TapSide.post},
         ),
       );
+    }
+    for (final s in picked) {
+      _levels[s.id]?.$2.effect = s.effect;
     }
     // The chain's input: before its first stage that plays (a stage
     // switched off emits nothing). With none, bypassed or not, the
@@ -1375,10 +1380,30 @@ class _Empty extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: 12,
       children: [
+        if (onAdd != null) ...[
+          Container(
+            width: 72,
+            height: 72,
+            decoration: ShapeDecoration(
+              color: Tokens.surface3,
+              shape: Tokens.shape(24),
+            ),
+            alignment: Alignment.center,
+            child: GlyphIcon(Glyphs.effects, size: 30, color: Tokens.fgDim),
+          ),
+          Semantics(
+            header: true,
+            child: Text(
+              'No effects yet',
+              style: Tokens.title.copyWith(fontSize: 22),
+            ),
+          ),
+        ],
         Text(
           onAdd == null
               ? 'No stage matches the search.'
-              : 'The chain is empty: the audio plays as it is.',
+              : 'The audio plays as it is. Add a stage, or open a saved chain.',
+          textAlign: TextAlign.center,
           style: Tokens.body.copyWith(color: Tokens.fgDim),
         ),
         if (onAdd != null)

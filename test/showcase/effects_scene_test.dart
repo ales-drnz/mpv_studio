@@ -185,7 +185,7 @@ void main() {
     // The EQ graph's plot, as BoardEqGraph lays it out.
     Offset eqAt(double hz, double db) {
       final r = scene.rectOf(find.bySemanticsLabel('Frequency response'));
-      final left = r.left + 34, right = r.right - 8;
+      final left = r.left + 34, right = r.right - 32;
       final top = r.top + 10, bottom = r.bottom - 20;
       final t = math.log(hz / 20) / math.log(1000);
       return Offset(

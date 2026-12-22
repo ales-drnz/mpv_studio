@@ -130,14 +130,16 @@ class PresetChips extends StatelessWidget {
 class ModelFilePicker extends StatelessWidget {
   final FilterDescriptor d;
   final AudioEffect e;
-  final RackController rack;
-  final int id;
+
+  /// The stage with the model picked, switched on.
+  final ValueChanged<AudioEffect> onPick;
+  final ValueChanged<String> onError;
   const ModelFilePicker({
     super.key,
     required this.d,
     required this.e,
-    required this.rack,
-    required this.id,
+    required this.onPick,
+    required this.onError,
   });
 
   Future<void> _choose(StringParam p) async {
@@ -145,11 +147,11 @@ class ModelFilePicker extends StatelessWidget {
     try {
       file = await openFile();
     } on Object catch (err) {
-      rack.reportError('The file picker could not open: $err');
+      onError('The file picker could not open: $err');
       return;
     }
     if (file == null) return;
-    rack.edit(id, d.setEnabled(p.set(e, file.path), true));
+    onPick(d.setEnabled(p.set(e, file.path), true));
   }
 
   @override
@@ -162,7 +164,9 @@ class ModelFilePicker extends StatelessWidget {
     final cur = p.get(e);
     return SettingTile(
       title: 'Model file',
-      description: cur.isEmpty ? 'No file selected' : cur.split('/').last,
+      description: cur.isEmpty
+          ? 'No file selected'
+          : cur.split(RegExp(r'[/\\]')).last,
       trailing: TextButton.icon(
         onPressed: () => _choose(p),
         icon: const Icon(Icons.folder_open_rounded, size: 16),

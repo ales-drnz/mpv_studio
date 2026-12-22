@@ -10,11 +10,14 @@ import '../../../ui/tokens.dart';
 import '../../../ui/widgets/button_group.dart';
 import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/meta_line.dart';
+import '../param_names.dart';
 import '../rack_catalog.dart';
-import '../widgets/featured_editors.dart';
+import '../stage_items.dart';
 import '../widgets/impulse_editors.dart';
+import '../widgets/stage_editor_parts.dart' show ModelFilePicker;
 import 'board_graph.dart';
 import 'fx_parts.dart';
+import 'stage_graph.dart';
 import 'stage_levels.dart';
 import 'stage_text.dart';
 
@@ -147,13 +150,29 @@ class StageInspector extends StatefulWidget {
 }
 
 class _StageInspectorState extends State<StageInspector> {
-  double _range = 12;
+  /// The gain axis as picked; the filter's own until then.
+  double? _range;
   bool _advanced = false;
+
+  /// The band, point or repeat in hand.
+  int _item = 0;
 
   /// The cell whose value is being typed.
   String? _editing;
 
   AudioEffect get e => widget.effect;
+
+  StageItems? get _items =>
+      stageItems(e, channels: widget.levels?.channels ?? 2);
+
+  @override
+  void didUpdateWidget(StageInspector old) {
+    super.didUpdateWidget(old);
+    if (old.effect.filter != e.filter) {
+      _range = null;
+      _item = 0;
+    }
+  }
 
   /// The editor of a convolution or headphone stage, else `null`.
   Widget? _impulse() => impulseEditorOf(
@@ -163,12 +182,28 @@ class _StageInspectorState extends State<StageInspector> {
     onError: widget.onError ?? (_) {},
   );
 
+  /// The user's own model, for a stage that runs one; the bundled models
+  /// are its presets.
+  Widget? _modelPicker() {
+    final d = descriptorOf(e.filter);
+    if (d == null || !d.fileBacked) return null;
+    return ModelFilePicker(
+      d: d,
+      e: e,
+      onPick: (v) {
+        widget.onChange(v);
+        widget.onEnd();
+      },
+      onError: widget.onError ?? (_) {},
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final d = descriptorOf(e.filter);
     final (main, rest) = d == null
         ? (const <ParamSpec>[], const <ParamSpec>[])
-        : boardParams(d, phone: widget.phone);
+        : boardParams(d, e: e, phone: widget.phone, items: _items != null);
     if (widget.phone) return _phonePage(main, rest);
     final impulse = _impulse();
     if (impulse != null) {
@@ -201,10 +236,27 @@ class _StageInspectorState extends State<StageInspector> {
       child: LayoutBuilder(
         builder: (context, c) {
           final below = <Widget>[
-            if (display != null && (_isTone || e is AcompressorEffect)) ...[
+            if (_tools() case final tools? when display != null) ...[
               const SizedBox(height: 10),
-              _tools(),
+              tools,
             ],
+            if (_items case final items?) ...[
+              const SizedBox(height: 10),
+              _itemEditor(items),
+            ],
+            ?_modelPicker(),
+            if (display != null &&
+                main.isEmpty &&
+                rest.isEmpty &&
+                e is! SuperequalizerEffect)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  _nothingToSet,
+                  textAlign: TextAlign.center,
+                  style: Tokens.body.copyWith(color: Tokens.fgDim),
+                ),
+              ),
             if (main.isNotEmpty) ...[const SizedBox(height: 10), _grid(main)],
             if (rest.isNotEmpty) ...[
               const SizedBox(height: 10),
@@ -237,7 +289,7 @@ class _StageInspectorState extends State<StageInspector> {
           }
           // With "Advanced" open the page scrolls, the display a fixed
           // height; closed, the display takes what is left.
-          if (_advanced || display == null) {
+          if (_advanced || display == null || c.maxHeight < _tall(main)) {
             return SingleChildScrollView(
               padding: right,
               child: Column(
@@ -271,6 +323,20 @@ class _StageInspectorState extends State<StageInspector> {
   }
 
   bool get _isTone => e is BassEffect || e is TrebleEffect;
+
+  /// The height under which the panel scrolls, for its display to keep
+  /// a size it can be read and dragged at.
+  double _tall(List<ParamSpec> main) {
+    final rows = (main.length / 3).ceil();
+    return 44 +
+        10 +
+        180 +
+        38 +
+        rows * 86 +
+        (_items == null ? 0 : 124) +
+        (_modelPicker() == null ? 0 : 72) +
+        50;
+  }
 
   /// What a stage with no settings says in place of its controls.
   static const _nothingToSet = 'This stage has no settings: it runs as it is.';
@@ -334,10 +400,12 @@ class _StageInspectorState extends State<StageInspector> {
               ),
             ),
           ?impulse,
-          if (display == null &&
-              impulse == null &&
+          if (_items case final items?) _itemEditor(items),
+          ?_modelPicker(),
+          if (impulse == null &&
               main.isEmpty &&
-              rest.isEmpty)
+              rest.isEmpty &&
+              e is! SuperequalizerEffect)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: Tokens.s24),
               child: Text(
@@ -359,39 +427,9 @@ class _StageInspectorState extends State<StageInspector> {
   /// The phone's display: the stage's graphic the width, then its gain
   /// reduction (a compressor) or input, and its output, as bars.
   Widget? _phoneDisplay() {
-    final Widget graphic;
     final l = widget.levels;
-    switch (e) {
-      case BassEffect b:
-        graphic = _toneGraph(
-          b.frequency,
-          b.gain,
-          (f, g) => b.copyWith(frequency: f, gain: g),
-          (w) => b.copyWith(width: (b.width + w * 0.05).clamp(0.1, 10.0)),
-          b.enabled,
-        );
-      case TrebleEffect t:
-        graphic = _toneGraph(
-          t.frequency,
-          t.gain,
-          (f, g) => t.copyWith(frequency: f, gain: g),
-          (w) => t.copyWith(width: (t.width + w * 0.05).clamp(0.1, 10.0)),
-          t.enabled,
-        );
-      case AcompressorEffect c:
-        graphic = _compGraph(c);
-      default:
-        final featured = FeaturedEditor.of(
-          e,
-          onChange: widget.onChange,
-          onEnd: widget.onEnd,
-          tapInstance: widget.tapInstance,
-          live: l != null,
-          loudness: widget.loudness,
-        );
-        if (featured == null) return null;
-        graphic = Center(child: featured.graphic);
-    }
+    final graphic = _graph();
+    if (graphic == null) return null;
     Widget bar(String label, double fill, String value, Color color) => Padding(
       padding: const EdgeInsets.fromLTRB(10, 0, 6, 0),
       child: Row(
@@ -450,18 +488,15 @@ class _StageInspectorState extends State<StageInspector> {
         ? Tokens.noValue
         : '${signed(v, 1, plus: false)} dB';
     Widget bars() {
-      final first = switch (e) {
-        AcompressorEffect c => () {
-          final gr = gainReduction(l, makeupDb: makeupDb(c));
-          return bar('GR', -(gr ?? 0) / 12, db(gr), Tokens.amber);
-        }(),
-        _ => bar(
-          'IN',
-          ((l?.pre.level ?? SideLevels.floor) + 60) / 60,
-          db(l?.pre.level),
-          Tokens.fg.withValues(alpha: 0.85),
-        ),
-      };
+      final gr = l?.reduction;
+      final first = _reduces
+          ? bar('GR', grShare(gr ?? 0), db(gr), Tokens.amber)
+          : bar(
+              'IN',
+              ((l?.pre.level ?? SideLevels.floor) + 60) / 60,
+              db(l?.pre.level),
+              Tokens.fg.withValues(alpha: 0.85),
+            );
       return ExcludeSemantics(
         child: Column(
           spacing: 10,
@@ -592,42 +627,9 @@ class _StageInspectorState extends State<StageInspector> {
 
   /// The display: the stage's graphic and the IN and OUT bars.
   Widget? _display() {
-    final Widget graphic;
     final l = widget.levels;
-    switch (e) {
-      case BassEffect b:
-        graphic = _toneGraph(
-          b.frequency,
-          b.gain,
-          (f, g) => b.copyWith(frequency: f, gain: g),
-          (w) => b.copyWith(width: (b.width + w * 0.05).clamp(0.1, 10.0)),
-          b.enabled,
-        );
-      case TrebleEffect t:
-        graphic = _toneGraph(
-          t.frequency,
-          t.gain,
-          (f, g) => t.copyWith(frequency: f, gain: g),
-          (w) => t.copyWith(width: (t.width + w * 0.05).clamp(0.1, 10.0)),
-          t.enabled,
-        );
-      case AcompressorEffect c:
-        graphic = _compGraph(c);
-      default:
-        final featured = FeaturedEditor.of(
-          e,
-          onChange: widget.onChange,
-          onEnd: widget.onEnd,
-          tapInstance: widget.tapInstance,
-          live: l != null,
-          loudness: widget.loudness,
-        );
-        if (featured == null) return null;
-        graphic = Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
-          child: Center(child: featured.graphic),
-        );
-    }
+    final graphic = _graph();
+    if (graphic == null) return null;
     Widget bars(String label, SideLevels? side) => Column(
       spacing: 4,
       children: [
@@ -652,13 +654,13 @@ class _StageInspectorState extends State<StageInspector> {
         ),
       ],
     );
-    final comp = e is AcompressorEffect;
+    final comp = _reduces;
     Widget meters() => Padding(
       padding: EdgeInsets.only(top: comp ? 12 : 6),
       child: Row(
         spacing: comp ? 12 : 8,
         children: [
-          if (e case final AcompressorEffect c)
+          if (comp)
             Padding(
               padding: EdgeInsets.zero,
               child: Column(
@@ -666,10 +668,8 @@ class _StageInspectorState extends State<StageInspector> {
                 children: [
                   Expanded(
                     child: BoardGrMeter(
-                      reduction: gainReduction(l, makeupDb: makeupDb(c)) ?? 0,
-                      hold: l == null
-                          ? null
-                          : math.min(0, l.drop - makeupDb(c)),
+                      reduction: l?.reduction ?? 0,
+                      hold: l?.drop,
                     ),
                   ),
                   Text(
@@ -714,208 +714,261 @@ class _StageInspectorState extends State<StageInspector> {
     );
   }
 
-  Widget _toneGraph(
-    double f,
-    double g,
-    AudioEffect Function(double f, double g) set,
-    AudioEffect Function(int wheel) widen,
-    bool enabled,
-  ) {
-    final l = widget.levels;
-    final d = descriptorOf(e.filter)!;
-    final fp = d.params.whereType<DoubleParam>().firstWhere(
-      (p) => p.name == 'frequency',
+  /// Whether the stage has a gain reduction to show.
+  bool get _reduces => stageTransfer(e)?.reduces ?? false;
+
+  /// The stage's own graphic; null for one the engine has no tap for.
+  Widget? _graph() {
+    final view = stageView(e);
+    if (view == null) return null;
+    final graph = StageGraph(
+      effect: e,
+      levels: widget.levels,
+      spectrum: widget.spectrum,
+      range: _range,
+      onChange: widget.onChange,
+      onEnd: widget.onEnd,
+      selected: _item,
+      onSelect: (i) {
+        if (i >= 0 && i != _item) setState(() => _item = i);
+      },
+      loudness: widget.loudness,
+      tapInstance: widget.tapInstance,
     );
-    final gp = d.params.whereType<DoubleParam>().firstWhere(
-      (p) => p.name == 'gain',
-    );
-    Widget graph() => Semantics(
-      container: true,
-      label: 'Frequency response',
-      value: '${signed(g, 1)} dB at ${hz(f)}',
-      child: BoardEqGraph(
-        response: stageResponse(e.enabled ? e : withEnabled(e, true))!,
-        dbRange: _range,
-        node: (f, g),
-        enabled: enabled,
-        pre: l?.pre.bands,
-        post: l?.post.bands,
-        spectrum: widget.spectrum,
-        onNode: (nf, ng) {
-          widget.onChange(
-            set(
-              nf.clamp(fp.min, fp.max).roundToDouble(),
-              ((ng * 10).round() / 10).clamp(gp.min, gp.max),
-            ),
-            live: true,
-          );
-        },
-        onNodeEnd: widget.onEnd,
-        onWheel: (w) {
-          widget.onChange(widen(w));
-          widget.onEnd();
-        },
+    return switch (view) {
+      StageView.bands || StageView.stereo || StageView.loudness => Padding(
+        padding: widget.phone
+            ? EdgeInsets.zero
+            : const EdgeInsets.fromLTRB(12, 4, 4, 4),
+        child: Center(child: graph),
       ),
-    );
-    return l == null
-        ? graph()
-        : ListenableBuilder(listenable: l, builder: (context, _) => graph());
+      _ => graph,
+    };
   }
 
-  Widget _compGraph(AcompressorEffect c) {
+  /// The legend of the display, and what it can be set to.
+  Widget? _tools() {
     final l = widget.levels;
-    double db(double v) => 20 * math.log(v) / math.ln10;
-    double lin(double v) => math.pow(10, v / 20).toDouble();
-    Widget graph() => Semantics(
-      label: 'Transfer curve',
-      value:
-          '${signed(db(c.threshold), 1, plus: false)} dB threshold, '
-          '${c.ratio.toStringAsFixed(1)} to 1',
-      child: BoardCompGraph(
-        threshold: db(c.threshold),
-        ratio: c.ratio,
-        knee: db(c.knee),
-        makeup: makeupDb(c),
-        input: c.enabled ? l?.pre.level : null,
-        enabled: c.enabled,
-        onThreshold: (t) => widget.onChange(
-          c.copyWith(
-            threshold: lin((t * 10).round() / 10).clamp(
-              AcompressorEffect.thresholdMin,
-              AcompressorEffect.thresholdMax,
-            ),
-          ),
-          live: true,
-        ),
-        onRatio: (r) => widget.onChange(
-          c.copyWith(ratio: (r * 10).round() / 10),
-          live: true,
-        ),
-        onKnee: (w) {
-          widget.onChange(
-            c.copyWith(
-              knee: lin(
-                db(c.knee) + w * 0.5,
-              ).clamp(AcompressorEffect.kneeMin, AcompressorEffect.kneeMax),
-            ),
-          );
-          widget.onEnd();
-        },
-        onEnd: widget.onEnd,
-      ),
+    Widget line() => Container(width: 14, height: 2, color: Tokens.accent);
+    Widget dashes() => SizedBox(
+      width: 14,
+      height: 2,
+      child: CustomPaint(painter: _DashLine(Tokens.fgFaint)),
     );
-    return Padding(
-      padding: const EdgeInsets.only(left: 0),
-      child: l == null
-          ? graph()
-          : ListenableBuilder(listenable: l, builder: (context, _) => graph()),
-    );
-  }
-
-  Widget _compTools(AcompressorEffect c) {
-    final l = widget.levels;
-    Widget reading() {
-      final gr = gainReduction(l, makeupDb: makeupDb(c));
-      return Text(
-        gr == null ? '${Tokens.noValue} GR' : '${signed(gr, 1)} dB GR',
-        style: Tokens.numeric.copyWith(fontSize: 12.5, color: Tokens.amber),
-      );
-    }
-
-    return SizedBox(
+    Widget row(List<Widget> legend, [Widget? end]) => SizedBox(
       height: 28,
       child: Row(
         children: [
-          _Legend(
-            label: 'transfer',
-            mark: Container(width: 14, height: 2, color: Tokens.accent),
-          ),
-          _Legend(
-            label: 'without makeup',
-            mark: SizedBox(
-              width: 14,
-              height: 2,
-              child: CustomPaint(painter: _DashLine(Tokens.fgFaint)),
-            ),
-          ),
-          _Legend(
-            label: 'input now',
-            mark: Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(
-                color: Tokens.amber,
-                shape: BoxShape.circle,
+          // The legend gives way in a narrow panel, the control stays.
+          Expanded(
+            child: ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.centerLeft,
+                maxWidth: double.infinity,
+                child: Row(mainAxisSize: MainAxisSize.min, children: legend),
               ),
             ),
           ),
-          const Spacer(),
-          if (l == null)
-            reading()
-          else
-            ListenableBuilder(
-              listenable: l,
-              builder: (context, _) => reading(),
-            ),
+          ?end,
         ],
       ),
     );
+    switch (stageView(e)) {
+      case StageView.response:
+        final second = stageSecond(e);
+        final curve = stageResponse(e) != null || canAddNodes(e);
+        return row([
+          if (curve) _Legend(label: second?.first ?? 'curve', mark: line()),
+          if (second != null) _Legend(label: second.second, mark: dashes()),
+          if (stageSpan(e) != null)
+            _Legend(
+              label: 'moves between',
+              mark: Container(
+                width: 14,
+                height: 8,
+                decoration: ShapeDecoration(
+                  color: Tokens.accentWash,
+                  shape: Tokens.shape(2),
+                ),
+              ),
+            ),
+          ..._spectrumLegend(dashes()),
+        ], _rangePick());
+      case StageView.spectrum:
+        return row(_spectrumLegend(dashes()));
+      case StageView.transfer:
+        final t = stageTransfer(e)!;
+        Widget reading() {
+          final gr = l?.reduction;
+          return Text(
+            gr == null ? '${Tokens.noValue} GR' : '${signed(gr, 1)} dB GR',
+            style: Tokens.numeric.copyWith(fontSize: 12.5, color: Tokens.amber),
+          );
+        }
+        return row(
+          [
+            _Legend(label: 'transfer', mark: line()),
+            if (t.bare != null)
+              _Legend(label: 'without makeup', mark: dashes()),
+            if (e is! McompandEffect)
+              _Legend(
+                label: 'input now',
+                mark: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: Tokens.amber,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+          ],
+          !t.reduces
+              ? null
+              : l == null
+              ? reading()
+              : ListenableBuilder(
+                  listenable: l,
+                  builder: (context, _) => reading(),
+                ),
+        );
+      case _:
+        return null;
+    }
   }
 
-  Widget _tools() => e is AcompressorEffect
-      ? _compTools(e as AcompressorEffect)
-      : _toneTools();
-
-  Widget _toneTools() => SizedBox(
-    height: 28,
-    child: Row(
-      children: [
-        _Legend(
-          label: 'curve',
-          mark: Container(width: 14, height: 2, color: Tokens.accent),
+  List<Widget> _spectrumLegend(Widget dashes) => [
+    _Legend(
+      label: 'spectrum out',
+      mark: Container(
+        width: 14,
+        height: 8,
+        decoration: ShapeDecoration(
+          color: Tokens.fg.withValues(alpha: 0.22),
+          shape: Tokens.shape(2),
         ),
-        _Legend(
-          label: 'spectrum out',
-          mark: Container(
-            width: 14,
-            height: 8,
-            decoration: ShapeDecoration(
-              color: Tokens.fg.withValues(alpha: 0.22),
-              shape: Tokens.shape(2),
-            ),
-          ),
-        ),
-        _Legend(
-          label: 'in',
-          mark: SizedBox(
-            width: 14,
-            height: 2,
-            child: CustomPaint(painter: _DashLine(Tokens.fgFaint)),
-          ),
-        ),
-        const Spacer(),
-        FxSegments<double>(
-          label: 'Display range',
-          mono: true,
-          options: const [(6, '±6'), (12, '±12'), (24, '±24')],
-          selected: _range,
-          onSelect: (v) => setState(() => _range = v),
-        ),
-      ],
+      ),
     ),
+    _Legend(label: 'in', mark: dashes),
+  ];
+
+  Widget _rangePick() => FxSegments<double>(
+    label: 'Display range',
+    mono: true,
+    options: const [(6, '±6'), (12, '±12'), (24, '±24')],
+    selected: _range ?? stageRange(e),
+    onSelect: (v) => setState(() => _range = v),
   );
+
+  /// The stage's bands, points, repeats or voices: which one is in hand,
+  /// one more, one less, and the parameters of the one in hand.
+  Widget _itemEditor(StageItems items) {
+    final n = items.count;
+    final at = n == 0 ? 0 : _item.clamp(0, n - 1);
+    final noun = items.noun.toLowerCase();
+    void put(AudioEffect next) {
+      widget.onChange(next);
+      widget.onEnd();
+    }
+
+    final size = context.layout.isTouch ? 40.0 : 28.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        SizedBox(
+          height: size,
+          child: Row(
+            spacing: 8,
+            children: [
+              Text(items.noun, style: fxLabel(Tokens.fg)),
+              Expanded(
+                child: n == 0
+                    ? Text(
+                        'None yet: add one here, or double click the graph.',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: fxCap(),
+                      )
+                    : SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: FxSegments<int>(
+                          label: items.noun,
+                          mono: true,
+                          options: [
+                            for (var i = 0; i < n; i++) (i, '${i + 1}'),
+                          ],
+                          selected: at,
+                          onSelect: (i) => setState(() => _item = i),
+                        ),
+                      ),
+              ),
+              if (items.locked)
+                Text('by hand, edited as text', style: fxCap())
+              else ...[
+                FxIconButton(
+                  glyph: Glyphs.fxPlus,
+                  tooltip: 'Add a $noun',
+                  size: size,
+                  iconSize: 18,
+                  onTap: () {
+                    final next = items.add();
+                    final taken = _nodeKeys(e);
+                    final fresh = _nodeKeys(
+                      next,
+                    ).indexWhere((k) => !taken.contains(k));
+                    setState(() => _item = fresh < 0 ? n : fresh);
+                    put(next);
+                  },
+                ),
+                FxIconButton(
+                  glyph: Glyphs.minus,
+                  tooltip: n == 0
+                      ? 'No $noun to remove'
+                      : 'Remove $noun ${at + 1}',
+                  size: size,
+                  iconSize: 18,
+                  onTap: n <= items.least
+                      ? null
+                      : () {
+                          setState(() => _item = math.max(0, at - 1));
+                          put(items.remove(at));
+                        },
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (n > 0 && !items.locked)
+          _grid(
+            items.params(at),
+            columns: widget.phone ? 2 : (items.params(at).length == 4 ? 4 : 3),
+            height: widget.phone ? 72 : 76,
+          ),
+      ],
+    );
+  }
+
+  /// What tells a stage's items apart, in their order: where each sits.
+  static List<Object> _nodeKeys(AudioEffect e) => switch (e) {
+    CompandEffect c => [for (final p in c.transferPoints) p.inDb],
+    McompandEffect m => [for (final b in m.bands) b.crossoverHz],
+    _ => [for (final n in stageNodes(e)) n.hz],
+  };
 
   Widget _grid(List<ParamSpec> params, {int columns = 3, double height = 76}) =>
       LayoutBuilder(
         builder: (context, c) {
-          final w = (c.maxWidth - 8 * (columns - 1)) / columns;
+          final w = ((c.maxWidth - 8 * (columns - 1)) / columns)
+              .floorToDouble();
           return Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
               for (final p in params)
                 SizedBox(
-                  width: w,
+                  // A line of text has the row to itself.
+                  width: p is StringParam ? c.maxWidth : w,
                   child: _ParamCell(
                     param: p,
                     effect: e,
@@ -973,7 +1026,10 @@ class _StageInspectorState extends State<StageInspector> {
                   Text('Advanced', style: fxLabel(Tokens.fg)),
                   Expanded(
                     child: MetaLine(
-                      [for (final p in rest) paramLabel(p.name).toLowerCase()],
+                      [
+                        for (final p in rest)
+                          paramLabel(p.name, e.filter).toLowerCase(),
+                      ],
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: fxCap(),
@@ -1060,11 +1116,22 @@ class _ParamCell extends StatelessWidget {
   final void Function(AudioEffect next, {bool live}) onChange;
   final VoidCallback onEnd;
 
+  static bool _wordy(EnumParam p, AudioEffect e) {
+    final names = [
+      for (final o in choicesOf(p, p.get(e))) optionLabel(p, o.label, e.filter),
+    ];
+    return names.length > 5 ||
+        names.fold<int>(0, (n, s) => n + s.length + 3) > 30;
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = param;
     final e = effect;
-    final label = paramLabel(p.name);
+    final label = paramLabel(p.name, e.filter);
+    final unit = paramUnit(p, e);
+    // A track fills what the cell has under the name: easy to hit.
+    final trackHeight = height - 10 - 26;
     Widget? value;
     Widget? below;
     switch (p) {
@@ -1074,7 +1141,7 @@ class _ParamCell extends StatelessWidget {
         final bipolar = lo < 0 && hi > 0 && p.name == 'gain';
         value = EditableValue(
           text: paramText(p, e),
-          unit: paramUnit(p, e),
+          unit: unit,
           label: label,
           onEditing: onEditing,
           onSubmit: (t) {
@@ -1095,6 +1162,13 @@ class _ParamCell extends StatelessWidget {
           value: at,
           center: bipolar ? paramAt(d, e, 0) : null,
           defaultAt: bipolar ? null : paramAt(d, e, d.def),
+          height: trackHeight,
+          spoken: (t) =>
+              [paramText(p, d.set(e, paramFrom(d, e, t))), ?unit].join(' '),
+          onReset: () {
+            onChange(d.set(e, d.def));
+            onEnd();
+          },
           onChanged: (t) => onChange(d.set(e, paramFrom(d, e, t)), live: true),
           onEnd: onEnd,
         );
@@ -1133,6 +1207,12 @@ class _ParamCell extends StatelessWidget {
           value: at,
           defaultAt: range == 0 ? null : (i.def - i.min) / range,
           step: range == 0 ? 1 : 1 / range,
+          height: trackHeight,
+          spoken: (t) => '${(i.min + t * range).round()}',
+          onReset: () {
+            onChange(i.set(e, i.def));
+            onEnd();
+          },
           onChanged: (t) =>
               onChange(i.set(e, (i.min + t * range).round()), live: true),
           onEnd: onEnd,
@@ -1144,6 +1224,21 @@ class _ParamCell extends StatelessWidget {
           selected: b.get(e),
           onSelect: (v) => onChange(b.set(e, v)),
         );
+      // Segments while they fit the cell at their own size, else a menu.
+      case EnumParam en when _wordy(en, e):
+        below = _PickButton(
+          label: label,
+          mono: monoOptions(p),
+          options: [
+            for (final o in choicesOf(en, en.get(e)))
+              (o.value, optionLabel(p, o.label, e.filter)),
+          ],
+          selected: en.get(e),
+          onSelect: (v) {
+            onChange(en.set(e, v));
+            onEnd();
+          },
+        );
       case EnumParam en:
         // A little smaller when the cell is narrow, every choice in view:
         // a sideways scroll cut the last one at the cell's edge ("kH").
@@ -1154,33 +1249,28 @@ class _ParamCell extends StatelessWidget {
             label: label,
             mono: monoOptions(p),
             options: [
-              for (final o in en.options) (o.value, optionLabel(p, o.label)),
+              for (final o in choicesOf(en, en.get(e)))
+                (o.value, optionLabel(p, o.label, e.filter)),
             ],
             selected: en.get(e),
             onSelect: (v) => onChange(en.set(e, v)),
           ),
         );
       case StringParam s:
-        // At the cell's end, as the numbers of the cells beside it.
-        value = Flexible(
-          child: Align(
-            alignment: AlignmentDirectional.centerEnd,
-            // Its own width: the value fills what it is given.
-            child: IntrinsicWidth(
-              child: EditableValue(
-                text: s.get(e).isEmpty ? Tokens.noValue : s.get(e),
-                label: label,
-                onEditing: onEditing,
-                onSubmit: (t) {
-                  onChange(s.set(e, t));
-                  return true;
-                },
-              ),
-            ),
-          ),
+        below = EditableValue(
+          text: s.get(e),
+          label: label,
+          free: true,
+          onEditing: onEditing,
+          onSubmit: (t) {
+            onChange(s.set(e, t));
+            onEnd();
+            return true;
+          },
         );
     }
-    final track = below is FxTrack && !editing;
+    // Typing on touch keeps the track: there is no keys' hint to show.
+    final track = below is FxTrack && (!editing || context.layout.isTouch);
     return Container(
       height: height,
       // A track sits 12 under the name; options and the hint 8, into the
@@ -1190,7 +1280,7 @@ class _ParamCell extends StatelessWidget {
         12,
         10,
         12,
-        math.max(0, (track ? 12 : 4) - (76 - height)),
+        track ? 0 : math.max(0, 4 - (76 - height)),
       ),
       decoration: ShapeDecoration(
         color: Tokens.inset,
@@ -1235,9 +1325,9 @@ class _ParamCell extends StatelessWidget {
               ],
             ),
           ),
-          SizedBox(height: track ? 12 : 8),
+          if (!track) const SizedBox(height: 8),
           // The keys' hint, where there are keys.
-          if (editing && !context.layout.isTouch)
+          if (editing && p is! StringParam && !context.layout.isTouch)
             monoText(
               '↵ apply${metaSeparator}Esc cancel',
               style: Tokens.numeric.copyWith(
@@ -1250,9 +1340,91 @@ class _ParamCell extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 2),
               child: below,
             )
-          else if (below != null)
+          else if (p is StringParam)
+            below
+          else
             Align(alignment: Alignment.centerLeft, child: below),
         ],
+      ),
+    );
+  }
+}
+
+/// A choice among many: the one picked, and a menu of the others.
+class _PickButton extends StatelessWidget {
+  const _PickButton({
+    required this.label,
+    required this.options,
+    required this.selected,
+    required this.onSelect,
+    required this.mono,
+  });
+
+  final String label;
+  final List<(Object, String)> options;
+  final Object? selected;
+  final ValueChanged<Object> onSelect;
+  final bool mono;
+
+  @override
+  Widget build(BuildContext context) {
+    final name =
+        options.where((o) => o.$1 == selected).firstOrNull?.$2 ?? 'default';
+    final shape = Tokens.shape(8);
+    Future<void> open() async {
+      final box = context.findRenderObject() as RenderBox?;
+      final picked = await showStudioMenu<Object>(
+        context,
+        position:
+            box?.localToGlobal(box.size.bottomLeft(Offset.zero)) ?? Offset.zero,
+        items: [
+          for (final (v, text) in options)
+            StudioMenuItem(value: v, label: text),
+        ],
+      );
+      if (picked != null) onSelect(picked);
+    }
+
+    return Semantics(
+      button: true,
+      label: '$label: $name',
+      excludeSemantics: true,
+      onTap: open,
+      child: FocusRing(
+        shape: shape,
+        child: Material(
+          color: Tokens.surface3,
+          shape: shape,
+          child: InkWell(
+            onTap: open,
+            customBorder: shape,
+            child: Container(
+              height: 28,
+              padding: const EdgeInsets.only(left: 10, right: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: [
+                  Flexible(
+                    child: Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: (mono ? Tokens.numeric : Tokens.label).copyWith(
+                        fontSize: 12,
+                        height: 1,
+                        fontWeight: mono ? null : FontWeight.w600,
+                        letterSpacing: 0,
+                        color: Tokens.fg,
+                      ),
+                    ),
+                  ),
+                  GlyphIcon(Glyphs.fxDown, size: 16, color: Tokens.fgDim),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -179,8 +179,8 @@ void main() {
 
     test('a dB range the dialog cannot show falls back', () async {
       final s = await loadSettings({'specMinDb': -8.0, 'specMaxDb': -2.0});
-      expect(s.spectrumSettings.minDb, -100);
-      expect(s.spectrumSettings.maxDb, -30);
+      expect(s.spectrumSettings.minDb, -90);
+      expect(s.spectrumSettings.maxDb, 0);
       await s.dispose();
     });
 
@@ -254,7 +254,7 @@ void main() {
       expect(
         p.calls,
         containsAll([
-          'setTlsCaFile /etc/ca.pem',
+          'setTlsExtraCaFile /etc/ca.pem',
           'setHttpProxy http://proxy:8080',
           'setCookies true',
           'setRawProperty user-agent Studio/1',

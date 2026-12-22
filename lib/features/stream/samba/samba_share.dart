@@ -49,6 +49,26 @@ abstract class SambaShare {
 /// Opens a [SambaShare] for a login.
 typedef SambaConnector = Future<SambaShare> Function(SambaLogin login);
 
+/// Lists the names of the shares a login's host offers; its own `share` is
+/// not used.
+typedef SambaShareLister = Future<List<String>> Function(SambaLogin login);
+
+/// How long a host may take to answer: a wrong address is given up long
+/// before a slow request is.
+const _connectTimeout = Duration(seconds: 8);
+
+/// The folders the host shares, hidden and printer ones left out.
+Future<List<String>> listSmb2Shares(SambaLogin login) async => [
+  for (final s in await Smb2Pool.listSharesOn(
+    host: login.host,
+    user: login.user.isEmpty ? null : login.user,
+    password: login.user.isEmpty ? null : login.password,
+    domain: login.domain.isEmpty ? null : login.domain,
+    timeout: _connectTimeout,
+  ))
+    if (s.isDisk && !s.isHidden) s.name,
+]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+
 /// The real share, through `dart_smb2`.
 Future<SambaShare> connectSmb2(SambaLogin login) async {
   final pool = await Smb2Pool.connect(
@@ -59,6 +79,9 @@ Future<SambaShare> connectSmb2(SambaLogin login) async {
     user: login.user.isEmpty ? null : login.user,
     password: login.user.isEmpty ? null : login.password,
     domain: login.domain.isEmpty ? null : login.domain,
+    connectTimeout: _connectTimeout,
+    // A line that died while the computer slept is found and reopened.
+    idleCheck: const Duration(seconds: 30),
   );
   return _Smb2Share(pool);
 }

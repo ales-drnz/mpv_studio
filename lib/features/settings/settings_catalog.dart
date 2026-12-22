@@ -488,6 +488,13 @@ abstract final class SettingsCatalog {
     'How playback reacts to a call, Siri or an alarm',
     keywords: ['call', 'phone', 'ducking', 'audio focus'],
   );
+  static const sessionMix = SettingEntry(
+    'sessionMix',
+    SettingsSections.session,
+    'Play along with other apps',
+    'Leaves their audio on; iOS then hides the lock screen controls',
+    keywords: ['mix', 'audio focus', 'background'],
+  );
   static const sessionControls = SettingEntry(
     'sessionControls',
     SettingsSections.session,
@@ -714,9 +721,9 @@ abstract final class SettingsCatalog {
   static const tlsCaFile = SettingEntry(
     'tlsCaFile',
     SettingsSections.connection,
-    'TLS CA file',
-    'A certificate bundle to trust, for servers with a private '
-        'certificate authority',
+    'Extra TLS certificates',
+    'A certificate bundle trusted beside the built-in ones, for servers '
+        'with a private certificate authority',
     keywords: ['https', 'ssl', 'certificate', 'pem', 'self-signed'],
   );
   static const httpProxy = SettingEntry(
@@ -839,6 +846,7 @@ abstract final class SettingsCatalog {
     theme,
     sessionPublish,
     sessionInterruption,
+    sessionMix,
     sessionControls,
     device,
     exclusive,

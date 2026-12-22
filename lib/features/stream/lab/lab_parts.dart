@@ -358,10 +358,10 @@ class HttpOptionsChip extends StatelessWidget {
                       height: 18,
                       alignment: Alignment.center,
                       padding: const EdgeInsets.symmetric(horizontal: 4),
-                      // The amber of a warning's tag: tinted, the figure in
-                      // it, so it reads on either palette.
+                      // Amber tinted while closed; open, the button is the
+                      // accent's own and the tag its reverse.
                       decoration: ShapeDecoration(
-                        color: Tokens.amber.withValues(alpha: 0.22),
+                        color: open ? fg : Tokens.amber.withValues(alpha: 0.22),
                         shape: Tokens.pill,
                       ),
                       child: Text(
@@ -369,7 +369,7 @@ class HttpOptionsChip extends StatelessWidget {
                         style: Tokens.numeric.copyWith(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: Tokens.amber,
+                          color: open ? Tokens.accentContainer : Tokens.amber,
                         ),
                       ),
                     ),

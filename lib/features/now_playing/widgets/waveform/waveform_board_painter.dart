@@ -184,7 +184,8 @@ class BoardWavePainter extends CustomPainter {
           : 20 * math.log(peak) / math.ln10;
       final label = [
         formatDurationMs(at),
-        if (db != null) '${db < 0 ? '−' : ''}${db.abs().toStringAsFixed(1)} dB',
+        if (db != null)
+          '${db < 0 ? '−' : ''}${db.abs().toStringAsFixed(1)} dB mono peak',
       ].join('   ');
       final tp = _text(
         label,

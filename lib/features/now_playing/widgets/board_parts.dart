@@ -9,6 +9,7 @@ import '../../../ui/widgets/button_group.dart';
 import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/state_pill.dart';
 import '../../../util/delivery.dart';
+import '../../../util/duration_format.dart' show markEstimated;
 import '../../stream/favorites_controller.dart';
 import '../../stream/media_server.dart' show ServerKind;
 import '../../../util/reactive.dart';
@@ -597,7 +598,10 @@ class WaveformCard extends StatelessWidget {
                               TextSpan(
                                 children: [
                                   TextSpan(text: _ms(pos), style: strong),
-                                  TextSpan(text: ' / ${_ms(dur)}'),
+                                  TextSpan(
+                                    text:
+                                        ' / ${markEstimated(_ms(dur), player.state.playback.durationEstimated)}',
+                                  ),
                                 ],
                               ),
                               style: ro,
@@ -841,7 +845,7 @@ class MeterCard extends StatelessWidget {
         const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            MeterHead('PPM${metaSeparator}dBFS'),
+            MeterHead('Sample peak${metaSeparator}dBFS'),
             Expanded(child: BoardPpm()),
           ],
         ),

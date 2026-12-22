@@ -124,7 +124,12 @@ class _WavySeekState extends State<WavySeek> {
                         ),
                       ),
                       Text(
-                        ms <= 0 ? '' : '−${formatDuration(total - shown)}',
+                        ms <= 0
+                            ? ''
+                            : markEstimated(
+                                '−${formatDuration(total - shown)}',
+                                _player.state.playback.durationEstimated,
+                              ),
                         style: time,
                       ),
                     ],

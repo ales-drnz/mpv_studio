@@ -272,7 +272,12 @@ PlaybackFake playingTrack() {
         seekable: true,
         currentChapter: 1,
       ),
-      settings: PlayerSettings(volume: 80, volumeMax: 130),
+      settings: PlayerSettings(
+        volume: 80,
+        volumeMax: 130,
+        // The live reading comes from the chain's meter.
+        audioEffects: [Ebur128Effect(metadata: true)],
+      ),
       file: FileState(
         audioParams: AudioParams(
           codec: 'flac',

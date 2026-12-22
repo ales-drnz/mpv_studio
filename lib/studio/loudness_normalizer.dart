@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -36,6 +37,10 @@ class LoudnessNormalizer extends ChangeNotifier {
   StreamSubscription<LoudnessScan?>? _sub;
   LoudnessScan? _lastScan;
   double _appliedGainDb = 0;
+
+  /// The level a boost stops at, in dBTP: 1 dB under full scale.
+  static const double ceilingDbtp = -1;
+
   bool _enabled = false;
 
   /// Whether normalization (the gain) is active. The measurement runs either
@@ -69,8 +74,14 @@ class LoudnessNormalizer extends ChangeNotifier {
     if (on == _enabled) return;
     _enabled = on;
     _settings.recordLoudnessNormalization(on);
-    // Re-evaluate: apply the measured gain, or revert to unity.
-    _onScan(_lastScan);
+    if (on) {
+      _onScan(_lastScan);
+      return;
+    }
+    // The stage goes back to the user, with the gain they had set.
+    _appliedGainDb = 0;
+    unawaited(_guard(() => _player.setVolumeGain(_settings.volumeGain)));
+    notifyListeners();
   }
 
   /// Changes the target and re-applies it to the current track.
@@ -81,17 +92,33 @@ class LoudnessNormalizer extends ChangeNotifier {
 
   void _onScan(LoudnessScan? scan) {
     _lastScan = scan;
-    if (_enabled && scan?.state == LoudnessScanState.ready) {
-      // Clamp generously: a hot-mastered track needs at most a cut of a
-      // dozen dB; a very quiet one should not be boosted into clipping.
-      _apply((targetLufs - scan!.integrated!).clamp(-24.0, 24.0));
-    } else if (scan?.state != LoudnessScanState.scanning) {
-      // Normalization off, no ready measurement, or an unmeasurable source:
-      // unity gain. The scanning ticks are skipped so volume-gain is not
-      // re-applied on every poll.
-      _apply(0);
+    // Off, the stage is the user's: nothing is written to it.
+    if (_enabled) {
+      if (scan?.state == LoudnessScanState.ready) {
+        _apply(_gainFor(scan!));
+      } else if (scan?.state != LoudnessScanState.scanning) {
+        // No measurement, or an unmeasurable source: unity gain. The
+        // scanning ticks are skipped so volume-gain is not re-applied on
+        // every poll.
+        _apply(0);
+      }
     }
     notifyListeners();
+  }
+
+  /// The gain that takes [scan]'s track to the target. A boost stops
+  /// where the track's true peak would pass [ceilingDbtp], and the whole
+  /// stays inside the volume gain's own limits, as mpv applies it.
+  double _gainFor(LoudnessScan scan) {
+    var gain = targetLufs - scan.integrated!;
+    final peak = scan.truePeak ?? scan.samplePeak;
+    if (gain > 0 && peak != null) {
+      gain = math.min(gain, math.max(0, ceilingDbtp - peak));
+    }
+    return gain.clamp(
+      math.max(-24.0, math.min(0.0, _settings.volumeGainMin)),
+      math.min(24.0, math.max(0.0, _settings.volumeGainMax)),
+    );
   }
 
   void _apply(double gainDb) {

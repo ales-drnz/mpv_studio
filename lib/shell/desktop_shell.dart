@@ -561,7 +561,7 @@ class SidebarBadge extends StatelessWidget {
         style: Tokens.numeric.copyWith(
           fontSize: large ? 12 : 11,
           fontWeight: FontWeight.w600,
-          color: Palette.logoGraphite,
+          color: Tokens.onAccent,
         ),
       ),
     );

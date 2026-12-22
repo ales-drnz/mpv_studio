@@ -143,20 +143,25 @@ Future<void> _session(
   bool? on,
   List<MediaAction>? actions,
   InterruptionPolicy? interruption,
+  bool? mix,
 }) {
   final st = s.settings;
   final o = on ?? st.sessionOn;
   final a = actions ?? st.sessionActions;
   final i = interruption ?? st.sessionInterruption;
+  final m = mix ?? st.sessionMix;
   st.recordSession(
     on: o,
     actions: a,
     fastForwardSecs: st.sessionFastForwardSecs,
     rewindSecs: st.sessionRewindSecs,
     interruption: i,
+    mix: m,
   );
   return s.player.setMediaSession(
-    o ? st.composeMediaSession(a, interruptionPolicy: i) : null,
+    o
+        ? st.composeMediaSession(a, interruptionPolicy: i, mixWithOthers: m)
+        : null,
   );
 }
 
@@ -342,7 +347,7 @@ final Map<String, SettingValue> kSettingValues = {
     (x, v) => x.copyWith(window: v),
     format: (v) => switch (v) {
       WindowFunction.hann => 'Hann',
-      WindowFunction.blackmanHarris => 'Blackman',
+      WindowFunction.blackmanHarris => 'Blackman-Harris',
       WindowFunction.rectangular => 'Rectangular',
     },
   ),
@@ -384,6 +389,12 @@ final Map<String, SettingValue> kSettingValues = {
       InterruptionPolicy.pauseOnly => 'Pause only',
       InterruptionPolicy.keepPlaying => 'Keep playing',
     },
+  ),
+  'sessionMix': _app<bool>(
+    (s) => s.settings.sessionMix,
+    false,
+    (s, v) => _session(s, mix: v),
+    format: _onOff,
   ),
   'sessionControls': SettingValue(
     read: (s) => s.settings.sessionActions,
@@ -607,7 +618,7 @@ final Map<String, SettingValue> kSettingValues = {
     write: (s, v) {
       final path = (v as String?) ?? '';
       s.settings.recordTlsCaFile(path);
-      return s.player.setTlsCaFile(path);
+      return s.player.setTlsExtraCaFile(path);
     },
     format: (v) => _path((v as String?) ?? ''),
   ),

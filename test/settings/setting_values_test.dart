@@ -150,7 +150,7 @@ void main() {
     expect(settingValueOf('logLevel')!.show(LogLevel.v), 'Verbose');
     expect(
       settingValueOf('fftWindow')!.show(WindowFunction.blackmanHarris),
-      'Blackman',
+      'Blackman-Harris',
     );
     expect(settingValueOf('theme')!.show(ThemeMode.system), 'System');
   });

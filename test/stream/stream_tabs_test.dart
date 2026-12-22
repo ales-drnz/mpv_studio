@@ -604,7 +604,7 @@ void main() {
         'nas.local',
       );
       await tester.enterText(
-        find.widgetWithText(StreamTextField, 'Share'),
+        find.widgetWithText(StreamTextField, 'Share (optional)'),
         'Music',
       );
       await tester.tap(find.text('Connect'));

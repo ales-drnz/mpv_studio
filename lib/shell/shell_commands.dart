@@ -130,6 +130,15 @@ List<StudioCommand> playbackCommands({
       keywords: ['silence', 'sound'],
     ),
     cmd(
+      'undoSeek',
+      'Undo the last seek',
+      Icons.settings_backup_restore_rounded,
+      Glyphs.undo,
+      LogicalKeyboardKey.keyU,
+      () => guard(player.revertSeek),
+      keywords: ['back', 'revert', 'position'],
+    ),
+    cmd(
       'abLoop',
       'A-B loop: set A, then B, then clear',
       Icons.repeat_one_rounded,

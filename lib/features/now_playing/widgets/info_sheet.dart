@@ -241,7 +241,7 @@ class _InfoBody extends StatelessWidget {
                 ('Codec', _codec(p)),
                 ('Bitrate', _bitrate(bitrate)),
                 ('Sample rate', _sampleRate(p.sampleRate)),
-                ('Bit depth', _bitDepth(p.format)),
+                ('Decoded as', _bitDepth(p.format)),
                 ('Channels', _channels(p)),
               ]),
             );

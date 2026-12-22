@@ -39,6 +39,7 @@ class _SessionSectionState extends State<SessionSection> {
   late int _ffSecs;
   late int _rwSecs;
   late InterruptionPolicy _interruption;
+  late bool _mix;
   AppSettings? _loadedFrom;
 
   @override
@@ -53,6 +54,7 @@ class _SessionSectionState extends State<SessionSection> {
     _ffSecs = settings.sessionFastForwardSecs;
     _rwSecs = settings.sessionRewindSecs;
     _interruption = settings.sessionInterruption;
+    _mix = settings.sessionMix;
   }
 
   // Actions the running OS's native media UI won't render (dimmed below).
@@ -96,6 +98,7 @@ class _SessionSectionState extends State<SessionSection> {
                 fastForwardSecs: _ffSecs,
                 rewindSecs: _rwSecs,
                 interruptionPolicy: _interruption,
+                mixWithOthers: _mix,
               )
             : null,
       ),
@@ -106,6 +109,7 @@ class _SessionSectionState extends State<SessionSection> {
       fastForwardSecs: _ffSecs,
       rewindSecs: _rwSecs,
       interruption: _interruption,
+      mix: _mix,
     );
   }
 
@@ -218,6 +222,18 @@ class _SessionSectionState extends State<SessionSection> {
                   enabled: _on && _interruptionSupported,
                   onChanged: (p) => _edit(() => _interruption = p),
                 ),
+              ),
+            ),
+            SettingAnchor(
+              entry: SettingsCatalog.sessionMix,
+              child: SwitchRow(
+                label: SettingsCatalog.sessionMix.title,
+                subtitle: _interruptionSupported
+                    ? SettingsCatalog.sessionMix.description
+                    : 'Only on iOS and Android',
+                value: _mix,
+                enabled: _on && _interruptionSupported,
+                onChanged: (v) => _edit(() => _mix = v),
               ),
             ),
           ],

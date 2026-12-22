@@ -397,7 +397,7 @@ bool isLiveOption(AudioEffect effect, String option) =>
 /// goes on a log track from [hzFloor] (see [logRange]); anything else
 /// needs a range above zero.
 bool logScaled(String name, double min) {
-  if (_isHz(name)) return true;
+  if (isHzParam(name)) return true;
   if (min <= 0) return false;
   final n = name.toLowerCase();
   return n == 'attack' ||
@@ -409,7 +409,8 @@ bool logScaled(String name, double min) {
       n == 'lforate';
 }
 
-bool _isHz(String name) {
+/// Whether the parameter called [name] is a frequency.
+bool isHzParam(String name) {
   final n = name.toLowerCase();
   return n == 'f' ||
       n == 'hz' ||
@@ -429,7 +430,7 @@ const double hzCeiling = 24000;
 /// [max]: a frequency is held between [hzFloor] and [hzCeiling] (the
 /// engine still takes the other values typed or reset to).
 (double, double) logRange(String name, double min, double max) {
-  if (!_isHz(name)) return (min, max);
+  if (!isHzParam(name)) return (min, max);
   final lo = min <= 0 ? hzFloor : min;
   final hi = max > hzCeiling ? hzCeiling : max;
   return hi > lo ? (lo, hi) : (min, max);

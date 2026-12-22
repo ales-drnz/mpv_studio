@@ -179,9 +179,14 @@ class _RackColumnState extends State<RackColumn> {
     items
       ..add(_gap(stages.length))
       ..add(_Port(label: 'Output', chip: widget.ports.output ?? '→ volume'));
-    final response = chainResponse([for (final s in stages) s.effect]);
-    final (peakHz, peakDb) = chainPeak(response);
     final rate = widget.ports.rate;
+    final fs = rate != null && rate > 0 ? rate.toDouble() : kCurveRate;
+    final chain = [for (final s in stages) s.effect];
+    final response = chainResponse(chain, fs: fs);
+    final (peakHz, peakDb) = chainPeak(response);
+    final unplotted = [
+      for (final e in chainUnplotted(chain, fs: fs)) stageTitle(e),
+    ];
     // The card's right 12 goes inside: the chain's scroll bar runs in it,
     // the rest keeps off it.
     const right = EdgeInsets.only(right: 12);
@@ -286,6 +291,16 @@ class _RackColumnState extends State<RackColumn> {
                     height: 104,
                     child: BoardEqGraph(response: response, compact: true),
                   ),
+                  if (unplotted.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+                      child: Text(
+                        'without ${unplotted.join(', ')}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: fxCap(),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -834,8 +849,7 @@ class _StageTileState extends State<_StageTile> {
         const SizedBox(width: 8),
         _MicroMeter(
           levels: on ? levels : null,
-          reduction: e is AcompressorEffect,
-          makeup: e is AcompressorEffect ? makeupDb(e) : 0,
+          reduction: stageTransfer(e)?.reduces ?? false,
         ),
         const SizedBox(width: 8),
         FxIconButton(
@@ -921,17 +935,10 @@ class _StageTileState extends State<_StageTile> {
 /// The tile's meter after the stage: two 3 px bars, 24 high; for a
 /// compressor, the gain it takes off, in amber from the top.
 class _MicroMeter extends StatelessWidget {
-  const _MicroMeter({
-    required this.levels,
-    required this.reduction,
-    this.makeup = 0,
-  });
+  const _MicroMeter({required this.levels, required this.reduction});
 
   final StageLevels? levels;
   final bool reduction;
-
-  /// The compressor's makeup, in dB, taken out of its reduction.
-  final double makeup;
 
   @override
   Widget build(BuildContext context) {
@@ -942,9 +949,8 @@ class _MicroMeter extends StatelessWidget {
       if (l == null) {
         v = const [0, 0];
       } else if (reduction) {
-        final gr = gainReduction(l, makeupDb: makeup) ?? 0;
-        final f = (-gr / 12).clamp(0.0, 1.0);
-        v = [f, f * 0.9];
+        final f = grShare(l.reduction ?? 0);
+        v = [f, f];
       } else {
         v = [fill(l.post.left), fill(l.post.right)];
       }

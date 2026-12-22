@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../audio/pcm_analysis.dart';
+import '../../../audio/spectrum.dart';
 import '../../../ui/chart_text.dart';
 import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
@@ -40,6 +41,7 @@ class StageMeters extends StatefulWidget {
 
 class _Side {
   BandProcessor? bands;
+  final reader = SpectrumReader();
   Float32List? shown;
   double peakDb = _floor;
   double rmsDb = _floor;
@@ -101,7 +103,7 @@ class _StageMetersState extends State<StageMeters> {
     s.peakDb = emaTowards(s.peakDb, peak, peak > s.peakDb ? 0.6 : 0.08);
     s.rmsDb = emaTowards(s.rmsDb, rms, 0.25);
     final fft = s.bands?.process(pcm);
-    if (fft != null) s.shown = Float32List.fromList(fft.bands);
+    if (fft != null) s.shown = s.reader.read(fft, _spectrum!);
     _tick.value++;
   }
 

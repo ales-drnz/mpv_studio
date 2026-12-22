@@ -18,11 +18,22 @@ import '../rack_environment.dart';
 /// out of phase. A phase-correlation bar underneath puts a number on it
 /// (+1 mono → −1 inverted).
 ///
-/// Fed by the chain's output ([RackEnvironment.pcm]) so it reflects
-/// whatever the width control is doing to the output. Flat house style; scales to fit any width.
+/// Fed by what comes out of the stage itself (its tap after [filter]), so
+/// that no later stage shows in it. Its circle is full scale: a mono
+/// sound at 0 dBFS reaches its rim.
 class StereoScope extends StatefulWidget {
   final bool enabled;
-  const StereoScope({super.key, required this.enabled});
+
+  /// The stage: its filter, and which of its kind it is.
+  final AudioFilter? filter;
+  final int instance;
+
+  const StereoScope({
+    super.key,
+    required this.enabled,
+    this.filter,
+    this.instance = 0,
+  });
 
   @override
   State<StereoScope> createState() => _StereoScopeState();
@@ -37,17 +48,41 @@ class _StereoScopeState extends State<StereoScope> {
   final _corr = ValueNotifier<double>(0);
   final _tick = ValueNotifier<int>(0);
 
-  Stream<PcmFrame>? _pcm;
+  Object? _source;
   StreamSubscription<PcmFrame>? _sub;
+
+  void _listen() {
+    final env = RackEnvironment.maybeOf(context);
+    final f = widget.filter;
+    // A stage switched off is not in the chain: it has no tap.
+    final tap = f != null && widget.enabled;
+    final source = env == null
+        ? null
+        : tap
+        ? (env.taps, f, widget.instance)
+        : f == null
+        ? env.pcm
+        : null;
+    if (source == _source) return;
+    _source = source;
+    _sub?.cancel();
+    _sub = source == null
+        ? null
+        : (tap ? env!.taps(f, widget.instance, TapSide.post) : env!.pcm).listen(
+            _onFrame,
+          );
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final pcm = RackEnvironment.maybeOf(context)?.pcm;
-    if (pcm == _pcm) return;
-    _pcm = pcm;
-    _sub?.cancel();
-    _sub = pcm?.listen(_onFrame);
+    _listen();
+  }
+
+  @override
+  void didUpdateWidget(StereoScope old) {
+    super.didUpdateWidget(old);
+    _listen();
   }
 
   void _onFrame(PcmFrame f) {
@@ -87,22 +122,27 @@ class _StereoScopeState extends State<StereoScope> {
     return Semantics(
       label: 'Stereo vectorscope with phase correlation',
       value: widget.enabled ? null : 'Stage is off',
-      child: SizedBox(
-        height: graphicHeight(context, 0, min: 188, max: 188),
-        width: double.infinity,
-        child: RepaintBoundary(
-          child: CustomPaint(
-            size: Size.infinite,
-            painter: _ScopePainter(
-              scaler: chartTextScaler(context),
-              xs: _xs,
-              ys: _ys,
-              count: () => _count,
-              head: () => _head,
-              capacity: _capacity,
-              corr: _corr,
-              tick: _tick,
-              enabled: widget.enabled,
+      // All of a display; in a page, its own height.
+      child: LayoutBuilder(
+        builder: (context, c) => SizedBox(
+          height: c.hasBoundedHeight
+              ? c.maxHeight
+              : graphicHeight(context, 0, min: 188, max: 188),
+          width: double.infinity,
+          child: RepaintBoundary(
+            child: CustomPaint(
+              size: Size.infinite,
+              painter: _ScopePainter(
+                scaler: chartTextScaler(context),
+                xs: _xs,
+                ys: _ys,
+                count: () => _count,
+                head: () => _head,
+                capacity: _capacity,
+                corr: _corr,
+                tick: _tick,
+                enabled: widget.enabled,
+              ),
             ),
           ),
         ),
@@ -135,7 +175,10 @@ class _ScopePainter extends CustomPainter {
     required this.enabled,
   }) : super(repaint: Listenable.merge([tick, corr]));
 
-  static const double _barH = 18;
+  /// The correlation bar, and its scale under it at the reader's size.
+  static const double _bar = 10;
+
+  double get _barH => 3 + _bar + 2 + chartLabelHeight(scaler: scaler);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -218,8 +261,9 @@ class _ScopePainter extends CustomPainter {
         // age 0 = newest (just before head), age n-1 = oldest.
         final idx = (h - 1 - i + capacity * 2) % capacity;
         final age = i / n;
-        final px = cx + xs[idx].clamp(-1.0, 1.0) * radius;
-        final py = cy - ys[idx].clamp(-1.0, 1.0) * radius;
+        // Mid and side are up to √2 with both channels at full scale.
+        final px = cx + (xs[idx] * 0.70710678).clamp(-1.0, 1.0) * radius;
+        final py = cy - (ys[idx] * 0.70710678).clamp(-1.0, 1.0) * radius;
         dot.color = accent.withValues(alpha: (1 - age) * 0.5 + 0.05);
         canvas.drawCircle(Offset(px, py), 1.1, dot);
       }
@@ -227,7 +271,7 @@ class _ScopePainter extends CustomPainter {
 
     // Phase-correlation bar.
     final barTop = scopeH + 3;
-    final barRect = Rect.fromLTWH(2, barTop, size.width - 4, _barH - 8);
+    final barRect = Rect.fromLTWH(2, barTop, size.width - 4, _bar);
     canvas.drawRRect(
       RRect.fromRectAndRadius(barRect, Radius.circular(barRect.height / 2)),
       Paint()..color = Tokens.surface3,
@@ -260,8 +304,8 @@ class _ScopePainter extends CustomPainter {
     );
     paintChartLabel(
       canvas,
-      '-1',
-      Offset(4, barTop + _barH - 8),
+      '−1',
+      Offset(4, barTop + _bar + 2),
       Tokens.fgFaint,
       scaler: scaler,
     );
@@ -270,11 +314,11 @@ class _ScopePainter extends CustomPainter {
     paintChartLabel(
       canvas,
       reading
-          ? c.toStringAsFixed(2)
+          ? 'correlation ${c < 0 ? '−' : ''}${c.abs().toStringAsFixed(2)}'
           : enabled
           ? Tokens.noValue
-          : 'corr',
-      Offset(mid, barTop + _barH - 8),
+          : 'correlation',
+      Offset(mid, barTop + _bar + 2),
       reading ? fillColor : Tokens.fgFaint,
       scaler: scaler,
       center: true,
@@ -282,7 +326,7 @@ class _ScopePainter extends CustomPainter {
     paintChartLabel(
       canvas,
       '+1',
-      Offset(size.width, barTop + _barH - 8),
+      Offset(size.width, barTop + _bar + 2),
       Tokens.fgFaint,
       scaler: scaler,
       end: true,

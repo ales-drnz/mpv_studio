@@ -49,7 +49,7 @@ void main() {
     expect(of('threshold').scale, SliderScale.linear);
   });
 
-  test('a biquad frequency from 0 Hz is a log track from 10 Hz', () {
+  test('a biquad frequency from 0 Hz is a log track from 20 Hz', () {
     final d = descriptorOf(const EqualizerEffect().filter)!;
     final row =
         buildParamControl(
@@ -60,8 +60,8 @@ void main() {
             )
             as SliderRow;
     expect(row.scale, SliderScale.log);
-    expect(row.min, 10);
-    expect(row.max, 24000);
+    expect(row.min, 20);
+    expect(row.max, 20000);
   });
 
   test('centre frequencies, rates and Q factors are log too', () {

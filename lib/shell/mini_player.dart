@@ -402,7 +402,12 @@ class _TimedProgress extends StatelessWidget {
               // Nothing on: no time, as the full transport bar says it.
               final none = pl.current == null;
               final at = none ? '-:--' : formatDuration(p);
-              final length = none ? '-:--' : formatDuration(d);
+              final length = none
+                  ? '-:--'
+                  : markEstimated(
+                      formatDuration(d),
+                      player.state.playback.durationEstimated,
+                    );
               // Both labels take the wider one's width, so the pill does not
               // shift as the position grows.
               final label = math.max(widthOf(at), widthOf(length));

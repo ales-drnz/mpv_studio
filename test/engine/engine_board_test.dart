@@ -19,7 +19,7 @@ void main() {
     playback: PlaybackState(
       playlist: Playlist([Media('/music/a.flac'), Media('/music/b.flac')]),
     ),
-    settings: PlayerSettings(volume: 100),
+    settings: PlayerSettings(volume: 100, audioExclusive: true),
     file: FileState(
       audioParams: AudioParams(
         codec: 'flac',
@@ -56,6 +56,55 @@ void main() {
       expect(p.verdict, 'Not bit-perfect: DSP, gain, resampling');
       expect(p.nodes[3].main, '−6.0 dB');
       expect(p.nodes[4].main, '48 → 44.1 kHz');
+    });
+
+    test('shared, the system mixer comes after: it promises less', () {
+      final p = SignalPath.of(
+        playing.copyWith(settings: const PlayerSettings(volume: 100)),
+        chain: const [],
+      );
+      expect(p.verdict, 'Unaltered by the player');
+    });
+
+    test('speed, pitch, mute, channels and fewer bits count too', () {
+      final p = SignalPath.of(
+        playing.copyWith(
+          settings: const PlayerSettings(
+            volume: 100,
+            rate: 1.25,
+            pitch: 0.9,
+            mute: true,
+          ),
+          output: playing.output.copyWith(
+            audioOutParams: const AudioParams(
+              format: Format.s16,
+              sampleRate: 48000,
+              channelCount: 6,
+            ),
+          ),
+        ),
+        chain: const [],
+      );
+      expect(
+        p.verdict,
+        'Not bit-perfect: speed, pitch, mute, channel mix, fewer bits',
+      );
+      expect(p.nodes[4].grade, Quality.altered);
+    });
+
+    test('24 bits in a 32-bit integer fit a 32-bit float', () {
+      final p = SignalPath.of(
+        playing.copyWith(
+          output: playing.output.copyWith(
+            audioOutParams: const AudioParams(
+              format: Format.float32,
+              sampleRate: 48000,
+            ),
+          ),
+        ),
+        chain: const [],
+      );
+      expect(p.verdict, 'Bit-perfect');
     });
 
     test('a bypassed chain counts its stages and alters nothing', () {
@@ -309,12 +358,12 @@ void main() {
       expect(volume.left, moreOrLessEquals(source.left, epsilon: 1));
       expect(output.top, moreOrLessEquals(volume.top, epsilon: 1));
       // The names read whole: each label as wide as its text.
-      for (final name in ['Filter chain', 'Resampler', 'Decoder']) {
+      for (final name in ['Filter chain', 'Conversion', 'Decoder']) {
         final t = tester.renderObject<RenderParagraph>(find.text(name));
         expect(t.didExceedMaxLines, isFalse, reason: name);
       }
       final rate = tester.getRect(find.text('Output rate'));
-      final runs = tester.getRect(find.text('Underruns'));
+      final runs = tester.getRect(find.text('Cache ran dry'));
       expect(runs.top, greaterThan(rate.bottom + 40));
       expect(tester.takeException(), isNull);
       await end(tester);
@@ -339,7 +388,7 @@ void main() {
       final volume = tester.getRect(find.text('Volume'));
       expect(volume.top, moreOrLessEquals(source.top, epsilon: 1));
       expect(
-        tester.getRect(find.text('Underruns')).top,
+        tester.getRect(find.text('Cache ran dry')).top,
         moreOrLessEquals(tester.getRect(find.text('Output rate')).top),
       );
       await end(tester);

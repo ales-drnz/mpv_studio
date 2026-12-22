@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -13,8 +11,8 @@ import '../filter_blurbs.dart';
 import '../impulse_stages.dart';
 import '../rack_catalog.dart';
 import '../stage_presets.dart';
-import 'board_graph.dart';
 import 'fx_parts.dart';
+import 'stage_graph.dart';
 import 'stage_text.dart';
 
 /// The filters added lately, newest first, for the browser's "Recent".
@@ -105,7 +103,7 @@ class StageBrowserModel extends ChangeNotifier {
   List<FilterDescriptor> get matches => [
     for (final d in kFeaturedCatalog)
       if (_matches(d)) d,
-    for (final d in kFilterCatalog)
+    for (final d in kRackFilters)
       if (_matches(d)) d,
   ];
 
@@ -995,29 +993,21 @@ class StagePreview extends StatelessWidget {
     );
   }
 
-  Widget? _graphic(AudioEffect e) {
-    switch (e) {
-      case AcompressorEffect c:
-        double db(double v) => 20 * math.log(v) / math.ln10;
-        return BoardCompGraph(
-          threshold: db(c.threshold),
-          ratio: c.ratio,
-          knee: db(c.knee),
-          makeup: db(c.makeup),
-        );
-      case BassEffect() || TrebleEffect():
-        return BoardEqGraph(
-          response: stageResponse(e) ?? (_) => 0,
-          node: switch (e) {
-            BassEffect b => (b.frequency, b.gain),
-            TrebleEffect t => (t.frequency, t.gain),
-            _ => null,
-          },
-        );
-      default:
-        return null;
-    }
-  }
+  /// What the filter does as it is inserted; none for one that only a
+  /// sound going through would show.
+  Widget? _graphic(AudioEffect e) => switch (stageView(e)) {
+    StageView.response ||
+    StageView.transfer ||
+    StageView.plot ||
+    StageView.bands => StageGraph(
+      effect: withEnabled(e, true),
+      levels: null,
+      spectrum: const SpectrumSettings(),
+      onChange: (_, {live = false}) {},
+      onEnd: () {},
+    ),
+    _ => null,
+  };
 }
 
 /// "preview", on the ghost tile and the preview's title.
@@ -1049,9 +1039,7 @@ class _Defaults extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     String value(ParamSpec p) => switch (p) {
-      EnumParam en =>
-        en.options.where((o) => o.value == en.get(e)).firstOrNull?.label ??
-            'default',
+      EnumParam en => paramText(en, e),
       _ => paramText(p, e),
     };
     Widget row(ParamSpec p) => Column(
@@ -1077,7 +1065,7 @@ class _Defaults extends StatelessWidget {
     children: [
       Expanded(
         child: Text(
-          paramLabel(p.name),
+          paramLabel(p.name, e.filter),
           style: Tokens.body.copyWith(fontSize: 12, color: Tokens.fgDim),
         ),
       ),
@@ -1299,7 +1287,7 @@ class PhoneStageBrowser extends StatelessWidget {
     final found = [for (final (c, _) in model.categories) c];
     final cats = <String>{
       ...found,
-      for (final d in [...kFeaturedCatalog, ...kFilterCatalog]) categoryOf(d),
+      for (final d in [...kFeaturedCatalog, ...kRackFilters]) categoryOf(d),
     }.toList();
     if (recentStages.value.isNotEmpty) cats.add(StageBrowserModel.recent);
     Widget chip(String label, String? value) {

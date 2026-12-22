@@ -4,6 +4,8 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../../../generated/filter_catalog.dart';
 import '../../../ui/widgets/controls.dart';
 import '../../../ui/widgets/round_icon_button.dart';
+import '../board/stage_text.dart';
+import '../param_names.dart';
 import '../runtime_params.dart';
 
 /// Writes a new value of a stage. `live` marks a control that moves
@@ -26,26 +28,37 @@ Widget buildParamControl(
   switch (p) {
     case DoubleParam d:
       final tag = liveTagOf(stage, d.name);
-      final log = logScaled(d.name, d.min);
-      final (min, max) = log ? logRange(d.name, d.min, d.max) : (d.min, d.max);
+      // In the unit the board shows it in, on the same track.
+      final view = paramView(d, stage);
+      final (min, max, log) = paramRange(d, stage);
+      final unit = paramUnit(d, stage);
       return SliderRow(
-        label: d.name,
+        label: paramLabel(d.name, stage.filter),
         scale: log ? SliderScale.log : SliderScale.linear,
         tag: tag.$1,
         tagTooltip: tag.$2,
-        value: d.get(stage).clamp(min, max),
+        value: view.show(d.get(stage)).clamp(min, max),
         min: min,
         max: max,
-        resetTo: d.def,
+        resetTo: view.show(d.def).clamp(min, max),
         enabled: enabled,
-        format: _fmt,
-        onChanged: (v) => onChange(d.set(stage, v), live: true),
+        format: (v) {
+          // Its own value as it is, past the track's end or a hair off.
+          final s = view.show(d.get(stage)).clamp(min, max) == v
+              ? d.get(stage)
+              : view.store(v);
+          return [view.text(s), ?unit].join(' ');
+        },
+        onChanged: (v) => onChange(
+          d.set(stage, view.store(v).clamp(d.min, d.max)),
+          live: true,
+        ),
         onChangeEnd: (_) => onEnd(),
       );
     case IntParam d:
       final tag = liveTagOf(stage, d.name);
       return SliderRow(
-        label: d.name,
+        label: paramLabel(d.name, stage.filter),
         tag: tag.$1,
         tagTooltip: tag.$2,
         value: d
@@ -68,19 +81,22 @@ Widget buildParamControl(
       );
     case BoolParam b:
       return SwitchRow(
-        label: b.name,
+        label: paramLabel(b.name, stage.filter),
         value: b.get(stage),
         enabled: enabled,
         onChanged: (v) => onChange(b.set(stage, v)),
       );
     case EnumParam en:
       return DropdownRow<Object>(
-        label: en.name,
+        label: paramLabel(en.name, stage.filter),
         value: en.get(stage),
         hint: 'default',
         items: [
-          for (final o in en.options)
-            DropdownMenuItem<Object>(value: o.value, child: Text(o.label)),
+          for (final o in choicesOf(en, en.get(stage)))
+            DropdownMenuItem<Object>(
+              value: o.value,
+              child: Text(optionLabel(en, o.label, stage.filter)),
+            ),
         ],
         onChanged: (v) {
           if (v != null) onChange(en.set(stage, v));
@@ -88,20 +104,12 @@ Widget buildParamControl(
       );
     case StringParam s:
       return SubmitTextRow(
-        label: s.name,
+        label: paramLabel(s.name, stage.filter),
         value: s.get(stage),
         enabled: enabled,
         onSubmit: (v) => onChange(s.set(stage, v)),
       );
   }
-}
-
-String _fmt(double v) {
-  final a = v.abs();
-  if (a >= 1000) return v.toStringAsFixed(0);
-  if (a >= 100) return v.toStringAsFixed(1);
-  if (a >= 0.01 || v == 0) return v.toStringAsFixed(2);
-  return v.toStringAsExponential(1);
 }
 
 /// A monospace text field that writes on Enter or with its Apply button,

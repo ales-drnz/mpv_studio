@@ -116,7 +116,14 @@ class StageEditor extends StatelessWidget {
           children.add(PresetChips(d: d, e: e, rack: rack, id: id));
         }
         if (d.fileBacked) {
-          children.add(ModelFilePicker(d: d, e: e, rack: rack, id: id));
+          children.add(
+            ModelFilePicker(
+              d: d,
+              e: e,
+              onPick: (e) => rack.edit(id, e),
+              onError: rack.reportError,
+            ),
+          );
         }
         for (final p in d.params) {
           if (d.fileBacked && p.name == d.fileParam) continue;

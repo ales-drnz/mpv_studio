@@ -1,0 +1,109 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/studio/app_settings.dart';
+import 'package:mpv_studio/studio/loudness_normalizer.dart';
+
+import '../settings/studio_fakes.dart';
+
+/// A player whose loudness scan the test drives.
+class _ScanPlayer extends StudioFakePlayer {
+  final scans = StreamController<LoudnessScan?>.broadcast(sync: true);
+  final gains = StreamController<double>.broadcast(sync: true);
+
+  late final _stream = _ScanStream(this);
+
+  @override
+  PlayerStream get stream => _stream;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    final result = super.noSuchMethod(invocation);
+    if (invocation.memberName == #setVolumeGain) {
+      gains.add(invocation.positionalArguments.single as double);
+    }
+    return result;
+  }
+
+  List<String> get gainCalls => [
+    for (final c in calls)
+      if (c.startsWith('setVolumeGain ')) c,
+  ];
+}
+
+class _ScanStream extends FakeStudioStream {
+  _ScanStream(this._p) : super(_p);
+  final _ScanPlayer _p;
+
+  @override
+  Stream<LoudnessScan?> get loudnessScan => _p.scans.stream;
+
+  @override
+  Stream<double> get volumeGain => _p.gains.stream;
+}
+
+LoudnessScan _scan(double integrated, double truePeak) => LoudnessScan(
+  state: LoudnessScanState.ready,
+  integrated: integrated,
+  truePeak: truePeak,
+);
+
+void main() {
+  Future<(_ScanPlayer, AppSettings, LoudnessNormalizer)> open(
+    Map<String, Object?> stored,
+  ) async {
+    final settings = await loadSettings(stored);
+    final player = _ScanPlayer();
+    settings.attach(player);
+    final n = LoudnessNormalizer(player, settings)..restore();
+    addTearDown(n.dispose);
+    return (player, settings, n);
+  }
+
+  test('switched off, a track change leaves the volume gain alone', () async {
+    final (player, settings, _) = await open({'volumeGain': 3.0});
+    player.scans.add(null);
+    player.scans.add(_scan(-10, -1));
+    expect(player.gainCalls, isEmpty);
+    expect(settings.volumeGain, 3.0);
+  });
+
+  test('switching off gives the volume gain back', () async {
+    final (player, settings, n) = await open({
+      'volumeGain': 3.0,
+      'loudnessNormalization': true,
+      'loudnessTargetLufs': -18.0,
+    });
+    player.scans.add(_scan(-10, -1));
+    expect(player.gainCalls.last, 'setVolumeGain -8.0');
+    expect(settings.volumeGain, 3.0);
+    n.setEnabled(false);
+    expect(player.gainCalls.last, 'setVolumeGain 3.0');
+    expect(n.appliedGainDb, 0);
+    expect(settings.volumeGain, 3.0);
+  });
+
+  test('a boost stops 1 dB under full scale, a cut is whole', () async {
+    final (player, _, n) = await open({
+      'loudnessNormalization': true,
+      'loudnessTargetLufs': -14.0,
+    });
+    player.scans.add(_scan(-24, -5)); // wants +10, has 4 to the ceiling
+    expect(n.appliedGainDb, 4);
+    player.scans.add(_scan(-20, 0.4)); // already over: no boost
+    expect(n.appliedGainDb, 0);
+    player.scans.add(_scan(-9, 0.4));
+    expect(n.appliedGainDb, -5);
+  });
+
+  test('the gain shown is the one the limits let through', () async {
+    final (player, _, n) = await open({
+      'loudnessNormalization': true,
+      'loudnessTargetLufs': -14.0,
+      'volumeGainMax': 6.0,
+    });
+    player.scans.add(_scan(-34, -30));
+    expect(n.appliedGainDb, 6);
+  });
+}

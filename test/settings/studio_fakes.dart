@@ -39,7 +39,7 @@ class StudioFakePlayer extends FakePlayer {
   final Map<String, String> rawProperties = {};
 
   @override
-  late final PlayerStream stream = _StudioFakeStream(this);
+  late final PlayerStream stream = FakeStudioStream(this);
 
   @override
   Future<String?> getRawProperty(String name) async => rawProperties[name];
@@ -118,8 +118,8 @@ class LiveStudioPlayer extends StudioFakePlayer {
   }
 }
 
-class _StudioFakeStream extends FakePlayerStream {
-  _StudioFakeStream(this._player) : super(_player);
+class FakeStudioStream extends FakePlayerStream {
+  FakeStudioStream(this._player) : super(_player);
   final StudioFakePlayer _player;
 
   @override
@@ -133,7 +133,7 @@ class _StudioFakeStream extends FakePlayerStream {
 }
 
 /// The setting streams the Network and Output rows follow, from state.
-class _LiveStudioStream extends _StudioFakeStream {
+class _LiveStudioStream extends FakeStudioStream {
   _LiveStudioStream(this._live) : super(_live);
   final LiveStudioPlayer _live;
 

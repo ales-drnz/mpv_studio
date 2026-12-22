@@ -103,7 +103,7 @@ void main() {
     expect(find.textContaining('no system keychain'), findsNothing);
     await tester.enterText(find.widgetWithText(StreamTextField, 'Host'), 'nas');
     await tester.enterText(
-      find.widgetWithText(StreamTextField, 'Share'),
+      find.widgetWithText(StreamTextField, 'Share (optional)'),
       'Music',
     );
     await failing.save(
@@ -115,5 +115,35 @@ void main() {
       findsOneWidget,
     );
     expectNoOverflow(tester);
+  });
+
+  testWidgets('without a share the host lists its own, a tap opens one', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final opened = <String>[];
+    await pumpAt(
+      tester,
+      Scaffold(
+        body: SambaTab(
+          actions: actionsFor(StreamPlayer()),
+          connector: (l) async {
+            opened.add(l.share);
+            return FakeShare(tree);
+          },
+          lister: (l) async => ['Films', 'Music'],
+          store: SambaLoginStore(secrets: FakeSecretStore()),
+        ),
+      ),
+      '1440x900',
+    );
+    await tester.enterText(find.byType(TextFormField).first, 'nas.local');
+    await tester.tap(find.text('Connect'));
+    await tester.pumpAndSettle();
+    expect(opened, isEmpty);
+    await tester.tap(find.widgetWithText(ActionChip, 'Music'));
+    await tester.pumpAndSettle();
+    expect(opened, ['Music']);
+    expect(find.text('Jazz'), findsOneWidget);
   });
 }

@@ -119,7 +119,7 @@ void main() {
     await scene.wait(900);
     final graph = tester.getRect(find.byType(BoardEqGraph).first);
     Offset node(double hz, double db) {
-      final left = graph.left + 34, right = graph.right - 8;
+      final left = graph.left + 34, right = graph.right - 32;
       final top = graph.top + 10, bottom = graph.bottom - 20;
       final t = math.log(hz / 20) / math.log(1000);
       return Offset(

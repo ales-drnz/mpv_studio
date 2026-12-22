@@ -66,13 +66,13 @@ class _AddStageCatalogState extends State<AddStageCatalog> {
       for (final c in kFilterCategories)
         (
           c.title,
-          kFilterCatalog
+          kRackFilters
               .where((d) => d.category == c.slug && !d.advanced && _match(d))
               .toList(),
         ),
       (
         _advancedTitle,
-        kFilterCatalog.where((d) => d.advanced && _match(d)).toList(),
+        kRackFilters.where((d) => d.advanced && _match(d)).toList(),
       ),
     ];
     return [

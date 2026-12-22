@@ -58,7 +58,13 @@ class PositionBar extends StatelessWidget {
           initial: player.state.playback.duration,
           // No length but playing on: a live stream says so.
           builder: (context, d) => d > Duration.zero
-              ? Text(formatDuration(d), style: Tokens.numeric)
+              ? Text(
+                  markEstimated(
+                    formatDuration(d),
+                    player.state.playback.durationEstimated,
+                  ),
+                  style: Tokens.numeric,
+                )
               // Followed too: a radio started from idle has no length
               // before it plays.
               : Live<bool>(

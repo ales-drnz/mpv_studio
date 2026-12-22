@@ -253,17 +253,16 @@ class CacheBarPainter extends CustomPainter {
       final f = (t - secondsOf(wave.start)) / secondsOf(wave.duration);
       final i = (f * wave.bins).floor();
       if (i >= 0 && i < wave.bins && wave.filled[i] == 1) {
-        final rms = wave.rms;
-        final v = rms != null
-            ? rms[i] * 1.6
-            : math.max(wave.max[i].abs(), wave.min[i].abs());
-        return v.clamp(0.04, 1.0);
+        final v = math.max(wave.max[i].abs(), wave.min[i].abs());
+        return v.clamp(_flat, 1.0);
       }
     }
-    // Placeholder: a calm, deterministic pattern.
-    final n = bx / 4;
-    return 0.22 + 0.12 * math.sin(n * 0.9) * math.cos(n * 0.23);
+    // Not analysed yet: a flat line, never an invented shape.
+    return _flat;
   }
+
+  /// The least a bar shows, so that silence is still a line.
+  static const double _flat = 0.04;
 
   void _bracket(Canvas canvas, double l, double r, double y) {
     final p = Paint()

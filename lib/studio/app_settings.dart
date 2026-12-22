@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../audio/spectrum.dart';
 import '../features/effects/effects_codec.dart';
 import 'saved_queue.dart';
 import 'settings_store.dart';
@@ -268,22 +269,28 @@ class AppSettings {
   int get specBands => _int('specBands', 64);
   double get specAttack => _double('specAttack', 0.5).clamp(0.0, 1.0);
   double get specRelease => _double('specRelease', 0.1).clamp(0.0, 1.0);
-  double get specMinDb => _double('specMinDb', -100);
-  double get specMaxDb => _double('specMaxDb', -30);
+  double get specMinDb => _double('specMinDb', kSpectrumFloorDb);
+  double get specMaxDb => _double('specMaxDb', kSpectrumCeilingDb);
 
   SpectrumSettings get spectrumSettings {
     // A range the spectrum's dialog cannot show (a hand-edited blob) falls
     // back whole: a floor from -120, a ceiling to 0, 10 dB apart at least.
+    // So does the old default, -100 to -30: it cut off all above -30 dB.
+    final old =
+        specMinDb == -100 && specMaxDb == -30 && !_bool('specFull', false);
     final floorOk =
-        specMinDb >= -120 && specMaxDb <= 0 && specMaxDb - specMinDb >= 10;
+        !old &&
+        specMinDb >= -120 &&
+        specMaxDb <= 0 &&
+        specMaxDb - specMinDb >= 10;
     return SpectrumSettings(
       window: specWindow,
       fftSize: specFft,
       bandCount: specBands,
       attackSmoothing: specAttack,
       releaseSmoothing: specRelease,
-      minDb: floorOk ? specMinDb : -100,
-      maxDb: floorOk ? specMaxDb : -30,
+      minDb: floorOk ? specMinDb : kSpectrumFloorDb,
+      maxDb: floorOk ? specMaxDb : kSpectrumCeilingDb,
     );
   }
 
@@ -334,6 +341,10 @@ class AppSettings {
     InterruptionPolicy.pauseAndResume,
   );
 
+  /// Whether playback goes along with other apps' audio instead of taking
+  /// it over. Honoured on iOS and Android only.
+  bool get sessionMix => _bool('sessionMix', false);
+
   /// Builds the session config the app advertises from [actions], keeping
   /// the rate ladder and identity. The skip intervals and interruption
   /// policy default to the persisted values but can be overridden for a
@@ -344,7 +355,9 @@ class AppSettings {
     int? fastForwardSecs,
     int? rewindSecs,
     InterruptionPolicy? interruptionPolicy,
+    bool? mixWithOthers,
   }) => MediaSession(
+    mixWithOthers: mixWithOthers ?? sessionMix,
     artwork: MediaSessionArtwork.embedded,
     actions: actions.toSet(),
     interruptionPolicy: interruptionPolicy ?? sessionInterruption,
@@ -368,12 +381,14 @@ class AppSettings {
     required int fastForwardSecs,
     required int rewindSecs,
     required InterruptionPolicy interruption,
+    required bool mix,
   }) => _store.writeAll({
     'sessionOn': on,
     'sessionActions': [for (final a in actions) a.name],
     'sessionFfSecs': fastForwardSecs,
     'sessionRwSecs': rewindSecs,
     'sessionInterruption': interruption.name,
+    'sessionMix': mix,
   });
 
   // ---- Effects ----------------------------------------------------------

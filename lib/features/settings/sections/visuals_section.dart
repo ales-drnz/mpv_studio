@@ -31,7 +31,7 @@ class VisualizerSection extends StatelessWidget {
             set: (w) async => p.setSpectrum(spec.copyWith(window: w)),
             options: const [
               SegmentOption(WindowFunction.hann, 'Hann'),
-              SegmentOption(WindowFunction.blackmanHarris, 'Blackman'),
+              SegmentOption(WindowFunction.blackmanHarris, 'Blackman-Harris'),
               SegmentOption(
                 WindowFunction.rectangular,
                 'Rect',

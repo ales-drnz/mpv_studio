@@ -31,6 +31,7 @@ class SambaTab extends StatefulWidget {
     super.key,
     required this.actions,
     this.connector = connectSmb2,
+    this.lister = listSmb2Shares,
     this.store,
   });
 
@@ -38,6 +39,9 @@ class SambaTab extends StatefulWidget {
 
   /// Opens a share; the real one by default, a fake in tests.
   final SambaConnector connector;
+
+  /// Lists the shares of a host, for a login without one.
+  final SambaShareLister lister;
 
   /// Keeps the login across launches; [SambaLoginStore.shared] when null.
   final SambaLoginStore? store;
@@ -65,6 +69,9 @@ class _SambaTabState extends State<SambaTab> {
   bool _restoring = true;
   bool _connecting = false;
   String? _signInError;
+
+  /// The shares the host offers, once asked for: one tap opens one.
+  List<String>? _shares;
 
   /// The folder shown, relative to the share root ('' for the root).
   String _path = '';
@@ -115,16 +122,46 @@ class _SambaTabState extends State<SambaTab> {
 
   void _submit() {
     if (_connecting || !(_form.currentState?.validate() ?? false)) return;
-    _connect(
-      SambaLogin(
-        host: _host.text.trim(),
-        share: _share.text.trim(),
-        user: _user.text.trim(),
-        password: _pass.text,
-        domain: _domain.text.trim(),
-      ),
-      persist: true,
+    final login = SambaLogin(
+      host: _host.text.trim(),
+      share: _share.text.trim(),
+      user: _user.text.trim(),
+      password: _pass.text,
+      domain: _domain.text.trim(),
     );
+    // No share named: ask the host which it has.
+    if (login.share.isEmpty) {
+      _find(login);
+    } else {
+      _connect(login, persist: true);
+    }
+  }
+
+  Future<void> _find(SambaLogin login) async {
+    setState(() {
+      _connecting = true;
+      _signInError = null;
+      _shares = null;
+    });
+    List<String>? found;
+    String? error;
+    try {
+      found = await widget.lister(login);
+      if (found.isEmpty) error = '${login.host} shares no folder.';
+    } catch (e) {
+      error = describeFailure(classifySambaError(e), e, signingIn: true);
+    }
+    if (!mounted) return;
+    setState(() {
+      _connecting = false;
+      _shares = found;
+      _signInError = error;
+    });
+  }
+
+  void _pickShare(String name) {
+    _share.text = name;
+    _submit();
   }
 
   Future<void> _connect(SambaLogin login, {required bool persist}) async {
@@ -270,8 +307,8 @@ class _SambaTabState extends State<SambaTab> {
       icon: Icons.folder_shared_rounded,
       title: 'Connect to Samba',
       subtitle:
-          'The host, the share and, unless it is open to guests, your '
-          'credentials.',
+          'The host and, unless it is open to guests, your credentials. '
+          'Without a share, the ones it has are listed.',
       busy: _connecting,
       error: _signInError,
       onSubmit: _submit,
@@ -286,11 +323,26 @@ class _SambaTabState extends State<SambaTab> {
         ),
         StreamTextField(
           controller: _share,
-          label: 'Share',
+          label: 'Share (optional)',
           hint: 'Music',
           icon: Icons.folder_shared_outlined,
-          validator: requiredField('The share'),
         ),
+        if (_shares case final shares? when shares.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Tokens.s16),
+            child: Wrap(
+              spacing: Tokens.s8,
+              runSpacing: Tokens.s8,
+              children: [
+                for (final name in shares)
+                  ActionChip(
+                    avatar: const Icon(Icons.folder_shared_outlined, size: 18),
+                    label: Text(name),
+                    onPressed: _connecting ? null : () => _pickShare(name),
+                  ),
+              ],
+            ),
+          ),
         StreamTextField(
           controller: _user,
           label: 'Username (optional)',

@@ -16,6 +16,7 @@ class PlaybackScope extends InheritedWidget {
     this.guard = unguarded,
     this.failed,
     this.loudnessSeed,
+    this.onAddMeter,
     required super.child,
   });
 
@@ -30,6 +31,7 @@ class PlaybackScope extends InheritedWidget {
       guard: studio.issues.guard,
       failed: studio.issues.failed,
       loudnessSeed: () => studio.normalizer.lastScan,
+      onAddMeter: () => studio.rack.setMeter(true),
       child: child,
     );
   }
@@ -44,6 +46,10 @@ class PlaybackScope extends InheritedWidget {
 
   /// The latest loudness scan, to show before the stream replays it.
   final LoudnessScan? Function()? loudnessSeed;
+
+  /// Puts the loudness meter in the effect chain: without it there is no
+  /// live reading. Null when there is no chain to put it in.
+  final VoidCallback? onAddMeter;
 
   static PlaybackScope of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<PlaybackScope>();

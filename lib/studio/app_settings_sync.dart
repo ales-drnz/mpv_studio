@@ -147,7 +147,10 @@ extension AppSettingsSync on AppSettings {
     );
     await step('Verify TLS certificates', () => p.setTlsVerify(tlsVerify));
     if (tlsCaFile.isNotEmpty) {
-      await step('TLS CA file', () => p.setTlsCaFile(tlsCaFile));
+      await step(
+        'Extra TLS certificates',
+        () => p.setTlsExtraCaFile(tlsCaFile),
+      );
     }
     if (httpProxy.isNotEmpty) {
       await step('HTTP proxy', () => p.setHttpProxy(httpProxy));
@@ -247,6 +250,8 @@ extension AppSettingsSync on AppSettings {
           'specRelease': v.releaseSmoothing,
           'specMinDb': v.minDb,
           'specMaxDb': v.maxDb,
+          // Written since the scale runs to 0 dBFS: the range is a choice.
+          'specFull': true,
         }),
       ),
       s.audioEffects.listen((v) {

@@ -190,7 +190,7 @@ class DockInfoState extends State<DockInfo> {
             ].join(' ').ifEmpty(Tokens.noValue),
           ),
           ('Sample rate', _hz(src.sampleRate)),
-          ('Bit depth', _depth(src.format)),
+          ('Decoded as', _depth(src.format)),
           ('Channels', _channels(src)),
           (
             'Bitrate',
@@ -246,7 +246,7 @@ class DockInfoState extends State<DockInfo> {
               if (device.isNotEmpty && device != st.output.currentAo) device,
             ].join(metaSeparator).ifEmpty(Tokens.noValue),
           ),
-          ('Device rate', _hz(out.sampleRate)),
+          ('Rate sent', _hz(out.sampleRate)),
         ],
         box: null,
       ),

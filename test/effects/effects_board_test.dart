@@ -6,9 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
-import 'package:mpv_studio/audio/biquad.dart';
+import 'package:mpv_studio/features/effects/board/transfer_graph.dart';
+import 'package:mpv_studio/features/effects/widgets/stereo_scope.dart';
 import 'package:mpv_studio/features/effects/board/effects_board.dart';
-import 'package:mpv_studio/features/effects/board/board_graph.dart';
 import 'package:mpv_studio/features/effects/board/fx_parts.dart';
 import 'package:mpv_studio/features/effects/board/inspector.dart';
 import 'package:mpv_studio/features/effects/board/stage_browser.dart';
@@ -263,11 +263,13 @@ void main() {
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
+    // By the compressor's own gain computer on what goes in: its RMS, 12
+    // dB down on these frames, 5.8 dB over the threshold at 4 to 1.
     expect(
       find.byWidgetPredicate(
         (w) =>
             w is MetaLine &&
-            RegExp(r'^−3\.\d GR, 4:1$').hasMatch(w.parts.join(', ')),
+            RegExp(r'^−4\.\d GR, 4:1$').hasMatch(w.parts.join(', ')),
       ),
       findsOneWidget,
     );
@@ -296,7 +298,7 @@ void main() {
     await pump(tester);
     await tester.tap(find.text('Compressor'));
     await tester.pump();
-    final graph = tester.getRect(find.byType(BoardCompGraph));
+    final graph = tester.getRect(find.byType(BoardTransferGraph));
     // From the threshold's line to the middle of the input axis (−30).
     final x18 = graph.left + 34 + (graph.width - 46) * 42 / 60;
     final x30 = graph.left + 34 + (graph.width - 46) * 30 / 60;
@@ -440,7 +442,9 @@ void main() {
         BassEffect(gain: 6, frequency: 100),
         TrebleEffect(enabled: false, gain: 6, frequency: 8000),
       ]);
-      expect(r(20), closeTo(BiquadResponse.lowShelf(100, 6)(20), 1e-9));
+      // FFmpeg's default width leaves a little over the gain's own 6 dB
+      // off: the whole of it is at the foot.
+      expect(r(20), closeTo(6, 0.2));
       expect(r(15000), closeTo(0, 0.1));
       final (f, db) = chainPeak(r);
       expect(f, lessThan(60));
@@ -466,32 +470,25 @@ void main() {
     });
   });
 
-  testWidgets('a text value sits at the end of its cell, as the numbers', (
-    tester,
-  ) async {
-    await pump(tester, stages: const [AechoEffect()]);
-    // Decays is text ("0.5"), In gain a number: each value ends the same
-    // way from its own name's start.
-    final decays = tester.getRect(find.text('Decays'));
-    final text = tester.getRect(find.text('0.5'));
-    final gain = tester.getRect(find.text('In gain'));
-    final number = tester.getRect(find.text('0.60'));
-    expect(
-      text.right - decays.left,
-      moreOrLessEquals(number.right - gain.left, epsilon: 1),
+  testWidgets('a line of text has the panel to itself', (tester) async {
+    await pump(tester, stages: const [CompandEffect()]);
+    final attacks = tester.getRect(
+      find.byWidgetPredicate((w) => w is EditableValue && w.free).first,
     );
+    final panel = tester.getRect(find.byType(StageInspector));
+    expect(attacks.width, greaterThan(panel.width * 0.85));
   });
 
-  testWidgets('a stage with no settings says so, in the middle', (
+  testWidgets('a stage with no settings says so, under its display', (
     tester,
   ) async {
     await pump(tester, stages: const [EarwaxEffect()]);
     final panel = tester.getRect(find.byType(StageInspector));
+    final scope = tester.getRect(find.byType(StereoScope));
     final note = tester.getRect(find.textContaining('has no settings'));
-    expect(note.center.dx, moreOrLessEquals(panel.center.dx, epsilon: 1));
-    // Under the header, in the middle of what is left.
-    expect(note.center.dy, greaterThan(panel.top + panel.height * 0.4));
-    expect(note.center.dy, lessThan(panel.top + panel.height * 0.6));
+    // The card's scroll bar has 16 at the right to itself.
+    expect(note.center.dx, moreOrLessEquals(panel.center.dx, epsilon: 9));
+    expect(note.top, greaterThan(scope.bottom));
   });
 
   testWidgets('a convolution and a headphone stage show their editors', (

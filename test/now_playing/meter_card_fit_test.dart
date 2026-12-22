@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpv_studio/ui/meter_scale.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
 import 'package:mpv_studio/features/now_playing/widgets/board_meters.dart';
 import 'package:mpv_studio/features/now_playing/widgets/board_parts.dart';

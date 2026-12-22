@@ -1,3 +1,54 @@
+## [0.5.3] - 22-12-2026
+
+### All platforms
+**Added**
+- Every effect has its own display: a response curve, a transfer curve, an echo or modulation plot, a stereo scope or its spectrum in and out.
+- The curves are computed as FFmpeg computes them, and checked against its output.
+- The Parametric EQ, the FIR equalizer, the Echo, the Chorus and the Compander are edited band by band, repeat by repeat or point by point.
+- The limiter draws its gain reduction over time beside its curve.
+- Undo the last seek: the U key, the command palette and the phone's menu.
+- The loudness card turns on the live meter when the chain has none.
+- AI noise reduction takes a model file of your own.
+- Samba lists the shares of a host when none is typed.
+- Play along with other apps, in the lock screen settings (iOS and Android).
+
+**Changed**
+- Effects have plain names, units and scales in place of FFmpeg's raw option names.
+- Choices that do not fit their cell are a menu.
+- A double click on a slider resets it, and a screen reader hears its value with its unit.
+- All level meters share one scale, amber from -6 dBFS.
+- The Engine calls the path bit-perfect only in exclusive mode, and counts speed, pitch, mute, channel mixing and fewer bits.
+- The decoded format is called Decoded as, no longer Bit depth.
+- A length mpv only estimates is marked with ~.
+- A Samba host that does not answer is given up after 8 seconds.
+- mpv_audio_kit 0.8.4 and dart_smb2 0.6.1.
+
+**Fixed**
+- The volume gain set by the user is no longer lost at a track change.
+- Loudness normalization no longer boosts a track past -1 dBTP.
+- The spectrum reads true levels up to 0 dBFS; it was cut at -30 dB.
+- The peak meter no longer misses short transients.
+- The certificate file setting adds to the built-in authorities, it no longer replaces them.
+- Sub boost, Crossfeed and Clarity draw their real response, no longer a sketch.
+- The cache view no longer invents a waveform for the part not analysed yet.
+- Integrated loudness no longer keeps the last value of a meter that is gone.
+
+### Desktop
+**Changed**
+- The Effects inspector fits windows from 1100 wide.
+- An empty effect chain says what to do.
+
+**Fixed**
+- The Console badge reads on the light theme.
+
+### Phones
+**Added**
+- Now Playing has the spectrum, the peak meter, the loudness and the chapters.
+
+### Tests and CI
+- Every effect is opened at three window sizes.
+- Gradle 9.9.4, Android Gradle Plugin 9.5.3 and Kotlin 2.5.0.
+
 ## [0.5.2] - 16-12-2026
 
 ### All platforms

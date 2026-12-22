@@ -77,13 +77,13 @@ class ConnectionSection extends StatelessWidget {
             builder: (context, _) => anchoredPath(
               SettingsCatalog.tlsCaFile,
               path: settings.tlsCaFile,
-              unset: 'The system certificates are used.',
-              placeholder: 'System certificates',
-              phoneEmpty: 'System',
+              unset: 'Only the built-in certificates are trusted.',
+              placeholder: 'Built-in certificates only',
+              phoneEmpty: 'None',
               pick: pickCertificateFile,
               onChanged: (path) {
                 settings.recordTlsCaFile(path);
-                scope.run(() => p.setTlsCaFile(path));
+                scope.run(() => p.setTlsExtraCaFile(path));
               },
             ),
           ),

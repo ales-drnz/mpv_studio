@@ -243,7 +243,8 @@ class FxSegments<T> extends StatelessWidget {
       child: FocusRing(
         shape: shape,
         child: Material(
-          color: on ? Tokens.accent : Tokens.surface3,
+          // A step over the cells it sits in, which are surface 3.
+          color: on ? Tokens.accent : Tokens.surface4,
           shape: shape,
           child: InkWell(
             onTap: tap,
@@ -303,7 +304,21 @@ class FxTrack extends StatelessWidget {
     this.onChanged,
     this.onEnd,
     this.step = 0.01,
+    this.height = 16,
+    this.spoken,
+    this.onReset,
   });
+
+  /// How high the part that takes the pointer is; the track is drawn in
+  /// its middle.
+  final double height;
+
+  /// The value at a place of the thumb, for screen readers: a percentage
+  /// of the track without it.
+  final String Function(double at)? spoken;
+
+  /// Back to the default, on a double click.
+  final VoidCallback? onReset;
 
   /// Where the thumb is, 0 to 1.
   final double value;
@@ -313,6 +328,9 @@ class FxTrack extends StatelessWidget {
 
   /// Where the default is, 0 to 1.
   final double? defaultAt;
+
+  static DateTime _lastTap = DateTime(0);
+  static Object? _lastTrack;
 
   final ValueChanged<double>? onChanged;
   final VoidCallback? onEnd;
@@ -324,12 +342,14 @@ class FxTrack extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final change = onChanged;
+    String say(double t) =>
+        spoken?.call(t.clamp(0, 1)) ?? '${(t.clamp(0, 1) * 100).round()}%';
     return Semantics(
       slider: true,
       label: label,
-      value: '${(value * 100).round()}%',
-      increasedValue: '${((value + step).clamp(0, 1) * 100).round()}%',
-      decreasedValue: '${((value - step).clamp(0, 1) * 100).round()}%',
+      value: say(value),
+      increasedValue: say(value + step),
+      decreasedValue: say(value - step),
       onIncrease: change == null
           ? null
           : () {
@@ -346,50 +366,63 @@ class FxTrack extends StatelessWidget {
         builder: (context, c) {
           final w = c.maxWidth;
           void at(Offset p) => change?.call((p.dx / w).clamp(0.0, 1.0));
-          return Focus(
-            canRequestFocus: change != null,
-            onKeyEvent: (node, e) {
-              if (change == null || e is KeyUpEvent) {
+          return FocusRing(
+            shape: Tokens.shape(6),
+            child: Focus(
+              canRequestFocus: change != null,
+              onKeyEvent: (node, e) {
+                if (change == null || e is KeyUpEvent) {
+                  return KeyEventResult.ignored;
+                }
+                final k = e.logicalKey;
+                final fine = HardwareKeyboard.instance.isShiftPressed ? 0.1 : 1;
+                if (k == LogicalKeyboardKey.arrowRight ||
+                    k == LogicalKeyboardKey.arrowUp) {
+                  change((value + step * fine).clamp(0.0, 1.0));
+                  onEnd?.call();
+                  return KeyEventResult.handled;
+                }
+                if (k == LogicalKeyboardKey.arrowLeft ||
+                    k == LogicalKeyboardKey.arrowDown) {
+                  change((value - step * fine).clamp(0.0, 1.0));
+                  onEnd?.call();
+                  return KeyEventResult.handled;
+                }
                 return KeyEventResult.ignored;
-              }
-              final k = e.logicalKey;
-              final fine = HardwareKeyboard.instance.isShiftPressed ? 0.1 : 1;
-              if (k == LogicalKeyboardKey.arrowRight ||
-                  k == LogicalKeyboardKey.arrowUp) {
-                change((value + step * fine).clamp(0.0, 1.0));
-                onEnd?.call();
-                return KeyEventResult.handled;
-              }
-              if (k == LogicalKeyboardKey.arrowLeft ||
-                  k == LogicalKeyboardKey.arrowDown) {
-                change((value - step * fine).clamp(0.0, 1.0));
-                onEnd?.call();
-                return KeyEventResult.handled;
-              }
-              return KeyEventResult.ignored;
-            },
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onHorizontalDragStart: (d) => at(d.localPosition),
-              onHorizontalDragUpdate: (d) => at(d.localPosition),
-              onHorizontalDragEnd: (_) => onEnd?.call(),
-              onTapUp: (d) {
-                at(d.localPosition);
-                onEnd?.call();
               },
-              child: MouseRegion(
-                cursor: change == null
-                    ? MouseCursor.defer
-                    : SystemMouseCursors.click,
-                child: SizedBox(
-                  height: 16,
-                  width: w,
-                  child: CustomPaint(
-                    painter: _TrackPainter(
-                      value: value,
-                      center: center,
-                      defaultAt: defaultAt,
-                      palette: Tokens.palette,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragStart: (d) => at(d.localPosition),
+                onHorizontalDragUpdate: (d) => at(d.localPosition),
+                onHorizontalDragEnd: (_) => onEnd?.call(),
+                onTapUp: (d) {
+                  // Told apart here: a double tap recognizer would hold
+                  // every single one back.
+                  final now = DateTime.now();
+                  final twice =
+                      onReset != null &&
+                      _lastTrack == label &&
+                      now.difference(_lastTap) < kDoubleTapTimeout;
+                  _lastTap = twice ? DateTime(0) : now;
+                  _lastTrack = label;
+                  if (twice) return onReset!();
+                  at(d.localPosition);
+                  onEnd?.call();
+                },
+                child: MouseRegion(
+                  cursor: change == null
+                      ? MouseCursor.defer
+                      : SystemMouseCursors.click,
+                  child: SizedBox(
+                    height: height,
+                    width: w,
+                    child: CustomPaint(
+                      painter: _TrackPainter(
+                        value: value,
+                        center: center,
+                        defaultAt: defaultAt,
+                        palette: Tokens.palette,
+                      ),
                     ),
                   ),
                 ),
@@ -416,15 +449,15 @@ class _TrackPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // The track sits 6 down, the thumb over it from the top.
-    const top = 6.0;
+    // The track in the middle, the thumb over it.
+    final top = (size.height - 4) / 2;
     final w = size.width;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromLTWH(0, top, w, 4),
         const Radius.circular(2),
       ),
-      Paint()..color = palette.surface4,
+      Paint()..color = palette.trackOff,
     );
     if (center case final c?) {
       canvas.drawRect(
@@ -460,7 +493,7 @@ class _TrackPainter extends CustomPainter {
       );
     }
     final thumb = RRect.fromRectAndRadius(
-      Rect.fromLTWH(to - 2, 0, 4, 16),
+      Rect.fromLTWH(to - 2, top - 6, 4, 16),
       const Radius.circular(2),
     );
     canvas.drawRRect(thumb.inflate(3), Paint()..color = palette.surface);
@@ -488,7 +521,12 @@ class EditableValue extends StatefulWidget {
     this.onSubmit,
     this.onStep,
     this.onEditing,
+    this.free = false,
   });
+
+  /// Whether it is a line of text, as wide as it is given, rather than a
+  /// number as wide as it is.
+  final bool free;
 
   /// The value as shown.
   final String text;
@@ -532,7 +570,9 @@ class _EditableValueState extends State<EditableValue> {
 
   void _open() {
     if (widget.onSubmit == null) return;
-    _text.text = widget.text.replaceAll('−', '-').replaceAll('+', '');
+    _text.text = widget.free
+        ? widget.text
+        : widget.text.replaceAll('−', '-').replaceAll('+', '');
     _text.selection = TextSelection(
       baseOffset: 0,
       extentOffset: _text.text.length,
@@ -600,6 +640,9 @@ class _EditableValueState extends State<EditableValue> {
           );
     final shape = Tokens.shape(6);
     final touch = context.layout.isTouch;
+    final free = widget.free;
+    Widget sized(Widget field) =>
+        free ? Expanded(child: field) : IntrinsicWidth(child: field);
     final Widget body;
     if (_editing) {
       body = Container(
@@ -617,22 +660,24 @@ class _EditableValueState extends State<EditableValue> {
           ),
         ),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: free ? MainAxisSize.max : MainAxisSize.min,
           spacing: 4,
           children: [
-            IntrinsicWidth(
-              child: TextField(
+            sized(
+              TextField(
                 controller: _text,
                 focusNode: _field,
                 style: style,
                 cursorColor: Tokens.accent,
                 cursorHeight: 15,
                 cursorWidth: 1.5,
-                textAlign: TextAlign.right,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                  signed: true,
-                ),
+                textAlign: free ? TextAlign.left : TextAlign.right,
+                keyboardType: free
+                    ? TextInputType.text
+                    : const TextInputType.numberWithOptions(
+                        decimal: true,
+                        signed: true,
+                      ),
                 onSubmitted: (_) => _apply(),
                 decoration: fxBareField,
               ),
@@ -645,22 +690,36 @@ class _EditableValueState extends State<EditableValue> {
       body = FocusRing(
         shape: shape,
         child: Material(
-          color: Tokens.inset,
+          color: free ? Tokens.surface3 : Tokens.inset,
           shape: shape,
           child: InkWell(
             customBorder: shape,
             // A tap on touch, as the phone board opens it.
-            onTap: widget.onSubmit == null || !touch ? null : _open,
-            onDoubleTap: widget.onSubmit == null || touch ? null : _open,
+            onTap: widget.onSubmit == null || !(touch || free) ? null : _open,
+            onDoubleTap: widget.onSubmit == null || touch || free
+                ? null
+                : _open,
             child: Container(
               height: 26,
               padding: const EdgeInsets.symmetric(horizontal: 8),
               alignment: Alignment.center,
               child: Row(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: free ? MainAxisSize.max : MainAxisSize.min,
                 spacing: 4,
                 children: [
-                  Text(widget.text, style: style),
+                  if (free)
+                    Expanded(
+                      child: Text(
+                        widget.text.isEmpty ? 'not set' : widget.text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: widget.text.isEmpty
+                            ? style.copyWith(color: Tokens.fgFaint)
+                            : style,
+                      ),
+                    )
+                  else
+                    Text(widget.text, style: style),
                   ?unit,
                 ],
               ),

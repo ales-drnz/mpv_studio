@@ -6,10 +6,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/effects/stage_curve.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
-import 'package:mpv_studio/audio/biquad.dart';
 import 'package:mpv_studio/features/effects/board/effects_board.dart';
 import 'package:mpv_studio/features/effects/board/fx_parts.dart';
 import 'package:mpv_studio/features/effects/board/stage_browser.dart';
@@ -720,7 +720,7 @@ void main() {
   });
 
   testWidgets('effects dark: the chain, Bass open', (tester) async {
-    final shelf = BiquadResponse.lowShelf(120, 4.5);
+    final shelf = stageResponse(const BassEffect(gain: 4.5, frequency: 120))!;
     Stream<PcmFrame> taps(AudioFilter f, int i, TapSide side) =>
         switch ((f, side)) {
           (AudioFilter.bass, TapSide.pre) => boardTap(
@@ -860,7 +860,7 @@ void main() {
   testWidgets('effects light: Compressor on B, Crossfeed removed, naming', (
     tester,
   ) async {
-    final shelf = BiquadResponse.lowShelf(120, 4.5);
+    final shelf = stageResponse(const BassEffect(gain: 4.5, frequency: 120))!;
     Stream<PcmFrame> taps(AudioFilter f, int i, TapSide side) =>
         switch ((f, side)) {
           (AudioFilter.bass, TapSide.pre) => boardTap(
@@ -1890,7 +1890,7 @@ void main() {
   /// The phone's Effects as the board's: Bass, Compressor, Crossfeed
   /// off, the meter tap and Treble, playing.
   Future<void> phoneEffects(WidgetTester tester) async {
-    final shelf = BiquadResponse.lowShelf(120, 4.5);
+    final shelf = stageResponse(const BassEffect(gain: 4.5, frequency: 120))!;
     Stream<PcmFrame> taps(AudioFilter f, int i, TapSide side) =>
         switch ((f, side)) {
           (AudioFilter.bass, TapSide.pre) => boardTap(

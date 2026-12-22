@@ -8,11 +8,14 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../audio/level_follower.dart';
 import '../../../audio/pcm_analysis.dart';
+import '../../../audio/spectrum.dart';
 import '../../../ui/glyphs.dart';
 import '../../../ui/tokens.dart';
+import '../../../ui/meter_scale.dart';
 import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/studio_popover.dart';
 import '../../../util/reactive.dart';
+import '../../effects/rack_catalog.dart' show isMeterStage;
 import '../playback_scope.dart';
 import 'spectrum_curve.dart';
 import '../../../ui/widgets/meta_line.dart';
@@ -20,28 +23,6 @@ import '../../../ui/widgets/meta_line.dart';
 /// The meters of the design board: the output spectrum on its dB and Hz
 /// grid, the stereo PPM with its scale, and the small two-bar PPM of the
 /// transport bar.
-
-/// The PPM's scale: where a level sits down the bar, as a share from the
-/// top, on the board's bent scale (0, -3, -6, -10, -20, -30, -40, -60).
-double ppmShareFromTop(double db) {
-  const pts = [
-    (0.0, 0.0),
-    (-3.0, 0.08),
-    (-6.0, 0.16),
-    (-10.0, 0.27),
-    (-20.0, 0.47),
-    (-30.0, 0.63),
-    (-40.0, 0.77),
-    (-60.0, 1.0),
-  ];
-  if (db >= 0) return 0;
-  for (var i = 0; i < pts.length - 1; i++) {
-    final (d0, p0) = pts[i];
-    final (d1, p1) = pts[i + 1];
-    if (d1 <= db && db <= d0) return p0 + (p1 - p0) * (d0 - db) / (d0 - d1);
-  }
-  return 1;
-}
 
 String _minus(double v, {int digits = 1}) =>
     '${v < 0 ? '−' : ''}${v.abs().toStringAsFixed(digits)}';
@@ -413,14 +394,17 @@ class _PpmScalePainter extends CustomPainter {
 
 /// The loudness of the meter card: momentary, short-term and integrated
 /// in LUFS, in three boxes. The live readings come from the meter of the
-/// effect chain when it has one; the integrated falls back to the scan of
-/// the whole track.
+/// effect chain, which the first box adds when there is none; the third
+/// is then the scan of the whole file, and says so.
 class BoardLoudness extends StatelessWidget {
-  const BoardLoudness({super.key, this.dense = false});
+  const BoardLoudness({super.key, this.dense = false, this.across = false});
 
   /// A short card's boxes: the label and the reading on one line, so the
   /// three still show without scrolling.
   final bool dense;
+
+  /// The boxes side by side, for the phone.
+  final bool across;
 
   /// The height the three boxes take stacked as the board draws them;
   /// a card with less room for them sets them dense.
@@ -430,38 +414,113 @@ class BoardLoudness extends StatelessWidget {
   Widget build(BuildContext context) {
     final scope = PlaybackScope.of(context);
     final player = scope.player;
-    return StreamBuilder<Loudness>(
-      stream: player.stream.loudnessMeter,
-      builder: (context, live) => Live<LoudnessScan?>(
-        stream: player.stream.loudnessScan,
-        initial: scope.loudnessSeed?.call(),
-        builder: (context, scan) {
-          final l = live.data;
-          return Column(
-            spacing: dense ? 4 : 6,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _LufsBox('Momentary', l?.momentary, dense: dense),
-              _LufsBox('Short-term', l?.shortTerm, dense: dense),
-              _LufsBox(
-                'Integrated',
-                l?.integrated ?? scan?.integrated,
-                dense: dense,
-              ),
-            ],
-          );
-        },
-      ),
+    return Live<List<AudioEffect>>(
+      stream: player.stream.audioEffects,
+      initial: player.state.settings.audioEffects,
+      builder: (context, chain) {
+        final metered = chain.any((e) => isMeterStage(e) && e.enabled);
+        return StreamBuilder<Loudness>(
+          stream: player.stream.loudnessMeter,
+          builder: (context, live) => Live<LoudnessScan?>(
+            stream: player.stream.loudnessScan,
+            initial: scope.loudnessSeed?.call(),
+            builder: (context, scan) {
+              // The last reading of a meter that is gone is not a reading.
+              final l = metered ? live.data : null;
+              final whole = l?.integrated == null;
+              final boxes = [
+                if (!metered && scope.onAddMeter != null)
+                  _AddMeter(onTap: scope.onAddMeter!, dense: dense)
+                else ...[
+                  _LufsBox('Momentary', l?.momentary, dense: dense),
+                  _LufsBox('Short-term', l?.shortTerm, dense: dense),
+                ],
+                _LufsBox(
+                  whole ? 'Whole file' : 'Integrated',
+                  l?.integrated ?? scan?.integrated,
+                  short: whole ? 'File' : 'I',
+                  dense: dense,
+                ),
+              ];
+              if (across) {
+                return Row(
+                  spacing: 6,
+                  children: [for (final b in boxes) Expanded(child: b)],
+                );
+              }
+              return Column(
+                spacing: dense ? 4 : 6,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: boxes,
+              );
+            },
+          ),
+        );
+      },
     );
   }
 }
 
+/// In place of the live readings when the chain has no meter: adds it.
+class _AddMeter extends StatelessWidget {
+  const _AddMeter({required this.onTap, required this.dense});
+
+  final VoidCallback onTap;
+  final bool dense;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: 'Turn on the live loudness meter',
+    excludeSemantics: true,
+    onTap: onTap,
+    child: Tooltip(
+      message: 'Adds the loudness meter to the effect chain',
+      child: FocusRing(
+        shape: Tokens.shape(Tokens.rSm),
+        child: Material(
+          color: Tokens.tonal,
+          shape: Tokens.shape(Tokens.rSm),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: dense ? 30 : 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: Text(
+                    dense ? 'Live meter' : 'Turn on live meter',
+                    maxLines: 2,
+                    style: Tokens.label.copyWith(
+                      fontSize: 11.5,
+                      height: 1.25,
+                      fontWeight: FontWeight.w600,
+                      color: Tokens.onTonal,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class _LufsBox extends StatelessWidget {
-  const _LufsBox(this.label, this.value, {this.dense = false});
+  const _LufsBox(this.label, this.value, {this.dense = false, this.short});
 
   final String label;
   final double? value;
   final bool dense;
+
+  /// What a dense box calls it; its first letter when null.
+  final String? short;
 
   @override
   Widget build(BuildContext context) {
@@ -472,7 +531,7 @@ class _LufsBox extends StatelessWidget {
       label: label,
       excludeSemantics: true,
       child: Text(
-        dense ? label.substring(0, 1) : label,
+        dense ? short ?? label.substring(0, 1) : label,
         maxLines: 1,
         style: Tokens.label.copyWith(
           fontSize: 11,
@@ -529,8 +588,8 @@ class _LufsBox extends StatelessWidget {
 
 /// The output spectrum of the meter card: its heading (the reading at
 /// the pointer, or the loudest band, the FFT size and the fall, the
-/// settings), then the curve over a grid of dB (0 to −72, labelled to
-/// −60) and Hz (50 to 20k on a log axis), as a wash under a 1.5 line.
+/// settings), then the curve over a grid of dBFS (the spectrum's floor to
+/// its ceiling) and Hz (50 to 20k on a log axis), as a wash under a 1.5 line.
 class BoardSpectrum extends StatefulWidget {
   const BoardSpectrum({super.key});
 
@@ -539,6 +598,8 @@ class BoardSpectrum extends StatefulWidget {
 }
 
 class _BoardSpectrumState extends State<BoardSpectrum> {
+  final _reader = SpectrumReader();
+
   /// The pointer over the plot, in its own coordinates.
   Offset? _hover;
 
@@ -546,10 +607,10 @@ class _BoardSpectrumState extends State<BoardSpectrum> {
       f >= 1000 ? '${(f / 1000).toStringAsFixed(2)} kHz' : '${f.round()} Hz';
 
   static String _fall(double release) => release <= 0.15
-      ? 'slow'
+      ? 'slow fall'
       : release <= 0.4
-      ? 'medium'
-      : 'fast';
+      ? 'medium fall'
+      : 'fast fall';
 
   @override
   Widget build(BuildContext context) {
@@ -574,11 +635,17 @@ class _BoardSpectrumState extends State<BoardSpectrum> {
           stream: player.stream.fft,
           builder: (context, snap) => LayoutBuilder(
             builder: (context, c) {
-              final bands = snap.data?.bands;
+              final bands = switch (snap.data) {
+                final frame? => _reader.read(frame, spec),
+                null => null,
+              };
               final geo = _SpectrumGeometry(
                 Size(c.maxWidth, math.max(0, c.maxHeight - 28)),
+                floorDb: spec.minDb,
+                ceilingDb: spec.maxDb,
               );
               final pts = geo.points(bands, spec);
+              final narrow = c.maxWidth < 330;
               // The reading: at the pointer, else the loudest band.
               (double, double)? reading;
               final hover = _hover;
@@ -593,16 +660,17 @@ class _BoardSpectrumState extends State<BoardSpectrum> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   MeterHead(
-                    'Output spectrum',
+                    // A phone's column: the short name, then no reading.
+                    narrow ? 'Spectrum' : 'Output spectrum',
                     trailing: [
-                      if (reading != null)
+                      if (reading != null && c.maxWidth >= 250)
                         MeterReadout(
                           '${_hz(reading.$1)}$metaSeparator'
                           '${_minus(reading.$2)} dB',
                         ),
                       // Right-aligned in the room left, the first to give way
                       // in a narrow window.
-                      label,
+                      if (narrow) const Spacer() else label,
                       settings,
                     ],
                   ),
@@ -638,11 +706,17 @@ class _BoardSpectrumState extends State<BoardSpectrum> {
 }
 
 class _SpectrumGeometry {
-  _SpectrumGeometry(this.size);
+  _SpectrumGeometry(
+    this.size, {
+    required this.floorDb,
+    required this.ceilingDb,
+  });
 
   final Size size;
+
+  /// The levels at the foot and at the top, the spectrum's own range.
+  final double floorDb, ceilingDb;
   static const padL = 34.0, padB = 18.0, padT = 6.0;
-  static const floorDb = -72.0;
 
   double get plotW => size.width - padL;
   double get plotH => size.height - padB - padT;
@@ -655,7 +729,23 @@ class _SpectrumGeometry {
   double freqAt(double x) => math
       .pow(10, _l20 + ((x - padL) / plotW).clamp(0.0, 1.0) * (_l20k - _l20))
       .toDouble();
-  double fy(double db) => padT + plotH * (-db) / -floorDb;
+  double fy(double db) =>
+      padT + plotH * (ceilingDb - db) / (ceilingDb - floorDb);
+
+  /// The levels to mark: every 12 dB, or more where the plot is low.
+  List<int> get marks {
+    final span = ceilingDb - floorDb;
+    final step = const [
+      6,
+      12,
+      24,
+      48,
+    ].firstWhere((s) => plotH * s / span >= 18, orElse: () => 48);
+    return [
+      for (var d = (ceilingDb / step).floor() * step; d >= floorDb; d -= step)
+        d,
+    ];
+  }
 
   /// Each band as (centre frequency, level in dB).
   List<(double, double)> points(Float32List? bands, SpectrumSettings spec) {
@@ -667,7 +757,7 @@ class _SpectrumGeometry {
         (
           lo * math.pow(hi / lo, (i + 0.5) / n).toDouble(),
           (spec.minDb + bands[i].clamp(0.0, 1.0) * (spec.maxDb - spec.minDb))
-              .clamp(floorDb, 0.0),
+              .clamp(floorDb, ceilingDb),
         ),
     ];
   }
@@ -699,7 +789,6 @@ class _BoardSpectrumPainter extends CustomPainter {
   final (double, double)? cross;
   final Palette palette;
 
-  static const _dbs = [0, -12, -24, -36, -48, -60, -72];
   static const _hz = [
     (50.0, '50'),
     (100.0, '100'),
@@ -744,10 +833,11 @@ class _BoardSpectrumPainter extends CustomPainter {
       ..color = palette.line
       ..strokeWidth = 1;
     final bottom = geo.plotH + _SpectrumGeometry.padT;
-    for (final db in _dbs) {
+    for (final db in geo.marks) {
       final y = geo.fy(db.toDouble());
       canvas.drawLine(Offset(_SpectrumGeometry.padL, y), Offset(w, y), grid);
-      if (db > -72) {
+      // The foot's own label would run into the frequencies.
+      if (y < bottom - 6) {
         _label(
           canvas,
           db == 0 ? '0' : '−${-db}',
@@ -760,6 +850,8 @@ class _BoardSpectrumPainter extends CustomPainter {
     for (final (f, label) in _hz) {
       final x = geo.fx(f);
       canvas.drawLine(Offset(x, 0), Offset(x, bottom), grid);
+      // On a phone 10k would touch the 20k at the edge.
+      if (f == 10000 && geo.fx(20000) - x < 38) continue;
       _label(canvas, label, x, h - 4, end: f == 20000, centre: f != 20000);
     }
     if (points.isEmpty) return;
@@ -810,7 +902,9 @@ class _BoardSpectrumPainter extends CustomPainter {
       !identical(old.points, points) ||
       old.cross != cross ||
       old.palette != palette ||
-      old.geo.size != geo.size;
+      old.geo.size != geo.size ||
+      old.geo.floorDb != geo.floorDb ||
+      old.geo.ceilingDb != geo.ceilingDb;
 }
 
 /// The spectrum's settings button: a 28 circle with the tune icon, its

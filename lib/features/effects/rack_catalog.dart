@@ -4,8 +4,10 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../../generated/filter_catalog.dart';
 import 'featured_catalog.dart';
 import 'impulse_stages.dart';
+import 'rack_filters.dart';
 
 export 'featured_catalog.dart';
+export 'rack_filters.dart' show kRackFilters;
 
 // Every filter the rack can hold, described the same way: the generated
 // catalog plus the featured filters ([kFeaturedCatalog]). One list drives
@@ -16,7 +18,7 @@ export 'featured_catalog.dart';
 /// catalog.
 final List<FilterDescriptor> kRackCatalog = [
   ...kFeaturedCatalog,
-  ...kFilterCatalog,
+  ...kRackFilters,
 ];
 
 final Map<AudioFilter, FilterDescriptor> _byFilter = {

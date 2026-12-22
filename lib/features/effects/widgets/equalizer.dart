@@ -2,32 +2,34 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../audio/filter_response.dart';
 import '../../../ui/chart_text.dart';
 import '../../../ui/tokens.dart';
 import 'graphic_height.dart';
 
 /// The 18 fixed bands of ffmpeg's `superequalizer`, in order. The key is
 /// the raw ffmpeg option name (digit-prefixed, so it lives in the
-/// settings `params` map); the label is the band's centre frequency.
-const List<({String key, String label})> kEqBands = [
-  (key: '1b', label: '65'),
-  (key: '2b', label: '92'),
-  (key: '3b', label: '131'),
-  (key: '4b', label: '185'),
-  (key: '5b', label: '262'),
-  (key: '6b', label: '370'),
-  (key: '7b', label: '523'),
-  (key: '8b', label: '740'),
-  (key: '9b', label: '1k'),
-  (key: '10b', label: '1.5k'),
-  (key: '11b', label: '2.1k'),
-  (key: '12b', label: '3k'),
-  (key: '13b', label: '4.2k'),
-  (key: '14b', label: '5.9k'),
-  (key: '15b', label: '8.4k'),
-  (key: '16b', label: '12k'),
-  (key: '17b', label: '17k'),
-  (key: '18b', label: '20k'),
+/// settings `params` map); the label is where the band ends, which is all
+/// ffmpeg's own figure says: each band is flat from the one before.
+const List<({String key, String label, String range})> kEqBands = [
+  (key: '1b', label: '65', range: 'under 65 Hz'),
+  (key: '2b', label: '92', range: '65 to 92 Hz'),
+  (key: '3b', label: '131', range: '92 to 131 Hz'),
+  (key: '4b', label: '185', range: '131 to 185 Hz'),
+  (key: '5b', label: '262', range: '185 to 262 Hz'),
+  (key: '6b', label: '370', range: '262 to 370 Hz'),
+  (key: '7b', label: '523', range: '370 to 523 Hz'),
+  (key: '8b', label: '740', range: '523 to 740 Hz'),
+  (key: '9b', label: '1k', range: '740 Hz to 1 kHz'),
+  (key: '10b', label: '1.5k', range: '1 to 1.5 kHz'),
+  (key: '11b', label: '2.1k', range: '1.5 to 2.1 kHz'),
+  (key: '12b', label: '3k', range: '2.1 to 3 kHz'),
+  (key: '13b', label: '4.2k', range: '3 to 4.2 kHz'),
+  (key: '14b', label: '5.9k', range: '4.2 to 5.9 kHz'),
+  (key: '15b', label: '8.4k', range: '5.9 to 8.4 kHz'),
+  (key: '16b', label: '12k', range: '8.4 to 12 kHz'),
+  (key: '17b', label: '17k', range: '12 to 17 kHz'),
+  (key: '18b', label: '', range: 'over 17 kHz'),
 ];
 
 /// EQ band gains are presented in dB (±[kEqMaxDb]) but `superequalizer`
@@ -35,12 +37,11 @@ const List<({String key, String label})> kEqBands = [
 /// two; 0 dB ⇒ 1.0.
 const double kEqMaxDb = 12;
 double eqLinearToDb(double linear) =>
-    linear <= 0 ? -kEqMaxDb : 20 * (math.log(linear) / math.ln10);
+    linear <= 0 ? -100 : 20 * (math.log(linear) / math.ln10);
 double eqDbToLinear(double db) => math.pow(10, db / 20).toDouble();
 
-/// An interactive 18-band graphic EQ rendered as a single continuous
-/// curve over a dB grid: the band gains are the control points of a
-/// Catmull-Rom spline. Drag anywhere to shape the nearest band; sweep
+/// An interactive 18-band graphic EQ over a dB grid, drawn as the filter
+/// works: flat bands of half an octave that meet in a step. Drag anywhere to shape the nearest band; sweep
 /// horizontally to paint a contour across several bands at once. Double-
 /// tap flattens the touched band back to 0 dB.
 ///
@@ -55,8 +56,12 @@ class Equalizer extends StatefulWidget {
   final VoidCallback onChangeEnd;
   final bool enabled;
 
+  /// The sample rate of the sound: the steps widen with it.
+  final double rate;
+
   const Equalizer({
     super.key,
+    this.rate = 48000,
     required this.bandsDb,
     required this.onChanged,
     required this.onChangeEnd,
@@ -94,7 +99,7 @@ class _EqualizerState extends State<Equalizer> {
     if (plot.width <= 0) return;
     final n = kEqBands.length;
     final t = ((local.dx - plot.left) / plot.width).clamp(0.0, 1.0);
-    final i = (t * (n - 1)).round().clamp(0, n - 1);
+    final i = (t * n).floor().clamp(0, n - 1);
     final yt = ((local.dy - plot.top) / plot.height).clamp(0.0, 1.0);
     final db = (kEqMaxDb - yt * 2 * kEqMaxDb).clamp(-kEqMaxDb, kEqMaxDb);
     if (_active != i) setState(() => _active = i);
@@ -105,7 +110,7 @@ class _EqualizerState extends State<Equalizer> {
     final plot = _plot(size);
     final n = kEqBands.length;
     final t = ((local.dx - plot.left) / plot.width).clamp(0.0, 1.0);
-    return (t * (n - 1)).round().clamp(0, n - 1);
+    return (t * n).floor().clamp(0, n - 1);
   }
 
   /// The bands away from 0 dB, for screen readers.
@@ -113,15 +118,10 @@ class _EqualizerState extends State<Equalizer> {
     final moved = [
       for (final b in kEqBands)
         if ((widget.bandsDb[b.key] ?? 0).abs() >= 0.5)
-          '${_hz(b.label)} ${_signed(widget.bandsDb[b.key]!)} dB',
+          '${b.range} ${_signed(widget.bandsDb[b.key]!)} dB',
     ];
     return moved.isEmpty ? 'Flat' : moved.join(', ');
   }
-
-  /// A band label (`92`, `1.5k`) with its unit (`92 Hz`, `1.5 kHz`).
-  static String _hz(String label) => label.endsWith('k')
-      ? '${label.substring(0, label.length - 1)} kHz'
-      : '$label Hz';
 
   static String _signed(double db) =>
       '${db > 0 ? '+' : ''}${db.toStringAsFixed(1)}';
@@ -131,14 +131,17 @@ class _EqualizerState extends State<Equalizer> {
     _scaler = chartTextScaler(context);
     return LayoutBuilder(
       builder: (context, c) {
-        // Taller on wide editors so the curve keeps its shape.
-        final height = graphicHeight(
-          context,
-          c.maxWidth,
-          ratio: 0.32,
-          min: 168,
-          max: 260,
-        );
+        // All of a display; in a page, taller on wide editors so the curve
+        // keeps its shape.
+        final height = c.hasBoundedHeight
+            ? c.maxHeight
+            : graphicHeight(
+                context,
+                c.maxWidth,
+                ratio: 0.32,
+                min: 168,
+                max: 260,
+              );
         final size = Size(c.maxWidth, height);
         return Semantics(
           label: '18-band equalizer curve',
@@ -179,6 +182,7 @@ class _EqualizerState extends State<Equalizer> {
                 painter: _EqPainter(
                   scaler: _scaler,
                   bandsDb: widget.bandsDb,
+                  rate: widget.rate,
                   active: _active,
                   enabled: widget.enabled,
                   plot: _plot,
@@ -196,6 +200,7 @@ class _EqPainter extends CustomPainter {
   final TextScaler scaler;
 
   final Map<String, double> bandsDb;
+  final double rate;
   final int? active;
   final bool enabled;
   final Rect Function(Size) plot;
@@ -203,6 +208,7 @@ class _EqPainter extends CustomPainter {
   _EqPainter({
     this.scaler = TextScaler.noScaling,
     required this.bandsDb,
+    required this.rate,
     required this.active,
     required this.enabled,
     required this.plot,
@@ -220,7 +226,7 @@ class _EqPainter extends CustomPainter {
 
     double yOfDb(double db) =>
         r.top + (1 - (db + kEqMaxDb) / (2 * kEqMaxDb)) * r.height;
-    double xOfBand(int i) => r.left + (i / (n - 1)) * r.width;
+    double xOfBand(int i) => r.left + ((i + 0.5) / n) * r.width;
 
     // ── Grid lattice ────────────────────────────────────────────────
     final gridPaint = Paint()
@@ -250,7 +256,32 @@ class _EqPainter extends CustomPainter {
         ),
     ];
 
-    final curve = _catmullRom(pts);
+    // The filter's own response along the bands, each as wide as the
+    // others: the edges are half an octave apart.
+    final response = superequalizerResponse(
+      fs: rate,
+      gains: [for (final b in kEqBands) eqDbToLinear(bandsDb[b.key] ?? 0)],
+    );
+    double hzAt(double t) {
+      final at = t * n;
+      const e = kSuperequalizerEdges;
+      if (at < 1) return e.first * math.pow(e[1] / e.first, at - 1);
+      if (at >= n - 1) {
+        return e.last * math.pow(e.last / e[n - 3], at - (n - 1));
+      }
+      final k = at.floor();
+      return e[k - 1] * math.pow(e[k] / e[k - 1], at - k);
+    }
+
+    final curve = Path();
+    final steps = math.max(200, r.width.round());
+    for (var i = 0; i <= steps; i++) {
+      final x = r.left + r.width * i / steps;
+      final y = yOfDb(
+        cxDb(response(hzAt(i / steps))).clamp(-kEqMaxDb, kEqMaxDb),
+      );
+      i == 0 ? curve.moveTo(x, y) : curve.lineTo(x, y);
+    }
 
     // Bipolar fill: close the curve along the 0 dB centre line so boosts
     // wash upward and cuts wash downward from the middle.
@@ -282,7 +313,7 @@ class _EqPainter extends CustomPainter {
     final widest = [
       for (final b in kEqBands) chartLabelWidth(b.label, scaler: scaler),
     ].reduce(math.max);
-    final spacing = r.width / (n - 1);
+    final spacing = r.width / n;
     final labelStep = (spacing <= 0 ? n : ((widest + Tokens.s4) / spacing))
         .ceil()
         .clamp(1, n);
@@ -303,13 +334,15 @@ class _EqPainter extends CustomPainter {
           ..strokeWidth = isActive ? 0 : 1.4
           ..isAntiAlias = true,
       );
-      if (i % labelStep == 0) {
+      if (i % labelStep == 0 && kEqBands[i].label.isNotEmpty) {
+        // At the band's end, where the figure is.
+        final at = r.left + ((i + 1) / n) * r.width;
         // The outer labels stay inside the plot's width: the last one
         // would run into the dB scale.
         final label = kEqBands[i].label;
         final half = chartLabelWidth(label, scaler: scaler) / 2;
-        final first = p.dx - half < 0;
-        final last = p.dx + half > r.right;
+        final first = at - half < 0;
+        final last = at + half > r.right;
         paintChartLabel(
           canvas,
           label,
@@ -318,7 +351,7 @@ class _EqPainter extends CustomPainter {
                 ? 0
                 : last
                 ? r.right
-                : p.dx,
+                : at,
             r.bottom + Tokens.s4 + 2,
           ),
           isActive ? accent : Tokens.fgFaint,
@@ -330,32 +363,10 @@ class _EqPainter extends CustomPainter {
     }
   }
 
-  /// Builds a smooth open Catmull-Rom spline through [pts] as a cubic
-  /// Bézier path: the band dots become the spline's interpolation
-  /// points, so the curve passes exactly through each gain.
-  Path _catmullRom(List<Offset> pts) {
-    final path = Path()..moveTo(pts.first.dx, pts.first.dy);
-    for (var i = 0; i < pts.length - 1; i++) {
-      final p0 = pts[i == 0 ? 0 : i - 1];
-      final p1 = pts[i];
-      final p2 = pts[i + 1];
-      final p3 = pts[i + 2 >= pts.length ? pts.length - 1 : i + 2];
-      final c1 = Offset(
-        p1.dx + (p2.dx - p0.dx) / 6,
-        p1.dy + (p2.dy - p0.dy) / 6,
-      );
-      final c2 = Offset(
-        p2.dx - (p3.dx - p1.dx) / 6,
-        p2.dy - (p3.dy - p1.dy) / 6,
-      );
-      path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, p2.dx, p2.dy);
-    }
-    return path;
-  }
-
   @override
   bool shouldRepaint(_EqPainter old) =>
       old.active != active ||
+      old.rate != rate ||
       old.enabled != enabled ||
       !_mapEq(old.bandsDb, bandsDb) ||
       old.scaler != scaler;

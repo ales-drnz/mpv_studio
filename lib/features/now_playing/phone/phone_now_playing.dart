@@ -24,6 +24,7 @@ import '../../stream/media_server.dart';
 import '../playback_scope.dart';
 import '../track_identity.dart';
 import '../transport_actions.dart';
+import '../widgets/board_meters.dart';
 import '../widgets/cover_art.dart';
 import '../widgets/double_tap_seek.dart';
 import '../widgets/info_sheet.dart';
@@ -33,6 +34,7 @@ import '../../queue/widgets/playlist_banner.dart';
 import '../../../ui/widgets/meta_line.dart';
 
 part 'phone_controls.dart';
+part 'phone_meters.dart';
 part 'phone_seek.dart';
 part 'phone_track_info.dart';
 
@@ -74,6 +76,9 @@ class _PhoneNowPlayingState extends State<PhoneNowPlaying> {
   bool _scrolls = false;
   double _pulled = 0;
 
+  /// The pull under way has closed the page: once each.
+  bool _asked = false;
+
   bool _onScroll(ScrollNotification n, VoidCallback? close) {
     if (n.depth != 0) return false;
     switch (n) {
@@ -81,12 +86,19 @@ class _PhoneNowPlayingState extends State<PhoneNowPlaying> {
         _pulled -= overscroll;
       case ScrollUpdateNotification(:final metrics) when metrics.pixels < 0:
         _pulled = -metrics.pixels;
-      case ScrollEndNotification():
+      // A quick swipe down from the top closes it, as when nothing scrolls.
+      case ScrollEndNotification(:final dragDetails, :final metrics):
+        final swiped = (dragDetails?.primaryVelocity ?? 0) > _swipe;
+        final pulled = _pulled > 0 && metrics.pixels <= 0;
+        final asked = _asked;
         _pulled = 0;
+        _asked = false;
+        if (swiped && pulled && !asked) close?.call();
+        return false;
       default:
     }
-    if (close != null && _pulled > _pull) {
-      _pulled = 0;
+    if (close != null && _pulled > _pull && !_asked) {
+      _asked = true;
       close();
     }
     return false;
@@ -181,6 +193,12 @@ class _PhoneNowPlayingState extends State<PhoneNowPlaying> {
                         )
                       : const SizedBox(width: double.infinity),
                 ),
+                const SizedBox(height: 14),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: PhoneMeters(),
+                ),
+                PhoneChapters(player: scope.player, guard: scope.guard),
                 const SizedBox(height: Tokens.s24),
               ],
             ),
@@ -258,6 +276,11 @@ class _TopBar extends StatelessWidget {
           label: 'Track info',
           icon: Icons.info_outline_rounded,
         ),
+        StudioMenuItem(
+          value: 'undoSeek',
+          label: 'Undo the last seek',
+          icon: Icons.settings_backup_restore_rounded,
+        ),
         StudioMenuItem(value: 'stop', label: 'Stop', icon: Icons.stop_rounded),
       ],
     );
@@ -265,6 +288,8 @@ class _TopBar extends StatelessWidget {
     switch (picked) {
       case 'info':
         await openTrackInfo(context);
+      case 'undoSeek':
+        await guard(player.revertSeek);
       case 'stop':
         await stopKeepingQueue(player, guard);
     }
