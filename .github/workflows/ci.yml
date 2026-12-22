@@ -82,7 +82,7 @@ jobs:
         # and every file that imports it is an info there.
         flutter: ['3.47.x']
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: mpv_studio
       # No libmpv here: analyze and format never run the build hook.
@@ -101,7 +101,7 @@ jobs:
     name: Test
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: mpv_studio
       # flutter test runs the build hook, so libmpv is fetched even though
@@ -118,7 +118,7 @@ jobs:
       # failed golden into a failures folder beside the test file.
       - name: Upload golden failures
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: golden-failures
           path: mpv_studio/test/**/failures/
@@ -137,7 +137,7 @@ jobs:
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: mpv_studio
       - name: Install Linux build dependencies
@@ -152,7 +152,7 @@ jobs:
       - run: test -f build/linux/${{ matrix.arch }}/release/bundle/lib/libmpv_audio_kit.so
       # A tarball keeps the executable bit, which artifacts drop.
       - run: tar -czf mpv_studio-linux-${{ matrix.arch }}.tar.gz -C build/linux/${{ matrix.arch }}/release bundle
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: mpv_studio-linux-${{ matrix.arch }}
           path: mpv_studio/mpv_studio-linux-${{ matrix.arch }}.tar.gz
@@ -162,13 +162,13 @@ jobs:
     name: Build Android
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: mpv_studio
       # Gradle's downloads are cached: Maven Central answers runners that
       # fetch the whole plugin tree on every build with 429 Too Many
       # Requests.
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -212,7 +212,7 @@ jobs:
       - run: |
           unzip -l build/app/outputs/flutter-apk/app-release.apk |
             grep -c 'lib/.*/libmpv_audio_kit.so' | grep -qx 3
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: mpv_studio-android
           path: mpv_studio/build/app/outputs/flutter-apk/app-release.apk
@@ -234,7 +234,7 @@ jobs:
       MPV_AUDIO_KIT_REF: ${{ inputs.mpv_audio_kit_ref || 'main' }}
       LIBMPV_SCRIPTS_RUN: ${{ inputs.libmpv_scripts_run }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: mpv_studio
       - uses: ./mpv_studio/.github/actions/setup
@@ -264,7 +264,7 @@ jobs:
             runner: windows-11-arm
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: mpv_studio
       - uses: ./mpv_studio/.github/actions/setup
@@ -275,7 +275,7 @@ jobs:
       # Flutter builds Windows for the host's architecture.
       - run: flutter build windows --release
       - run: test -f build/windows/${{ matrix.arch }}/runner/Release/mpv_audio_kit.dll
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: mpv_studio-windows-${{ matrix.arch }}
           path: mpv_studio/build/windows/${{ matrix.arch }}/runner/Release/
@@ -287,7 +287,7 @@ jobs:
     needs: analyze
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: mpv_studio
       - uses: ./mpv_studio/.github/actions/setup
@@ -311,7 +311,7 @@ jobs:
           test -d "$app/Contents/Frameworks/libmpv_audio_kit.framework"
           # A tarball keeps the framework symlinks, which artifacts drop.
           tar -czf mpv_studio-macos.tar.gz -C "$(dirname "$app")" "$(basename "$app")"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: mpv_studio-macos
           path: mpv_studio/mpv_studio-macos.tar.gz
@@ -328,7 +328,7 @@ jobs:
     needs: analyze
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: mpv_studio
       - uses: ./mpv_studio/.github/actions/setup
@@ -344,7 +344,7 @@ jobs:
           mkdir Payload
           cp -R "$app" Payload/
           zip -qry mpv_studio-ios-unsigned.ipa Payload
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: mpv_studio-ios
           path: mpv_studio/mpv_studio-ios-unsigned.ipa
@@ -363,7 +363,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: mpv_studio
       - name: Check the tag against pubspec.yaml
@@ -399,7 +399,7 @@ jobs:
 
           The Windows, macOS and iOS builds are not code-signed, so the system may ask before opening them.
           EOF
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: ${{ runner.temp }}/artifacts
       - name: Name the builds with the version

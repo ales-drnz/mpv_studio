@@ -60,7 +60,7 @@ jobs:
     name: Build
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: mpv_studio
       - uses: ./mpv_studio/.github/actions/setup
@@ -73,7 +73,7 @@ jobs:
       # job of ci.yml so that it checks the build published here.
       - uses: ./mpv_studio/.github/actions/web
 
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: mpv_studio/build/web
 
@@ -89,4 +89,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
