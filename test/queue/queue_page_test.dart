@@ -87,9 +87,9 @@ void main() {
       );
       expect(find.text('Kveld'), findsOneWidget);
       expect(findMeta(['Local file', 'FLAC']), findsOneWidget);
-      // The current row: tags, artist and source.
+      // The current row: tags and artist; its icon says the source.
       expect(find.text('Departures'), findsOneWidget);
-      expect(findMeta(['Juniper Avenue', 'Web stream', 'MP3']), findsOneWidget);
+      expect(findMeta(['Juniper Avenue', 'MP3']), findsOneWidget);
       // The failed row: a red dot and a dim label; the reason is the
       // label's tooltip (and the details'), not a second line of red.
       expect(find.text('Failed'), findsOneWidget);

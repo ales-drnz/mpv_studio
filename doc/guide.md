@@ -61,6 +61,7 @@ Effects are a chain of stages that you build while the music plays. Each stage h
 - The common effects have quick editors: an 18-band equalizer, a compressor, bass, treble, sub boost, stereo width, crossfeed, clarity and loudness.
 - The browser has the rest of the FFmpeg catalogue, by category and with a search. It says what each filter does, and takes a filter written by hand too.
 - **Convolution** plays the sound through a recorded room, yours or one of those in the app. **Headphones** places stereo, 5.1 or 7.1 speakers around your head.
+- On desktop the main parameters are knobs: drag up or down, hold Shift for a fine turn, double-click to reset, or type the value.
 - Drag a node of the equalizer over the live spectrum, start from a preset, or compare two versions with A/B.
 - Every change can be undone (Ctrl+Z) and redone (Ctrl+Shift+Z). Save a chain by name, or bypass it to hear the track without effects.
 
@@ -151,12 +152,12 @@ Some settings are read only when the player starts. **Restart player** applies t
 | Window | Layout |
 | :--- | :--- |
 | **Phone** | Tabs for Library, Queue, Effects and More. Now Playing opens full screen from the mini-player |
-| **Tablet, phone in landscape** | A navigation rail |
+| **Tablet, phone in landscape** | A navigation rail, or the sidebar on a wide tablet. The pages have the form of the phone ones |
 | **Desktop** | A sidebar that collapses, the transport and status bars, the side panel, right-click menus and keyboard shortcuts |
 
 Press **?** or **F1** for the list of shortcuts.
 
-The theme is dark, light or the one of the system. The first time you open the app, Now Playing shows how to start. On a phone, the Library does.
+Every function of the desktop is on the phone too. The theme is dark, light or the one of the system, and the app icon follows the system. The first time you open the app, Now Playing shows how to start. On a phone, the Library does.
 
 ---
 

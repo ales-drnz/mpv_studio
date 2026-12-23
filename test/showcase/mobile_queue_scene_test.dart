@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/queue/queue_page.dart';
+import 'package:mpv_studio/ui/glyphs.dart';
+
 import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/shell/sections.dart';
 import 'package:mpv_studio/studio/playback_issues.dart';
@@ -173,7 +175,15 @@ void main() {
 
     // Held by its handle, Sundial moves up past Northbound, then back.
     Offset handle(String title) => Offset(
-      tester.getCenter(find.byIcon(Icons.drag_indicator_rounded).first).dx,
+      tester
+          .getCenter(
+            find
+                .byWidgetPredicate(
+                  (w) => w is GlyphIcon && w.glyph == Glyphs.drag,
+                )
+                .first,
+          )
+          .dx,
       tester.getCenter(row(title)).dy,
     );
     final sundial = handle('Sundial');

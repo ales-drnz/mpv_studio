@@ -38,9 +38,13 @@
 - On tablets, the Library has the search, the views and the grid of covers of the phone one, with more covers on each row.
 - On tablets, the sections are in the same order as on desktop.
 - The first screen says the same things on phones and on desktop, and each server has its own button on both.
+- Updated mpv_audio_kit to 0.9.3 and dart_smb2 to 0.7.4.
 
 **Fixed**
 - The position line of a radio no longer jumps back and forth.
+- The meters of the effects miss no samples of audio above 96 kHz, up to 384 kHz.
+- The effects no longer offer three options that asked for a picture and made the player refuse the whole chain.
+- On phones, a row of the queue shows the whole format after the artist.
 - The hint of the Console prompt no longer overlaps what you type.
 - The queue shows the short name of the format with its sample rate, not a long name cut at the end.
 - On desktop, the names of the streams in the Lab are no longer cut in a small window.

@@ -112,6 +112,16 @@ class _QueueTileState extends State<QueueTile> {
     return parts.join(', ');
   }
 
+  /// The subtitle without the source, which the icon before it says, unless
+  /// the source is all there is.
+  String get _who {
+    final info = widget.info;
+    final source = '$metaSeparator${info.origin.label}';
+    return info.subtitle.endsWith(source)
+        ? info.subtitle.substring(0, info.subtitle.length - source.length)
+        : info.subtitle;
+  }
+
   @override
   Widget build(BuildContext context) {
     final layout = context.layout;
@@ -175,7 +185,7 @@ class _QueueTileState extends State<QueueTile> {
             // details: the row keeps its usual subtitle.
             Flexible(
               child: MetaLine.text(
-                [info.subtitle, ?widget.format].join(metaSeparator),
+                [_who, ?widget.format].join(metaSeparator),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Tokens.caption.copyWith(color: on),

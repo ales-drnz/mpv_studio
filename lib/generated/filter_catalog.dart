@@ -1520,11 +1520,6 @@ final List<FilterDescriptor> kFilterCatalog = [
         get: (e) => (e as AiirEffect).rate,
         set: (e, v) => (e as AiirEffect).copyWith(rate: v),
       ),
-      BoolParam(
-        'response',
-        get: (e) => (e as AiirEffect).response,
-        set: (e, v) => (e as AiirEffect).copyWith(response: v),
-      ),
       StringParam(
         'size',
         required: false,
@@ -1749,11 +1744,6 @@ final List<FilterDescriptor> kFilterCatalog = [
         required: false,
         get: (e) => (e as AnequalizerEffect).colors,
         set: (e, v) => (e as AnequalizerEffect).copyWith(colors: v),
-      ),
-      BoolParam(
-        'curves',
-        get: (e) => (e as AnequalizerEffect).curves,
-        set: (e, v) => (e as AnequalizerEffect).copyWith(curves: v),
       ),
       EnumParam(
         'fscale',
@@ -3407,11 +3397,6 @@ final List<FilterDescriptor> kFilterCatalog = [
         def: -23,
         get: (e) => (e as Ebur128Effect).target,
         set: (e, v) => (e as Ebur128Effect).copyWith(target: v),
-      ),
-      BoolParam(
-        'video',
-        get: (e) => (e as Ebur128Effect).video,
-        set: (e, v) => (e as Ebur128Effect).copyWith(video: v),
       ),
     ],
     presets: [],

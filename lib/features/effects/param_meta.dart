@@ -789,7 +789,7 @@ const Map<String, List<String>> kPhoneMainParams = {
 const Map<String, Set<String>> _inert = {
   'acompressor': {'level_sc'},
   'agate': {'level_sc'},
-  'anequalizer': {'curves', 'size', 'mgain', 'fscale', 'colors'},
+  'anequalizer': {'size', 'mgain', 'fscale', 'colors'},
 };
 
 /// The parameters of [d] split as the inspector shows them: the cells,
