@@ -1,5 +1,5 @@
 name: mpv_studio
-description: "MPV Studio"
+description: "An audio player for your media servers, network shares and local files, built on mpv_audio_kit."
 publish_to: 'none'
 version: 0.5.4
 

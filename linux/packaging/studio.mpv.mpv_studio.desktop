@@ -3,7 +3,7 @@ Type=Application
 Version=1.0
 Name=MPV Studio
 GenericName=Audio Player
-Comment=Showcase player for mpv_audio_kit: streams, media servers and live effects
+Comment=Play music from media servers, network shares and local files
 # Exec is rewritten by install-linux-icon.sh to the built binary's absolute
 # path. Keep the bare binary name here for packaged installs where
 # `mpv_studio` lives on PATH.

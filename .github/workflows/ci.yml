@@ -386,18 +386,17 @@ jobs:
             echo "::error::no section for $VERSION in CHANGELOG.md"
             exit 1
           fi
-          cat >> "$RUNNER_TEMP/notes.md" <<EOF
+          cat >> "$RUNNER_TEMP/notes.md" <<'EOF'
 
-          ### Downloads
-          Built by this release's CI run from $GITHUB_REF_NAME ($(git rev-parse --short HEAD)).
-          - Linux: x64 and arm64, a folder to unpack and run.
-          - Windows: x64 and arm64, a folder to unzip and run.
-          - macOS: one app for Intel and Apple silicon.
-          - Android: one APK for arm64, armv7 and x86_64.
-          - iOS: an unsigned .ipa, to install with AltStore or Sideloadly.
-          - Web: the demo on GitHub Pages.
+          **Downloads**
+          - Android: one `.apk` for `arm64-v8a`, `armeabi-v7a` and `x86_64`.
+          - iOS: an unsigned `.ipa`, to install with AltStore or Sideloadly.
+          - macOS: one app for Apple silicon and Intel.
+          - Windows: a `.zip` for `x64` or `arm64`, to unpack and run.
+          - Linux: a `.tar.gz` for `x64` or `arm64`, to unpack and run.
+          - Web: nothing to download, [open it](https://ales-drnz.github.io/mpv_studio/).
 
-          The Windows, macOS and iOS builds are not code-signed, so the system may ask before opening them.
+          The Windows and macOS builds are not signed, so the system may ask before it opens them the first time.
           EOF
       - uses: actions/download-artifact@v8
         with:

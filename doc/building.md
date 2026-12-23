@@ -4,7 +4,7 @@
 
 - **Flutter** 3.47 or newer (3.47.4 or newer for iOS).
 - The toolchain for your target: Xcode for Apple, the Android SDK and NDK, or the desktop build tools for Linux and Windows.
-- **Linux**: `libsecret-1-dev` to build. At runtime, ALSA, plus PipeWire or PulseAudio when installed. To save the Samba password you need a secret service such as GNOME Keyring or KWallet; without one it is kept for the session only.
+- **Linux**: `libsecret-1-dev` to build. To run, the app needs ALSA, and uses PipeWire or PulseAudio when they are installed. To save the Samba password it needs a secret service such as GNOME Keyring or KWallet. Without one, the password is kept until you close the app.
 
 ## Run
 
@@ -26,6 +26,6 @@ The page must be cross-origin isolated. Where the server cannot send the COOP an
 
 ## Continuous integration
 
-Every push to `main` and every pull request is analysed, formatted and tested, on the oldest supported Flutter and on the current stable. The Linux, Android and web apps are built too, and `tool/web_smoke.sh` checks that the web app starts in Chromium.
+Every push to `main` and every pull request is analysed, checked for format and tested. The Linux, Android and web apps are built too, and `tool/web_smoke.sh` checks that the web app starts in Chromium.
 
 A push to `main` also builds Windows, macOS and iOS, and publishes the web app on GitHub Pages. A version tag puts all the builds in a GitHub release.

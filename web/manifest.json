@@ -5,7 +5,7 @@
     "display": "standalone",
     "background_color": "#24282D",
     "theme_color": "#24282D",
-    "description": "MPV Studio, the demo app of mpv_audio_kit.",
+    "description": "An audio player for your media servers, network shares and local files, built on mpv_audio_kit.",
     "prefer_related_applications": false,
     "icons": [
         {
