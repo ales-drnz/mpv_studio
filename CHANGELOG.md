@@ -1,4 +1,4 @@
-## [0.5.6] - 23-12-2026
+## [0.5.6] - 24-12-2026
 
 **Added**
 - On desktop, the main parameters of the effects are rotary knobs: drag up or down, hold Shift for a fine turn, double-click to reset, or type the value.
