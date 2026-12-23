@@ -1,7 +1,7 @@
 <picture><img src="imgs/figures/banner.svg" width="100%" alt="MPV Studio. Audio player for every screen, built on mpv_audio_kit."></picture>
 
 <p>
-<a href="https://github.com/ales-drnz/mpv_studio/releases/latest"><picture><img src="imgs/figures/badge_release.svg" width="114" alt="release 0.5.4"></picture></a>
+<a href="https://github.com/ales-drnz/mpv_studio/releases/latest"><picture><img src="imgs/figures/badge_release.svg" width="114" alt="release 0.5.5"></picture></a>
 <a href="https://flutter.dev"><picture><img src="imgs/figures/badge_engine.svg" width="104" alt="Flutter 3.47"></picture></a>
 <a href="LICENSE"><picture><img src="imgs/figures/badge_license.svg" width="120" alt="BSD-3-Clause"></picture></a>
 <a href="https://github.com/ales-drnz/mpv_studio"><picture><img src="imgs/figures/badge_stars.svg" width="64" alt="Star"></picture></a>

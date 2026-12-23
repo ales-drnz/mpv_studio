@@ -34,7 +34,8 @@ void main() {
     const warmUp = Duration(milliseconds: 1500);
     final start = onGrid(const Duration(minutes: 1, seconds: 52), step);
     final grid = showcaseUpdateInterval() ?? step;
-    final player = ShowcasePlayer.playing(at: start - warmUp, cover: cover);
+    final player = ShowcasePlayer.playing(at: start - warmUp, cover: cover)
+      ..pcmBlocks = true;
     addTearDown(player.close);
     await pumpShowcaseApp(
       tester,

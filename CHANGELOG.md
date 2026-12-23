@@ -24,6 +24,7 @@
 - Updated mpv_audio_kit to 0.9.2, dart_smb2 to 0.7.2, dart_jellyfin to 0.5.1 and dart_plex to 0.4.2.
 
 **Fixed**
+- The waveform no longer fails to draw where the track is almost silent.
 - The waveform of a radio shows and keeps growing when Now Playing opens after the radio started.
 - A radio shows LIVE on every player bar and on the waveform, not the length of its cache.
 - The zoom of a radio's waveform stays where it was set.

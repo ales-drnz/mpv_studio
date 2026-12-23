@@ -39,6 +39,27 @@ WaveformData wave(
 }
 
 void main() {
+  // A quiet passage is one pixel tall, and rounding made its limits cross.
+  test('a passage thinner than a pixel draws at any height', () {
+    for (final level in [0.0, 1e-4, 0.0021, 0.0043]) {
+      final w = wave(400, 10, (_) => (-level, level * 0.7, level / 3));
+      for (var h = 40.0; h < 200; h += 0.37) {
+        for (final dpr in [1.0, 1.25, 1.5, 3.0]) {
+          final env = buildWaveEnvelope(
+            w,
+            viewStart: 0,
+            visibleSecs: 10,
+            width: 60,
+            top: 7.3,
+            height: h,
+            dpr: dpr,
+          );
+          expect(env.body!.getBounds().isFinite, isTrue);
+        }
+      }
+    }
+  });
+
   group('waveColumns', () {
     test('a column keeps its own min and max: no mirror, no abs', () {
       // 100 bins over 10 s, 100 px: one bin a column. Bins 40 to 59 swing

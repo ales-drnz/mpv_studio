@@ -204,6 +204,8 @@ class ShowcaseSong {
     double gain = 1,
     double brightness = 1,
   }) {
+    // A master with some headroom: it never lights the clip lamps.
+    final level = gain * 0.63;
     final out = Float32List(n * 2);
     const notes = [55.0, 65.41, 73.42, 49.0];
     var lastNoise = 0.0;
@@ -241,8 +243,10 @@ class ShowcaseSong {
           0.07 *
           e;
       final mid = kick + bass + snare;
-      out[i * 2] = ((mid + pad(1.0) + hats) * gain).clamp(-1.0, 1.0).toDouble();
-      out[i * 2 + 1] = ((mid + pad(1.004) - hats * 0.6) * gain)
+      out[i * 2] = ((mid + pad(1.0) + hats) * level)
+          .clamp(-1.0, 1.0)
+          .toDouble();
+      out[i * 2 + 1] = ((mid + pad(1.004) - hats * 0.6) * level)
           .clamp(-1.0, 1.0)
           .toDouble();
     }

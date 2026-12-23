@@ -83,7 +83,11 @@ mixin StereoLevels<T extends StatefulWidget>
       _sub = player?.stream.pcm.listen(_onFrame);
       _starts?.cancel();
       _newTrack = _started = false;
-      _tracks = player?.stream.path.distinct().listen((_) {
+      // The stream first tells the path of now, whose start is past.
+      var path = player?.state.file.path;
+      _tracks = player?.stream.path.listen((next) {
+        if (next == path) return;
+        path = next;
         _newTrack = true;
         _started = false;
         _heardAt = null;

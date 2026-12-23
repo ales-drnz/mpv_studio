@@ -215,7 +215,8 @@ WaveEnvelope buildWaveEnvelope(
       final rr = r.isNaN ? 0.0 : r.clamp(0.0, 1.0) * half;
       var t = (mid - rr).clamp(yHi, yLo), b = (mid + rr).clamp(yHi, yLo);
       if (b - t < px) {
-        t = (mid - px / 2).clamp(yHi, yLo - px);
+        // In a span of one pixel, rounding can put yLo - px above yHi.
+        t = (mid - px / 2).clamp(yHi, math.max(yHi, yLo - px));
         b = t + px;
       }
       bt.add(t);

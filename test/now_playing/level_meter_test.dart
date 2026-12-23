@@ -95,6 +95,22 @@ void main() {
     expect(find.text('−∞'), findsNWidgets(6));
   });
 
+  // The page opens over a track that plays: the engine tells its path
+  // again, and its start is past.
+  testWidgets('the highest levels hold in a track already playing', (
+    tester,
+  ) async {
+    await pumpMeter(tester);
+    player.emit((s) => s.copyWith());
+    await tester.pump();
+    await play(tester, 0, 10, 0.5, 0.5);
+    await play(tester, 10, 40, 0.1, 0.1);
+    expect(find.text('−6.0'), findsNWidgets(2));
+    // The step of this signal goes above its samples.
+    expect(find.text('−5.6'), findsNWidgets(2));
+    expect(find.text('−20.0'), findsNWidgets(2));
+  });
+
   testWidgets('the end of the track before is not counted for the next', (
     tester,
   ) async {
