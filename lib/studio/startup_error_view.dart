@@ -1,3 +1,4 @@
+import '../ui/studio_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../ui/layout/layout.dart';
@@ -38,7 +39,7 @@ class StartupErrorView extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
+                  StudioIcon(
                     unsupported
                         ? Icons.web_asset_off_rounded
                         : Icons.error_outline_rounded,
@@ -72,7 +73,7 @@ class StartupErrorView extends StatelessWidget {
                     const SizedBox(height: Tokens.s24),
                     FilledButton.icon(
                       onPressed: retry,
-                      icon: const Icon(Icons.refresh_rounded),
+                      icon: const StudioIcon(Icons.refresh_rounded),
                       label: const Text('Try again'),
                     ),
                   ],

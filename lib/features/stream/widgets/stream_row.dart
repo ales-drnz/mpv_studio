@@ -1,3 +1,4 @@
+import '../../../ui/studio_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../../../ui/layout/layout.dart';
@@ -183,7 +184,7 @@ class _Lead extends StatelessWidget {
           color: current ? Tokens.onAccentContainer : Tokens.surface3,
           shape: const CircleBorder(),
         ),
-        child: Icon(
+        child: StudioIcon(
           glyph,
           size: 20,
           color: current ? Tokens.accentContainer : Tokens.fgDim,

@@ -68,54 +68,64 @@ class MorphingPlay extends StatelessWidget {
   final CallGuard guard;
 
   @override
-  Widget build(BuildContext context) => Live<bool>(
-    stream: player.stream.playWhenReady,
-    initial: player.state.playback.playWhenReady,
-    builder: (context, playing) {
-      final label = playing ? 'Pause' : 'Play';
-      return Semantics(
-        button: true,
-        label: label,
-        excludeSemantics: true,
-        onTap: () => togglePlay(player, guard),
-        child: Tooltip(
-          message: label,
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(end: playing ? 1 : 0),
-            duration: Tokens.motion(context, Tokens.motionLong),
-            curve: Curves.easeOutBack,
-            builder: (context, t, _) {
-              final width = 80 + 32 * t;
-              final shape = RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(40 - 12 * t),
-              );
-              return FocusRing(
-                shape: shape,
-                child: Material(
-                  color: Tokens.accent,
+  Widget build(BuildContext context) => PlaybackBusy(
+    player: player,
+    builder: (context, wait) => Live<bool>(
+      stream: player.stream.playWhenReady,
+      initial: player.state.playback.playWhenReady,
+      builder: (context, playing) {
+        final label = playing ? 'Pause' : 'Play';
+        return Semantics(
+          button: true,
+          label: label,
+          value: wait?.label,
+          excludeSemantics: true,
+          onTap: () => togglePlay(player, guard),
+          child: Tooltip(
+            message: wait == null ? label : '$label (${wait.label})',
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: playing ? 1 : 0),
+              duration: Tokens.motion(context, Tokens.motionLong),
+              curve: Curves.easeOutBack,
+              builder: (context, t, _) {
+                final width = 80 + 32 * t;
+                final shape = RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(40 - 12 * t),
+                );
+                return FocusRing(
                   shape: shape,
-                  child: InkWell(
-                    customBorder: shape,
-                    onTap: () => togglePlay(player, guard),
-                    child: SizedBox(
-                      width: width,
-                      height: 80,
-                      child: Center(
-                        child: GlyphIcon(
-                          playing ? Glyphs.pause : Glyphs.play,
-                          size: 20,
-                          color: Tokens.onAccent,
+                  child: Material(
+                    color: Tokens.accent,
+                    shape: shape,
+                    child: InkWell(
+                      customBorder: shape,
+                      onTap: () => togglePlay(player, guard),
+                      child: SizedBox(
+                        width: width,
+                        height: 80,
+                        child: Center(
+                          child: wait != null && wait.spins
+                              ? const StudioSpinner(
+                                  key: ValueKey('play-busy'),
+                                  size: 24,
+                                  onAccent: true,
+                                )
+                              : GlyphIcon(
+                                  playing ? Glyphs.pause : Glyphs.play,
+                                  size: 20,
+                                  color: Tokens.onAccent,
+                                ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
-        ),
-      );
-    },
+        );
+      },
+    ),
   );
 }
 

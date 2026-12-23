@@ -3,4 +3,8 @@
     <!-- Graphite #24282D, the logo disc and the dark stage
          (Palette.dark.bg). -->
     <color name="launch_background">#FF24282D</color>
+    <!-- The app icon in dark mode. -->
+    <color name="icon_ground">#24282D</color>
+    <color name="icon_ring">#BFBFBF</color>
+    <color name="icon_play">#FFFFFF</color>
 </resources>

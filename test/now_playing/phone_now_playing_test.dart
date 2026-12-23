@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
 import 'package:mpv_studio/features/now_playing/phone/phone_now_playing.dart';
+import 'package:mpv_studio/features/now_playing/widgets/volume_control.dart';
+import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_meter.dart';
 import 'package:mpv_studio/shell/mobile_shell.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/tokens.dart';
@@ -44,9 +46,30 @@ void main() {
     expect(find.text('−3:34'), findsOneWidget);
   });
 
-  testWidgets('a wide window keeps the other layouts', (tester) async {
+  testWidgets('a tablet has the same page, one column or two', (tester) async {
+    Rect wave() =>
+        tester.getRect(find.byType(WaveformMeter, skipOffstage: false).first);
+    Rect play() => tester.getRect(find.byType(MorphingPlay));
+
     await pumpPhone(tester, playingTrack(), size: const Size(800, 1280));
-    expect(find.byType(PhoneNowPlaying), findsNothing);
+    expect(find.byType(PhoneNowPlaying), findsOneWidget);
+    expect(wave().top, greaterThan(play().bottom));
+    expectNoOverflow(tester);
+
+    // On its side: the player left, the graphs right.
+    await pumpPhone(tester, playingTrack(), size: const Size(1180, 820));
+    expect(find.byType(PhoneNowPlaying), findsOneWidget);
+    expect(wave().left, greaterThan(play().right));
+    expect(wave().top, lessThan(play().top));
+    expectNoOverflow(tester);
+
+    // A phone on its side: the cover beside the title.
+    await pumpPhone(tester, playingTrack(), size: const Size(780, 360));
+    final cover = tester.getRect(find.bySemanticsLabel('No cover art'));
+    final title = tester.getRect(find.text('Paper Lanterns').first);
+    expect(title.left, greaterThan(cover.right));
+    expect(wave().left, greaterThan(play().right));
+    expectNoOverflow(tester);
   });
 
   testWidgets('the arrow and a swipe down close it', (tester) async {
@@ -259,5 +282,65 @@ void main() {
     await pumpPhone(tester, player);
     final ab = tester.widget<Text>(find.text('A-B'));
     expect(ab.style?.color, Tokens.onTonal);
+  });
+
+  group('the waveform card', () {
+    Future<Finder> wave(WidgetTester tester, PlaybackFake player) async {
+      await pumpPhone(tester, player);
+      final w = find.byType(WaveformMeter);
+      await tester.ensureVisible(w);
+      await tester.pumpAndSettle();
+      return w;
+    }
+
+    testWidgets('two fingers zoom it and do not seek', (tester) async {
+      final player = playingTrack();
+      final w = await wave(tester, player);
+      expect(find.text('×1.0'), findsOneWidget);
+      final c = tester.getCenter(w);
+      final a = await tester.startGesture(c - const Offset(30, 0));
+      final b = await tester.startGesture(c + const Offset(30, 0));
+      for (var i = 0; i < 6; i++) {
+        await a.moveBy(const Offset(-10, 0));
+        await b.moveBy(const Offset(10, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await a.up();
+      await b.up();
+      await tester.pumpAndSettle();
+      final factor = double.parse(
+        (tester.widget<Text>(find.textContaining(RegExp('^×'))).data!)
+            .substring(1),
+      );
+      expect(factor, closeTo(3, 0.2), reason: 'from 60 apart to 180');
+      expect(player.calls.where((c) => c.startsWith('seek')), isEmpty);
+    });
+
+    testWidgets('one finger seeks', (tester) async {
+      final player = playingTrack();
+      final w = await wave(tester, player);
+      await tester.tapAt(tester.getCenter(w));
+      // A second tap would make it a jump of ten seconds.
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(player.calls.where((c) => c.startsWith('seek')), isNotEmpty);
+    });
+
+    testWidgets('the loop is under it, with controls for a finger', (
+      tester,
+    ) async {
+      final player = playingTrack();
+      await player.setAbLoopA(const Duration(seconds: 20));
+      await player.setAbLoopB(const Duration(seconds: 50));
+      await wave(tester, player);
+      final clear = find.bySemanticsLabel('Clear the loop');
+      expect(clear, findsOneWidget);
+      expect(tester.getSize(clear).height, greaterThanOrEqualTo(40));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the volume is on the page', (tester) async {
+      await pumpPhone(tester, playingTrack());
+      expect(find.byType(VolumeControl), findsOneWidget);
+    });
   });
 }

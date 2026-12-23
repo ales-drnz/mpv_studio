@@ -1,3 +1,4 @@
+import '../../../ui/studio_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../../../ui/layout/layout.dart';
@@ -145,7 +146,7 @@ class StreamButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (icon != null) ...[
-                  Icon(icon, size: 20),
+                  StudioIcon(icon, size: 20),
                   const SizedBox(width: Tokens.s8),
                 ],
                 Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),

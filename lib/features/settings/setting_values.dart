@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
-import 'sections/advanced_sections.dart' show EngineOptionsSection;
 import 'sections/connection_section.dart' show ConnectionSection;
 import '../../audio/resampler.dart';
 import '../../audio/spectrum.dart';
@@ -881,9 +880,9 @@ final Map<String, SettingValue> kSettingValues = {
     },
     format: (v) {
       final options = v! as List<(String, String)>;
-      return options.isEmpty ? 'none' : EngineOptionsSection.format(options);
+      return options.isEmpty
+          ? 'none'
+          : [for (final (name, value) in options) '$name=$value'].join('\n');
     },
   ),
 };
-
-SettingValue? settingValueOf(String id) => kSettingValues[id];

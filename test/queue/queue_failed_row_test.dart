@@ -17,7 +17,13 @@ void main() {
 
     testWidgets('$theme failed label reads on its row', (tester) async {
       final (player, details) = await threeEntries(() => tester.pump());
-      await pumpQueue(tester, player, details, palette: palette);
+      await pumpQueue(
+        tester,
+        player,
+        details,
+        palette: palette,
+        size: const Size(800, 900),
+      );
       final label = tester.widget<Text>(find.text('Failed'));
       expect(
         contrast(label.style!.color!, palette.surface),
@@ -31,7 +37,13 @@ void main() {
 
     testWidgets('$theme every row has one width', (tester) async {
       final (player, details) = await threeEntries(() => tester.pump());
-      await pumpQueue(tester, player, details, palette: palette);
+      await pumpQueue(
+        tester,
+        player,
+        details,
+        palette: palette,
+        size: const Size(800, 900),
+      );
       final rows = find.byWidgetPredicate(
         (w) =>
             w is Ink &&

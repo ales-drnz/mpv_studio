@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../glyphs.dart';
+import '../../layout/layout.dart';
 import '../../tokens.dart';
 import '../button_group.dart';
 import '../focus_ring.dart';
@@ -86,6 +87,9 @@ class SettingsBoardRows extends InheritedWidget {
 
   static SettingsBoardRows? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<SettingsBoardRows>();
+
+  /// For what shows only inside Settings.
+  static SettingsBoardRows of(BuildContext context) => maybeOf(context)!;
 
   @override
   bool updateShouldNotify(SettingsBoardRows old) =>
@@ -381,7 +385,7 @@ class _BoardSettingRowState extends State<BoardSettingRow> {
           ),
         if (lineOn)
           Positioned(
-            left: 28,
+            left: 36,
             right: 16,
             top: 0,
             height: 1,
@@ -652,11 +656,6 @@ class _BoardNumberState extends State<BoardNumber> {
                   width: 2,
                   strokeAlign: BorderSide.strokeAlignInside,
                 )
-              : _hover
-              ? BorderSide(
-                  color: Tokens.line2,
-                  strokeAlign: BorderSide.strokeAlignInside,
-                )
               : BorderSide.none,
         ),
       ),
@@ -898,6 +897,39 @@ class _MiniTrackPainter extends CustomPainter {
       old.at != at || old.palette != palette || old.enabled != enabled;
 }
 
+/// [text] with its middle left out when it is wider than [width].
+String middleCut(String text, TextStyle style, double width, TextScaler scale) {
+  final line = TextPainter(
+    textDirection: TextDirection.ltr,
+    textScaler: scale,
+    maxLines: 1,
+  );
+  bool fits(String s) {
+    line
+      ..text = TextSpan(text: s, style: style)
+      ..layout();
+    return line.width <= width;
+  }
+
+  String cut(int kept) {
+    final head = (kept / 2).ceil();
+    final chars = text.characters;
+    return '${chars.take(head)}…${chars.takeLast(kept - head)}';
+  }
+
+  try {
+    if (width <= 0 || fits(text)) return text;
+    var low = 0, high = text.characters.length - 1;
+    while (low < high) {
+      final mid = (low + high + 1) ~/ 2;
+      fits(cut(mid)) ? low = mid : high = mid - 1;
+    }
+    return cut(low);
+  } finally {
+    line.dispose();
+  }
+}
+
 /// A text value committed as a whole: the field turns dirty with ✕ and ✓
 /// while it differs; Enter or leaving it applies, Esc reverts.
 class BoardTextField extends StatefulWidget {
@@ -965,6 +997,40 @@ class _BoardTextFieldState extends State<BoardTextField> {
 
   void _revert() => _text.text = widget.value;
 
+  /// The field at rest shows a value too long for it by its two ends (a
+  /// path's file, a server's port), whole in a tooltip.
+  Widget _resting(TextStyle style, Widget Function(TextStyle) field) =>
+      LayoutBuilder(
+        builder: (context, box) {
+          final text = _text.text;
+          final scaler = MediaQuery.textScalerOf(context);
+          final cut = _focus.hasFocus || text.isEmpty
+              ? text
+              : middleCut(text, style, box.maxWidth - 2, scaler);
+          if (cut == text) return field(style);
+          return Tooltip(
+            message: text,
+            child: Stack(
+              children: [
+                field(style.copyWith(color: Colors.transparent)),
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ExcludeSemantics(
+                      child: Text(
+                        cut,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: style,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+
   @override
   Widget build(BuildContext context) {
     final dirty = _dirty;
@@ -1029,24 +1095,27 @@ class _BoardTextFieldState extends State<BoardTextField> {
                   _focus.unfocus();
                 },
               },
-              child: TextField(
-                controller: _text,
-                focusNode: _focus,
-                enabled: widget.enabled,
-                style: style,
-                cursorColor: Tokens.accent,
-                autocorrect: !widget.monospace,
-                enableSuggestions: !widget.monospace,
-                onSubmitted: (_) => _apply(),
-                decoration: InputDecoration(
-                  isCollapsed: true,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  disabledBorder: InputBorder.none,
-                  contentPadding: EdgeInsets.zero,
-                  hintText: widget.hint,
-                  hintStyle: style.copyWith(color: Tokens.fgFaint),
+              child: _resting(
+                style,
+                (style) => TextField(
+                  controller: _text,
+                  focusNode: _focus,
+                  enabled: widget.enabled,
+                  style: style,
+                  cursorColor: Tokens.accent,
+                  autocorrect: !widget.monospace,
+                  enableSuggestions: !widget.monospace,
+                  onSubmitted: (_) => _apply(),
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    contentPadding: EdgeInsets.zero,
+                    hintText: widget.hint,
+                    hintStyle: style.copyWith(color: Tokens.fgFaint),
+                  ),
                 ),
               ),
             ),
@@ -1106,7 +1175,10 @@ class BoardTextButton extends StatelessWidget {
     this.glyph,
     this.trailingGlyph,
     this.tonal = false,
+    this.height = 32,
   });
+
+  final double height;
 
   final String label;
   final Glyph? glyph, trailingGlyph;
@@ -1141,7 +1213,7 @@ class BoardTextButton extends StatelessWidget {
             onTap: onTap,
             customBorder: Tokens.pill,
             child: Container(
-              height: 32,
+              height: height,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -1223,13 +1295,6 @@ class _BoardDropdownState<T> extends State<BoardDropdown<T>> {
         .firstOrNull;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(Tokens.rSm),
-      side: open
-          ? BorderSide(
-              color: Tokens.accent,
-              width: 2,
-              strokeAlign: BorderSide.strokeAlignInside,
-            )
-          : BorderSide.none,
     );
     final field = Semantics(
       container: true,
@@ -1241,7 +1306,7 @@ class _BoardDropdownState<T> extends State<BoardDropdown<T>> {
       child: FocusRing(
         shape: shape,
         child: Material(
-          color: open ? Tokens.surface2 : Tokens.surface3,
+          color: open ? Tokens.selected : Tokens.surface3,
           shape: shape,
           child: InkWell(
             onTap: widget.enabled ? _toggle : null,
@@ -1323,10 +1388,9 @@ class _BoardDropdownState<T> extends State<BoardDropdown<T>> {
                   width: 320,
                   padding: const EdgeInsets.all(6),
                   decoration: ShapeDecoration(
-                    color: Tokens.surface2,
+                    color: Tokens.popover,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(Tokens.rMd),
-                      side: BorderSide(color: Tokens.line2),
                     ),
                   ),
                   child: Column(
@@ -1447,7 +1511,7 @@ class _BoardDropdownState<T> extends State<BoardDropdown<T>> {
 ///
 /// The Console's level row is the same control with more on it: a [lead]
 /// mark before each label, a [count] after it, the options [excluded]
-/// drawn as an outline only, and an Alt-click ([onAlt]) beside the click.
+/// on a fainter fill, and an Alt-click ([onAlt]) beside the click.
 class BoardSegments<T> extends StatelessWidget {
   const BoardSegments({
     super.key,
@@ -1461,6 +1525,7 @@ class BoardSegments<T> extends StatelessWidget {
     this.excluded,
     this.onAlt,
     this.compact = false,
+    this.height = 32,
   });
 
   final String label;
@@ -1475,18 +1540,22 @@ class BoardSegments<T> extends StatelessWidget {
   /// A figure after the label, or none.
   final String? Function(T value)? count;
 
-  /// The options left out: no fill, an outline, the text faint.
+  /// The options left out: a fainter fill and text.
   final bool Function(T value)? excluded;
 
-  /// An Alt-click on an option.
+  /// An Alt-click on an option, or a long press under touch.
   final ValueChanged<T>? onAlt;
 
   /// With a [lead], the names left to it, a tooltip and the screen
   /// reader: a narrow page's row.
   final bool compact;
 
+  /// The segments' height.
+  final double height;
+
   @override
   Widget build(BuildContext context) {
+    final touch = context.layout.isTouch;
     final n = options.length;
     final rich = lead != null || count != null;
     return Semantics(
@@ -1505,21 +1574,13 @@ class BoardSegments<T> extends StatelessWidget {
                 builder: (context) {
                   final on = v == selected;
                   final out = !on && (excluded?.call(v) ?? false);
-                  final base = on
+                  final shape = on
                       ? Tokens.pill
                       : connectedSegmentShape(
                           first: i == 0,
                           last: i == n - 1,
-                          outer: 16,
+                          outer: height / 2,
                         );
-                  final shape = out
-                      ? (base as OutlinedBorder).copyWith(
-                          side: BorderSide(
-                            color: Tokens.line2,
-                            strokeAlign: BorderSide.strokeAlignInside,
-                          ),
-                        )
-                      : base;
                   void tap() {
                     if (onAlt != null &&
                         HardwareKeyboard.instance.isAltPressed) {
@@ -1541,14 +1602,17 @@ class BoardSegments<T> extends StatelessWidget {
                       color: on
                           ? Tokens.accent
                           : out
-                          ? Colors.transparent
+                          ? Tokens.inset
                           : Tokens.tonal,
                       shape: shape,
                       child: InkWell(
                         onTap: enabled ? tap : null,
+                        onLongPress: enabled && touch && onAlt != null
+                            ? () => onAlt!(v)
+                            : null,
                         customBorder: shape,
                         child: Container(
-                          height: 32,
+                          height: height,
                           padding: rich
                               ? EdgeInsets.only(
                                   left: i == 0 ? 12 : 9,

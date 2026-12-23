@@ -129,6 +129,25 @@ extension _Board on _ConsoleViewState {
     });
   }
 
+  void _toggleCase() => _update(() {
+    _find = _find.copyWith(caseSensitive: !_find.caseSensitive);
+    _hit = 0;
+    _hitOn = null;
+  });
+
+  void _toggleRegex() => _update(() {
+    _find = _find.copyWith(regex: !_find.regex);
+    _hit = 0;
+    _hitOn = null;
+  });
+
+  String get _emptyTitle =>
+      _lines.isEmpty ? 'No log output yet' : 'No line shows';
+
+  String get _emptyMessage => _lines.isEmpty
+      ? 'Type help to start.'
+      : 'The level, the modules or the search leave every line out.';
+
   /// Moves to the next hit ([delta] 1) or the previous one (-1), and
   /// brings its line into view.
   void _step(int delta) {
@@ -146,7 +165,11 @@ extension _Board on _ConsoleViewState {
   }
 
   void _reveal(int line) {
-    if (!_scroll.hasClients || _wrap) return;
+    if (!_boardShown || _wrap) {
+      _revealTall(line);
+      return;
+    }
+    if (!_scroll.hasClients) return;
     final p = _scroll.position;
     final top = 4 + line * kLogRowHeight;
     if (top >= p.pixels &&
@@ -159,6 +182,48 @@ extension _Board on _ConsoleViewState {
         p.maxScrollExtent,
       ),
     );
+  }
+
+  /// Brings [line] into view among rows of any height: where a row is
+  /// off the screen is known once it is laid out, so this nears it by the
+  /// rows it sees, a frame at a time, up to [tries].
+  void _revealTall(int line, {int tries = 12}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final p = _scroll.position;
+      final list = _rowsOf(p.context.storageContext.findRenderObject());
+      final first = list?.firstChild, last = list?.lastChild;
+      if (list == null || first == null || last == null) return;
+      final from = list.indexOf(first), to = list.indexOf(last);
+      void jump(double to) => _scroll.jumpTo(to.clamp(0, p.maxScrollExtent));
+      if (line >= from && line <= to) {
+        var row = first;
+        while (list.indexOf(row) < line) {
+          row = list.childAfter(row)!;
+        }
+        final top = (list.childScrollOffset(row) ?? 0) + 4;
+        final h = row.size.height;
+        if (top < p.pixels || top + h > p.pixels + p.viewportDimension) {
+          jump(top - (p.viewportDimension - h) / 2);
+        }
+        return;
+      }
+      if (tries == 0) return;
+      final span =
+          (list.childScrollOffset(last) ?? 0) -
+          (list.childScrollOffset(first) ?? 0) +
+          last.size.height;
+      jump(p.pixels + (line - (from + to) / 2) * span / (to - from + 1));
+      _revealTall(line, tries: tries - 1);
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  static RenderSliverMultiBoxAdaptor? _rowsOf(RenderObject? at) {
+    if (at is RenderSliverMultiBoxAdaptor) return at;
+    RenderSliverMultiBoxAdaptor? found;
+    at?.visitChildren((c) => found ??= _rowsOf(c));
+    return found;
   }
 
   void _tapRow(List<ConsoleLine> lines, int i) {
@@ -214,11 +279,13 @@ extension _Board on _ConsoleViewState {
           label: 'Copy visible lines',
           icon: Icons.copy_rounded,
         ),
-        const StudioMenuItem(
-          value: 'save',
-          label: 'Save as file…',
-          icon: Icons.save_alt_rounded,
-        ),
+        // A phone has no save dialog: there the log is copied.
+        if (savesToFile)
+          const StudioMenuItem(
+            value: 'save',
+            label: 'Save as file…',
+            icon: Icons.save_alt_rounded,
+          ),
         StudioMenuItem(
           value: 'clear',
           label: 'Clear the log',
@@ -234,7 +301,9 @@ extension _Board on _ConsoleViewState {
         StudioMenuItem(
           value: 'wrap',
           label: 'Wrap long lines',
-          icon: _wrap ? Icons.check_rounded : Icons.wrap_text_rounded,
+          icon: (_boardShown ? _wrap : _stackWrap)
+              ? Icons.check_rounded
+              : Icons.wrap_text_rounded,
         ),
         for (final l in const [LogLevel.off, LogLevel.fatal, LogLevel.trace])
           StudioMenuItem(
@@ -257,7 +326,7 @@ extension _Board on _ConsoleViewState {
       case 'matching':
         _update(() => _onlyMatching = !_onlyMatching);
       case 'wrap':
-        _update(() => _wrap = !_wrap);
+        _update(() => _boardShown ? _wrap = !_wrap : _stackWrap = !_stackWrap);
       default:
         final value = picked.substring('level:'.length);
         _pickLevel(LogLevel.values.firstWhere((l) => l.mpvValue == value));
@@ -270,28 +339,22 @@ extension _Board on _ConsoleViewState {
       _say('Nothing to save');
       return;
     }
-    const name = 'mpv-studio-log.txt';
-    final at = await getSaveLocation(
-      suggestedName: name,
-      acceptedTypeGroups: const [
-        XTypeGroup(label: 'Text', extensions: ['txt', 'log']),
-      ],
-    );
-    if (at == null) return;
+    final SaveOutcome done;
     try {
-      await XFile.fromData(
-        Uint8List.fromList(
-          utf8.encode('${lines.map((l) => l.plain).join('\n')}\n'),
-        ),
+      done = await saveText(
+        name: 'mpv-studio-log.txt',
+        contents: '${lines.map((l) => l.plain).join('\n')}\n',
+        type: const XTypeGroup(label: 'Text', extensions: ['txt', 'log']),
         mimeType: 'text/plain',
-        name: name,
-      ).saveTo(at.path);
+      );
     } catch (e) {
       // A folder it may not write in, a full disk: said, not thrown.
       if (mounted) _say('Could not save the log: $e');
       return;
     }
-    if (mounted) _say('Log saved, ${lines.length} lines');
+    if (mounted && done == SaveOutcome.saved) {
+      _say('Log saved, ${lines.length} lines');
+    }
   }
 
   // ---- history -------------------------------------------------------
@@ -745,16 +808,8 @@ extension _Board on _ConsoleViewState {
       total: model.matches.length,
       onPrevious: () => _step(-1),
       onNext: () => _step(1),
-      onCase: () => _update(() {
-        _find = _find.copyWith(caseSensitive: !_find.caseSensitive);
-        _hit = 0;
-        _hitOn = null;
-      }),
-      onRegex: () => _update(() {
-        _find = _find.copyWith(regex: !_find.regex);
-        _hit = 0;
-        _hitOn = null;
-      }),
+      onCase: _toggleCase,
+      onRegex: _toggleRegex,
     );
     final bar = Container(
       height: 56,
@@ -870,13 +925,8 @@ extension _Board on _ConsoleViewState {
                         onTapRow: (i) => _tapRow(lines, i),
                         onTapModule: (m) => _update(() => _modules = {m}),
                         wrap: _wrap,
-                        emptyTitle: _lines.isEmpty
-                            ? 'No log output yet'
-                            : 'No line shows',
-                        emptyMessage: _lines.isEmpty
-                            ? 'Type help to start.'
-                            : 'The level, the modules or the search leave '
-                                  'every line out.',
+                        emptyTitle: _emptyTitle,
+                        emptyMessage: _emptyMessage,
                       ),
                     ),
                   ),
@@ -906,26 +956,11 @@ extension _Board on _ConsoleViewState {
           groupId: _inputGroup,
           onTapOutside: (_) => _dismiss(),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 10, 16, 14),
+            padding: const EdgeInsets.fromLTRB(24, 10, 20, 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                BoardCommandField(
-                  key: const ValueKey('console-input'),
-                  textKey: _fieldKey,
-                  controller: _input,
-                  focus: _inputFocus,
-                  ghost: _ghost(),
-                  onTap: () {
-                    _typed = false;
-                    _recompute();
-                  },
-                  onChanged: (_) {
-                    _typed = true;
-                    _recompute();
-                  },
-                  onRun: _run,
-                ),
+                _commandField(),
                 SignatureLine(command: active, arg: _argIndex()),
               ],
             ),
@@ -934,6 +969,23 @@ extension _Board on _ConsoleViewState {
       ],
     );
   }
+
+  Widget _commandField() => BoardCommandField(
+    key: const ValueKey('console-input'),
+    textKey: _fieldKey,
+    controller: _input,
+    focus: _inputFocus,
+    ghost: _ghost(),
+    onTap: () {
+      _typed = false;
+      _recompute();
+    },
+    onChanged: (_) {
+      _typed = true;
+      _recompute();
+    },
+    onRun: _run,
+  );
 
   /// The rest of the suggestion picked, after what is typed.
   String _ghost() {
@@ -988,7 +1040,7 @@ extension _Board on _ConsoleViewState {
 
     final start = _result.tokenStart.clamp(0, _input.text.length);
     final x =
-        20 +
+        24 +
         kPromptInset +
         measure('›', FontWeight.w600) +
         8 +
@@ -1001,53 +1053,56 @@ extension _Board on _ConsoleViewState {
     onTab: (t) => _update(() => _tab = t),
     history: _runs.length,
     watches: _watches.length,
-    child: switch (_tab) {
-      ConsoleSideTab.reference => ReferencePane(
-        info: _reference,
-        onCopy: (text) async {
-          await Clipboard.setData(ClipboardData(text: text));
-          if (mounted) _say('Copied: $text');
-        },
-        onLink: () {
-          final p = _referenceFor;
-          final id = p == null || !p.startsWith('p:')
-              ? null
-              : kPropertyDocs[p.substring(2)]?.setting;
-          if (id != null) widget.onSetting?.call(id);
-        },
-        helpOpen: _help,
-        onHelp: () => _update(() => _help = !_help),
-      ),
-      ConsoleSideTab.history => HistoryPane(
-        items: _runs,
-        pinned: _pinned,
-        filter: _historyFilter,
-        onPick: _putLine,
-        onRun: _run,
-        onPin: _pin,
-      ),
-      ConsoleSideTab.watches => WatchesPane(
-        items: [
-          for (final name in _watches)
-            WatchItem(
-              name: name,
-              value: _watched[name]?.value ?? '…',
-              fraction: _watched[name]?.fraction,
-              changed: () {
-                final at = _watched[name]?.at;
-                if (at == null || at.year == 0) return false;
-                return _clock().difference(at) <
-                    const Duration(milliseconds: 600);
-              }(),
-            ),
-        ],
-        onAdd: (name) {
-          if (_watches.contains(name)) return;
-          _update(() => _watches.add(name));
-          unawaited(_pollWatches());
-        },
-        onMenu: _watchMenu,
-      ),
-    },
+    child: _pane(),
   );
+
+  /// The page of the tab picked.
+  Widget _pane() => switch (_tab) {
+    ConsoleSideTab.reference => ReferencePane(
+      info: _reference,
+      onCopy: (text) async {
+        await Clipboard.setData(ClipboardData(text: text));
+        if (mounted) _say('Copied: $text');
+      },
+      onLink: () {
+        final p = _referenceFor;
+        final id = p == null || !p.startsWith('p:')
+            ? null
+            : kPropertyDocs[p.substring(2)]?.setting;
+        if (id != null) widget.onSetting?.call(id);
+      },
+      helpOpen: _help,
+      onHelp: () => _update(() => _help = !_help),
+    ),
+    ConsoleSideTab.history => HistoryPane(
+      items: _runs,
+      pinned: _pinned,
+      filter: _historyFilter,
+      onPick: _putLine,
+      onRun: _run,
+      onPin: _pin,
+    ),
+    ConsoleSideTab.watches => WatchesPane(
+      items: [
+        for (final name in _watches)
+          WatchItem(
+            name: name,
+            value: _watched[name]?.value ?? '…',
+            fraction: _watched[name]?.fraction,
+            changed: () {
+              final at = _watched[name]?.at;
+              if (at == null || at.year == 0) return false;
+              return _clock().difference(at) <
+                  const Duration(milliseconds: 600);
+            }(),
+          ),
+      ],
+      onAdd: (name) {
+        if (_watches.contains(name)) return;
+        _update(() => _watches.add(name));
+        unawaited(_pollWatches());
+      },
+      onMenu: _watchMenu,
+    ),
+  };
 }

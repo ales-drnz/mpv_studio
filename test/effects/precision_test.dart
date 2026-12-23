@@ -75,7 +75,7 @@ void main() {
         releaseSmoothing: 1,
       );
       final l = StageLevels(
-        taps: (_, _, side) => side == TapSide.post ? c.stream : Stream.empty(),
+        taps: (_, _, side) => side == TapSide.pre ? c.stream : Stream.empty(),
         filter: AudioFilter.equalizer,
         instance: 0,
         spectrum: spectrum,

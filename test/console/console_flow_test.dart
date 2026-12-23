@@ -94,27 +94,6 @@ void main() {
       // The oldest went; the next oldest is the first.
       expect(fieldText(tester), 'get v1');
     });
-
-    testWidgets('a phone recalls the history from a button', (tester) async {
-      final player = consolePlayer();
-      await pumpConsole(
-        tester,
-        player,
-        consoleLog(player),
-        size: const Size(390, 844),
-      );
-      await runLine(tester, 'seek 10');
-      await tester.tap(find.byTooltip('Command history'));
-      await tester.pumpAndSettle();
-      // The menu hangs from its button, at the foot of the page, not
-      // from the page's corner.
-      final button = tester.getRect(find.byTooltip('Command history'));
-      final item = tester.getRect(find.text('seek 10').last);
-      expect((item.center.dx - button.center.dx).abs(), lessThan(200));
-      await tester.tap(find.text('seek 10').last);
-      await tester.pumpAndSettle();
-      expect(fieldText(tester), 'seek 10');
-    });
   });
 
   testWidgets('the level follows the setting and records a change', (
@@ -130,9 +109,7 @@ void main() {
       onLevel: picked.add,
     );
     expect(find.textContaining('Detected file format'), findsOneWidget);
-    await tester.tap(find.text('Verbose'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Warnings').last);
+    await tester.tap(find.text('Warn'));
     await tester.pumpAndSettle();
     expect(picked, [LogLevel.warn]);
   });
@@ -161,7 +138,13 @@ void main() {
     await pumpConsole(tester, player, consoleLog(player));
     await tester.enterText(find.byType(TextField).first, 'no such line');
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Copy the log'));
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Only matching lines'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Copy visible lines'));
     await tester.pumpAndSettle();
     expect(find.text('Nothing to copy'), findsOneWidget);
   });
@@ -169,7 +152,9 @@ void main() {
   testWidgets('clearing the log can be undone', (tester) async {
     final player = consolePlayer();
     await pumpConsole(tester, player, consoleLog(player));
-    await tester.tap(find.byTooltip('Clear the log'));
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear the log'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Audio device: pipewire'), findsNothing);
     await tester.tap(find.text('Undo'));

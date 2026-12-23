@@ -80,10 +80,6 @@ class StudioLayout {
   EdgeInsets get pagePadding =>
       EdgeInsets.fromLTRB(gutter, Tokens.s8, gutter, gutter);
 
-  /// Whether a detail takes the whole page instead of sitting beside its
-  /// list: on touch, and on any compact window.
-  bool get prefersFullPages => isTouch || isCompact;
-
   @override
   bool operator ==(Object other) =>
       other is StudioLayout &&

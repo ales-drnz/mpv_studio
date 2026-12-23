@@ -517,12 +517,13 @@ class _AppSliderState extends State<AppSlider> {
                           width: thumb,
                           height: handleH,
                           decoration: ShapeDecoration(
-                            color: enabled ? Tokens.accent : Tokens.fgFaint,
-                            shape: StadiumBorder(
-                              side: _focused
-                                  ? BorderSide(color: Tokens.fg, width: 1)
-                                  : BorderSide.none,
-                            ),
+                            // The keyboard's focus: a tone of its own.
+                            color: !enabled
+                                ? Tokens.fgFaint
+                                : _focused
+                                ? Tokens.accentDim
+                                : Tokens.accent,
+                            shape: const StadiumBorder(),
                           ),
                         ),
                       ),

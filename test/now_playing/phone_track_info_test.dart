@@ -85,7 +85,7 @@ void main() {
     final note = find.descendant(of: card.first, matching: find.text(text));
     expect(
       tester.getRect(note).right,
-      moreOrLessEquals(tester.getRect(card.first).right - 16, epsilon: 1),
+      moreOrLessEquals(tester.getRect(card.first).right - 12, epsilon: 1),
     );
   });
 
@@ -145,9 +145,11 @@ void main() {
     await settleSnack(tester);
   });
 
-  testWidgets('a wider window keeps the other page', (tester) async {
+  testWidgets('a tablet has the sections side by side', (tester) async {
     await pumpPlayback(tester, playingTrack(), size: studioSize('800x1280'));
-    await tester.tap(find.byTooltip('Track and playback info'));
+    await tester.tap(find.bySemanticsLabel('More actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Track info'));
     await tester.pumpAndSettle();
     expect(find.byType(PhoneTrackInfo), findsNothing);
   });

@@ -2,7 +2,7 @@ part of 'welcome_stage.dart';
 
 /// The first run on a touch screen, as the design board draws it in the
 /// phone's Library tab: the shapes, a display title, the four ways in as
-/// 76 high rows (the first filled), and a dashed note on what the Library
+/// 76 high rows (the first filled), and a note on what the Library
 /// will hold. Each way opens in place: the picker, the server's sign in,
 /// the demo playing; nothing slides up over it.
 class PhoneWelcome extends StatelessWidget {
@@ -25,33 +25,13 @@ class PhoneWelcome extends StatelessWidget {
   final VoidCallback onOpenFiles;
   final VoidCallback onOpenFolder;
 
-  /// Opens the Library on the server picked from the row's menu.
+  /// Opens the Library on the server picked.
   final ValueChanged<ServerChoice> onServer;
   final VoidCallback onDemo;
 
   /// Leaves the welcome (asked for again from Settings); null on the first
   /// run, which ends when something is queued.
   final VoidCallback? onClose;
-
-  Future<void> _pickServer(BuildContext context) async {
-    final box = context.findRenderObject() as RenderBox?;
-    final picked = await showStudioMenu<ServerChoice>(
-      context,
-      position: box?.localToGlobal(box.size.bottomLeft(Offset.zero)),
-      title: 'Connect a server',
-      items: [
-        for (final s in ServerChoice.values)
-          StudioMenuItem(
-            value: s,
-            label: s.label,
-            icon: s == ServerChoice.samba
-                ? Icons.folder_outlined
-                : Icons.dns_outlined,
-          ),
-      ],
-    );
-    if (picked != null) onServer(picked);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -86,34 +66,27 @@ class PhoneWelcome extends StatelessWidget {
                           padding: EdgeInsets.only(top: 4, bottom: 6),
                           child: Align(
                             alignment: Alignment.centerLeft,
-                            child: ExcludeSemantics(child: PhoneWelcomeHero()),
-                          ),
-                        ),
-                        Row(
-                          spacing: 10,
-                          children: [
-                            GlyphIcon(
-                              Glyphs.twinkle,
-                              size: 18,
-                              color: Tokens.fgDim,
-                            ),
-                            Flexible(
-                              child: Text(
-                                'Welcome to MPV Studio',
-                                style: Tokens.body.copyWith(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: Tokens.fgDim,
-                                ),
+                            child: ExcludeSemantics(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: PhoneWelcomeHero(),
                               ),
                             ),
-                          ],
+                          ),
+                        ),
+                        Text(
+                          _Words.greeting,
+                          style: Tokens.body.copyWith(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: Tokens.fgDim,
+                          ),
                         ),
                         const SizedBox(height: 4),
                         Semantics(
                           header: true,
                           child: Text(
-                            'Start with\nsome music.',
+                            _Words.title,
                             style: Tokens.display.copyWith(
                               fontSize: 38,
                               fontWeight: FontWeight.w700,
@@ -124,7 +97,7 @@ class PhoneWelcome extends StatelessWidget {
                         ),
                         const SizedBox(height: 10),
                         Text(
-                          'Pick a way in. Getting started stays in Settings.',
+                          '${_Words.intro} Pick a way in below.',
                           style: Tokens.body.copyWith(
                             fontSize: 14.5,
                             height: 1.5,
@@ -139,7 +112,7 @@ class PhoneWelcome extends StatelessWidget {
                             _PhoneWay(
                               primary: true,
                               glyph: Glyphs.audioFile,
-                              title: 'Open audio files',
+                              title: _Words.files,
                               // A tablet is not a phone.
                               line: context.layout.isCompact
                                   ? 'From this phone'
@@ -148,24 +121,15 @@ class PhoneWelcome extends StatelessWidget {
                             ),
                             _PhoneWay(
                               glyph: Glyphs.folder,
-                              title: 'Open a folder',
-                              line: 'Albums and playlists inside',
+                              title: _Words.folder,
+                              line: _Words.folderLine,
                               onTap: onOpenFolder,
                             ),
-                            Builder(
-                              builder: (context) => _PhoneWay(
-                                glyph: Glyphs.server,
-                                title: 'Connect a server',
-                                line: [
-                                  for (final s in ServerChoice.values) s.label,
-                                ].join(metaSeparator),
-                                onTap: () => _pickServer(context),
-                              ),
-                            ),
+                            _PhoneServers(onServer: onServer),
                             _PhoneWay(
                               glyph: Glyphs.radio,
-                              title: 'Try a demo stream',
-                              line: 'Plays at once${metaSeparator}MP3 128k',
+                              title: _Words.demo,
+                              line: _Words.demoLine,
                               onTap: onDemo,
                             ),
                           ],
@@ -296,14 +260,69 @@ class _PhoneWay extends StatelessWidget {
   }
 }
 
+/// The servers on a phone: the row's title over a button for each, as the
+/// window's card has them.
+class _PhoneServers extends StatelessWidget {
+  const _PhoneServers({required this.onServer});
+
+  final ValueChanged<ServerChoice> onServer;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(16),
+    decoration: ShapeDecoration(
+      color: Tokens.surface,
+      shape: Tokens.shape(Tokens.rLg),
+    ),
+    child: Row(
+      spacing: 14,
+      children: [
+        Container(
+          width: 44,
+          height: 44,
+          alignment: Alignment.center,
+          decoration: ShapeDecoration(
+            color: Tokens.tonal,
+            shape: Tokens.shape(14),
+          ),
+          child: GlyphIcon(Glyphs.server, size: 20, color: Tokens.fg),
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 8,
+            children: [
+              Text(
+                _Words.server,
+                style: Tokens.body.copyWith(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final s in ServerChoice.values)
+                    _ServerChip(label: s.label, onTap: () => onServer(s)),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 /// The note at the foot of the first run: the Library is empty, and what
 /// will fill it.
 class _EmptyLibraryNote extends StatelessWidget {
   const _EmptyLibraryNote();
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    painter: _DashedRoundRect(Tokens.line2, radius: 20, width: 1.5),
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: ShapeDecoration(color: Tokens.surface, shape: Tokens.shape(20)),
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(
@@ -326,8 +345,9 @@ class _EmptyLibraryNote extends StatelessWidget {
   );
 }
 
-/// The phone's shapes, 372 by 170: the twelve-lobed cookie with the app's
-/// mark in it, a sunny, a tilted pill.
+/// The phone's shapes, 372 by 170: the window's, closer together: the
+/// twelve-lobed cookie with the app's mark in it, a sunny, a tilted pill,
+/// a ring, and the seek line's wave with its rail.
 class PhoneWelcomeHero extends StatelessWidget {
   const PhoneWelcomeHero({super.key});
 
@@ -372,7 +392,40 @@ class _PhoneHeroPainter extends CustomPainter {
         ),
         fill(palette.tonal),
       )
-      ..restore();
+      ..restore()
+      ..drawCircle(
+        const Offset(64, 44),
+        12,
+        Paint()
+          ..color = palette.line2
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+    // The window's wave, four periods.
+    const x0 = 216.0, w = 112.0;
+    final wave = Path();
+    for (var i = 0; i <= 100; i++) {
+      final x = x0 + i * w / 100;
+      final y = 146 + 4.5 * math.sin(i / 100 * 8 * math.pi);
+      i == 0 ? wave.moveTo(x, y) : wave.lineTo(x, y);
+    }
+    canvas
+      ..drawPath(
+        wave,
+        Paint()
+          ..color = palette.accent
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      )
+      ..drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(334, 144, 28, 4),
+          const Radius.circular(2),
+        ),
+        fill(palette.trackOff),
+      );
   }
 
   @override

@@ -189,7 +189,7 @@ void main() {
       final engine = FakeEngine([bass, comp]);
       final rack = RackController(engine);
       final ids = [for (final s in rack.chain.stages) s.id];
-      rack.toggleExpanded(ids[1]);
+      rack.open(ids[1]);
       engine.external([const BassEffect(gain: 1), comp]);
       expect(rack.chain.effects, [const BassEffect(gain: 1), comp]);
       expect([for (final s in rack.chain.stages) s.id], ids);
@@ -197,32 +197,6 @@ void main() {
       expect(rack.isExpanded(ids[1]), isFalse);
       rack.dispose();
     });
-  });
-
-  test('taps go to the stages opened last, within the budget', () {
-    final engine = FakeEngine([
-      for (var i = 0; i < 5; i++) BassEffect(gain: i.toDouble()),
-      const RawAudioEffect('lavfi-aecho'),
-    ]);
-    final rack = RackController(engine, maxTappedStages: 3);
-    final ids = [for (final s in rack.chain.stages) s.id];
-    for (final id in ids) {
-      rack.toggleExpanded(id);
-    }
-    rack.setEnabled(ids[3], false);
-    expect(
-      [for (final id in ids) rack.tapGranted(id)],
-      [false, true, true, false, true, false],
-    );
-    expect(rack.tapDenied(ids[0]), isTrue);
-    expect(rack.tapDenied(ids[5]), isFalse, reason: 'raw: never tapped');
-    // Opening a stage again moves it to the front of the budget.
-    rack.open(ids[0]);
-    expect(rack.tapGranted(ids[0]), isTrue);
-    expect(rack.tapGranted(ids[1]), isFalse);
-    rack.setBypass(true);
-    expect(ids.any(rack.tapGranted), isFalse);
-    rack.dispose();
   });
 
   test('focus follows the stage opened last', () {

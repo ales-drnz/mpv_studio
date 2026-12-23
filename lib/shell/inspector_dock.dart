@@ -157,7 +157,7 @@ class InspectorDock extends StatelessWidget {
                 SizedBox(
                   height: 56,
                   child: Padding(
-                    padding: const EdgeInsets.only(left: 12, right: 8),
+                    padding: const EdgeInsets.only(left: 10, right: 8),
                     child: Row(
                       children: [
                         _PillTabs(selected: tab, onSelect: controller.show),

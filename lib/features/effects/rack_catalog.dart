@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../generated/filter_catalog.dart';
@@ -61,15 +60,6 @@ String stageSubtitle(AudioEffect e) {
   final f = e.filter;
   if (f != null && kFeaturedSubtitles[f] != null) return kFeaturedSubtitles[f]!;
   return descriptorOf(f)?.wire ?? e.filterName;
-}
-
-/// The icon a stage shows in the rack.
-IconData stageIcon(AudioEffect e) {
-  if (e is RawAudioEffect) return Icons.code_rounded;
-  if (e is ConvolutionEffect) return Icons.waves_rounded;
-  if (e is HeadphoneEffect) return Icons.headphones_rounded;
-  if (isMeterStage(e)) return Icons.speed_rounded;
-  return descriptorOf(e.filter)?.icon ?? Icons.tune_rounded;
 }
 
 /// [e] switched on or off, for any stage.

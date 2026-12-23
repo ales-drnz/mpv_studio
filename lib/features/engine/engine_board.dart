@@ -19,10 +19,13 @@ import '../effects/rack_catalog.dart';
 import 'engine_format.dart';
 import 'engine_session.dart';
 import 'engine_snapshot.dart';
-import 'widgets/status_view.dart';
+import 'engine_status.dart';
 import '../../ui/widgets/meta_line.dart';
 import '../../util/network_wait.dart';
+import '../../shell/phone_more.dart' show PhoneMoreScope;
 import '../../util/track_length.dart';
+
+part 'engine_phone.dart';
 
 /// Where a link of the Engine board leads.
 enum EngineLink { library, effects, console }
@@ -33,6 +36,7 @@ enum EngineLink { library, effects, console }
 /// processor); the signal path from the source to the output with what
 /// each step does to the sound; the cache, the prefetch and the network
 /// on one time axis; and the file's analysis with the session's counts.
+/// Where the board does not fit (a phone, a tablet), the same in a column.
 class EngineBoard extends StatefulWidget {
   const EngineBoard({
     super.key,
@@ -79,7 +83,7 @@ class EngineBoard extends StatefulWidget {
 
   /// Whether the Engine page shows the board in [width]: on a desktop
   /// with a pointer and the transport bar, in a window wide enough for
-  /// its columns at the text size; else the panel stands in for it.
+  /// its columns at the text size; else its parts stand in one column.
   static bool fits(BuildContext context, double width) {
     final layout = context.layout;
     return TransportPresence.of(context) &&
@@ -232,99 +236,116 @@ class _EngineBoardState extends State<EngineBoard> {
       child: Focus(
         focusNode: _focus,
         autofocus: true,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _toolbar(f),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, c) {
-                  final scale = MediaQuery.textScalerOf(context).scale;
-                  // A narrow window (about 1000 wide with the sidebar): the
-                  // figures and the steps of the path take two rows, so
-                  // their names and values are not cut to a letter.
-                  final narrow = c.maxWidth < scale(EngineBoard.twoRowWidth);
-                  final least = scale(
-                    EngineBoard.minBodyHeight +
-                        (narrow ? EngineBoard.secondRows : 0),
-                  );
-                  // Scrolling (a low window), the cards keep the scroll
-                  // bar's gutter on their right.
-                  final scrolls = c.maxHeight < least;
-                  final body = Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      8,
-                      0,
-                      scrolls ? Tokens.scrollGutter : 8,
-                      8,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _Kpis(frame: f, narrow: narrow),
-                        const SizedBox(height: 8),
-                        _PathCard(
-                          path: path,
-                          narrow: narrow,
-                          onSetting: widget.onSetting,
-                          onLink: widget.onLink,
-                        ),
-                        const SizedBox(height: 8),
-                        Expanded(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            spacing: 8,
-                            children: [
-                              Expanded(
-                                child: _BuffersCard(
-                                  frame: f,
-                                  narrow: narrow,
-                                  window: _window,
-                                  onWindow: (w) => _set(() => _window = w),
-                                  onSetting: widget.onSetting,
-                                ),
-                              ),
-                              SizedBox(
-                                width: 372,
-                                child: _AnalysisCard(
-                                  frame: f,
-                                  onLink: widget.onLink,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                  // A low window: the page scrolls, the cards keep the
-                  // height they need.
-                  if (!scrolls) return body;
-                  return SingleChildScrollView(
-                    child: SizedBox(height: least, child: body),
-                  );
-                },
-              ),
-            ),
-          ],
+        child: LayoutBuilder(
+          builder: (context, page) => EngineBoard.fits(context, page.maxWidth)
+              ? _wide(f, path)
+              : _EngineColumn(
+                  frame: f,
+                  path: path,
+                  builds: _builds(f),
+                  frozen: _frozen != null,
+                  window: _window,
+                  onWindow: (w) => _set(() => _window = w),
+                  onFreeze: _freeze,
+                  onCopy: _copy,
+                  onMore: _more,
+                  onSetting: widget.onSetting,
+                  onLink: widget.onLink,
+                ),
         ),
       ),
     );
   }
 
-  Widget _toolbar(_Frame f) {
-    final color = StatusView.colorOf(f.phase);
+  Widget _wide(_Frame f, SignalPath path) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _toolbar(f),
+      Expanded(
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final scale = MediaQuery.textScalerOf(context).scale;
+            // A narrow window (about 1000 wide with the sidebar): the
+            // figures and the steps of the path take two rows, so
+            // their names and values are not cut to a letter.
+            final narrow = c.maxWidth < scale(EngineBoard.twoRowWidth);
+            final least = scale(
+              EngineBoard.minBodyHeight + (narrow ? EngineBoard.secondRows : 0),
+            );
+            // Scrolling (a low window), the cards keep the scroll
+            // bar's gutter on their right.
+            final scrolls = c.maxHeight < least;
+            final body = Padding(
+              padding: EdgeInsets.fromLTRB(
+                8,
+                0,
+                scrolls ? Tokens.scrollGutter : 8,
+                8,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Kpis(frame: f, narrow: narrow),
+                  const SizedBox(height: 8),
+                  _PathCard(
+                    path: path,
+                    narrow: narrow,
+                    onSetting: widget.onSetting,
+                    onLink: widget.onLink,
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 8,
+                      children: [
+                        Expanded(
+                          child: _BuffersCard(
+                            frame: f,
+                            narrow: narrow,
+                            window: _window,
+                            onWindow: (w) => _set(() => _window = w),
+                            onSetting: widget.onSetting,
+                          ),
+                        ),
+                        SizedBox(
+                          width: 372,
+                          child: _AnalysisCard(frame: f, onLink: widget.onLink),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+            // A low window: the page scrolls, the cards keep the
+            // height they need.
+            if (!scrolls) return body;
+            return SingleChildScrollView(
+              child: SizedBox(height: least, child: body),
+            );
+          },
+        ),
+      ),
+    ],
+  );
+
+  /// "mpv 0.41 | ffmpeg 7.1 | up 2 h 14 m".
+  String _builds(_Frame f) {
     final v = f.state.versions;
     String short(String s, String name) {
       final m = RegExp(r'(\d+)\.(\d+)').firstMatch(s);
       return m == null ? '' : '$name ${m.group(1)}.${m.group(2)}';
     }
 
-    final builds = [
+    return [
       short(v.mpvVersion, 'mpv'),
       short(v.ffmpegVersion, 'ffmpeg'),
       'up ${_uptime(f.uptime)}',
     ].where((s) => s.isNotEmpty).join(metaSeparator);
+  }
+
+  Widget _toolbar(_Frame f) {
     return SizedBox(
       height: 56,
       child: Padding(
@@ -345,45 +366,19 @@ class _EngineBoardState extends State<EngineBoard> {
                 ),
               ),
             ),
-            Semantics(
-              container: true,
-              liveRegion: true,
-              label: 'Engine: ${EngineFormat.playbackState(f.phase)}',
-              excludeSemantics: true,
-              child: Container(
-                height: 28,
-                padding: const EdgeInsets.only(left: 10, right: 12),
-                decoration: ShapeDecoration(
-                  color: color.withValues(alpha: 0.16),
-                  shape: Tokens.pill,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 8,
-                  children: [
-                    _Dot(color),
-                    Text(
-                      EngineFormat.playbackState(f.phase),
-                      style: Tokens.label.copyWith(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0,
-                        color: color,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            Tooltip(
+              message: engineStateNote(f.state, f.phase) ?? '',
+              child: _StatePill(f.phase),
             ),
-            Flexible(
+            // All the room left, so the buttons stand at the edge.
+            Expanded(
               child: MetaLine.text(
-                builds,
+                _builds(f),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: fxCap(mono: true),
               ),
             ),
-            const Spacer(),
             _FreezeButton(on: _frozen != null, onTap: _freeze),
             _TonalButton(
               glyph: Glyphs.copy,
@@ -394,13 +389,7 @@ class _EngineBoardState extends State<EngineBoard> {
               builder: (context) => FxIconButton(
                 glyph: Glyphs.moreV,
                 tooltip: 'More',
-                onTap: () {
-                  final box = context.findRenderObject() as RenderBox?;
-                  _more(
-                    box?.localToGlobal(box.size.bottomCenter(Offset.zero)) ??
-                        Offset.zero,
-                  );
-                },
+                onTap: () => _more(_below(context)),
               ),
             ),
           ],
@@ -488,6 +477,48 @@ String _k(int? hz) {
 
 String _fmt(Format? f) =>
     f == null || f == Format.auto ? Tokens.noValue : f.mpvValue;
+
+/// The engine's state in its colour.
+class _StatePill extends StatelessWidget {
+  const _StatePill(this.phase);
+
+  final MpvPlaybackState phase;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = engineStateColor(phase);
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: 'Engine: ${EngineFormat.playbackState(phase)}',
+      excludeSemantics: true,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 28),
+        padding: const EdgeInsets.only(left: 10, right: 12),
+        decoration: ShapeDecoration(
+          color: color.withValues(alpha: 0.16),
+          shape: Tokens.pill,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            _Dot(color),
+            Text(
+              EngineFormat.playbackState(phase),
+              style: Tokens.label.copyWith(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0,
+                color: color,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class _Dot extends StatelessWidget {
   const _Dot(this.color);
@@ -802,13 +833,16 @@ class SignalPath {
 }
 
 class _Card extends StatelessWidget {
-  const _Card({required this.child});
+  const _Card({required this.child, this.foot = 16});
+
+  /// The padding under [child]; less when it ends with a tall target.
+  final double foot;
 
   final Widget child;
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+    padding: EdgeInsets.fromLTRB(16, 14, 16, foot),
     decoration: ShapeDecoration(
       color: Tokens.surface,
       shape: Tokens.shape(Tokens.rMd),
@@ -825,21 +859,27 @@ class _Tag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    height: 20,
+    constraints: const BoxConstraints(minHeight: 20),
     padding: const EdgeInsets.symmetric(horizontal: 7),
-    alignment: Alignment.center,
     decoration: ShapeDecoration(
       color: color.withValues(alpha: 0.18),
       shape: Tokens.shape(6),
     ),
-    child: Text(
-      text,
-      style: Tokens.label.copyWith(
-        fontSize: 10.5,
-        height: 1,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0,
-        color: color,
+    // As wide as its text, whatever the room it is given.
+    child: Center(
+      widthFactor: 1,
+      heightFactor: 1,
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Tokens.label.copyWith(
+          fontSize: 10.5,
+          height: 1,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0,
+          color: color,
+        ),
       ),
     ),
   );
@@ -896,11 +936,23 @@ class _PathCard extends StatelessWidget {
               spacing: 10,
               children: [
                 _heading('Signal path'),
-                _Tag(path.verdict, path.perfect ? Tokens.green : Tokens.amber),
-                const Spacer(),
-                legend(Tokens.green, 'lossless / bit-exact'),
-                legend(Tokens.amber, 'altered'),
-                legend(Tokens.red, 'lossy / clipping'),
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Tooltip(
+                      message: path.verdict,
+                      child: _Tag(
+                        path.verdict,
+                        path.perfect ? Tokens.green : Tokens.amber,
+                      ),
+                    ),
+                  ),
+                ),
+                if (!narrow) ...[
+                  legend(Tokens.green, 'lossless / bit-exact'),
+                  legend(Tokens.amber, 'altered'),
+                  legend(Tokens.red, 'lossy / clipping'),
+                ],
               ],
             ),
           ),
@@ -1103,12 +1155,16 @@ class _Node extends StatelessWidget {
 // ---- Figures ----------------------------------------------------------
 
 class _Kpis extends StatelessWidget {
-  const _Kpis({required this.frame, this.narrow = false});
+  const _Kpis({required this.frame, this.narrow = false, this.column = false});
 
   final _Frame frame;
 
   /// Two rows of figures, three over two.
   final bool narrow;
+
+  /// The column's: two rows of two. The cache's dry runs stand with the
+  /// session's counts there.
+  final bool column;
 
   @override
   Widget build(BuildContext context) {
@@ -1189,6 +1245,15 @@ class _Kpis extends StatelessWidget {
       height: height,
       child: Row(spacing: 8, children: cards),
     );
+    if (column) {
+      return Column(
+        spacing: 8,
+        children: [
+          row([kpis[0], kpis[1]]),
+          row([kpis[2], kpis[4]]),
+        ],
+      );
+    }
     if (!narrow) return row(kpis);
     return Column(
       spacing: 8,
@@ -1223,7 +1288,7 @@ class _Kpi extends StatelessWidget {
           '$label: $value${unit == null ? '' : ' $unit'}, ${metaSpoken(sub)}',
       excludeSemantics: true,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: ShapeDecoration(
           color: Tokens.surface,
           shape: Tokens.shape(Tokens.rMd),
@@ -1237,16 +1302,20 @@ class _Kpi extends StatelessWidget {
                   spacing: 6,
                   children: [
                     GlyphIcon(glyph, size: 15, color: Tokens.fgDim),
-                    Text(
-                      label,
-                      style: Tokens.label.copyWith(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0,
-                        color: Tokens.fgDim,
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Tokens.label.copyWith(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0,
+                          color: Tokens.fgDim,
+                        ),
                       ),
                     ),
-                    if (dot != null) ...[const Spacer(), _Dot(dot!)],
+                    if (dot != null) _Dot(dot!),
                   ],
                 ),
                 const SizedBox(height: 4),
@@ -1288,12 +1357,20 @@ class _Kpi extends StatelessWidget {
               ],
             ),
             if (spark case final s? when s.length > 1)
+              // Beside the figure, in the room it leaves.
               Positioned(
                 right: 0,
+                left: 82,
                 top: 26,
-                width: 74,
                 height: 26,
-                child: CustomPaint(painter: _Spark(s, Tokens.fgDim)),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: SizedBox(
+                    width: 74,
+                    height: 26,
+                    child: CustomPaint(painter: _Spark(s, Tokens.fgDim)),
+                  ),
+                ),
               ),
           ],
         ),
@@ -1342,11 +1419,16 @@ class _BuffersCard extends StatelessWidget {
     required this.window,
     required this.onWindow,
     this.narrow = false,
+    this.chartHeight,
     this.onSetting,
   });
 
   final _Frame frame;
   final double window;
+
+  /// The chart's own height, in a page that scrolls; null, it takes the
+  /// room the card has. With it the lanes are named in the chart's margin.
+  final double? chartHeight;
 
   /// A narrow window: the head's line says only the span shown, which
   /// fits beside the segments, not a cut sentence.
@@ -1403,43 +1485,68 @@ class _BuffersCard extends StatelessWidget {
       '${secondsOf(s.settings.cache.secs).round()} s',
       '${(s.settings.demuxer.maxBytes / (1 << 20)).round()} MiB',
     ].join(metaSeparator);
+    final chart = Semantics(
+      label:
+          'Cached ahead, prefetch and network over the last '
+          '${_span(window)}',
+      child: CustomPaint(
+        painter: _BuffersPainter(
+          frame: f,
+          window: window,
+          target: secondsOf(s.settings.demuxer.readahead),
+          palette: Tokens.palette,
+          named: chartHeight != null,
+        ),
+      ),
+    );
+    final spans = FxSegments<double>(
+      label: 'Time shown',
+      mono: true,
+      options: [
+        for (final w in const [30.0, 60.0, 120.0, 600.0]) (w, _span(w)),
+      ],
+      selected: window,
+      onSelect: onWindow,
+    );
     return _Card(
+      foot: chartHeight == null ? 16 : 4,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            height: 28,
-            child: Row(
-              spacing: 10,
-              children: [
-                _heading('Buffers'),
-                Expanded(
-                  child: MetaLine(
-                    [
-                      if (!narrow) 'cache and prefetch on one time axis',
-                      'last ${_span(window)}',
-                    ],
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: fxCap(),
+          if (chartHeight != null)
+            // The spans go under the title when the text is large.
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 8,
+              children: [_heading('Buffers'), spans],
+            )
+          else
+            SizedBox(
+              height: 28,
+              child: Row(
+                spacing: 10,
+                children: [
+                  _heading('Buffers'),
+                  Expanded(
+                    child: MetaLine(
+                      [
+                        if (!narrow) 'cache and prefetch on one time axis',
+                        'last ${_span(window)}',
+                      ],
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: fxCap(),
+                    ),
                   ),
-                ),
-                FxSegments<double>(
-                  label: 'Time shown',
-                  mono: true,
-                  options: [
-                    for (final w in const [30.0, 60.0, 120.0, 600.0])
-                      (w, _span(w)),
-                  ],
-                  selected: window,
-                  onSelect: onWindow,
-                ),
-              ],
+                  spans,
+                ],
+              ),
             ),
-          ),
           const SizedBox(height: 6),
           Wrap(
             spacing: 22,
+            runSpacing: chartHeight == null ? 0 : 8,
             children: [
               readout(
                 'Buffered to',
@@ -1467,59 +1574,58 @@ class _BuffersCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 10,
-              children: [
-                SizedBox(
-                  width: 64,
-                  child: LayoutBuilder(
-                    builder: (context, c) {
-                      final g = _ChartGeometry(Size(100, c.maxHeight));
-                      Widget lane(String t, double top) => Positioned(
-                        top: top,
-                        left: 0,
-                        right: 0,
-                        child: Text(
-                          t,
-                          style: Tokens.label.copyWith(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 0,
-                            color: Tokens.fgDim,
+          if (chartHeight case final h?)
+            SizedBox(height: h, child: chart)
+          else
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 10,
+                children: [
+                  SizedBox(
+                    width: 64,
+                    child: LayoutBuilder(
+                      builder: (context, c) {
+                        final g = _ChartGeometry(Size(100, c.maxHeight));
+                        Widget lane(String t, double top) => Positioned(
+                          top: top,
+                          left: 0,
+                          right: 0,
+                          child: Text(
+                            t,
+                            style: Tokens.label.copyWith(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0,
+                              color: Tokens.fgDim,
+                            ),
                           ),
-                        ),
-                      );
-                      return Stack(
-                        children: [
-                          lane('Cached ahead', g.aheadTop + 4),
-                          lane('Prefetch', g.prefetchTop + 2),
-                          lane('Network', g.speedTop + 2),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-                Expanded(
-                  child: Semantics(
-                    label:
-                        'Cached ahead, prefetch and network over the last '
-                        '${_span(window)}',
-                    child: CustomPaint(
-                      painter: _BuffersPainter(
-                        frame: f,
-                        window: window,
-                        target: secondsOf(s.settings.demuxer.readahead),
-                        palette: Tokens.palette,
-                      ),
+                        );
+                        return Stack(
+                          children: [
+                            lane('Cached ahead', g.aheadTop + 4),
+                            lane('Prefetch', g.prefetchTop + 2),
+                            lane('Network', g.speedTop + 2),
+                          ],
+                        );
+                      },
                     ),
                   ),
-                ),
-              ],
+                  Expanded(child: chart),
+                ],
+              ),
             ),
-          ),
           const SizedBox(height: 6),
+          if (chartHeight != null && next != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: MetaLine(
+                ['Next: ${titleOf(next)}', ?stringExtra(next, 'artist')],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: fxCap(),
+              ),
+            ),
           Row(
             spacing: 14,
             children: [
@@ -1527,7 +1633,7 @@ class _BuffersCard extends StatelessWidget {
                 Text('track change ${ago(lastChange)} ago', style: fxCap()),
               // The next track takes the room between; without it the
               // link still keeps to the end.
-              if (next != null)
+              if (chartHeight == null && next != null)
                 Expanded(
                   child: MetaLine(
                     ['Next: ${titleOf(next)}', ?stringExtra(next, 'artist')],
@@ -1570,26 +1676,51 @@ class _LinkText extends StatelessWidget {
     child: InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(6),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 4,
-        children: [
-          Text(
-            label,
-            style: Tokens.body.copyWith(fontSize: 11.5, color: Tokens.fgDim),
-          ),
-          GlyphIcon(glyph, size: 13, color: Tokens.fgDim),
-        ],
+      child: _TouchHeight(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 4,
+          children: [
+            Text(
+              label,
+              style: Tokens.body.copyWith(fontSize: 11.5, color: Tokens.fgDim),
+            ),
+            GlyphIcon(glyph, size: 13, color: Tokens.fgDim),
+          ],
+        ),
       ),
     ),
   );
 }
 
+/// As tall as a finger needs under touch, its own height with a pointer.
+class _TouchHeight extends StatelessWidget {
+  const _TouchHeight({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final layout = context.layout;
+    return layout.isTouch
+        ? ConstrainedBox(
+            constraints: BoxConstraints(minHeight: layout.minTap),
+            child: child,
+          )
+        : child;
+  }
+}
+
 class _ChartGeometry {
-  _ChartGeometry(this.size);
+  _ChartGeometry(this.size, {this.named = false});
 
   final Size size;
-  static const double left = 40, right = 10, top = 8, axis = 22;
+
+  /// Room at the left for the names of the lanes.
+  final bool named;
+
+  double get left => named ? 54 : 40;
+  static const double right = 10, top = 8, axis = 22;
 
   double get aheadTop => top;
   double get aheadBottom => size.height - axis - 90;
@@ -1605,9 +1736,13 @@ class _BuffersPainter extends CustomPainter {
     required this.window,
     required this.target,
     required this.palette,
+    this.named = false,
   });
 
   final _Frame frame;
+
+  /// Names the lanes in the left margin.
+  final bool named;
   final double window, target;
   final Palette palette;
 
@@ -1648,8 +1783,8 @@ class _BuffersPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final g = _ChartGeometry(size);
-    const x0 = _ChartGeometry.left;
+    final g = _ChartGeometry(size, named: named);
+    final x0 = g.left;
     final x1 = size.width - _ChartGeometry.right;
     if (x1 <= x0) return;
     final now = frame.now;
@@ -1677,6 +1812,23 @@ class _BuffersPainter extends CustomPainter {
       }
     }
     assert(major > 0);
+    if (named) {
+      for (final (name, at) in [
+        ('Ahead', (g.aheadTop * 3 + g.aheadBottom) / 4),
+        ('Prefetch', (g.prefetchTop + g.prefetchBottom) / 2),
+        ('Network', (g.speedTop + g.speedBottom) / 2),
+      ]) {
+        _text(
+          canvas,
+          name,
+          Offset(x0 - 6, at + 3.5),
+          align: TextAlign.right,
+          sans: true,
+          weight: FontWeight.w600,
+          color: palette.fgDim,
+        );
+      }
+    }
     // Cached ahead, against the target.
     final top = math.max(20.0, (target * 2 / 10).ceil() * 10.0);
     double y(double v) =>
@@ -1781,14 +1933,7 @@ class _BuffersPainter extends CustomPainter {
         Rect.fromLTWH(lx, g.aheadTop + 6, 7 + label.length * 6.2, 20),
         const Radius.circular(6),
       );
-      canvas
-        ..drawRRect(r, Paint()..color = palette.surface2)
-        ..drawRRect(
-          r.deflate(0.5),
-          Paint()
-            ..color = palette.amber.withValues(alpha: 0.6)
-            ..style = PaintingStyle.stroke,
-        );
+      canvas.drawRRect(r, Paint()..color = palette.popover);
       _text(
         canvas,
         label,
@@ -1883,9 +2028,13 @@ class _BuffersPainter extends CustomPainter {
 // ---- Analysis ---------------------------------------------------------
 
 class _AnalysisCard extends StatelessWidget {
-  const _AnalysisCard({required this.frame, this.onLink});
+  const _AnalysisCard({required this.frame, this.column = false, this.onLink});
 
   final _Frame frame;
+
+  /// In a page that scrolls: its own height, and the cache's dry runs
+  /// with the session's counts.
+  final bool column;
   final ValueChanged<EngineLink>? onLink;
 
   @override
@@ -1916,6 +2065,7 @@ class _AnalysisCard extends StatelessWidget {
     final dur = f.state.length;
     final pos = f.state.playback.position;
     return _Card(
+      foot: column ? 4 : 16,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1977,6 +2127,13 @@ class _AnalysisCard extends StatelessWidget {
               child: Text('Session', style: fxLabel()),
             ),
           ),
+          if (column)
+            _Row(
+              'Cache ran dry',
+              '${f.underruns}',
+              '',
+              color: f.underruns == 0 ? null : Tokens.amber,
+            ),
           _Row(
             'Paused for cache (${f.stalls}×)',
             f.stalledFor.toStringAsFixed(1),
@@ -1985,7 +2142,7 @@ class _AnalysisCard extends StatelessWidget {
           ),
           _Row('Read errors', '${f.readErrors}', ''),
           _Row('Tracks played', '${f.tracksPlayed}', ''),
-          const Spacer(),
+          if (column) const SizedBox(height: 8) else const Spacer(),
           Semantics(
             button: true,
             label: 'Live loudness in Effects, Meters',
@@ -1994,20 +2151,22 @@ class _AnalysisCard extends StatelessWidget {
             child: InkWell(
               onTap: onLink == null ? null : () => onLink!(EngineLink.effects),
               borderRadius: BorderRadius.circular(6),
-              child: Row(
-                spacing: 6,
-                children: [
-                  GlyphIcon(Glyphs.diamond, size: 13, color: Tokens.fgDim),
-                  Text(
-                    'Live loudness in Effects › Meters',
-                    style: Tokens.body.copyWith(
-                      fontSize: 12,
-                      color: Tokens.fgDim,
+              child: _TouchHeight(
+                child: Row(
+                  spacing: 6,
+                  children: [
+                    GlyphIcon(Glyphs.diamond, size: 13, color: Tokens.fgDim),
+                    Text(
+                      'Live loudness in Effects › Meters',
+                      style: Tokens.body.copyWith(
+                        fontSize: 12,
+                        color: Tokens.fgDim,
+                      ),
                     ),
-                  ),
-                  const Spacer(),
-                  GlyphIcon(Glyphs.link, size: 14, color: Tokens.fgDim),
-                ],
+                    const Spacer(),
+                    GlyphIcon(Glyphs.link, size: 14, color: Tokens.fgDim),
+                  ],
+                ),
               ),
             ),
           ),
@@ -2036,8 +2195,8 @@ class _Row extends StatelessWidget {
     excludeSemantics: true,
     child: Column(
       children: [
-        SizedBox(
-          height: 25,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 25),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
@@ -2058,11 +2217,11 @@ class _Row extends StatelessWidget {
                   color: color ?? Tokens.fg,
                 ),
               ),
+              const SizedBox(width: 8),
               SizedBox(
-                width: 38,
+                width: 30,
                 child: Text(
                   unit,
-                  textAlign: TextAlign.right,
                   style: Tokens.numeric.copyWith(
                     fontSize: 10.5,
                     color: Tokens.fgFaint,
@@ -2146,12 +2305,7 @@ class _FreezeButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shape = StadiumBorder(
-      side: BorderSide(
-        color: on ? Tokens.accent : Tokens.line2,
-        strokeAlign: BorderSide.strokeAlignInside,
-      ),
-    );
+    final shape = StadiumBorder();
     final fg = on ? Tokens.onAccent : Tokens.fg;
     return Semantics(
       button: true,
@@ -2165,14 +2319,14 @@ class _FreezeButton extends StatelessWidget {
         child: FocusRing(
           shape: shape,
           child: Material(
-            color: on ? Tokens.accent : Colors.transparent,
+            color: on ? Tokens.accent : Tokens.tonal,
             shape: shape,
             child: InkWell(
               onTap: onTap,
               customBorder: shape,
               child: Container(
                 height: 36,
-                padding: const EdgeInsets.only(left: 12, right: 14),
+                padding: const EdgeInsets.only(left: 12, right: 9),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   spacing: 8,

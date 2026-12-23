@@ -1,3 +1,4 @@
+import '../../../ui/studio_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
@@ -142,19 +143,19 @@ class QueueEntryInfo extends StatelessWidget {
           children: [
             FilledButton.icon(
               onPressed: onPlay,
-              icon: const Icon(Icons.play_arrow_rounded),
+              icon: const StudioIcon(Icons.play_arrow_rounded),
               label: Text(current ? 'Restart' : 'Play'),
               style: FilledButton.styleFrom(minimumSize: buttonSize),
             ),
             OutlinedButton.icon(
               onPressed: onCopy,
-              icon: const Icon(Icons.link_rounded),
+              icon: const StudioIcon(Icons.link_rounded),
               label: const Text('Copy location'),
               style: OutlinedButton.styleFrom(minimumSize: buttonSize),
             ),
             OutlinedButton.icon(
               onPressed: onRemove,
-              icon: const Icon(Icons.close_rounded),
+              icon: const StudioIcon(Icons.close_rounded),
               label: const Text('Remove'),
               // Red on the tonal fill is too faint for text: the icon
               // carries the warning, the label stays in the tonal ink.

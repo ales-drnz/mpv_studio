@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/ui/tokens.dart';
 import 'package:mpv_studio/features/stream/favorites_controller.dart';
 import 'package:mpv_studio/features/stream/http_options.dart';
 import 'package:mpv_studio/features/stream/lab/lab_board.dart';
@@ -13,7 +14,6 @@ import 'package:mpv_studio/features/stream/signed_url_resolver.dart';
 import 'package:mpv_studio/features/stream/stream_catalog.dart';
 import 'package:mpv_studio/features/stream/stream_page.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
-import 'package:mpv_studio/ui/palette.dart';
 import 'package:mpv_studio/ui/widgets/table_columns.dart';
 import 'package:mpv_studio/shell/ui_memory.dart';
 
@@ -110,14 +110,89 @@ void main() {
     expect(find.text('Probe'), findsOneWidget);
   });
 
-  testWidgets('without the transport bar or on a phone, the old tabs', (
+  testWidgets('without the transport bar or on a phone, one column', (
     tester,
   ) async {
     await pump(tester, bar: false);
-    expect(find.byType(LabBoard), findsNothing);
-    expect(find.byType(StreamTabRow), findsOneWidget);
+    expect(find.byType(LabTableHeader), findsNothing);
+    expect(find.bySemanticsLabel('Streams, 17'), findsOneWidget);
     await pump(tester, size: const Size(412, 915), input: InputMode.touch);
-    expect(find.byType(LabBoard), findsNothing);
+    expect(find.byType(LabTableHeader), findsNothing);
+    for (final t in ['Resolver', 'Live PCM', 'Probe', 'Recent']) {
+      expect(find.text(t), findsOneWidget, reason: t);
+    }
+  });
+
+  group('on a phone', () {
+    const phone = Size(412, 915);
+
+    testWidgets('a tap plays, the menu queues; Recent keeps both', (
+      tester,
+    ) async {
+      await pump(tester, size: phone, input: InputMode.touch);
+      await tester.tap(find.text('MP3 128k Stereo (standard)'));
+      await tester.pumpAndSettle();
+      expect(player.loaded, hasLength(1));
+      await tester.tap(find.byTooltip('More').first);
+      await tester.pumpAndSettle();
+      for (final t in ['Play next', 'Add to queue', 'Copy URL']) {
+        expect(find.text(t), findsOneWidget, reason: t);
+      }
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Recent'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Recent'));
+      await tester.pumpAndSettle();
+      expect(find.text('MP3 128k Stereo (standard)'), findsOneWidget);
+    });
+
+    testWidgets('the filters and the search narrow the streams', (
+      tester,
+    ) async {
+      await pump(tester, size: phone, input: InputMode.touch);
+      await tester.tap(find.bySemanticsLabel(RegExp('^Live, ')));
+      await tester.pumpAndSettle();
+      expect(find.text('Auphonic demo — 8 chapters (MP4, m4a)'), findsNothing);
+      await tester.tap(find.bySemanticsLabel(RegExp('^All, ')));
+      await tester.tap(find.byTooltip('Filter streams'));
+      await tester.pumpAndSettle();
+      await tester.enterText(hinted('Filter streams'), 'opus');
+      await tester.pumpAndSettle();
+      expect(find.text('MP3 128k Stereo (standard)'), findsNothing);
+      expect(find.byType(LabStreamRow), findsWidgets);
+      await tester.tap(find.byTooltip('Close the filter'));
+      await tester.pumpAndSettle();
+      expect(find.byType(LabStreamRow), findsNWidgets(17));
+    });
+
+    testWidgets('the probe reads the stream playing; a tool stays alive', (
+      tester,
+    ) async {
+      await pump(tester, size: phone, input: InputMode.touch);
+      await tester.enterText(find.byType(EditableText).first, 'http://a.test');
+      await tester.ensureVisible(find.text('Probe'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Probe'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Play a stream to see what the engine reads of it.'),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(find.text('Streams'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Streams'));
+      await tester.pumpAndSettle();
+      expect(find.text('http://a.test'), findsOneWidget);
+    });
+
+    testWidgets('Live PCM shows its scope', (tester) async {
+      await pump(tester, size: phone, input: InputMode.touch);
+      await tester.tap(find.text('Live PCM'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('pcm-scope')), findsOneWidget);
+      expect(find.text('Low latency, set when it opens'), findsOneWidget);
+    });
   });
 
   testWidgets('a route to Chapters opens Streams on its filter', (
@@ -136,6 +211,23 @@ void main() {
     );
     expect(find.text('Auphonic demo — 8 chapters (MP4, m4a)'), findsOneWidget);
     expect(find.text('MP3 128k Stereo (standard)'), findsNothing);
+  });
+
+  testWidgets('two lit rows of the table never touch', (tester) async {
+    await pump(tester);
+    final fills = [
+      for (final row in find.byType(LabStreamRow).evaluate().take(2))
+        tester.getRect(
+          find
+              .descendant(
+                of: find.byWidget(row.widget),
+                matching: find.byType(Material),
+              )
+              .first,
+        ),
+    ];
+    expect(fills, hasLength(2));
+    expect(fills[1].top - fills[0].bottom, Tokens.rowGap);
   });
 
   testWidgets('the filters and the find field narrow the table', (
@@ -261,7 +353,7 @@ void main() {
     await pump(tester, bar: false);
     final url = find.byType(EditableText).first;
     await tester.enterText(url, 'http://localhost:8000/a.flac');
-    await tester.tap(find.byTooltip('HTTP options'));
+    await tester.tap(find.text('HTTP options').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Add header'));
     await tester.pumpAndSettle();

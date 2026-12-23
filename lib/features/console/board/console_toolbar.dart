@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../ui/glyphs.dart';
+import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/controls/board_rows.dart';
 import '../../../ui/widgets/focus_ring.dart';
@@ -44,7 +45,7 @@ String levelName(LogLevel l) => switch (l) {
 };
 
 /// A level's mark: its letter in a 16 square, red for errors, amber for
-/// warnings, filled for info, an outline below.
+/// warnings, filled for info, quieter below.
 class LevelBadge extends StatelessWidget {
   const LevelBadge(this.level, {super.key, this.onAccent = false});
 
@@ -74,16 +75,8 @@ class LevelBadge extends StatelessWidget {
       height: 16,
       alignment: Alignment.center,
       decoration: ShapeDecoration(
-        color: fill,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(5),
-          side: outline
-              ? BorderSide(
-                  color: Tokens.line2,
-                  strokeAlign: BorderSide.strokeAlignInside,
-                )
-              : BorderSide.none,
-        ),
+        color: outline ? Tokens.surface3 : fill,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
       ),
       child: Text(
         levelLetter(level),
@@ -98,9 +91,13 @@ class LevelBadge extends StatelessWidget {
   }
 }
 
+/// The height of the Console's chips and rows: a finger's under touch.
+double _chipHeight(BuildContext context) => context.layout.isTouch ? 40 : 32;
+
 /// The log level as the board's connected row: the threshold picked in
-/// the accent, the levels it takes in tonal, the ones it leaves out as an
-/// outline, each with its count. Alt-click shows that level only.
+/// the accent, the levels it takes in tonal, the ones it leaves out on a
+/// fainter fill, each with its count. Alt-click, or a long press under
+/// touch, shows that level only.
 class ConsoleLevels extends StatelessWidget {
   const ConsoleLevels({
     super.key,
@@ -131,6 +128,7 @@ class ConsoleLevels extends StatelessWidget {
     return BoardSegments<LogLevel>(
       label: 'Log level',
       compact: compact,
+      height: _chipHeight(context),
       options: [for (final l in kBoardLevels) (l, levelName(l))],
       selected: kBoardLevels.contains(picked) ? picked : null,
       onPick: onPick,
@@ -190,19 +188,27 @@ class LogSearchBox extends StatelessWidget {
         listenable: focus,
         // Squeezed below its width, the box drops the step buttons:
         // Enter and F3 step through the hits.
-        builder: (context, _) => _box(style, narrow: box.maxWidth < 312),
+        builder: (context, _) => _box(
+          style,
+          narrow: box.maxWidth < 312,
+          button: context.layout.isTouch ? const Size(36, 40) : null,
+        ),
       ),
     );
   }
 
-  Widget _box(TextStyle style, {required bool narrow}) {
+  /// [button] is the size of the buttons under a finger; null for a
+  /// pointer's.
+  Widget _box(TextStyle style, {required bool narrow, Size? button}) {
     final active = focus.hasFocus || !search.isEmpty;
     return Container(
       width: 312,
-      height: 36,
+      height: button == null ? 36 : 44,
       padding: const EdgeInsets.only(left: 10, right: 4),
       decoration: ShapeDecoration(
-        color: Tokens.surface2,
+        color: active || !Tokens.palette.isDark
+            ? Tokens.surface2
+            : Tokens.surface3,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(Tokens.rSm),
           side: active
@@ -211,10 +217,7 @@ class LogSearchBox extends StatelessWidget {
                   width: 2,
                   strokeAlign: BorderSide.strokeAlignInside,
                 )
-              : BorderSide(
-                  color: Tokens.line2,
-                  strokeAlign: BorderSide.strokeAlignInside,
-                ),
+              : BorderSide.none,
         ),
       ),
       child: Row(
@@ -277,23 +280,27 @@ class LogSearchBox extends StatelessWidget {
                 _NavButton(
                   glyph: Glyphs.chevronUp,
                   tooltip: 'Previous match',
+                  size: button,
                   onTap: total == 0 ? null : onPrevious,
                 ),
                 _NavButton(
                   glyph: Glyphs.chevronDown,
                   tooltip: 'Next match',
+                  size: button,
                   onTap: total == 0 ? null : onNext,
                 ),
               ],
               _Toggle(
                 text: 'Aa',
                 tooltip: 'Match case',
+                size: button,
                 on: search.caseSensitive,
                 onTap: onCase,
               ),
               _Toggle(
                 text: '.*',
                 tooltip: 'Regular expression',
+                size: button,
                 on: search.regex,
                 onTap: onRegex,
               ),
@@ -306,15 +313,21 @@ class LogSearchBox extends StatelessWidget {
 }
 
 class _NavButton extends StatelessWidget {
-  const _NavButton({required this.glyph, required this.tooltip, this.onTap});
+  const _NavButton({
+    required this.glyph,
+    required this.tooltip,
+    this.onTap,
+    this.size,
+  });
 
   final Glyph glyph;
   final String tooltip;
   final VoidCallback? onTap;
+  final Size? size;
 
   @override
   Widget build(BuildContext context) {
-    final shape = Tokens.shape(6);
+    final shape = Tokens.shape(size == null ? 6 : Tokens.rXs);
     return Tooltip(
       message: tooltip,
       child: Semantics(
@@ -331,8 +344,8 @@ class _NavButton extends StatelessWidget {
             customBorder: shape,
             canRequestFocus: false,
             child: SizedBox(
-              width: 20,
-              height: 24,
+              width: size?.width ?? 20,
+              height: size?.height ?? 24,
               child: Center(
                 child: GlyphIcon(
                   glyph,
@@ -354,8 +367,10 @@ class _Toggle extends StatelessWidget {
     required this.tooltip,
     required this.on,
     required this.onTap,
+    this.size,
   });
 
+  final Size? size;
   final String text;
   final String tooltip;
   final bool on;
@@ -365,12 +380,6 @@ class _Toggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(6),
-      side: on
-          ? BorderSide(
-              color: Tokens.line2,
-              strokeAlign: BorderSide.strokeAlignInside,
-            )
-          : BorderSide.none,
     );
     return Tooltip(
       message: tooltip,
@@ -381,15 +390,16 @@ class _Toggle extends StatelessWidget {
         excludeSemantics: true,
         onTap: onTap,
         child: Material(
-          color: on ? Tokens.accentWash : Colors.transparent,
+          color: on ? Tokens.accentContainer : Colors.transparent,
           shape: shape,
           child: InkWell(
             onTap: onTap,
             customBorder: shape,
             canRequestFocus: false,
             child: Container(
-              height: 24,
-              constraints: const BoxConstraints(minWidth: 20),
+              // Under a finger the lit fill keeps off the field's edge.
+              height: size == null ? 24 : size!.height - 8,
+              constraints: BoxConstraints(minWidth: size?.width ?? 20),
               padding: const EdgeInsets.symmetric(horizontal: 3),
               alignment: Alignment.center,
               child: Text(
@@ -397,7 +407,7 @@ class _Toggle extends StatelessWidget {
                 style: Tokens.numeric.copyWith(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
-                  color: on ? Tokens.fg : Tokens.fgFaint,
+                  color: on ? Tokens.onAccentContainer : Tokens.fgFaint,
                 ),
               ),
             ),
@@ -456,10 +466,8 @@ class _ModuleChipState extends State<ModuleChip> {
   @override
   Widget build(BuildContext context) {
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(Tokens.rXs),
-      side: BorderSide(
-        color: Tokens.line2,
-        strokeAlign: BorderSide.strokeAlignInside,
+      borderRadius: BorderRadius.circular(
+        context.layout.isTouch ? Tokens.rSm : Tokens.rXs,
       ),
     );
     return StudioPopover(
@@ -501,13 +509,13 @@ class _ModuleChipState extends State<ModuleChip> {
         child: FocusRing(
           shape: shape,
           child: Material(
-            type: MaterialType.transparency,
+            color: Tokens.tonal,
             shape: shape,
             child: InkWell(
               onTap: _popover.toggle,
               customBorder: shape,
               child: Container(
-                height: 32,
+                height: _chipHeight(context),
                 padding: const EdgeInsets.only(left: 10, right: 8),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -566,7 +574,7 @@ class _CheckRow extends StatelessWidget {
           onTap: onTap,
           customBorder: shape,
           child: Container(
-            height: 32,
+            height: _chipHeight(context),
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Row(
               spacing: 8,
@@ -610,14 +618,8 @@ class FollowToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(16),
-      side: on
-          ? BorderSide.none
-          : BorderSide(
-              color: Tokens.line2,
-              strokeAlign: BorderSide.strokeAlignInside,
-            ),
     );
-    final ink = on ? Tokens.fg : Tokens.fgDim;
+    final ink = on ? Tokens.onAccentContainer : Tokens.onTonal;
     return Tooltip(
       message: on ? 'Stop following new lines' : 'Follow new lines',
       child: Semantics(
@@ -629,7 +631,7 @@ class FollowToggle extends StatelessWidget {
         child: FocusRing(
           shape: shape,
           child: Material(
-            color: on ? Tokens.tonal : Colors.transparent,
+            color: on ? Tokens.accentContainer : Tokens.tonal,
             shape: shape,
             child: InkWell(
               onTap: onTap,

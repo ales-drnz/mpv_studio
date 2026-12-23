@@ -212,71 +212,74 @@ class StageBrowser extends StatelessWidget {
       // scroll bar's gutter; the rest keeps the 10.
       Widget right(Widget child) =>
           Padding(padding: const EdgeInsets.only(right: 10), child: child);
-      return Container(
-        padding: const EdgeInsets.fromLTRB(10, 10, 0, 10),
-        decoration: ShapeDecoration(
-          color: Tokens.inset,
-          shape: Tokens.shape(Tokens.rMd),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            right(_field(context, results.length, focused)),
-            const SizedBox(height: 7),
-            right(_chips()),
-            const SizedBox(height: 7),
-            right(_section('Results')),
-            const SizedBox(height: 3),
-            Expanded(
-              child: results.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 8, 18, 8),
-                      child: Text('No stage matches.', style: fxCap()),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.only(
-                        right: Tokens.scrollGutter,
-                      ),
-                      itemCount: results.length,
-                      separatorBuilder: (_, _) =>
-                          const SizedBox(height: Tokens.s4),
-                      itemBuilder: (context, i) => _Result(
-                        d: results[i],
-                        query: model.q,
-                        focused: results[i] == focused,
-                        onTap: () => onInsert(results[i]),
-                        onHover: () => model.focusOn(results[i]),
-                      ),
-                    ),
-            ),
-            if (recentStages.value.isNotEmpty) ...[
+      return LayoutBuilder(
+        builder: (context, box) => Container(
+          padding: const EdgeInsets.fromLTRB(10, 10, 0, 10),
+          decoration: ShapeDecoration(
+            color: Tokens.inset,
+            shape: Tokens.shape(Tokens.rMd),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              right(_field(context, results.length, focused)),
               const SizedBox(height: 7),
-              right(_section('Recent')),
-              const SizedBox(height: 5),
-              right(_recent()),
-            ],
-            const SizedBox(height: 7),
-            right(
-              _section(
-                'Featured',
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 10,
-                  children: [
-                    if (onImpulse case final add?)
-                      for (final k in kImpulseKinds)
-                        _TextButton(
-                          label: '${k.title}…',
-                          onTap: () => add(k.kind),
+              right(_chips()),
+              const SizedBox(height: 7),
+              right(_section('Results')),
+              const SizedBox(height: 3),
+              Expanded(
+                child: results.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 8, 18, 8),
+                        child: Text('No stage matches.', style: fxCap()),
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.only(
+                          right: Tokens.scrollGutter,
                         ),
-                    _TextButton(label: 'Raw lavfi…', onTap: onRaw),
-                  ],
+                        itemCount: results.length,
+                        separatorBuilder: (_, _) =>
+                            const SizedBox(height: Tokens.s4),
+                        itemBuilder: (context, i) => _Result(
+                          d: results[i],
+                          query: model.q,
+                          focused: results[i] == focused,
+                          onTap: () => onInsert(results[i]),
+                          onHover: () => model.focusOn(results[i]),
+                        ),
+                      ),
+              ),
+              // A low window keeps the room for the results.
+              if (recentStages.value.isNotEmpty && box.maxHeight >= 360) ...[
+                const SizedBox(height: 7),
+                right(_section('Recent')),
+                const SizedBox(height: 5),
+                right(_recent()),
+              ],
+              const SizedBox(height: 7),
+              right(
+                _section(
+                  'Featured',
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 10,
+                    children: [
+                      if (onImpulse case final add?)
+                        for (final k in kImpulseKinds)
+                          _TextButton(
+                            label: '${k.title}…',
+                            onTap: () => add(k.kind),
+                          ),
+                      _TextButton(label: 'Raw lavfi…', onTap: onRaw),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 5),
-            right(_featured()),
-          ],
+              const SizedBox(height: 5),
+              right(_featured()),
+            ],
+          ),
         ),
       );
     },
@@ -604,13 +607,6 @@ class _FeaturedCell extends StatelessWidget {
     final e = d.create();
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(Tokens.rXs),
-      side: match
-          ? BorderSide(
-              color: Tokens.accentDim,
-              width: 1.5,
-              strokeAlign: BorderSide.strokeAlignInside,
-            )
-          : BorderSide.none,
     );
     final fg = match ? Tokens.fg : Tokens.fgDim;
     return Semantics(
@@ -623,7 +619,11 @@ class _FeaturedCell extends StatelessWidget {
         child: FocusRing(
           shape: shape,
           child: Material(
-            color: Tokens.palette.isDark ? Tokens.surface4 : Tokens.surface,
+            color: match
+                ? Tokens.selected
+                : Tokens.palette.isDark
+                ? Tokens.surface4
+                : Tokens.surface,
             shape: shape,
             child: InkWell(
               onTap: onTap,
@@ -709,12 +709,6 @@ class _Result extends StatelessWidget {
     final showWire = !title.toLowerCase().contains(d.name);
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(10),
-      side: focused
-          ? BorderSide(
-              color: Tokens.line2,
-              strokeAlign: BorderSide.strokeAlignInside,
-            )
-          : BorderSide.none,
     );
     final row = Container(
       height: 46,
@@ -892,11 +886,6 @@ class StagePreview extends StatelessWidget {
                     color: Tokens.accentWash,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(Tokens.rSm),
-                      side: BorderSide(
-                        color: Tokens.accentDim,
-                        width: 1.5,
-                        strokeAlign: BorderSide.strokeAlignInside,
-                      ),
                     ),
                   ),
                   alignment: Alignment.center,
@@ -1167,13 +1156,14 @@ class PhoneStageBrowser extends StatelessWidget {
     super.key,
     required this.model,
     required this.onInsert,
+    required this.onRaw,
     required this.onClose,
     this.onImpulse,
   });
 
   final StageBrowserModel model;
   final ValueChanged<FilterDescriptor> onInsert;
-  final VoidCallback onClose;
+  final VoidCallback onRaw, onClose;
 
   /// Adds an impulse stage of the kind given (see [kImpulseKinds]).
   final ValueChanged<String>? onImpulse;
@@ -1205,15 +1195,20 @@ class PhoneStageBrowser extends StatelessWidget {
               focused: d == focused,
               onTap: () => onInsert(d),
             ),
-          if (onImpulse case final add? when model.q.isEmpty)
+          if (model.q.isEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Wrap(
                 spacing: 14,
                 runSpacing: 6,
                 children: [
-                  for (final k in kImpulseKinds)
-                    _TextButton(label: '${k.title}…', onTap: () => add(k.kind)),
+                  if (onImpulse case final add?)
+                    for (final k in kImpulseKinds)
+                      _TextButton(
+                        label: '${k.title}…',
+                        onTap: () => add(k.kind),
+                      ),
+                  _TextButton(label: 'Raw lavfi…', onTap: onRaw),
                 ],
               ),
             ),

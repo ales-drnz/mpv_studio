@@ -1,3 +1,4 @@
+import '../../../ui/studio_icon.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -96,7 +97,7 @@ class AlbumGrid extends StatelessWidget {
                     child: Center(
                       child: TextButton.icon(
                         onPressed: fetchNextPage,
-                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        icon: const StudioIcon(Icons.refresh_rounded, size: 18),
                         label: const Text('Could not load more. Retry'),
                       ),
                     ),

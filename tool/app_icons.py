@@ -1,115 +1,149 @@
 #!/usr/bin/env python3
-"""Derives the platform icon sources from the logo, assets/mpv_studio.png.
-
-Run from the repository root, then let flutter_launcher_icons size them:
+"""Writes the app icon of every platform from the logo's two layers, the ring
+and the play triangle of ios/Runner/AppIcon.icon (macos/ holds the same files).
 
     python3 tool/app_icons.py
-    dart run flutter_launcher_icons
 
-Needs Pillow. Writes:
+Run it from the repository root. Needs Pillow and rsvg-convert.
 
-- assets/icon/android_foreground.png: the logo with its disc as wide as the
-  72 dp visible area of the 108 dp adaptive canvas, so a round launcher shows
-  exactly the logo; the ring and the play triangle stay inside the 66 dp safe
-  circle, and the graphite disc melts into the graphite background layer.
-- assets/icon/android_monochrome.png: the ring and the triangle as one white
-  shape, same geometry, for Android 13 themed icons.
-- assets/icon/ios.png: the logo flattened on graphite, with no alpha, as the
-  App Store wants (flutter_launcher_icons' own alpha removal tints the
-  antialiased disc edge green).
-- assets/icon/macos.png: the logo on Apple's 1024 grid (an 824 body with a
-  soft drop shadow).
-- windows/runner/resources/app_icon.ico: every Windows size, 16 to 256.
-- linux/runner/resources/app_icon.png: the window icon the Linux runner loads.
+The icon has two looks: DARK, the usual one, and LIGHT, shown where the system
+is in light mode. A platform that cannot choose keeps the dark one.
+
+Drawn elsewhere, to change together with the layers:
+
+- the two AppIcon.icon, which iOS and macOS build their glass icon from; their
+  icon.json holds both looks.
+- StudioMark, the mark inside the app, in lib/shell/nav_parts.dart.
+
+Written here:
+
+- android/: the adaptive icon and the launch logo as vectors, coloured by
+  icon_ground, icon_ring and icon_play of values/ and values-night/colors.xml,
+  and the dark icon as a picture for Android 7.
+- windows/runner/resources/: app_icon.ico and app_icon_light.ico, 16 to 256.
+- linux/: the window icon and the icon of the desktop's menu, dark.
+- web/: the two favicons, and the dark icons of the installed app.
 """
 
-import math
+import io
+import re
+import subprocess
 from pathlib import Path
 
 from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
-LOGO = ROOT / "assets" / "mpv_studio.png"
-GRAPHITE = (0x24, 0x28, 0x2D)
-RING_GREY = 0xBF
+LAYERS = ROOT / "ios" / "Runner" / "AppIcon.icon" / "Assets"
 CANVAS = 1024
 
-# Adaptive icons: 108 dp canvas, 72 dp visible, 66 dp safe circle.
-ADAPTIVE_DISC = 72 / 108
-ADAPTIVE_SAFE_RADIUS = 33 / 108
+DARK = {"ground": "#24282D", "ring": "#BFBFBF", "play": "#FFFFFF"}
+LIGHT = {"ground": "#FFFFFF", "ring": "#BFBFBF", "play": "#24282D"}
 
 
-def content_radius(logo):
-    """How far the light marks (ring, triangle) reach from the centre."""
-    px = logo.load()
-    c = (logo.width - 1) / 2
-    reach = 0.0
-    for y in range(logo.height):
-        for x in range(logo.width):
-            r, _, _, a = px[x, y]
-            if a == 255 and r > GRAPHITE[0] + 8:
-                reach = max(reach, math.hypot(x - c, y - c))
-    return reach
+def layer(name):
+    return re.search(r'\sd="([^"]+)"', (LAYERS / name).read_text()).group(1)
 
 
-def centred(image, size):
-    """[image] scaled to [size] px, centred on a transparent canvas."""
-    canvas = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
-    scaled = image.resize((size, size), Image.LANCZOS)
-    offset = (CANVAS - size) // 2
-    canvas.alpha_composite(scaled, (offset, offset))
-    return canvas
+RING, PLAY = layer("2 2.svg"), layer("1 2.svg")
 
 
-def monochrome(logo):
-    """The light marks as one white shape: graphite is clear, the ring grey
-    and the white triangle are both opaque."""
-    r, _, _, a = logo.split()
-    span = RING_GREY - GRAPHITE[0]
-    alpha = r.point(lambda v: max(0, min(255, (v - GRAPHITE[0]) * 255 // span)))
-    alpha = Image.composite(alpha, Image.new("L", logo.size, 0), a)
-    white = Image.new("RGBA", logo.size, (255, 255, 255, 0))
-    white.putalpha(alpha)
-    return white
+def draw(look, square=False):
+    """The ring, then the triangle, on the disc or on a full square."""
+    ground = (
+        f'<rect width="{CANVAS}" height="{CANVAS}" fill="{look["ground"]}"/>'
+        if square
+        else f'<circle cx="512" cy="512" r="512" fill="{look["ground"]}"/>'
+    )
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {CANVAS} {CANVAS}">'
+        f'{ground}<path fill="{look["ring"]}" d="{RING}"/>'
+        f'<path fill="{look["play"]}" d="{PLAY}"/></svg>'
+    )
+    png = subprocess.run(
+        ["rsvg-convert", "-w", str(CANVAS), "-h", str(CANVAS)],
+        input=svg.encode(),
+        capture_output=True,
+        check=True,
+    ).stdout
+    return Image.open(io.BytesIO(png)).convert("RGBA")
 
 
-def macos(logo):
-    """Apple's grid: an 824 px body centred on 1024, with a soft shadow."""
-    body = 824
-    canvas = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
-    shadow_alpha = centred(logo, body).split()[3].point(lambda v: v * 3 // 10)
+def shadowed(logo):
+    """An 824 px disc in the middle of 1024, with a soft shadow."""
+    body, at = 824, (CANVAS - 824) // 2
+    disc = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
+    disc.alpha_composite(logo.resize((body, body), Image.LANCZOS), (at, at))
     shadow = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
-    shadow.putalpha(shadow_alpha)
+    shadow.putalpha(disc.split()[3].point(lambda v: v * 3 // 10))
     shadow = shadow.filter(ImageFilter.GaussianBlur(14))
+    canvas = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
     canvas.alpha_composite(shadow, (0, 10))
-    canvas.alpha_composite(centred(logo, body))
+    canvas.alpha_composite(disc)
     return canvas
+
+
+def save(image, size, path):
+    image.resize((size, size), Image.LANCZOS).save(path)
+
+
+def vector(dp, logo_dp, disc=False):
+    """An Android vector of [dp], the logo's disc [logo_dp] wide in it."""
+    paths = [("ring", RING), ("play", PLAY)]
+    if disc:
+        circle = "M0 512A512 512 0 1 1 1024 512A512 512 0 1 1 0 512Z"
+        paths.insert(0, ("ground", circle))
+    shapes = "".join(
+        f'        <path\n            android:fillColor="@color/icon_{name}"\n'
+        f'            android:pathData="{d}" />\n'
+        for name, d in paths
+    )
+    scale, move = logo_dp / CANVAS, (dp - logo_dp) / 2
+    return (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        "<!-- Written by tool/app_icons.py: change it there. -->\n"
+        '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+        f'    android:width="{dp}dp"\n    android:height="{dp}dp"\n'
+        f'    android:viewportWidth="{dp}"\n    android:viewportHeight="{dp}">\n'
+        f'    <group\n        android:scaleX="{scale:.6f}"\n'
+        f'        android:scaleY="{scale:.6f}"\n'
+        f'        android:translateX="{move:g}"\n'
+        f'        android:translateY="{move:g}">\n'
+        f"{shapes}    </group>\n</vector>\n"
+    )
 
 
 def main():
-    logo = Image.open(LOGO).convert("RGBA")
-    adaptive_size = round(CANVAS * ADAPTIVE_DISC)
-    reach = content_radius(logo) / logo.width * adaptive_size / CANVAS
-    assert reach <= ADAPTIVE_SAFE_RADIUS, "the marks leave the safe zone"
+    dark, light = draw(DARK), draw(LIGHT)
 
-    icons = ROOT / "assets" / "icon"
-    icons.mkdir(exist_ok=True)
-    centred(logo, adaptive_size).save(icons / "android_foreground.png")
-    centred(monochrome(logo), adaptive_size).save(icons / "android_monochrome.png")
-    ios = Image.new("RGBA", logo.size, GRAPHITE + (255,))
-    ios.alpha_composite(logo)
-    ios.convert("RGB").save(icons / "ios.png")
-    macos(logo).save(icons / "macos.png")
+    res = ROOT / "android" / "app" / "src" / "main" / "res"
+    # A launcher shows the middle 72 dp of 108: a round one, the logo's disc.
+    (res / "drawable" / "ic_launcher_foreground.xml").write_text(vector(108, 72))
+    (res / "drawable" / "launch_logo.xml").write_text(vector(96, 96, disc=True))
+    for density, size in (
+        ("mdpi", 48),
+        ("hdpi", 72),
+        ("xhdpi", 96),
+        ("xxhdpi", 144),
+        ("xxxhdpi", 192),
+    ):
+        save(dark, size, res / f"mipmap-{density}" / "ic_launcher.png")
 
-    sizes = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
-    logo.save(
-        ROOT / "windows" / "runner" / "resources" / "app_icon.ico",
-        sizes=[(s, s) for s in sizes],
-    )
+    sizes = [(s, s) for s in (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)]
+    windows = ROOT / "windows" / "runner" / "resources"
+    dark.save(windows / "app_icon.ico", sizes=sizes)
+    light.save(windows / "app_icon_light.ico", sizes=sizes)
 
-    linux = ROOT / "linux" / "runner" / "resources"
-    linux.mkdir(exist_ok=True)
-    logo.resize((256, 256), Image.LANCZOS).save(linux / "app_icon.png")
+    linux = ROOT / "linux"
+    save(dark, 256, linux / "runner" / "resources" / "app_icon.png")
+    save(dark, 512, linux / "packaging" / "studio.mpv.mpv_studio.png")
+
+    web = ROOT / "web"
+    save(shadowed(dark), 32, web / "favicon.png")
+    save(shadowed(light), 32, web / "favicon-light.png")
+    full = draw(DARK, square=True).convert("RGB")
+    for size in (192, 512):
+        save(shadowed(dark), size, web / "icons" / f"Icon-{size}.png")
+        save(full, size, web / "icons" / f"Icon-maskable-{size}.png")
 
 
 if __name__ == "__main__":

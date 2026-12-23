@@ -11,6 +11,7 @@ import 'package:mpv_studio/features/stream/samba/samba_tab.dart';
 import 'package:mpv_studio/features/stream/signed_url_resolver.dart';
 import 'package:mpv_studio/features/stream/stream_actions.dart';
 import 'package:mpv_studio/features/stream/stream_page.dart';
+import 'package:mpv_studio/features/stream/lab/lab_parts.dart' show LabRecent;
 import 'package:mpv_studio/studio/playback_issues.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/palette.dart';
@@ -487,6 +488,10 @@ Widget streamView({
         ServerKind.plex: p,
       }),
       resolver: resolver ?? SignedUrlResolver(),
+      // A tool opens the Lab's page, a source the tabs.
+      tabs: tab.isSource ? StreamTab.values : StreamTab.tools,
+      title: tab.isSource ? 'Library' : 'Lab',
+      labRecent: LabRecent(),
       initialTab: tab,
       tabRequest: tabRequest,
       samba: samba ?? SambaTab(actions: actions, store: NoSambaLogin()),

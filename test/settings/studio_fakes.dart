@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/settings/settings_scope.dart';
+import 'package:mpv_studio/ui/widgets/controls/board_rows.dart';
 import 'package:mpv_studio/studio/app_settings.dart';
 import 'package:mpv_studio/studio/loudness_normalizer.dart';
 import 'package:mpv_studio/studio/settings_store.dart';
@@ -222,3 +223,20 @@ class SettingsHarness {
     child: child,
   );
 }
+
+/// [child] with the rows of Settings around it, every one shown.
+Widget settingsRows(Widget child, {bool phone = false}) => SettingsBoardRows(
+  revision: 0,
+  query: '',
+  phone: phone,
+  modified: (_) => false,
+  needsRestart: (_) => false,
+  visible: (_) => true,
+  firstVisible: (_) => null,
+  lastVisible: (_) => null,
+  isFirstSection: (_) => true,
+  sectionKey: (s) => GlobalObjectKey(s),
+  defaultText: (_) => null,
+  reset: (_) => null,
+  child: child,
+);

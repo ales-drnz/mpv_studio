@@ -3,16 +3,15 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
-import 'package:mpv_studio/features/now_playing/playback_scope.dart';
+import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_board_painter.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_controls.dart';
-import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_meter.dart';
 
 import '../support/layout_harness.dart';
 import 'playback_fake.dart';
 import 'playback_harness.dart';
 
-/// A live stream's waveform follows its newest end; scrolled back, a Live
-/// chip brings it there again.
+/// A live stream's waveform runs under a playhead that stands still;
+/// scrolled back, a Live chip brings it there again.
 void main() {
   WaveformData live(int startSecs, int spanSecs) {
     const n = 400;
@@ -32,7 +31,7 @@ void main() {
       ..emit((s) => s.copyWith(duration: Duration.zero));
     await pumpPlayback(tester, player, size: studioSize('1440x900'));
     await tester.pump();
-    expect(find.text('Live'), findsNothing);
+    expect(find.text('Go live'), findsNothing);
 
     // Drag the scrollbar back to the start of the cached window.
     final bar = find.byType(WaveformScrollBar);
@@ -41,11 +40,11 @@ void main() {
       Offset(-tester.getSize(bar).width, 0),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Live'), findsOneWidget);
+    expect(find.text('Go live'), findsOneWidget);
 
-    await tester.tap(find.text('Live'));
+    await tester.tap(find.text('Go live'));
     await tester.pumpAndSettle();
-    expect(find.text('Live'), findsNothing);
+    expect(find.text('Go live'), findsNothing);
   });
 
   testWidgets('Live also brings the playback to the newest audio', (
@@ -63,7 +62,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     player.calls.clear();
-    await tester.tap(find.text('Live'));
+    await tester.tap(find.text('Go live'));
     await tester.pumpAndSettle();
     expect(player.calls, ['seek 219000']);
   });
@@ -108,39 +107,6 @@ void main() {
     handle.dispose();
   });
 
-  // Too narrow for the zoom pill, the meter still offers the way back to
-  // the live end.
-  testWidgets('a narrow meter keeps a way back to live', (tester) async {
-    final player = playingTrack()
-      ..waveform = live(100, 120)
-      ..emit((s) => s.copyWith(duration: Duration.zero));
-    await pumpStudio(
-      tester,
-      Scaffold(
-        body: Center(
-          child: SizedBox(
-            width: 180,
-            height: 160,
-            child: PlaybackScope(player: player, child: const WaveformMeter()),
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
-    final bar = find.byType(WaveformScrollBar);
-    await tester.dragFrom(
-      tester.getRect(bar).centerRight - const Offset(4, 0),
-      Offset(-tester.getSize(bar).width, 0),
-    );
-    await tester.pumpAndSettle();
-    final back = find.byTooltip('Follow the live end');
-    expect(back, findsOneWidget);
-
-    await tester.tap(back);
-    await tester.pumpAndSettle();
-    expect(back, findsNothing);
-  });
-
   testWidgets('Live at the edge moves only the view', (tester) async {
     final player = playingTrack()
       ..waveform = live(100, 120)
@@ -159,7 +125,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     player.calls.clear();
-    await tester.tap(find.text('Live'));
+    await tester.tap(find.text('Go live'));
     await tester.pumpAndSettle();
     expect(player.calls, isEmpty);
   });
@@ -222,5 +188,84 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(seen(), zoomed);
+  });
+
+  // What the user saw: with each burst of a radio's audio the playhead
+  // jumped back, then ran forward to the next one.
+  testWidgets('bursts of audio do not move the playhead of a radio', (
+    tester,
+  ) async {
+    final player = playingTrack()
+      ..waveform = live(0, 60)
+      ..emit(
+        (s) => s.copyWith(
+          duration: Duration.zero,
+          position: const Duration(seconds: 50),
+        ),
+      );
+    await pumpPlayback(tester, player, size: studioSize('1440x900'));
+    await tester.pump();
+    double playhead() {
+      final paint = find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is BoardWavePainter,
+      );
+      final p = tester.widget<CustomPaint>(paint).painter! as BoardWavePainter;
+      return p.view.xOf(p.position, tester.getSize(paint).width);
+    }
+
+    final at = playhead();
+    var held = 60;
+    for (var i = 1; i <= 40; i++) {
+      // Two seconds of audio land at once, every other second.
+      if (i % 20 == 0) player.waveform = live(0, held += 2);
+      player.emit(
+        (s) => s.copyWith(position: Duration(milliseconds: 50000 + i * 100)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(playhead(), moreOrLessEquals(at, epsilon: 0.5), reason: '$i');
+    }
+  });
+
+  // Received a little ahead only, the audio still reaches the right edge,
+  // and the bursts land past it.
+  testWidgets('the audio of a radio reaches the right edge', (tester) async {
+    final player = playingTrack()
+      ..waveform = live(0, 60)
+      ..emit(
+        (s) => s.copyWith(
+          duration: Duration.zero,
+          position: const Duration(seconds: 57),
+        ),
+      );
+    await pumpPlayback(tester, player, size: studioSize('1440x900'));
+    await tester.pump();
+    (double, double) seen() {
+      final paint = find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is BoardWavePainter,
+      );
+      final p = tester.widget<CustomPaint>(paint).painter! as BoardWavePainter;
+      final width = tester.getSize(paint).width;
+      return (
+        p.view.xOf(p.position, width),
+        p.view.xOf(p.view.wave!.end, width) - width,
+      );
+    }
+
+    var held = 60;
+    double? at;
+    for (var i = 1; i <= 80; i++) {
+      if (i % 20 == 0) player.waveform = live(0, held += 2);
+      player.emit(
+        (s) => s.copyWith(position: Duration(milliseconds: 57000 + i * 100)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      final (head, gap) = seen();
+      expect(gap, greaterThan(-0.5), reason: 'no gap at $i');
+      // One burst tells how low the audio runs; from there it stands.
+      if (i == 20) at = head;
+      if (at != null) {
+        expect(head, moreOrLessEquals(at, epsilon: 1), reason: '$i');
+      }
+    }
   });
 }

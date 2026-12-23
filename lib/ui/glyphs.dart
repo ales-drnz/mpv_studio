@@ -147,6 +147,9 @@ abstract final class Glyphs {
     GlyphRect(6.0, 4.5, 4.2, 15.0, r: 1.2, fill: true),
     GlyphRect(13.8, 4.5, 4.2, 15.0, r: 1.2, fill: true),
   ]);
+  static const stop = Glyph([
+    GlyphRect(5.5, 5.5, 13.0, 13.0, r: 2.2, fill: true),
+  ]);
   static const prev = Glyph([
     GlyphPath(
       'M18 5.6v12.8a.8.8 0 0 1-1.2.7L7.6 12.7a.8.8 0 0 1 0-1.4l9.2-6.4a.8.8 0 0 1 1.2.7z',
@@ -485,11 +488,6 @@ abstract final class Glyphs {
     ),
   ]);
 
-  /// The first run's eyebrow: a four-point star and a small one.
-  static const twinkle = Glyph([
-    GlyphPath('M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z'),
-    GlyphPath('M19 15.5l.8 1.7 1.7.8-1.7.8-.8 1.7-.8-1.7-1.7-.8 1.7-.8z'),
-  ]);
   static const loud = Glyph([
     GlyphPath('M3 12h2M7 8v8M11 5v14M15 8v8M19 10v4'),
   ]);

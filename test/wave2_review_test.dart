@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
-import 'package:mpv_studio/features/effects/widgets/stage_actions.dart';
+import 'package:mpv_studio/features/effects/rack_catalog.dart';
 import 'package:mpv_studio/features/now_playing/widgets/info_sheet.dart';
 import 'package:mpv_studio/features/queue/queue_page.dart';
 import 'package:mpv_studio/features/queue/widgets/queue_list.dart';
@@ -34,13 +34,12 @@ void main() {
       tester,
     ) async {
       final engine = FakeEngine([_bass, _comp]);
-      final rack = await pumpRack(tester, engine);
-      removeStage(
-        tester.element(find.byType(Scaffold).first),
-        rack,
-        rack.chain.stages.last.id,
-      );
+      await pumpRack(tester, engine);
+      await tester.tap(find.byTooltip('More for ${stageTitle(_comp)}'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove').last);
+      await tester.pumpAndSettle();
+      expect(engine.current, [_bass]);
       await undoKey(tester);
       expect(engine.current, [_bass, _comp]);
       final toastUndo = find.text('Undo');

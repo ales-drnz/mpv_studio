@@ -10,6 +10,7 @@ import '../../../audio/channel_meter.dart';
 import '../../../audio/level_follower.dart';
 import '../../../audio/pcm_joiner.dart';
 import '../../../audio/spectrum.dart';
+import '../../effects/board/chart_marks.dart' show paintLogGrid;
 import '../../../ui/glyphs.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/meter_scale.dart';
@@ -19,7 +20,7 @@ import '../../../ui/widgets/studio_popover.dart';
 import '../../../util/reactive.dart';
 import '../../effects/rack_catalog.dart' show isMeterStage;
 import '../playback_scope.dart';
-import 'spectrum_curve.dart';
+import 'spectrum_settings.dart';
 import 'spectrum_levels.dart';
 import '../../../ui/widgets/meta_line.dart';
 
@@ -498,7 +499,7 @@ class _BoardPpmState extends State<BoardPpm>
                 children: [
                   bars,
                   Expanded(
-                    child: _LevelTable(
+                    child: _LevelFigures(
                       rows: [
                         (
                           'Peak',
@@ -543,6 +544,137 @@ const double peakTone = 0.38;
 /// The figures beside the bars: a row for each reading, with the tone it
 /// has on the bar, and a column for each channel. They stand on the middle
 /// of the bars; a short card sets the rows closer.
+class _LevelFigures extends StatelessWidget {
+  const _LevelFigures({required this.rows});
+
+  final List<(String, Color?, List<(String, Color)>)> rows;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) => c.maxHeight < BoardLoudness.fullHeight
+        ? _LevelTable(rows: rows)
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 6,
+            children: [
+              for (final (name, tone, cells) in rows)
+                Expanded(child: _box(name, tone, cells)),
+            ],
+          ),
+  );
+
+  Widget _box(String name, Color? tone, List<(String, Color)> cells) =>
+      MeterBox(
+        label: name,
+        tone: tone,
+        reading: (size) => Row(
+          children: [
+            for (final (i, (text, color)) in cells.indexed)
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: i == 0 ? 'L ' : 'R ',
+                        style: Tokens.numeric.copyWith(
+                          fontSize: 10,
+                          color: Tokens.fgFaint,
+                        ),
+                      ),
+                      TextSpan(text: text),
+                    ],
+                  ),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.visible,
+                  style: Tokens.numeric.copyWith(
+                    fontSize: math.min(size, 15),
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: -0.3,
+                    color: color,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+}
+
+/// A reading of the meter card in a box: its name over its figures, in
+/// the middle of the height it is given, larger in a taller box.
+class MeterBox extends StatelessWidget {
+  const MeterBox({
+    super.key,
+    required this.label,
+    required this.reading,
+    this.tone,
+  });
+
+  final String label;
+
+  /// The tone the reading has on the bar.
+  final Color? tone;
+  final Widget Function(double size) reading;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) {
+      final size = (c.maxHeight * 0.26).clamp(17.0, 20.0);
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: ShapeDecoration(
+          color: Tokens.palette.isDark ? Tokens.surface2 : Tokens.inset,
+          shape: Tokens.shape(Tokens.rSm),
+        ),
+        // A large text scales down to the box.
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: SizedBox(
+            width: math.max(0, c.maxWidth - 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  spacing: 6,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.fade,
+                        style: Tokens.label.copyWith(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: Tokens.fgDim,
+                        ),
+                      ),
+                    ),
+                    if (tone != null)
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: ShapeDecoration(
+                          color: tone,
+                          shape: Tokens.shape(1.5),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                reading(size),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// The figures of a short card, in a table.
 class _LevelTable extends StatelessWidget {
   const _LevelTable({required this.rows});
 
@@ -777,7 +909,15 @@ class _PpmScalePainter extends CustomPainter {
 /// effect chain, which the first box adds when there is none; the third
 /// is then the scan of the whole file, and says so.
 class BoardLoudness extends StatelessWidget {
-  const BoardLoudness({super.key, this.dense = false, this.across = false});
+  const BoardLoudness({
+    super.key,
+    this.dense = false,
+    this.across = false,
+    this.fill = false,
+  });
+
+  /// The boxes share the height given, as those of the level beside them.
+  final bool fill;
 
   /// A short card's boxes: the label and the reading on one line, so the
   /// three still show without scrolling. The unit is in the heading.
@@ -809,6 +949,55 @@ class BoardLoudness extends StatelessWidget {
               // The last reading of a meter that is gone is not a reading.
               final l = metered ? live : null;
               final whole = l?.integrated == null;
+              final integrated = l?.integrated ?? scan?.integrated;
+              if (fill) {
+                Widget box(String label, double? v) => MeterBox(
+                  label: label,
+                  reading: (size) => Text(
+                    v == null || !v.isFinite ? Tokens.noValue : _minus(v),
+                    maxLines: 1,
+                    style: Tokens.numeric.copyWith(
+                      fontSize: size,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: -0.3,
+                      color: Tokens.fg,
+                    ),
+                  ),
+                );
+                return Column(
+                  spacing: 6,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!metered && scope.onAddMeter != null)
+                      // The room of the two readings it turns on.
+                      Expanded(
+                        flex: 2,
+                        child: Container(
+                          padding: const EdgeInsets.all(10),
+                          alignment: Alignment.center,
+                          decoration: ShapeDecoration(
+                            color: Tokens.surface2,
+                            shape: Tokens.shape(Tokens.rSm),
+                          ),
+                          child: _AddMeter(
+                            onTap: scope.onAddMeter!,
+                            dense: false,
+                          ),
+                        ),
+                      )
+                    else ...[
+                      Expanded(child: box('Momentary', l?.momentary)),
+                      Expanded(child: box('Short-term', l?.shortTerm)),
+                    ],
+                    Expanded(
+                      child: box(
+                        whole ? 'Whole file' : 'Integrated',
+                        integrated,
+                      ),
+                    ),
+                  ],
+                );
+              }
               final boxes = [
                 if (!metered && scope.onAddMeter != null)
                   _AddMeter(onTap: scope.onAddMeter!, dense: dense)
@@ -828,7 +1017,7 @@ class BoardLoudness extends StatelessWidget {
                 ],
                 _LufsBox(
                   whole ? 'Whole file' : 'Integrated',
-                  l?.integrated ?? scan?.integrated,
+                  integrated,
                   unit: across,
                   dense: dense,
                 ),
@@ -1286,9 +1475,16 @@ class _SpectrumGridPainter extends CustomPainter {
       for (final m in _hz)
         if (geo.fx(m.$1) > _SpectrumGeometry.padL + 1 && m.$1 <= geo.highHz) m,
     ];
+    paintLogGrid(
+      canvas,
+      Rect.fromLTRB(_SpectrumGeometry.padL, 0, w, bottom),
+      low: geo.lowHz,
+      high: geo.highHz,
+      x: geo.fx,
+      palette: palette,
+    );
     for (final (i, (f, label)) in shown.indexed) {
       final x = geo.fx(f);
-      canvas.drawLine(Offset(x, 0), Offset(x, bottom), grid);
       // At the edge a label ends there, and on a phone the one before
       // would touch it.
       final edge = x > w - 10;

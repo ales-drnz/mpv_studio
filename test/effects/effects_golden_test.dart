@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/effects/board/fx_toolbar.dart';
 import 'package:mpv_studio/features/effects/rack_catalog.dart';
-import 'package:mpv_studio/features/effects/widgets/loudness_panel.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/palette.dart';
 
@@ -13,10 +13,8 @@ import 'rack_harness.dart';
 /// The Effects page with a chain of three stages, the bass stage open, at
 /// every size of the responsive contract (dark everywhere, light on a
 /// phone, a laptop and a desktop window) and in a medium pointer window.
-/// Phones show the board's rack and open the stage as a page; touch
-/// screens and low windows show the open stage on its own;
-/// wide windows at least 600 high edit it beside the chain; the medium
-/// pointer window (800x560) unfolds it in the chain.
+/// Phones, tablets and low windows show the board's rack in one column and
+/// open the stage as a page; a desktop window has the board's three columns.
 void main() {
   setUpAll(loadStudioFonts);
 
@@ -41,24 +39,10 @@ void main() {
       palette: palette,
       textScale: textScale,
       padding: input == InputMode.touch ? phoneInsets(s.size) : EdgeInsets.zero,
-      footer: LoudnessPanel(
-        meterOn: true,
-        onMeterChanged: (_) {},
-        readings: const Stream.empty(),
-        scan: const LoudnessScan(
-          state: LoudnessScanState.ready,
-          integrated: -11.2,
-          range: 6.4,
-          truePeak: 0.9,
-        ),
-        normalizationOn: true,
-        appliedGainDb: -6.8,
-        targetLufs: -18,
-      ),
       before: open ? (rack) => rack.open(rack.chain.stages.first.id) : null,
     );
-    // A phone opens a stage as a page, from its tile.
-    if (open && s.size.width < 600) {
+    // In one column a stage opens as a page, from its tile.
+    if (open && find.byType(PhoneEffectsToolbar).evaluate().isNotEmpty) {
       await tester.tap(find.text('Bass'));
       await tester.pumpAndSettle();
     }

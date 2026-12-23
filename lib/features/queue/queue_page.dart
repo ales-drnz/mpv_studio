@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,28 +8,29 @@ import '../../shell/sections.dart';
 import '../../shell/status_notes.dart';
 import '../../studio/playback_issues.dart';
 import '../../studio/player_scope.dart';
+import '../../ui/glyphs.dart';
 import '../../ui/layout/layout.dart';
 import '../../ui/tokens.dart';
 import '../../ui/widgets/studio_popover.dart';
 import '../../ui/widgets/escape_closes.dart';
-import '../../ui/widgets/round_icon_button.dart';
 import '../../ui/widgets/studio_snack.dart';
 import '../../util/home_folder.dart';
 import '../../util/media_import.dart';
 import '../../util/media_labels.dart';
 import '../../util/reactive.dart';
+import '../../util/save_text.dart';
+import '../effects/board/fx_parts.dart' show FxIconButton;
 import 'queue_controller.dart';
 import 'queue_snapshot.dart';
 import 'queue_details.dart';
 import 'queue_groups.dart';
-import 'widgets/playlist_banner.dart';
 import 'widgets/queue_board.dart';
 import 'widgets/queue_table.dart';
 import 'widgets/queue_empty.dart';
 import 'widgets/queue_entry_info.dart';
 import 'widgets/queue_header.dart';
 import 'widgets/queue_list.dart';
-import 'widgets/queue_now_playing.dart';
+import 'widgets/queue_phone.dart';
 
 /// The live playback queue, a view onto `player.stream.playlist`, for the
 /// app's player.
@@ -87,10 +86,6 @@ class _QueueViewState extends State<QueueView> {
   void _select(List<Media> items, int? index) => setState(
     () => _selected = index == null ? null : EntryRef(items[index], index),
   );
-
-  /// Width of the list beside the details.
-  static const _listWidth = 600.0;
-  static const _detailWidth = 340.0;
 
   QueueController _controller() => QueueController(
     player: widget.player,
@@ -172,7 +167,11 @@ class _QueueViewState extends State<QueueView> {
             if (i < items.length) items[i],
         ]);
         if (saved && mounted) {
-          _say('Saved ${_tracks(picked.length)} as a playlist');
+          _say(
+            savesToFile
+                ? 'Saved ${_tracks(picked.length)} as a playlist'
+                : 'Copied ${_tracks(picked.length)} as a playlist',
+          );
         }
       case QueueBulk.remove:
         break;
@@ -265,10 +264,7 @@ class _QueueViewState extends State<QueueView> {
           builder: (context, _) {
             final details = widget.details.details.value;
             final outcomes = widget.details.outcomes.value;
-            var total = Duration.zero;
-            for (final m in items) {
-              total += QueueRowInfo.of(m, details[m]).duration ?? Duration.zero;
-            }
+            final total = _length(items, details).$1;
             final path = widget.player.state.file.playlistPath;
             final groups = groupsOf(
               items,
@@ -286,23 +282,8 @@ class _QueueViewState extends State<QueueView> {
                   findFocus: _findFocus,
                   onAddFiles: _queue.addFiles,
                   addUrl: _addUrl,
-                  onAddMenu: (at) async {
-                    final way = await showAddMenu(
-                      context,
-                      at,
-                      canFolder: canPickFolder,
-                    );
-                    if (way != null) await _add(way);
-                  },
-                  onMore: (at) async {
-                    final picked = await showQueueMoreMenu(
-                      context,
-                      at,
-                      anyFailed: failedIn(items, outcomes) > 0,
-                      empty: items.isEmpty,
-                    );
-                    if (picked != null) await _more(picked);
-                  },
+                  onAddMenu: _openAddMenu,
+                  onMore: _openMore,
                 ),
                 Expanded(
                   child: items.isEmpty
@@ -322,28 +303,7 @@ class _QueueViewState extends State<QueueView> {
                           side: Tokens.scrollGutter,
                           filter: _find.text,
                           groups: groups,
-                          groupHeader: (g) {
-                            var t = Duration.zero;
-                            for (var i = g.start; i < g.end; i++) {
-                              t +=
-                                  QueueRowInfo.of(
-                                    items[i],
-                                    details[items[i]],
-                                  ).duration ??
-                                  Duration.zero;
-                            }
-                            return QueueGroupHeader(
-                              group: g,
-                              total: t,
-                              onPrevious: g.source == QueueSource.playlist
-                                  ? _queue.previousPlaylist
-                                  : null,
-                              onNext: g.source == QueueSource.playlist
-                                  ? _queue.nextPlaylist
-                                  : null,
-                              onMenu: (at) => _groupMenu(g, at),
-                            );
-                          },
+                          groupHeader: (g) => _groupHeader(g, items, details),
                           playlist: playlist,
                           details: details,
                           outcomes: outcomes,
@@ -364,18 +324,193 @@ class _QueueViewState extends State<QueueView> {
     );
   }
 
+  Widget _groupHeader(
+    QueueGroup g,
+    List<Media> items,
+    Map<Media, LoadedDetails> details,
+  ) {
+    final playlist = g.source == QueueSource.playlist;
+    return QueueGroupHeader(
+      group: g,
+      total: _length(items.sublist(g.start, g.end), details).$1,
+      onPrevious: playlist
+          ? () => _otherPlaylist(
+              _queue.previousPlaylist,
+              'This is the first playlist',
+            )
+          : null,
+      onNext: playlist
+          ? () =>
+                _otherPlaylist(_queue.nextPlaylist, 'This is the last playlist')
+          : null,
+      onMenu: (at) => _groupMenu(g, at),
+    );
+  }
+
+  /// Goes to another playlist, or says there is [none] that way.
+  Future<void> _otherPlaylist(Future<bool?> Function() go, String none) async {
+    if (await go() == false && mounted) _say(none);
+  }
+
+  /// How long [items] play, and how many have no known length.
+  (Duration, int) _length(
+    Iterable<Media> items,
+    Map<Media, LoadedDetails> details,
+  ) {
+    var known = Duration.zero;
+    var unknown = 0;
+    for (final m in items) {
+      final d = QueueRowInfo.of(m, details[m]).duration;
+      d == null ? unknown++ : known += d;
+    }
+    return (known, unknown);
+  }
+
+  Future<void> _openAddMenu(Offset at) async {
+    final way = await showAddMenu(context, at, canFolder: canPickFolder);
+    if (way != null) await _add(way);
+  }
+
+  Future<void> _openMore(Offset at) async {
+    final items = widget.player.state.playback.playlist.items;
+    final picked = await showQueueMoreMenu(
+      context,
+      at,
+      anyFailed: failedIn(items, widget.details.outcomes.value) > 0,
+      empty: items.isEmpty,
+    );
+    if (picked != null) await _more(picked);
+  }
+
+  /// The search is open under the title (a phone).
+  bool _finding = false;
+
+  /// The queue on a phone, a tablet or a narrow window: the same ways to
+  /// add, find, group, pick and clean up as the desktop's table, on rows
+  /// for a finger.
+  Widget _column(BuildContext context, Playlist playlist) {
+    final items = playlist.items;
+    final tap = context.layout.minTap;
+    final router = GoRouter.maybeOf(context);
+    return UrlEntry(
+      onAdd: _queue.addUrl,
+      child: ListenableBuilder(
+        listenable: Listenable.merge([
+          widget.details.details,
+          widget.details.outcomes,
+          _find,
+          _queue.adding,
+          _queue.looking,
+        ]),
+        builder: (context, _) {
+          final details = widget.details.details.value;
+          final outcomes = widget.details.outcomes.value;
+          final (known, unknown) = _length(items, details);
+          final busy = _queue.adding.value > 0 || _queue.looking.value;
+          final finding = _finding && items.isNotEmpty;
+          return PageFrame(
+            title: 'Queue',
+            scrollable: false,
+            actions: [
+              if (items.isNotEmpty)
+                FxIconButton(
+                  glyph: Glyphs.search,
+                  tooltip: finding ? 'Close the search' : 'Find in queue',
+                  size: tap,
+                  selected: finding,
+                  color: finding ? Tokens.onAccentContainer : null,
+                  fill: finding ? Tokens.accentContainer : null,
+                  onTap: () {
+                    setState(() => _finding = !finding);
+                    if (finding) {
+                      _find.clear();
+                    } else {
+                      _findFocus.requestFocus();
+                    }
+                  },
+                ),
+              if (items.isNotEmpty)
+                Builder(
+                  builder: (context) => FxIconButton(
+                    glyph: Glyphs.moreV,
+                    tooltip: 'More',
+                    size: tap,
+                    onTap: () => _openMore(belowBox(context)),
+                  ),
+                ),
+              const SizedBox(width: 4),
+              QueueAddButton(popover: _addUrl, onMenu: _openAddMenu),
+            ],
+            bottom: items.isEmpty && !busy
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 10,
+                      children: [
+                        QueuePhoneSummary(
+                          count: items.length,
+                          known: known,
+                          unknown: unknown,
+                          failed: failedIn(items, outcomes),
+                          adding: _queue.adding.value,
+                          looking: _queue.looking.value,
+                        ),
+                        if (finding)
+                          QueueFindField(
+                            controller: _find,
+                            focus: _findFocus,
+                            width: double.infinity,
+                          ),
+                      ],
+                    ),
+                  ),
+            body: items.isEmpty
+                ? QueueEmpty(
+                    onAddFiles: _queue.addFiles,
+                    onAddFolder: _queue.addFolder,
+                    onLoadPlaylist: _loadPlaylist,
+                    onBrowseStreams: router == null
+                        ? null
+                        : () => router.go(Section.stream.path),
+                  )
+                : QueueList(
+                    filter: finding ? _find.text : '',
+                    groups: groupsOf(
+                      items,
+                      playlistPath: widget.player.state.file.playlistPath,
+                      home: homeFolder(),
+                    ),
+                    groupHeader: (g) => _groupHeader(g, items, details),
+                    playlist: playlist,
+                    details: details,
+                    outcomes: outcomes,
+                    controller: _queue,
+                    selected: _selected?.resolve(items),
+                    onSelect: (i) => _select(items, i),
+                    onAction: (a, i) => _onAction(a, i, split: false),
+                    onRemove: _removeAt,
+                    onBulk: _bulk,
+                  ),
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _groupMenu(QueueGroup g, Offset at) async {
     final picked = await showStudioMenu<int>(
       context,
       position: at,
       title: g.title,
-      items: const [
+      items: [
         StudioMenuItem(
           value: 0,
-          label: 'Save as playlist',
+          label: savesToFile ? 'Save as playlist' : 'Copy as playlist',
           icon: Icons.playlist_add_rounded,
         ),
-        StudioMenuItem(
+        const StudioMenuItem(
           value: 1,
           label: 'Remove these',
           icon: Icons.close_rounded,
@@ -488,6 +623,9 @@ class _QueueViewState extends State<QueueView> {
         await _copy(items[index]);
       case QueueAction.replace:
         await _queue.replace(index);
+      case QueueAction.select:
+        // The list picks it itself.
+        break;
       case QueueAction.remove:
         await _removeAt(index);
     }
@@ -571,40 +709,9 @@ class _QueueViewState extends State<QueueView> {
     );
   }
 
-  /// The header's actions; none while the queue is empty, where the empty
-  /// state offers the same ways in.
-  List<QueueHeaderAction> _headerActions(bool empty) => empty
-      ? const []
-      : [
-          QueueHeaderAction(
-            icon: Icons.add_rounded,
-            label: 'Add files',
-            onPressed: _queue.addFiles,
-            primary: true,
-          ),
-          QueueHeaderAction(
-            icon: Icons.folder_open_rounded,
-            label: 'Add folder',
-            onPressed: canPickFolder ? _queue.addFolder : null,
-            disabledReason: 'Folders cannot be picked on this device',
-          ),
-          QueueHeaderAction(
-            icon: Icons.playlist_play_rounded,
-            label: 'Load playlist',
-            onPressed: _loadPlaylist,
-          ),
-          QueueHeaderAction(
-            icon: Icons.clear_all_rounded,
-            label: 'Clear queue',
-            onPressed: _clear,
-            destructive: true,
-          ),
-        ];
-
   @override
   Widget build(BuildContext context) {
     final player = widget.player;
-    final router = GoRouter.maybeOf(context);
     // Drops land anywhere on the window: the shell's FileDropHost.
     return Live<Playlist>(
       stream: player.stream.playlist,
@@ -617,231 +724,10 @@ class _QueueViewState extends State<QueueView> {
           _selected = EntryRef(items[selected], selected);
         }
         if (_boardShape) return _board(context, playlist);
-        // The detail pane follows the selection, else the current entry.
-        final shown = selected ?? (playlist.index >= 0 ? playlist.index : null);
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final gutter = context.layout.gutter;
-            final available = constraints.maxWidth - 2 * gutter;
-            // With room for three columns, what plays and what comes
-            // next stand beside the list and the details.
-            // The width follows the window, the column the queue: the
-            // header stays put when the first file comes in.
-            final three =
-                context.layout.isPointer &&
-                available >= Breakpoints.threeColumns;
-            final content = math.min(
-              available,
-              three ? Breakpoints.full : Breakpoints.wide,
-            );
-            // In three columns the list takes the room beyond a detail
-            // card at its readable width; a fixed list left the card
-            // twice as wide as its values.
-            final gap = context.layout.gap;
-            final listWidth = three
-                ? math.max(
-                    _listWidth,
-                    content - _nowPlayingWidth - 2 * gap - _detailMax,
-                  )
-                : _listWidth;
-            // The width follows the window, not whether there is a
-            // detail yet: the header stays put when the first file
-            // comes in.
-            final roomy =
-                context.layout.isPointer &&
-                TwoPane.splitsAt(
-                  content,
-                  listWidth: listWidth,
-                  minDetailWidth: _detailWidth,
-                );
-            final split = items.isNotEmpty && roomy;
-            return PageFrame(
-              title: 'Queue',
-              scrollable: false,
-              maxWidth: three
-                  ? Breakpoints.full
-                  : roomy
-                  ? Breakpoints.wide
-                  : Breakpoints.readable,
-              actions: queueHeaderButtons(
-                context,
-                _headerActions(items.isEmpty),
-                available: content,
-              ),
-              body: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ScrollRoom.fixed(child: _summary(playlist)),
-                  ScrollRoom.fixed(
-                    child: Live<String>(
-                      stream: player.stream.playlistPath,
-                      initial: player.state.file.playlistPath,
-                      builder: (context, path) => path.isEmpty
-                          ? const SizedBox.shrink()
-                          : PlaylistBanner(
-                              path: path,
-                              onPrevious: _queue.previousPlaylist,
-                              onNext: _queue.nextPlaylist,
-                            ),
-                    ),
-                  ),
-                  Expanded(
-                    child: items.isEmpty
-                        ? QueueEmpty(
-                            onAddFiles: _queue.addFiles,
-                            onAddFolder: _queue.addFolder,
-                            onLoadPlaylist: _loadPlaylist,
-                            onBrowseStreams: router == null
-                                ? null
-                                : () => router.go(Section.stream.path),
-                          )
-                        : split
-                        ? _withNowPlaying(
-                            three && items.isNotEmpty,
-                            playlist,
-                            TwoPane(
-                              listWidth: listWidth,
-                              minDetailWidth: _detailWidth,
-                              list: _list(playlist, selected, split),
-                              // A card at its content's height, scrolling
-                              // when it does not fit.
-                              detail: shown == null
-                                  ? null
-                                  : Builder(
-                                      builder: (context) =>
-                                          SingleChildScrollView(
-                                            padding: PageEnd.padding(context),
-                                            child: Container(
-                                              padding: const EdgeInsets.all(
-                                                Tokens.s16,
-                                              ),
-                                              decoration: ShapeDecoration(
-                                                color: Tokens.surface,
-                                                shape: Tokens.shape(Tokens.rLg),
-                                              ),
-                                              child: _info(playlist, shown),
-                                            ),
-                                          ),
-                                    ),
-                              placeholder: const _DetailPlaceholder(),
-                            ),
-                          )
-                        : _list(playlist, selected, split),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
+        return _column(context, playlist);
       },
     );
   }
-
-  /// [panes] with the Now playing column, when [three].
-  Widget _withNowPlaying(bool three, Playlist playlist, Widget panes) {
-    if (!three) return panes;
-    return Builder(
-      builder: (context) {
-        final gap = context.layout.gap;
-        // The panes' scroll bar runs in the gap.
-        final room = math.min(gap, Tokens.scrollGutter);
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: ScrollRoom(right: room, child: panes),
-            ),
-            SizedBox(width: gap - room),
-            SizedBox(
-              // With the page margin's room for its scroll bar.
-              width: _nowPlayingWidth + ScrollRoom.of(context),
-              child: SingleChildScrollView(
-                padding: PageEnd.padding(context),
-                child: QueueNowPlaying(
-                  player: widget.player,
-                  details: widget.details,
-                  playlist: playlist,
-                  onJump: _queue.play,
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  /// The Now playing column's width.
-  static const double _nowPlayingWidth = 320;
-
-  /// The widest the detail card runs beside a three column list.
-  static const double _detailMax = 520;
-
-  Widget _summary(Playlist playlist) => ListenableBuilder(
-    listenable: Listenable.merge([
-      widget.details.details,
-      _queue.adding,
-      _queue.looking,
-    ]),
-    builder: (context, _) {
-      if (playlist.items.isEmpty &&
-          _queue.adding.value == 0 &&
-          !_queue.looking.value) {
-        return const SizedBox.shrink();
-      }
-      var known = Duration.zero;
-      var unknown = 0;
-      for (final m in playlist.items) {
-        final d = QueueRowInfo.of(m, widget.details.details.value[m]).duration;
-        if (d == null) {
-          unknown++;
-        } else {
-          known += d;
-        }
-      }
-      return QueueSummary(
-        count: playlist.items.length,
-        known: known,
-        unknown: unknown,
-        adding: _queue.adding.value,
-        looking: _queue.looking.value,
-      );
-    },
-  );
-
-  Widget _list(Playlist playlist, int? selected, bool split) =>
-      ListenableBuilder(
-        listenable: Listenable.merge([
-          widget.details.details,
-          widget.details.outcomes,
-        ]),
-        builder: (context, _) => QueueList(
-          playlist: playlist,
-          details: widget.details.details.value,
-          outcomes: widget.details.outcomes.value,
-          controller: _queue,
-          selected: selected,
-          onSelect: (i) => _select(playlist.items, i),
-          onAction: (action, i) => _onAction(action, i, split: split),
-          onRemove: _removeAt,
-        ),
-      );
-}
-
-class _DetailPlaceholder extends StatelessWidget {
-  const _DetailPlaceholder();
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(Tokens.s24),
-      child: Text(
-        'Select a track to see its details.',
-        style: Tokens.caption,
-        textAlign: TextAlign.center,
-      ),
-    ),
-  );
 }
 
 /// A queue entry known by identity, with the index it was last seen at to
@@ -883,9 +769,10 @@ class QueueEntryPage extends StatelessWidget {
           children: [
             Row(
               children: [
-                RoundIconButton(
-                  icon: Icons.arrow_back_rounded,
+                FxIconButton(
+                  glyph: Glyphs.back,
                   tooltip: 'Back',
+                  size: context.layout.minTap,
                   onTap: () => Navigator.of(context).pop(),
                 ),
                 const SizedBox(width: Tokens.s8),

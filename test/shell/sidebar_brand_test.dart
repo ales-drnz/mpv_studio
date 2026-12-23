@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
+import 'package:mpv_studio/ui/palette.dart';
 import 'package:mpv_studio/shell/nav_parts.dart';
 import 'package:mpv_studio/studio/app_info.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
@@ -21,6 +22,25 @@ void main() {
     expect(find.byType(StudioMark), findsOneWidget);
     expect(find.text(appVersion), findsOneWidget);
   });
+
+  for (final (brightness, disc) in [
+    (Brightness.dark, Palette.logoGraphite),
+    (Brightness.light, Palette.logoWhite),
+  ]) {
+    testWidgets('the app mark has a ${brightness.name} look', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(brightness: brightness),
+          home: const Center(child: StudioMark()),
+        ),
+      );
+      final mark = find.descendant(
+        of: find.byType(StudioMark),
+        matching: find.byType(CustomPaint),
+      );
+      expect(mark, paints..circle(color: disc));
+    });
+  }
 
   testWidgets('sidebar items stand 4 apart', (tester) async {
     await pumpShell(tester, size: const Size(1440, 900));

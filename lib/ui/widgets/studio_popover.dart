@@ -216,11 +216,8 @@ class _StudioPopoverState extends State<StudioPopover>
                 child: ScaleTransition(
                   scale: Tween<double>(begin: 0.94, end: 1).animate(_anim),
                   child: Material(
-                    color: Tokens.surface2,
-                    shape: Tokens.shape(
-                      Tokens.rMd,
-                      side: BorderSide(color: Tokens.line2),
-                    ),
+                    color: Tokens.popover,
+                    shape: Tokens.shape(Tokens.rMd),
                     clipBehavior: Clip.antiAlias,
                     child: SingleChildScrollView(
                       padding: widget.padding,

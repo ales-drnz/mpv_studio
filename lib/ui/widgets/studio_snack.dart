@@ -1,3 +1,4 @@
+import '../studio_icon.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -98,8 +99,8 @@ extension StudioSnack on ScaffoldMessengerState {
         width: width,
         padding: EdgeInsets.zero,
         backgroundColor: Tokens.tonal,
-        elevation: 6,
-        shape: StadiumBorder(side: BorderSide(color: Tokens.line2)),
+        elevation: 0,
+        shape: const StadiumBorder(),
         // Every toast times out, an action or not (Flutter keeps one with
         // an action up until it is dismissed by default); a swipe still
         // dismisses it sooner. A screen reader user needs the time to
@@ -293,7 +294,7 @@ class _ToastCapsuleState extends State<ToastCapsule>
                   color: tint.withValues(alpha: Tokens.semanticWash),
                   shape: const CircleBorder(),
                 ),
-                child: Icon(icon, size: 16, color: tint),
+                child: StudioIcon(icon, size: 16, color: tint),
               ),
             ),
             const SizedBox(width: 10),
@@ -347,7 +348,7 @@ class _ToastCapsuleState extends State<ToastCapsule>
                         ),
                         child: child,
                       ),
-                      child: Icon(
+                      child: StudioIcon(
                         Icons.close_rounded,
                         size: 14,
                         color: Tokens.fgFaint,

@@ -14,6 +14,19 @@ import '../../ui/widgets/meta_line.dart';
 
 part 'phone_welcome.dart';
 
+/// What both welcomes say, the window's and the phone's: one text each.
+abstract final class _Words {
+  static const greeting = 'Welcome to MPV Studio';
+  static const title = 'Start with\nsome music.';
+  static const intro = 'A player and a lab for the mpv engine.';
+  static const files = 'Open audio files';
+  static const folder = 'Open a folder';
+  static const folderLine = 'Albums and playlists inside';
+  static const server = 'Connect a server';
+  static const demo = 'Try a demo stream';
+  static const demoLine = 'Plays at once${metaSeparator}MP3 128k';
+}
+
 /// The first run as the design board draws it: the empty state of Now
 /// Playing inside the shell, in the Stage register. A display title, the
 /// Material 3 Expressive shapes, four ways in (one filled), the drop zone
@@ -113,7 +126,7 @@ class WelcomeStage extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Text(
-                              'Welcome to MPV Studio',
+                              _Words.greeting,
                               style: Tokens.body.copyWith(
                                 fontWeight: FontWeight.w600,
                                 color: Tokens.fgDim,
@@ -123,7 +136,7 @@ class WelcomeStage extends StatelessWidget {
                             Semantics(
                               header: true,
                               child: Text(
-                                'Start with\nsome music.',
+                                _Words.title,
                                 style: Tokens.display.copyWith(
                                   fontSize: 64,
                                   height: 1.02,
@@ -142,7 +155,7 @@ class WelcomeStage extends StatelessWidget {
                                   maxWidth: 600,
                                 ),
                                 child: Text(
-                                  'A player and a lab for the mpv engine. Drop files '
+                                  '${_Words.intro} Drop files '
                                   'anywhere in this window, or pick a way in below.',
                                   style: Tokens.body.copyWith(
                                     fontSize: 16.5,
@@ -161,8 +174,8 @@ class WelcomeStage extends StatelessWidget {
                                   child: _Way(
                                     primary: true,
                                     glyph: Glyphs.audioFile,
-                                    title: 'Open audio files',
-                                    line: 'Fill the queue from this computer',
+                                    title: _Words.files,
+                                    line: 'From this computer',
                                     keys: '$mod O',
                                     onTap: onOpenFiles,
                                   ),
@@ -171,8 +184,8 @@ class WelcomeStage extends StatelessWidget {
                                   flex: 100,
                                   child: _Way(
                                     glyph: Glyphs.folder,
-                                    title: 'Open a folder',
-                                    line: 'Albums and playlists inside',
+                                    title: _Words.folder,
+                                    line: _Words.folderLine,
                                     keys: '$mod Shift O',
                                     onTap: onOpenFolder,
                                   ),
@@ -181,7 +194,7 @@ class WelcomeStage extends StatelessWidget {
                                   flex: 115,
                                   child: _Way(
                                     glyph: Glyphs.server,
-                                    title: 'Connect a server',
+                                    title: _Words.server,
                                     onTap: () => onServer(null),
                                     below: FittedBox(
                                       // One line: a narrow card shrinks the chips.
@@ -204,9 +217,8 @@ class WelcomeStage extends StatelessWidget {
                                   flex: 100,
                                   child: _Way(
                                     glyph: Glyphs.radio,
-                                    title: 'Try a demo stream',
-                                    line:
-                                        'Radiomast reference${metaSeparator}MP3 128k',
+                                    title: _Words.demo,
+                                    line: _Words.demoLine,
                                     onTap: onDemo,
                                   ),
                                 ),
@@ -415,14 +427,19 @@ class _ServerChip extends StatelessWidget {
             onTap: onTap,
             customBorder: shape,
             child: Container(
-              height: 28,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              alignment: Alignment.center,
-              child: Text(
-                label,
-                style: Tokens.body.copyWith(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
+              height: context.layout.isTouch ? 40 : 28,
+              padding: EdgeInsets.symmetric(
+                horizontal: context.layout.isTouch ? 14 : 10,
+              ),
+              // As wide as its name, in a Wrap too.
+              child: Center(
+                widthFactor: 1,
+                child: Text(
+                  label,
+                  style: Tokens.body.copyWith(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),
@@ -442,8 +459,8 @@ class _DropZone extends StatelessWidget {
   final bool formats;
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    painter: _DashedRoundRect(Tokens.line2, radius: 32, width: 2),
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: ShapeDecoration(color: Tokens.surface, shape: Tokens.shape(32)),
     // Fills the height it is given, its content in the middle.
     child: Align(
       alignment: Alignment.centerLeft,
@@ -457,7 +474,7 @@ class _DropZone extends StatelessWidget {
               height: 72,
               alignment: Alignment.center,
               decoration: ShapeDecoration(
-                color: Tokens.surface,
+                color: Tokens.tonal,
                 shape: Tokens.shape(Tokens.rLg),
               ),
               child: GlyphIcon(Glyphs.upload, size: 30, color: Tokens.fg),
@@ -503,7 +520,7 @@ class _DropZone extends StatelessWidget {
                           vertical: 3,
                         ),
                         decoration: ShapeDecoration(
-                          color: Tokens.surface,
+                          color: Tokens.surface3,
                           shape: Tokens.shape(6),
                         ),
                         child: Text(
@@ -701,38 +718,4 @@ class _HeroPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_HeroPainter old) => old.palette != palette;
-}
-
-class _DashedRoundRect extends CustomPainter {
-  const _DashedRoundRect(
-    this.color, {
-    required this.radius,
-    required this.width,
-  });
-
-  final Color color;
-  final double radius, width;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = (Offset.zero & size).deflate(width / 2);
-    final path = Path()
-      ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = width;
-    for (final metric in path.computeMetrics()) {
-      for (var d = 0.0; d < metric.length; d += 10) {
-        canvas.drawPath(
-          metric.extractPath(d, math.min(d + 6, metric.length)),
-          paint,
-        );
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedRoundRect old) =>
-      old.color != color || old.radius != radius || old.width != width;
 }

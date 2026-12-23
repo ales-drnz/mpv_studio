@@ -1,3 +1,4 @@
+import '../studio_icon.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -150,7 +151,7 @@ class RoundIconButton extends StatelessWidget {
                     label: badge == null ? null : Text(badge!),
                     backgroundColor: Tokens.accent,
                     textColor: Tokens.onAccent,
-                    child: Icon(icon, size: size, color: color),
+                    child: StudioIcon(icon, size: size, color: color),
                   ),
                 ),
               ),

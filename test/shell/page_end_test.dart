@@ -6,7 +6,6 @@ import 'package:mpv_studio/features/now_playing/widgets/board_parts.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/console/board/log_table.dart';
 import 'package:mpv_studio/features/console/console_page.dart';
-import 'package:mpv_studio/features/console/widgets/console_log_view.dart';
 import 'package:mpv_studio/features/effects/board/effects_board.dart';
 import 'package:mpv_studio/features/effects/board/inspector.dart';
 import 'package:mpv_studio/features/effects/board/meter_bridge.dart';
@@ -14,10 +13,8 @@ import 'package:mpv_studio/features/effects/board/rack_column.dart';
 import 'package:mpv_studio/features/effects/effects_page.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
 import 'package:mpv_studio/features/effects/rack_environment.dart';
-import 'package:mpv_studio/features/engine/engine_page.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
 import 'package:mpv_studio/features/now_playing/phone/phone_now_playing.dart';
-import 'package:mpv_studio/features/now_playing/widgets/spectrum_curve.dart';
 import 'package:mpv_studio/features/onboarding/welcome_stage.dart';
 import 'package:mpv_studio/features/queue/queue_page.dart';
 import 'package:mpv_studio/features/settings/settings_board.dart';
@@ -42,6 +39,7 @@ import '../stream/stream_fakes.dart';
 import '../support/demo_page.dart';
 import '../support/fake_engine.dart';
 import '../support/fake_player.dart';
+import '../support/engine_harness.dart';
 import '../support/layout_harness.dart';
 
 /// Every page, in the shell at a desktop and a phone size, scrolled to the
@@ -167,24 +165,14 @@ void main() {
     _ => false,
   };
 
-  /// The lowest bottom of anything painted under [of]. The Playback
-  /// spectrum is not counted: it is the one part that runs full bleed,
-  /// down to the edge.
+  /// The lowest bottom of anything painted under [of].
   double contentBottom(WidgetTester tester, Finder of) {
     final items = find.descendant(
       of: of,
       matching: find.byWidgetPredicate(visual),
     );
-    final bleed = find
-        .descendant(
-          of: find.byType(SpectrumCurve),
-          matching: find.byWidgetPredicate(visual),
-        )
-        .evaluate()
-        .toSet();
     var bottom = double.negativeInfinity;
     for (final e in items.evaluate()) {
-      if (bleed.contains(e)) continue;
       final box = e.renderObject;
       if (box is! RenderBox || !box.hasSize || box.size.isEmpty) continue;
       final rect = box.localToGlobal(Offset.zero) & box.size;
@@ -283,37 +271,12 @@ void main() {
         NowPlayingPage(player: player, onOpenFiles: () {}, onOpenStream: () {}),
         player: player,
       );
-      // A phone shows the board's own page, checked on its own.
+      // A phone and a tablet show the one page, checked on its own.
       if (find.byType(PhoneNowPlaying).evaluate().isNotEmpty) return;
       // A desktop shows the design board: its meter card ends 16 above
       // the stage panel's edge, as its padding does.
-      if (find.byType(MeterCard).evaluate().isNotEmpty) {
-        final card = tester.getRect(find.byType(MeterCard));
-        expect(card.bottom, moreOrLessEquals(edgeOf(tester) - 16, epsilon: 1));
-        return;
-      }
-      // The spectrum is the full-bleed exception: it reaches the edge;
-      // everything else ends at least the gutter above it.
-      // On a phone the column scrolls: to its end, where the spectrum is.
-      final scroll = find.ancestor(
-        of: find.byType(SpectrumCurve, skipOffstage: false),
-        matching: find.byType(Scrollable, skipOffstage: false),
-      );
-      if (scroll.evaluate().isNotEmpty) {
-        await scrollToEnd(tester, tester.state(scroll.first));
-      }
-      final edge = edgeOf(tester);
-      expect(
-        tester.getRect(find.byType(SpectrumCurve)).bottom,
-        moreOrLessEquals(edge, epsilon: 1),
-        reason: 'the spectrum ends on the edge',
-      );
-      final gap = edge - contentBottom(tester, find.byType(PageFrame));
-      expect(
-        gap,
-        greaterThanOrEqualTo(gutterOf(tester) - 1),
-        reason: 'the rest ends $gap above the edge',
-      );
+      final card = tester.getRect(find.byType(MeterCard));
+      expect(card.bottom, moreOrLessEquals(edgeOf(tester) - 16, epsilon: 1));
     });
 
     testWidgets('Queue at $size', (tester) async {
@@ -350,6 +313,7 @@ void main() {
       await expectScrollEnds(tester, 'queue');
     });
 
+    // The Lab on a desktop is a board with its own margins.
     group('Stream at $size', () {
       final tracks = [
         for (var i = 0; i < 30; i++)
@@ -371,9 +335,8 @@ void main() {
 
       testWidgets('lab', (tester) async {
         await stream(tester, streamView(player: StreamPlayer()));
-        // In two columns a laptop window fits the whole Lab.
-        await expectScrollEnds(tester, 'lab', mustScroll: false);
-      });
+        await expectScrollEnds(tester, 'lab');
+      }, skip: !size.startsWith('412'));
 
       testWidgets('chapters', (tester) async {
         final player = StreamPlayer(
@@ -401,7 +364,7 @@ void main() {
         );
         // The tab fits both windows; its body is the Lab's, checked above.
         await expectScrollEnds(tester, 'chapters', mustScroll: false);
-      });
+      }, skip: !size.startsWith('412'));
 
       testWidgets('resolver', (tester) async {
         final resolver = SignedUrlResolver();
@@ -424,7 +387,7 @@ void main() {
           ),
         );
         await expectScrollEnds(tester, 'resolver');
-      });
+      }, skip: !size.startsWith('412'));
 
       testWidgets('server sign-in', (tester) async {
         await stream(
@@ -572,29 +535,33 @@ void main() {
       });
     });
 
-    testWidgets('Engine at $size', (tester) async {
-      await pumpPage(
-        tester,
-        size,
-        Section.engine,
-        Scaffold(
-          body: EnginePanel(
-            player: FakePlayer(
-              const PlayerState(
-                playback: PlaybackState(
-                  playlist: Playlist([Media('https://example.test/one.flac')]),
-                ),
-                settings: PlayerSettings(
-                  audioEffects: [BassEffect(gain: 4), LoudnormEffect()],
+    // On a desktop it is the board, in cards that fill the page.
+    if (size != '1440x900') {
+      testWidgets('Engine at $size', (tester) async {
+        await pumpPage(
+          tester,
+          size,
+          Section.engine,
+          Scaffold(
+            body: engineBoardOn(
+              FakePlayer(
+                const PlayerState(
+                  playback: PlaybackState(
+                    playlist: Playlist([
+                      Media('https://example.test/one.flac'),
+                    ]),
+                  ),
+                  settings: PlayerSettings(
+                    audioEffects: [BassEffect(gain: 4), LoudnormEffect()],
+                  ),
                 ),
               ),
             ),
-            interval: const Duration(hours: 1),
           ),
-        ),
-      );
-      await expectScrollEnds(tester, 'engine');
-    });
+        );
+        await expectScrollEnds(tester, 'engine');
+      });
+    }
 
     group('Settings at $size', () {
       Future<void> settings(WidgetTester tester) async {
@@ -659,8 +626,7 @@ void main() {
     });
   }
 
-  // The open group beside the list, in desktop windows down to a low one,
-  // also after a search jump to its last section.
+  // A group open, in desktop windows down to a low one.
   for (final size in const [Size(1024, 700), Size(939, 430), Size(715, 430)]) {
     final name = '${size.width.round()}x${size.height.round()}';
     group('Settings detail at $name', () {
@@ -690,22 +656,6 @@ void main() {
         );
         await tester.pump(const Duration(seconds: 1));
       });
-
-      testWidgets('Advanced after the search jump', (tester) async {
-        await settings(tester);
-        await tester.enterText(find.byType(TextField).first, 'restart');
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Restart player').first);
-        await tester.pumpAndSettle();
-        // The board keeps the few results in place, with no jump: they
-        // may fit.
-        await expectScrollEnds(
-          tester,
-          'search jump',
-          mustScroll: find.byType(SettingsBoard).evaluate().isEmpty,
-        );
-        await tester.pump(const Duration(seconds: 1));
-      });
     });
   }
 
@@ -727,38 +677,19 @@ void main() {
         );
       }
       await tester.pumpAndSettle();
-      // The design board's page fills the stage: its command bar ends it,
-      // and following the tail keeps the newest row inside the log.
-      if (find.byType(LogTable).evaluate().isNotEmpty) {
-        final table = find.byType(LogTable);
-        final list = tester.state<ScrollableState>(
-          find.descendant(of: table, matching: find.byType(Scrollable)),
-        );
-        expect(list.position.pixels, list.position.maxScrollExtent);
-        final last = tester.getRect(find.text('line 199'));
-        expect(last.bottom, lessThanOrEqualTo(tester.getRect(table).bottom));
-        return;
-      }
-      // The command line ends the page, the gutter above the edge.
-      expectPageEnds(tester, 'console');
-      // Following the tail, the newest line sits inside the card, above
-      // its padding, not under the edge.
-      final card = find.byType(ConsoleLogView);
+      // The command bar ends the page, and following the tail keeps the
+      // newest row inside the log.
+      final table = find.byType(LogTable);
       final list = tester.state<ScrollableState>(
-        find.descendant(of: card, matching: find.byType(Scrollable)),
+        find.descendant(of: table, matching: find.byType(Scrollable)).last,
       );
       expect(list.position.pixels, list.position.maxScrollExtent);
-      final last = tester.getRect(find.textContaining('line 199'));
-      expect(
-        tester.getRect(card).bottom - last.bottom,
-        moreOrLessEquals(16 + 1, epsilon: 1),
-      );
-      await expectScrollEnds(
-        tester,
-        'console',
-        mustScroll: false,
-        except: card,
-      );
+      final last = tester.getRect(find.text('line 199'));
+      expect(last.bottom, lessThanOrEqualTo(tester.getRect(table).bottom));
+      if (find.byType(PageFrame).evaluate().isNotEmpty) {
+        // In a column the command line ends it, the gutter above the edge.
+        expectPageEnds(tester, 'console');
+      }
     });
 
     testWidgets('the first run at $size', (tester) async {

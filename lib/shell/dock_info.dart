@@ -359,7 +359,7 @@ class InfoCardView extends StatelessWidget {
     );
     return Container(
       margin: EdgeInsets.only(bottom: phone ? 0 : 8),
-      padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
+      padding: const EdgeInsets.all(4),
       decoration: ShapeDecoration(
         // A phone's page sits on the chrome: white on white in light.
         color: phone ? Tokens.cardOnChrome : Tokens.surface,
@@ -369,7 +369,7 @@ class InfoCardView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+            padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
             child: Row(
               children: [
                 Semantics(header: true, child: Text(card.title, style: head)),
@@ -447,7 +447,7 @@ class InfoCardView extends StatelessWidget {
             Container(
               margin: phone
                   ? const EdgeInsets.fromLTRB(8, 2, 8, 8)
-                  : const EdgeInsets.fromLTRB(8, 2, 8, 6),
+                  : const EdgeInsets.fromLTRB(8, 2, 8, 8),
               padding: phone
                   ? const EdgeInsets.symmetric(horizontal: 12, vertical: 10)
                   : const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -470,7 +470,7 @@ class InfoCardView extends StatelessWidget {
               ),
             ),
           if (actions case final a?)
-            Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 2), child: a),
+            Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 8), child: a),
         ],
       ),
     );
@@ -629,7 +629,7 @@ class SelectionInfo extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
                 child: Semantics(
                   header: true,
                   child: Text(

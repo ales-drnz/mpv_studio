@@ -39,7 +39,11 @@ class BoardHero extends StatelessWidget {
     required this.showMeters,
     required this.onWaveform,
     required this.onMeters,
+    this.low = false,
   });
+
+  /// A low window: a smaller cover and title, the room to the cards.
+  final bool low;
 
   /// The favourites of server tracks: the heart shows for those.
   final FavoritesController? favorites;
@@ -49,7 +53,7 @@ class BoardHero extends StatelessWidget {
   final VoidCallback onWaveform;
   final VoidCallback onMeters;
 
-  static const double height = 192;
+  static const double height = 192, lowHeight = 136;
 
   static String? _tag(Map<String, String> tags, List<String> keys) {
     for (final k in keys) {
@@ -67,7 +71,7 @@ class BoardHero extends StatelessWidget {
     final scope = PlaybackScope.of(context);
     final player = scope.player;
     return SizedBox(
-      height: height,
+      height: low ? lowHeight : height,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
         child: Stack(
@@ -75,7 +79,11 @@ class BoardHero extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                CoverArtView(player: player, size: 188, radius: 32),
+                CoverArtView(
+                  player: player,
+                  size: low ? 132 : 188,
+                  radius: low ? 24 : 32,
+                ),
                 const SizedBox(width: 24),
                 Expanded(
                   child: LiveTrackIdentity(
@@ -125,7 +133,7 @@ class BoardHero extends StatelessWidget {
                                   ],
                                 ],
                               ),
-                            const SizedBox(height: 8),
+                            SizedBox(height: low ? 4 : 8),
                             Semantics(
                               header: true,
                               child: Text(
@@ -133,13 +141,13 @@ class BoardHero extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: Tokens.display.copyWith(
-                                  fontSize: 52,
+                                  fontSize: low ? 36 : 52,
                                   height: 1.02,
                                   letterSpacing: -1,
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 8),
+                            SizedBox(height: low ? 4 : 8),
                             _Byline(
                               artist: id.artist,
                               album: id.album,
@@ -148,7 +156,7 @@ class BoardHero extends StatelessWidget {
                                 if (track != null) 'track $track',
                               ].join(metaSeparator),
                             ),
-                            const SizedBox(height: 14),
+                            SizedBox(height: low ? 8 : 14),
                             BoardChips(player: player, scope: scope),
                           ],
                         ),
@@ -388,9 +396,12 @@ class BoardChips extends StatelessWidget {
   );
 }
 
-/// A small icon button of a card's toolbar: 32, washed when [on].
-class _ToolIcon extends StatelessWidget {
-  const _ToolIcon({
+/// A small icon button of a card's toolbar: [size] across, washed when
+/// [on].
+class WaveToolIcon extends StatelessWidget {
+  const WaveToolIcon({
+    super.key,
+    this.size = 32,
     required this.icon,
     required this.tooltip,
     required this.onTap,
@@ -398,6 +409,7 @@ class _ToolIcon extends StatelessWidget {
     this.toggle = false,
   });
 
+  final double size;
   final Glyph icon;
   final String tooltip;
   final VoidCallback? onTap;
@@ -424,11 +436,11 @@ class _ToolIcon extends StatelessWidget {
             onTap: onTap,
             customBorder: const CircleBorder(),
             child: SizedBox.square(
-              dimension: 32,
+              dimension: size,
               child: Center(
                 child: GlyphIcon(
                   icon,
-                  size: 18,
+                  size: size >= 40 ? 20 : 18,
                   color: onTap == null
                       ? Tokens.fgFaint
                       : on
@@ -487,7 +499,7 @@ class WaveformCard extends StatelessWidget {
     final ro = Tokens.numeric.copyWith(fontSize: 12, color: Tokens.fgDim);
     final strong = ro.copyWith(color: Tokens.fg);
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
       decoration: ShapeDecoration(
         color: Tokens.surface,
         shape: Tokens.shape(Tokens.rLg),
@@ -513,17 +525,17 @@ class WaveformCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  _ToolIcon(
+                  WaveToolIcon(
                     icon: Glyphs.zoomOut,
                     tooltip: 'Zoom out',
                     onTap: controller.canZoomOut ? controller.zoomOut : null,
                   ),
-                  _ToolIcon(
+                  WaveToolIcon(
                     icon: Glyphs.zoomIn,
                     tooltip: 'Zoom in',
                     onTap: controller.canZoomIn ? controller.zoomIn : null,
                   ),
-                  _ToolIcon(
+                  WaveToolIcon(
                     icon: Glyphs.fit,
                     tooltip: 'The whole track',
                     onTap: controller.canZoomOut ? controller.fit : null,
@@ -536,7 +548,7 @@ class WaveformCard extends StatelessWidget {
                     ),
                   ),
                   const _Sep(),
-                  _ToolIcon(
+                  WaveToolIcon(
                     icon: Glyphs.follow,
                     tooltip: 'Follow the playhead',
                     toggle: true,
@@ -546,7 +558,7 @@ class WaveformCard extends StatelessWidget {
                   Live<Duration?>(
                     stream: player.stream.abLoopA,
                     initial: player.state.playback.abLoopA,
-                    builder: (context, a) => _ToolIcon(
+                    builder: (context, a) => WaveToolIcon(
                       icon: Glyphs.loop,
                       tooltip: a == null ? 'Loop from here' : 'Clear the loop',
                       toggle: true,
@@ -556,7 +568,7 @@ class WaveformCard extends StatelessWidget {
                           : clearLoop(player, scope.guard),
                     ),
                   ),
-                  _ToolIcon(
+                  WaveToolIcon(
                     icon: Glyphs.chapters,
                     tooltip: showChapters
                         ? 'Hide the chapters'
@@ -599,7 +611,12 @@ class WaveformCard extends StatelessWidget {
                               children: [
                                 Text(_ms(pos), style: strong),
                                 const SizedBox(width: 8),
-                                const StatePill('LIVE'),
+                                // The card's own live mark: behind the
+                                // newest audio, the way back to it.
+                                if (controller.awayFromLive)
+                                  GoLiveButton(onTap: controller.goLive)
+                                else
+                                  const StatePill('LIVE'),
                               ],
                             )
                           : Text.rich(
@@ -628,11 +645,60 @@ class WaveformCard extends StatelessWidget {
   }
 }
 
+/// Brings a live stream back to its newest audio.
+class GoLiveButton extends StatelessWidget {
+  const GoLiveButton({super.key, required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: 'Follow the live end',
+    child: Semantics(
+      button: true,
+      label: 'Go live',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: FocusRing(
+        child: Material(
+          color: Tokens.surface3,
+          shape: Tokens.pill,
+          child: InkWell(
+            onTap: onTap,
+            customBorder: Tokens.pill,
+            child: Container(
+              height: 28,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              alignment: Alignment.center,
+              child: Text(
+                'Go live',
+                style: Tokens.label.copyWith(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Tokens.fg,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// The A-B loop under the waveform while one is set: a switch that
 /// clears it, A and B to the millisecond, the length, how many times it
 /// repeats, Clear.
 class LoopRegionBar extends StatelessWidget {
-  const LoopRegionBar({super.key, required this.player, required this.guard});
+  const LoopRegionBar({
+    super.key,
+    required this.player,
+    required this.guard,
+    this.stacked = false,
+  });
+
+  /// A phone's: the points on one line, the repeats and Clear under them.
+  final bool stacked;
 
   final PlayerApi player;
   final CallGuard guard;
@@ -682,128 +748,193 @@ class LoopRegionBar extends StatelessWidget {
           ),
           child: Text(v, style: mono),
         );
+        final h = stacked ? 40.0 : 30.0;
+        final repeat = Live<int?>(
+          stream: player.stream.abLoopCount,
+          initial: player.state.playback.abLoopCount,
+          builder: (context, count) => Builder(
+            builder: (context) => Semantics(
+              button: true,
+              label: 'Repeat',
+              value: count == null ? 'forever' : '$count times',
+              excludeSemantics: true,
+              onTap: () => _repeat(context, count),
+              child: FocusRing(
+                shape: Tokens.shape(Tokens.rXs),
+                child: Material(
+                  color: Tokens.surface2,
+                  shape: Tokens.shape(Tokens.rXs),
+                  child: InkWell(
+                    onTap: () => _repeat(context, count),
+                    customBorder: Tokens.shape(Tokens.rXs),
+                    child: Container(
+                      height: h,
+                      padding: const EdgeInsets.only(left: 10, right: 8),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 4,
+                        children: [
+                          Text(count == null ? '∞' : '$count×', style: mono),
+                          // How many are still to come, once it runs.
+                          if (count != null)
+                            Live<int?>(
+                              stream: player.stream.remainingAbLoops,
+                              initial: player.state.playback.remainingAbLoops,
+                              builder: (context, left) => left == null
+                                  ? const SizedBox.shrink()
+                                  : Text('$left left', style: k),
+                            ),
+                          GlyphIcon(
+                            Glyphs.chevronDown,
+                            size: 16,
+                            color: Tokens.fg,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final clear = Semantics(
+          button: true,
+          label: 'Clear the loop',
+          excludeSemantics: true,
+          onTap: () => clearLoop(player, guard),
+          child: FocusRing(
+            shape: Tokens.pill,
+            child: Material(
+              type: MaterialType.transparency,
+              shape: Tokens.pill,
+              child: InkWell(
+                onTap: () => clearLoop(player, guard),
+                customBorder: Tokens.pill,
+                child: Container(
+                  height: h,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 8,
+                    children: [
+                      GlyphIcon(Glyphs.close, size: 16, color: Tokens.fg),
+                      Text(
+                        'Clear',
+                        style: Tokens.label.copyWith(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: Tokens.fg,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        if (stacked) {
+          return Container(
+            margin: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.all(8),
+            decoration: ShapeDecoration(
+              color: Tokens.surface3,
+              shape: Tokens.shape(Tokens.rMd),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        Text('A', style: k),
+                        Text(WaveformCard._ms(a), style: mono),
+                        const SizedBox(width: 2),
+                        Text('B', style: k),
+                        Text(
+                          b == null ? 'set B' : WaveformCard._ms(b),
+                          style: mono,
+                        ),
+                        if (b != null) ...[
+                          const SizedBox(width: 2),
+                          Text('length', style: k),
+                          Text(WaveformCard._ms(b - a), style: mono),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    const SizedBox(width: 8),
+                    Text('Repeat', style: k),
+                    const SizedBox(width: 8),
+                    repeat,
+                    const Spacer(),
+                    clear,
+                  ],
+                ),
+              ],
+            ),
+          );
+        }
         return Container(
           height: 40,
           margin: const EdgeInsets.only(top: 8),
-          padding: const EdgeInsets.only(left: 8, right: 4),
+          padding: const EdgeInsets.only(left: 10, right: 5),
           decoration: ShapeDecoration(
             color: Tokens.surface3,
             shape: Tokens.shape(Tokens.rSm),
           ),
-          child: Row(
-            spacing: 8,
-            children: [
-              Semantics(
-                toggled: true,
-                label: 'Loop A-B',
-                onTap: () => clearLoop(player, guard),
-                excludeSemantics: true,
-                child: GestureDetector(
+          child: LayoutBuilder(
+            builder: (context, box) => Row(
+              spacing: 8,
+              children: [
+                Semantics(
+                  toggled: true,
+                  label: 'Loop A-B',
                   onTap: () => clearLoop(player, guard),
-                  child: const _SmallSwitch(),
+                  excludeSemantics: true,
+                  child: GestureDetector(
+                    onTap: () => clearLoop(player, guard),
+                    child: const _SmallSwitch(),
+                  ),
                 ),
-              ),
-              Text(
-                'Loop A–B',
-                style: Tokens.label.copyWith(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: Tokens.fg,
+                Text(
+                  'Loop A–B',
+                  style: Tokens.label.copyWith(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: Tokens.fg,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 0),
-              Text('A', style: k),
-              value(WaveformCard._ms(a)),
-              const SizedBox(width: 0),
-              Text('B', style: k),
-              value(b == null ? 'set B' : WaveformCard._ms(b)),
-              if (b != null) ...[
                 const SizedBox(width: 0),
-                Text('length', style: k),
-                Text(WaveformCard._ms(b - a), style: mono),
+                Text('A', style: k),
+                value(WaveformCard._ms(a)),
+                const SizedBox(width: 0),
+                Text('B', style: k),
+                value(b == null ? 'set B' : WaveformCard._ms(b)),
+                // A narrow card leaves out what A and B already say.
+                if (b != null &&
+                    box.maxWidth >=
+                        MediaQuery.textScalerOf(context).scale(640)) ...[
+                  const SizedBox(width: 0),
+                  Text('length', style: k),
+                  Text(WaveformCard._ms(b - a), style: mono),
+                ],
+                const Spacer(),
+                Text('Repeat', style: k),
+                repeat,
+                clear,
               ],
-              const Spacer(),
-              Text('Repeat', style: k),
-              Live<int?>(
-                stream: player.stream.abLoopCount,
-                initial: player.state.playback.abLoopCount,
-                builder: (context, count) => Builder(
-                  builder: (context) => Semantics(
-                    button: true,
-                    label: 'Repeat',
-                    value: count == null ? 'forever' : '$count times',
-                    excludeSemantics: true,
-                    onTap: () => _repeat(context, count),
-                    child: FocusRing(
-                      shape: Tokens.shape(Tokens.rXs),
-                      child: Material(
-                        color: Tokens.surface2,
-                        shape: Tokens.shape(Tokens.rXs),
-                        child: InkWell(
-                          onTap: () => _repeat(context, count),
-                          customBorder: Tokens.shape(Tokens.rXs),
-                          child: Container(
-                            height: 30,
-                            padding: const EdgeInsets.only(left: 10, right: 8),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              spacing: 4,
-                              children: [
-                                Text(
-                                  count == null ? '∞' : '$count×',
-                                  style: mono,
-                                ),
-                                GlyphIcon(
-                                  Glyphs.chevronDown,
-                                  size: 16,
-                                  color: Tokens.fg,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Semantics(
-                button: true,
-                label: 'Clear the loop',
-                excludeSemantics: true,
-                onTap: () => clearLoop(player, guard),
-                child: FocusRing(
-                  shape: Tokens.pill,
-                  child: Material(
-                    type: MaterialType.transparency,
-                    shape: Tokens.pill,
-                    child: InkWell(
-                      onTap: () => clearLoop(player, guard),
-                      customBorder: Tokens.pill,
-                      child: Container(
-                        height: 30,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: 8,
-                          children: [
-                            GlyphIcon(Glyphs.close, size: 16, color: Tokens.fg),
-                            Text(
-                              'Clear',
-                              style: Tokens.label.copyWith(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: Tokens.fg,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         );
       },
@@ -885,14 +1016,20 @@ class MeterCard extends StatelessWidget {
                 // clip, the card's right 12 left to the bar.
                 Flexible(
                   child: LayoutBuilder(
-                    builder: (context, c) => SingleChildScrollView(
-                      padding: const EdgeInsets.only(
-                        right: Tokens.scrollGutter,
-                      ),
-                      child: BoardLoudness(
-                        dense: c.maxHeight < BoardLoudness.fullHeight,
-                      ),
-                    ),
+                    builder: (context, c) =>
+                        c.maxHeight >= BoardLoudness.fullHeight
+                        ? const Padding(
+                            padding: EdgeInsets.only(
+                              right: Tokens.scrollGutter,
+                            ),
+                            child: BoardLoudness(fill: true),
+                          )
+                        : const SingleChildScrollView(
+                            padding: EdgeInsets.only(
+                              right: Tokens.scrollGutter,
+                            ),
+                            child: BoardLoudness(dense: true),
+                          ),
                   ),
                 ),
               ],

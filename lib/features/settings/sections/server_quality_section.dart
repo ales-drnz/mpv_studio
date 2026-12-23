@@ -21,7 +21,6 @@ class ServerQualitySection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scope = SettingsScope.of(context);
-    final board = boardRows(context);
     Widget row(ServerKind kind, SettingEntry entry) {
       final options = serverQualityOf(scope, kind);
       void set(StreamOptions o) =>
@@ -48,13 +47,11 @@ class ServerQualitySection extends StatelessWidget {
             protocols: ServerQuality.protocols(kind),
             options: options,
             onChanged: set,
-            trigger: !board
-                ? null
-                : (open, toggle) => BoardTextButton(
-                    label: describeStreamOptions(options),
-                    trailingGlyph: open ? Glyphs.chevronUp : Glyphs.chevronDown,
-                    onTap: toggle,
-                  ),
+            trigger: (open, toggle) => BoardTextButton(
+              label: describeStreamOptions(options),
+              trailingGlyph: open ? Glyphs.chevronUp : Glyphs.chevronDown,
+              onTap: toggle,
+            ),
           ),
         ),
       );

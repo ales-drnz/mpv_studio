@@ -1,13 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpv_studio/features/settings/settings_catalog.dart';
-import 'package:mpv_studio/features/settings/settings_page.dart';
 import 'package:mpv_studio/shell/desktop_shell.dart';
 import 'package:mpv_studio/shell/router.dart';
 import 'package:mpv_studio/shell/sections.dart';
 import 'package:mpv_studio/shell/ui_memory.dart';
 
-import '../settings/studio_fakes.dart';
 import '../stream/stream_fakes.dart';
 import '../support/demo_page.dart';
 import '../support/layout_harness.dart';
@@ -47,7 +44,7 @@ void main() {
     expect(values['sidebarCollapsed'], isFalse);
   });
 
-  testWidgets('the Stream page opens on the tab left last', (tester) async {
+  testWidgets('the Lab opens on the tool left last', (tester) async {
     final values = <String, Object?>{'streamTab': 'resolver'};
     await pumpStudio(
       tester,
@@ -59,26 +56,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Resolver'), findsWidgets);
-    await tester.tap(find.text('Chapters').first);
+    await tester.tap(find.text('Live PCM').first);
     await tester.pumpAndSettle();
-    expect(values['streamTab'], 'chapters');
-  });
-
-  testWidgets('Settings opens on the group left last', (tester) async {
-    final values = <String, Object?>{'settingsGroup': 'network'};
-    final h = await SettingsHarness.create();
-    await pumpStudio(
-      tester,
-      MapUiMemory(
-        values: values,
-        child: h.wrap(const Scaffold(body: SettingsPage())),
-      ),
-      size: const Size(1440, 900),
-    );
-    expect(find.text(SettingsCatalog.httpProxy.title), findsWidgets);
-    await tester.tap(find.text('Advanced').first);
-    await tester.pumpAndSettle();
-    expect(values['settingsGroup'], 'advanced');
+    expect(values['streamTab'], 'pcm');
   });
 }
 

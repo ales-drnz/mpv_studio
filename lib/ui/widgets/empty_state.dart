@@ -1,3 +1,4 @@
+import '../studio_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../layout/page_frame.dart';
@@ -111,7 +112,7 @@ class _EmptyStateState extends State<EmptyState> {
                     : Tokens.surface3,
                 shape: const CircleBorder(),
               ),
-              child: Icon(
+              child: StudioIcon(
                 widget.icon,
                 size: compact ? EmptyState.glyphCompact : EmptyState.glyph,
                 color: error ? Tokens.red : Tokens.fgDim,
@@ -152,7 +153,7 @@ class _EmptyStateState extends State<EmptyState> {
             const SizedBox(height: Tokens.s16),
             TextButton.icon(
               onPressed: () => setState(() => _details = !_details),
-              icon: Icon(
+              icon: StudioIcon(
                 _details
                     ? Icons.expand_less_rounded
                     : Icons.expand_more_rounded,

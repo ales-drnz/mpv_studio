@@ -8,6 +8,7 @@ import 'package:mpv_studio/ui/layout/layout.dart';
 
 import '../support/finders.dart';
 import '../support/layout_harness.dart';
+import 'queue_fake.dart';
 import 'queue_fixture.dart';
 
 void main() {
@@ -25,7 +26,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(player.calls, contains('openAll 1 play=true'));
       expect(find.text('a'), findsWidgets);
-      expect(find.text('1 track'), findsOneWidget);
+      expect(find.text('1 track'), findsWidgets);
     });
 
     testWidgets('the header leaves the ways in to the empty state', (
@@ -35,20 +36,14 @@ void main() {
       await pumpQueue(tester, player, details);
       // Once, in the empty state; not twice with the header's.
       expect(find.text('Add files'), findsOneWidget);
-      expect(find.text('Clear queue'), findsNothing);
+      expect(find.text('Clear'), findsNothing);
     });
   });
 
   group('header', () {
-    testWidgets('a laptop window labels every action', (tester) async {
-      final (player, details) = await threeEntries(() => tester.pump());
-      await pumpQueue(tester, player, details, size: const Size(1024, 700));
-      expect(buttonWithText<FilledButton>('Add files'), findsOneWidget);
-      expect(buttonWithText<TextButton>('Clear queue'), findsOneWidget);
-      expect(find.byTooltip('More queue actions'), findsNothing);
-    });
-
-    testWidgets('a tablet labels Add files and folds the rest', (tester) async {
+    testWidgets('on touch Add opens the ways in, More what cleans up', (
+      tester,
+    ) async {
       final (player, details) = await threeEntries(() => tester.pump());
       await pumpQueue(
         tester,
@@ -57,13 +52,24 @@ void main() {
         size: const Size(800, 1280),
         input: InputMode.touch,
       );
-      expect(buttonWithText<FilledButton>('Add files'), findsOneWidget);
-      expect(find.text('Clear queue'), findsNothing);
-      await tester.tap(find.byTooltip('More queue actions'));
+      await tester.tap(find.byTooltip('Add to the queue'));
       await tester.pumpAndSettle();
-      expect(find.text('Add folder'), findsOneWidget);
-      expect(find.text('Load playlist'), findsOneWidget);
-      await tester.tap(find.text('Clear queue'));
+      for (final t in ['Files…', 'Folder…', 'URL…', 'Playlist file…']) {
+        expect(find.text(t), findsOneWidget, reason: t);
+      }
+      await tester.tap(find.text('URL…'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'https://x.test/a.mp3');
+      await tester.tap(find.text('Add'));
+      await tester.pumpAndSettle();
+      expect(player.items.last.uri, 'https://x.test/a.mp3');
+
+      await tester.tap(find.byTooltip('More').first);
+      await tester.pumpAndSettle();
+      for (final t in ['Remove failed', 'Remove duplicates', 'Shuffle once']) {
+        expect(find.text(t), findsOneWidget, reason: t);
+      }
+      await tester.tap(find.text('Clear'));
       await tester.pumpAndSettle();
       expect(find.text('Queue cleared'), findsOneWidget);
     });
@@ -80,10 +86,10 @@ void main() {
         input: InputMode.touch,
       );
       expect(find.text('Kveld'), findsOneWidget);
-      expect(find.text('Local file'), findsOneWidget);
+      expect(findMeta(['Local file', 'FLAC']), findsOneWidget);
       // The current row: tags, artist and source.
       expect(find.text('Departures'), findsOneWidget);
-      expect(findMeta(['Juniper Avenue', 'Web stream']), findsOneWidget);
+      expect(findMeta(['Juniper Avenue', 'Web stream', 'MP3']), findsOneWidget);
       // The failed row: a red dot and a dim label; the reason is the
       // label's tooltip (and the details'), not a second line of red.
       expect(find.text('Failed'), findsOneWidget);
@@ -93,7 +99,8 @@ void main() {
         find.byTooltip('Could not open the file or stream'),
         findsOneWidget,
       );
-      expect(find.text('3 tracks, at least 14:59'), findsOneWidget);
+      expect(findMeta(['3 tracks', 'at least 14:59']), findsOneWidget);
+      expect(find.text('1 failed'), findsOneWidget);
     });
 
     testWidgets('a pointer gets a context menu, touch one too', (tester) async {
@@ -133,9 +140,8 @@ void main() {
       await pumpQueue(tester, player, details);
       await tester.tap(find.text('Kveld'));
       await tester.pumpAndSettle();
-      // One click selects (and shows the details beside the list).
+      // One click selects (and does not play).
       expect(player.calls, isNot(contains('jump 0')));
-      expect(find.text('1 of 3'), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -183,16 +189,6 @@ void main() {
       expect(player.items.last, serverSong);
     });
 
-    testWidgets('clearing empties at once, with an undo', (tester) async {
-      final (player, details) = await threeEntries(() => tester.pump());
-      await pumpQueue(tester, player, details);
-      await tester.tap(buttonWithText<TextButton>('Clear queue'));
-      await tester.pumpAndSettle();
-      expect(player.calls.last, 'clearPlaylist');
-      expect(find.text('The queue is empty'), findsOneWidget);
-      expect(find.text('Queue cleared'), findsOneWidget);
-    });
-
     testWidgets('the details show a location without the token', (
       tester,
     ) async {
@@ -214,22 +210,91 @@ void main() {
     });
   });
 
-  testWidgets('the playlist banner says when there is no other playlist', (
-    tester,
-  ) async {
-    final (player, details) = await threeEntries(() => tester.pump());
-    player.emit((s) => s.copyWith(playlistPath: '/lists/Jazz%20Night.m3u'));
-    await pumpQueue(tester, player, details);
-    expect(find.text('From Jazz Night.m3u'), findsOneWidget);
-    await tester.tap(find.byTooltip('Next playlist'));
-    await tester.pumpAndSettle();
-    expect(player.calls.last, 'nextPlaylist');
-    expect(find.text('This is the last playlist'), findsOneWidget);
+  group('on a phone', () {
+    Future<QueueFakePlayer> pump(WidgetTester tester) async {
+      final (player, details) = await threeEntries(() => tester.pump());
+      await pumpQueue(
+        tester,
+        player,
+        details,
+        size: const Size(412, 915),
+        input: InputMode.touch,
+      );
+      return player;
+    }
 
-    player.hasOtherPlaylist = true;
-    await tester.tap(find.byTooltip('Previous playlist'));
-    await tester.pumpAndSettle();
-    expect(player.calls.last, 'previousPlaylist');
+    testWidgets('Find in queue keeps the rows that match', (tester) async {
+      await pump(tester);
+      await tester.tap(find.byTooltip('Find in queue'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'juniper');
+      await tester.pumpAndSettle();
+      expect(find.text('Departures'), findsOneWidget);
+      expect(find.text('Kveld'), findsNothing);
+      await tester.tap(find.byTooltip('Close the search'));
+      await tester.pumpAndSettle();
+      expect(find.text('Kveld'), findsOneWidget);
+    });
+
+    testWidgets('each source has its header and its menu', (tester) async {
+      final player = await pump(tester);
+      expect(find.text('Files'), findsOneWidget);
+      expect(find.text('Web streams'), findsOneWidget);
+      await tester.tap(find.byTooltip('More').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Copy as playlist'), findsOneWidget);
+      await tester.tap(find.text('Remove these'));
+      await tester.pumpAndSettle();
+      expect(player.items, hasLength(2));
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(player.items, hasLength(3));
+    });
+
+    testWidgets('Select picks rows, to move or remove together', (
+      tester,
+    ) async {
+      final player = await pump(tester);
+      await tester.longPress(find.text('Kveld'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Select'));
+      await tester.pumpAndSettle();
+      // Now a tap picks rather than plays.
+      await tester.tap(find.text('Paper Lanterns'));
+      await tester.pumpAndSettle();
+      expect(player.calls, isNot(contains('jump 2')));
+      expect(find.bySemanticsLabel('2 selected'), findsOneWidget);
+      for (final t in ['Select all', 'Play next', 'Copy as playlist']) {
+        expect(find.byTooltip(t), findsOneWidget, reason: t);
+      }
+      await tester.tap(find.byTooltip('Move'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('To the bottom'));
+      await tester.pumpAndSettle();
+      expect(player.items.first, webSong);
+
+      await tester.longPress(find.text('Kveld'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Select'));
+      await tester.pumpAndSettle();
+      // Back lets them go, and the next tap plays.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Clear the selection'), findsNothing);
+
+      await tester.longPress(find.text('Kveld'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Select'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Select all'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Remove'));
+      await tester.pumpAndSettle();
+      expect(player.items, isEmpty);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(player.items, hasLength(3));
+    });
   });
 
   group('selection follows the entry', () {
@@ -241,7 +306,6 @@ void main() {
       // The Console (or a shuffle) moves it to the end.
       await player.move(0, 3);
       await tester.pumpAndSettle();
-      expect(find.text('3 of 3'), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expect(player.calls.last, 'jump 2');
@@ -332,6 +396,7 @@ void main() {
       tester,
       player,
       details,
+      size: const Size(800, 900),
       picked: ['/m/a.flac', '/m/b.flac'],
     );
     await tester.tap(buttonWithText<FilledButton>('Add files').last);

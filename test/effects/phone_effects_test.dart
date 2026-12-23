@@ -81,15 +81,56 @@ void main() {
     expect(find.text('Effects'), findsOneWidget);
   });
 
-  testWidgets('a touch tablet keeps the column', (tester) async {
-    engine = FakeEngine([const BassEffect(gain: 3)]);
-    await pumpRack(
-      tester,
-      engine,
-      size: const Size(800, 1280),
-      input: InputMode.touch,
-    );
-    expect(find.byType(EffectsBoard), findsNothing);
+  for (final size in const [Size(800, 1280), Size(1180, 820), Size(780, 360)]) {
+    testWidgets('a touch window of ${size.width.round()} by '
+        '${size.height.round()} has the same page', (tester) async {
+      await pump(tester, size: size);
+      expect(
+        tester.widget<EffectsBoard>(find.byType(EffectsBoard)).phone,
+        isTrue,
+      );
+      expect(tester.takeException(), isNull);
+      await openStage(tester, 'Bass');
+      expect(inspector(tester).effect, isA<BassEffect>());
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('Redo puts back what Undo took', (tester) async {
+    final rack = await pump(tester);
+    rack.move(1, 0);
+    await tester.pumpAndSettle();
+    final moved = engine.current;
+    await tester.tap(find.byKey(const ValueKey('rack-undo')));
+    await tester.pumpAndSettle();
+    expect(engine.current, isNot(moved));
+    await tester.tap(find.byKey(const ValueKey('rack-redo')));
+    await tester.pumpAndSettle();
+    expect(engine.current, moved);
+  });
+
+  testWidgets('Raw lavfi adds a stage, off until its entry is written', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.bySemanticsLabel('Add stage'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Raw lavfi…'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Raw lavfi…'));
+    await tester.pumpAndSettle();
+    expect(engine.current, contains(const RawAudioEffect('', enabled: false)));
+  });
+
+  testWidgets('a low window has the controls beside the graphic', (
+    tester,
+  ) async {
+    const size = Size(780, 360);
+    await pump(tester, size: size);
+    await openStage(tester, 'Bass');
+    final gain = tester.getRect(find.text('Gain').hitTestable());
+    expect(gain.left, greaterThan(size.width / 2));
+    expect(gain.bottom, lessThan(size.height));
   });
 
   testWidgets('Add stage opens the browser in place; a result goes in', (

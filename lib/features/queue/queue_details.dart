@@ -433,7 +433,9 @@ String codecLabel(String codec) => switch (codec.toLowerCase()) {
 /// with its rate and, when the sample format pins it, its depth
 /// ("FLAC 44.1/16", "FLAC 96"); a lossy one with its bitrate ("MP3 320").
 String? formatOfParams(AudioParams p, double? bitrate) {
-  final codec = p.codec ?? p.codecName;
+  // The short name: [AudioParams.codec] is the long one of some builds
+  // ("FLAC (Free Lossless Audio Codec)"), too long for the column.
+  final codec = p.codecName ?? p.codec;
   if (codec == null || codec.isEmpty) return null;
   final name = codecLabel(codec);
   final lossless = const {

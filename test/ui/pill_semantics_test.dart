@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpv_studio/features/effects/widgets/rack_parts.dart';
 import 'package:mpv_studio/features/stream/widgets/choice_row.dart';
 import 'package:mpv_studio/ui/palette.dart';
 import 'package:mpv_studio/ui/widgets/controls.dart';
@@ -32,17 +31,11 @@ void main() {
               onSelected: (v) => taps.add('choice $v'),
             ),
             TileButton(label: 'Choose', onPressed: () => taps.add('tile')),
-            RackHeaderButton(
-              icon: Icons.add_rounded,
-              label: 'Add stage',
-              tooltip: 'Add a stage to the chain',
-              onTap: () => taps.add('rack'),
-            ),
           ],
         ),
       ),
     );
-    for (final label in ['On', '1 MiB', 'Choose', 'Add stage']) {
+    for (final label in ['On', '1 MiB', 'Choose']) {
       final node = find.semantics.byLabel(label);
       expect(
         tester.getSemantics(find.bySemanticsLabel(label)),
@@ -51,7 +44,7 @@ void main() {
       );
       tester.semantics.tap(node);
     }
-    expect(taps, ['segment 1', 'choice 1', 'tile', 'rack']);
+    expect(taps, ['segment 1', 'choice 1', 'tile']);
     expect(
       tester.getSemantics(find.bySemanticsLabel('Off')),
       isSemantics(isSelected: true, hasSelectedState: true),

@@ -1,7 +1,7 @@
 name: mpv_studio
 description: "An audio player for your media servers, network shares and local files, built on mpv_audio_kit."
 publish_to: 'none'
-version: 0.5.5
+version: 0.5.6
 
 environment:
   sdk: ^3.10.0
@@ -48,7 +48,6 @@ dev_dependencies:
   fake_async: ^1.3.3
   flutter_lints: ^6.0.0
   http: ^1.7.0
-  flutter_launcher_icons: ^0.14.4
 
 flutter:
   uses-material-design: true
@@ -87,21 +86,3 @@ flutter:
           weight: 600
         - asset: assets/fonts/RobotoMono-Medium700.ttf
           weight: 700
-
-# App icons. Run `python3 tool/app_icons.py` first: it derives the sources
-# under assets/icon/ from the logo, plus the Windows .ico (every size) and
-# the Linux window icon, which this tool does not cover.
-flutter_launcher_icons:
-  image_path: "assets/mpv_studio.png"
-  android: true
-  min_sdk_android: 24
-  adaptive_icon_background: "#24282D"
-  adaptive_icon_foreground: "assets/icon/android_foreground.png"
-  adaptive_icon_foreground_inset: 0
-  adaptive_icon_monochrome: "assets/icon/android_monochrome.png"
-  ios: true
-  image_path_ios: "assets/icon/ios.png"
-  remove_alpha_ios: true
-  macos:
-    generate: true
-    image_path: "assets/icon/macos.png"

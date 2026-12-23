@@ -28,7 +28,7 @@ extension _PhonePages on _SettingsBoardState {
             onTap: _startPhoneSearch,
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
+            padding: const EdgeInsets.fromLTRB(0, 12, 0, 4),
             child: _phoneChips(pending),
           ),
           const SizedBox(height: 8),
@@ -56,7 +56,7 @@ extension _PhonePages on _SettingsBoardState {
           children: [
             if (results) ...[
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: Row(
                   children: [
                     Text(
@@ -83,7 +83,7 @@ extension _PhonePages on _SettingsBoardState {
               ),
               if (_modifiedOnly || _restartOnly)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+                  padding: const EdgeInsets.fromLTRB(0, 10, 0, 0),
                   child: _phoneChips(pending),
                 ),
             ],
@@ -198,12 +198,15 @@ extension _PhonePages on _SettingsBoardState {
           spacing: 4,
           children: [
             // On the list the arrow goes back to More, where Settings
-            // was opened from.
-            _PhoneIconButton(
-              glyph: Glyphs.backSys,
-              tooltip: list ? 'Back to More' : 'Back',
-              onTap: list ? _toMore : _phoneBack,
-            ),
+            // was opened from; the rail has no More to go back to.
+            if (list && !context.layout.isCompact)
+              const SizedBox(width: 12)
+            else
+              _PhoneIconButton(
+                glyph: Glyphs.backSys,
+                tooltip: list ? 'Back to More' : 'Back',
+                onTap: list ? _toMore : _phoneBack,
+              ),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.only(left: 4),
@@ -384,7 +387,7 @@ class _PhoneSearchButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+    padding: const EdgeInsets.only(top: 4),
     child: Semantics(
       button: true,
       label: 'Search $count settings',
@@ -619,12 +622,11 @@ class _PhoneRestartBar extends StatelessWidget {
       liveRegion: true,
       child: Container(
         height: 56,
-        padding: const EdgeInsets.only(left: 10, right: 8),
+        padding: const EdgeInsets.only(left: 10, right: 12),
         decoration: ShapeDecoration(
           color: Tokens.surface3,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
-            side: BorderSide(color: Tokens.line2),
           ),
         ),
         child: Row(

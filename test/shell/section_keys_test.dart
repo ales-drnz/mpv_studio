@@ -74,9 +74,9 @@ void main() {
     await pumpSettings(tester, size: '800x1280', input: InputMode.pointer);
     await tester.tap(find.text('Advanced').first);
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Back'), findsWidgets);
+    expect(find.text('Engine log level').hitTestable(), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Back'), findsNothing);
+    expect(find.text('Engine log level').hitTestable(), findsNothing);
   });
 }

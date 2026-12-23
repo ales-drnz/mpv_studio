@@ -10,7 +10,7 @@ import '../../../ui/tokens.dart';
 import '../../../ui/undo.dart' show isEditingText;
 import '../../../ui/widgets/focus_ring.dart';
 import '../favorites_controller.dart';
-import '../lab_tab.dart' show UrlEntry;
+import '../widgets/url_entry.dart' show UrlEntry;
 import '../media_server.dart';
 import '../stream_actions.dart';
 import '../widgets/stream_form.dart' show CentredSignIn;
@@ -41,7 +41,12 @@ class LibraryBoard extends StatefulWidget {
     this.onManage,
     this.requested,
     this.request,
+    this.stacked = false,
   });
+
+  /// A tablet, or a window without the transport bar: one column, as on a
+  /// phone, which is always so.
+  final bool stacked;
 
   /// The source a route asked for (`/stream?tab=plex`), opened on [request].
   final LibrarySource? requested;
@@ -263,8 +268,9 @@ class _LibraryBoardState extends State<LibraryBoard> {
     };
   }
 
-  /// A phone: the board's single column, the sources a row of chips.
-  bool get _phone => context.layout.isCompact;
+  /// The board's single column, the sources a row of chips, as many
+  /// covers across as the page holds.
+  bool get _phone => widget.stacked || context.layout.isCompact;
 
   /// The page's side margin.
   double get _side => _phone ? 16 : 24;
@@ -769,7 +775,7 @@ class _GroupLabel extends StatelessWidget {
   );
 }
 
-/// "+ Add source": a 40 high pill with a dashed hairline.
+/// "+ Add source": a 40 high pill, filled.
 class _AddSource extends StatelessWidget {
   const _AddSource({required this.onTap});
 
@@ -788,8 +794,11 @@ class _AddSource extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           customBorder: Tokens.pill,
-          child: CustomPaint(
-            painter: _DashedPill(Tokens.line2),
+          child: Ink(
+            decoration: ShapeDecoration(
+              color: Tokens.inset,
+              shape: Tokens.pill,
+            ),
             child: SizedBox(
               height: 40,
               child: Padding(
@@ -815,31 +824,4 @@ class _AddSource extends StatelessWidget {
       ),
     ),
   );
-}
-
-class _DashedPill extends CustomPainter {
-  _DashedPill(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final r = RRect.fromRectAndRadius(
-      (Offset.zero & size).deflate(0.5),
-      Radius.circular(size.height / 2),
-    );
-    final path = Path()..addRRect(r);
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    for (final metric in path.computeMetrics()) {
-      for (var d = 0.0; d < metric.length; d += 6) {
-        canvas.drawPath(metric.extractPath(d, d + 3), paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedPill old) => old.color != color;
 }

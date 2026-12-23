@@ -21,7 +21,7 @@ enum Section {
     '/stream',
     tab: true,
   ),
-  effects('Effects', 'Effects', Icons.tune_rounded, '/effects', tab: true),
+  effects('Effects', 'Effects', Icons.tune_outlined, '/effects', tab: true),
   engine('Engine', 'Engine', Icons.memory_rounded, '/engine'),
   settings('Settings', 'Settings', Icons.settings_outlined, '/settings'),
   console('Console', 'Console', Icons.terminal_rounded, '/console'),
@@ -108,13 +108,13 @@ enum Section {
 
   /// The sections with a tab in the rail of a low window, in order.
   static List<Section> get tabs => [
-    for (final s in values)
+    for (final s in sidebar)
       if (s.tab) s,
   ];
 
   /// The sections in the mobile More menu, in order.
   static List<Section> get more => [
-    for (final s in values)
+    for (final s in sidebar)
       if (!s.tab) s,
   ];
 }

@@ -20,9 +20,14 @@ class FocusRing extends StatefulWidget {
     required this.child,
     this.shape = const StadiumBorder(),
     this.inside = false,
+    this.enabled = true,
   });
 
   final Widget child;
+
+  /// Off for a control that got its focus from the mouse and shows it in
+  /// its own way.
+  final bool enabled;
 
   /// The control's outline; the ring follows it, grown by its gap.
   final ShapeBorder shape;
@@ -68,7 +73,7 @@ class _FocusRingState extends State<FocusRing> {
       includeSemantics: false,
       onFocusChange: (f) => setState(() => _focused = f),
       child: CustomPaint(
-        foregroundPainter: _focused && _keyboard
+        foregroundPainter: widget.enabled && _focused && _keyboard
             ? FocusRingPainter(
                 widget.shape,
                 Tokens.accent,

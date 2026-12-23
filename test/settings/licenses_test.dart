@@ -21,7 +21,7 @@ void main() {
         const LicenseEntryWithLineBreaks(['libmpv'], 'libmpv for web: LGPL'),
       ),
     );
-    await pumpSettings(tester);
+    await pumpSettings(tester, size: '412x915');
     await tester.tap(find.text('Advanced').first);
     await tester.pumpAndSettle();
     expect(find.text(SettingsCatalog.licenses.title), findsOneWidget);

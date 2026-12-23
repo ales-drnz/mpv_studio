@@ -1,3 +1,4 @@
+import '../../../ui/studio_icon.dart';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -179,7 +180,7 @@ class ShownActionTile extends StatelessWidget {
                       cursor: SystemMouseCursors.grab,
                       child: SizedBox.square(
                         dimension: tap,
-                        child: Icon(
+                        child: StudioIcon(
                           Icons.drag_indicator_rounded,
                           size: Tokens.iconMd,
                           color: Tokens.fgFaint,
@@ -188,7 +189,7 @@ class ShownActionTile extends StatelessWidget {
                     ),
                   ),
                 ),
-                Icon(m.icon, size: Tokens.iconMd, color: Tokens.accent),
+                StudioIcon(m.icon, size: Tokens.iconMd, color: Tokens.accent),
                 const SizedBox(width: Tokens.s12),
                 Expanded(child: Text(m.label, style: Tokens.body)),
                 RoundIconButton(
@@ -297,7 +298,7 @@ class SessionActionChip extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
+                    StudioIcon(
                       m.icon,
                       size: 16,
                       color: advertised
@@ -319,7 +320,7 @@ class SessionActionChip extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: Tokens.s8),
-                    Icon(
+                    StudioIcon(
                       advertised
                           ? Icons.check_rounded
                           : (unsupported

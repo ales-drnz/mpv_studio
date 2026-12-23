@@ -141,51 +141,28 @@ Widget anchoredPath(
         if (picked != null) onChanged(picked);
       }
 
-      if (boardRows(context)) {
-        // The path is a field, written or picked; choosing is the rare
-        // way, so a text button.
-        final field = BoardTextField(
-          value: path,
-          label: entry.title,
-          hint: placeholder ?? 'Default',
-          onSubmitted: (v) => onChanged(v.trim()),
-          trailing: BoardTextButton(
-            label: 'Choose…',
-            glyph: Glyphs.folder,
-            onTap: choose,
-          ),
-        );
-        return SettingTile(
-          title: entry.title,
-          description: entry.description,
-          phoneValue: path.isEmpty ? phoneEmpty : path.split('/').last,
-          phoneBody: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 12, 6),
-            child: field,
-          ),
-          trailing: field,
-        );
-      }
+      // The path is a field, written or picked; choosing is the rare
+      // way, so a text button.
+      final field = BoardTextField(
+        value: path,
+        label: entry.title,
+        hint: placeholder ?? 'Default',
+        onSubmitted: (v) => onChanged(v.trim()),
+        trailing: BoardTextButton(
+          label: 'Choose…',
+          glyph: Glyphs.folder,
+          onTap: choose,
+        ),
+      );
       return SettingTile(
         title: entry.title,
-        description: path.isEmpty ? '${entry.description}. $unset' : path,
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (path.isNotEmpty)
-              TileButton(
-                label: 'Default',
-                tooltip: 'Use the default for ${entry.title}',
-                onPressed: () => onChanged(''),
-              ),
-            TileButton(
-              label: 'Choose',
-              accent: true,
-              tooltip: 'Choose the ${entry.title.toLowerCase()}',
-              onPressed: choose,
-            ),
-          ],
+        description: entry.description,
+        phoneValue: path.isEmpty ? phoneEmpty : path.split('/').last,
+        phoneBody: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 12, 6),
+          child: field,
         ),
+        trailing: field,
       );
     },
   ),

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../ui/glyphs.dart';
@@ -8,6 +9,7 @@ import '../../../ui/tokens.dart';
 import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/meta_line.dart';
 import '../../../generated/filter_catalog.dart';
+import '../widgets/stage_actions.dart';
 import '../rack_catalog.dart';
 import '../rack_chain.dart';
 import 'board_graph.dart';
@@ -65,6 +67,7 @@ class RackColumn extends StatefulWidget {
     required this.onSelect,
     required this.onPower,
     required this.onMenu,
+    required this.onKey,
     required this.onInsert,
     required this.onAdd,
     required this.onMove,
@@ -74,7 +77,11 @@ class RackColumn extends StatefulWidget {
     this.browse,
     this.onDropNew,
     this.phone = false,
+    this.width = 320,
   });
+
+  /// The card's width, but a phone's.
+  final double width;
 
   /// The phone's rack, as the design board draws it: the chain the page's
   /// width and scrolling, the tiles' power and menu at the finger's size,
@@ -102,6 +109,10 @@ class RackColumn extends StatefulWidget {
   final ValueChanged<int> onSelect;
   final ValueChanged<int> onPower;
   final void Function(int id, Offset at) onMenu;
+
+  /// The keyboard's way on the focused stage: Alt with the up and down
+  /// arrows moves it, Delete removes it.
+  final void Function(int id, StageAction action) onKey;
 
   /// Opens the stage browser to add a stage at an index.
   final ValueChanged<int> onInsert;
@@ -141,31 +152,39 @@ class _RackColumnState extends State<RackColumn> {
       }
       if (isMeterStage(s.effect)) {
         items.add(
-          _draggable(
+          _keyed(
             s.id,
             i,
-            _MeterTap(
-              reading: widget.meterReading,
-              on: s.effect.enabled,
-              onMenu: (at) => widget.onMenu(s.id, at),
+            _draggable(
+              s.id,
+              i,
+              _MeterTap(
+                reading: widget.meterReading,
+                on: s.effect.enabled,
+                onMenu: (at) => widget.onMenu(s.id, at),
+              ),
             ),
           ),
         );
       } else {
         n++;
         items.add(
-          _draggable(
+          _keyed(
             s.id,
             i,
-            _StageTile(
-              index: n,
-              of: shown,
-              effect: s.effect,
-              selected: widget.selected == s.id,
-              levels: widget.levels[s.id],
-              onTap: () => widget.onSelect(s.id),
-              onPower: () => widget.onPower(s.id),
-              onMenu: (at) => widget.onMenu(s.id, at),
+            _draggable(
+              s.id,
+              i,
+              _StageTile(
+                index: n,
+                of: shown,
+                effect: s.effect,
+                selected: widget.selected == s.id,
+                levels: widget.levels[s.id],
+                onTap: () => widget.onSelect(s.id),
+                onPower: () => widget.onPower(s.id),
+                onMenu: (at) => widget.onMenu(s.id, at),
+              ),
             ),
           ),
         );
@@ -190,136 +209,141 @@ class _RackColumnState extends State<RackColumn> {
     // The card's right 12 goes inside: the chain's scroll bar runs in it,
     // the rest keeps off it.
     const right = EdgeInsets.only(right: 12);
-    return Container(
-      width: 320,
-      padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
-      decoration: ShapeDecoration(
-        color: Tokens.surface,
-        shape: Tokens.shape(Tokens.rMd),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: right,
-            child: SizedBox(
-              height: 28,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Row(
+    return LayoutBuilder(
+      builder: (context, box) => Container(
+        // Narrower beside a narrow inspector.
+        width: widget.width,
+        padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
+        decoration: ShapeDecoration(
+          color: Tokens.surface,
+          shape: Tokens.shape(Tokens.rMd),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: right,
+              child: SizedBox(
+                height: 28,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Row(
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: Text('Signal chain', style: fxLabel(Tokens.fg)),
+                      ),
+                      const Spacer(),
+                      // The rate the chain works at.
+                      if (rate != null && rate > 0) ...[
+                        Text(hz(rate.toDouble()), style: fxCap(mono: true)),
+                        const SizedBox(width: 6),
+                      ],
+                      Builder(
+                        builder: (context) => FxIconButton(
+                          glyph: Glyphs.moreH,
+                          tooltip: 'Chain actions',
+                          size: 28,
+                          iconSize: 18,
+                          color: Tokens.fgDim,
+                          onTap: () => widget.onRackMenu(_centre(context)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: right,
+                child: Stack(
+                  clipBehavior: Clip.none,
                   children: [
-                    Semantics(
-                      header: true,
-                      child: Text('Signal chain', style: fxLabel(Tokens.fg)),
+                    Positioned(
+                      left: 9,
+                      width: 2,
+                      top: 17,
+                      bottom: 17,
+                      child: DecoratedBox(
+                        decoration: ShapeDecoration(
+                          color: Tokens.lineRef,
+                          shape: Tokens.shape(1),
+                        ),
+                      ),
                     ),
-                    const Spacer(),
-                    Builder(
-                      builder: (context) => FxIconButton(
-                        glyph: Glyphs.moreH,
-                        tooltip: 'Chain actions',
-                        size: 28,
-                        iconSize: 18,
-                        color: Tokens.fgDim,
-                        onTap: () => widget.onRackMenu(_centre(context)),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 28),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: items,
                       ),
                     ),
                   ],
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Expanded(
-            child: SingleChildScrollView(
+            Padding(
               padding: right,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned(
-                    left: 9,
-                    width: 2,
-                    top: 17,
-                    bottom: 17,
-                    child: DecoratedBox(
-                      decoration: ShapeDecoration(
-                        color: Tokens.lineRef,
-                        shape: Tokens.shape(1),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+                decoration: ShapeDecoration(
+                  color: Tokens.palette.isDark ? Tokens.surface2 : Tokens.bg,
+                  shape: Tokens.shape(Tokens.rSm),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      height: 20,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 2),
+                        child: Row(
+                          children: [
+                            Text('Chain response', style: fxLabel(Tokens.fg)),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                peakDb.abs() < 0.05
+                                    ? 'flat'
+                                    : '${widget.width < 320 ? '' : 'net '}${signed(peakDb, 1)} dB @ ${hz(peakHz)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.end,
+                                style: fxCap(mono: true),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 28),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: items,
+                    SizedBox(
+                      // Half as tall in a low window: the chain comes first.
+                      height: box.maxHeight < 620 ? 56 : 104,
+                      child: BoardEqGraph(response: response, compact: true),
                     ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Padding(
-            padding: right,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
-              decoration: ShapeDecoration(
-                color: Tokens.palette.isDark ? Tokens.surface2 : Tokens.bg,
-                shape: Tokens.shape(Tokens.rSm),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    height: 20,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 0, 4, 2),
-                      child: Row(
-                        children: [
-                          Text('Chain response', style: fxLabel(Tokens.fg)),
-                          const Spacer(),
-                          Text(
-                            peakDb.abs() < 0.05
-                                ? 'flat'
-                                : 'net ${signed(peakDb, 1)} dB @ ${hz(peakHz)}',
-                            style: fxCap(mono: true),
-                          ),
-                        ],
+                    if (unplotted.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+                        child: Text(
+                          'without ${unplotted.join(', ')}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: fxCap(),
+                        ),
                       ),
-                    ),
-                  ),
-                  SizedBox(
-                    height: 104,
-                    child: BoardEqGraph(response: response, compact: true),
-                  ),
-                  if (unplotted.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-                      child: Text(
-                        'without ${unplotted.join(', ')}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: fxCap(),
-                      ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 8, 16, 10),
-            child: Row(
-              children: [
-                const Spacer(),
-                if (rate != null && rate > 0)
-                  Text(hz(rate.toDouble()), style: fxCap(mono: true)),
-              ],
+            const SizedBox(height: 10),
+            Padding(
+              padding: right,
+              child: _AddField(onTap: widget.onAdd),
             ),
-          ),
-          Padding(
-            padding: right,
-            child: _AddField(onTap: widget.onAdd),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -335,28 +359,36 @@ class _RackColumnState extends State<RackColumn> {
       ),
     ];
     var n = 0;
-    for (final s in stages.take(b.index)) {
+    for (final (i, s) in stages.take(b.index).indexed) {
       items.add(const SizedBox(height: 6));
       if (isMeterStage(s.effect)) {
         items.add(
-          _MeterTap(
-            reading: widget.meterReading,
-            on: s.effect.enabled,
-            onMenu: (at) => widget.onMenu(s.id, at),
+          _keyed(
+            s.id,
+            i,
+            _MeterTap(
+              reading: widget.meterReading,
+              on: s.effect.enabled,
+              onMenu: (at) => widget.onMenu(s.id, at),
+            ),
           ),
         );
       } else {
         n++;
         items.add(
-          _StageTile(
-            index: n,
-            of: shown,
-            effect: s.effect,
-            selected: false,
-            levels: widget.levels[s.id],
-            onTap: () => widget.onSelect(s.id),
-            onPower: () => widget.onPower(s.id),
-            onMenu: (at) => widget.onMenu(s.id, at),
+          _keyed(
+            s.id,
+            i,
+            _StageTile(
+              index: n,
+              of: shown,
+              effect: s.effect,
+              selected: false,
+              levels: widget.levels[s.id],
+              onTap: () => widget.onSelect(s.id),
+              onPower: () => widget.onPower(s.id),
+              onMenu: (at) => widget.onMenu(s.id, at),
+            ),
           ),
         );
       }
@@ -508,26 +540,34 @@ class _RackColumnState extends State<RackColumn> {
       }
       if (isMeterStage(s.effect)) {
         items.add(
-          _MeterTap(
-            reading: widget.meterReading,
-            short: widget.phone,
-            on: s.effect.enabled,
-            onMenu: (at) => widget.onMenu(s.id, at),
+          _keyed(
+            s.id,
+            i,
+            _MeterTap(
+              reading: widget.meterReading,
+              short: widget.phone,
+              on: s.effect.enabled,
+              onMenu: (at) => widget.onMenu(s.id, at),
+            ),
           ),
         );
       } else {
         n++;
         items.add(
-          _StageTile(
-            index: n,
-            of: shown,
-            effect: s.effect,
-            selected: false,
-            levels: widget.levels[s.id],
-            phone: true,
-            onTap: () => widget.onSelect(s.id),
-            onPower: () => widget.onPower(s.id),
-            onMenu: (at) => widget.onMenu(s.id, at),
+          _keyed(
+            s.id,
+            i,
+            _StageTile(
+              index: n,
+              of: shown,
+              effect: s.effect,
+              selected: false,
+              levels: widget.levels[s.id],
+              phone: true,
+              onTap: () => widget.onSelect(s.id),
+              onPower: () => widget.onPower(s.id),
+              onMenu: (at) => widget.onMenu(s.id, at),
+            ),
           ),
         );
       }
@@ -572,6 +612,34 @@ class _RackColumnState extends State<RackColumn> {
     );
   }
 
+  /// The stage [id] at [index], with its keys. Its key keeps the focus on
+  /// it as it moves.
+  Widget _keyed(int id, int index, Widget child) => Focus(
+    key: ValueKey('stage-$id'),
+    canRequestFocus: false,
+    skipTraversal: true,
+    onKeyEvent: (_, event) {
+      if (event is KeyUpEvent) return KeyEventResult.ignored;
+      final keys = HardwareKeyboard.instance;
+      final alt = keys.isAltPressed;
+      final other =
+          keys.isControlPressed || keys.isMetaPressed || keys.isShiftPressed;
+      if (other) return KeyEventResult.ignored;
+      final action = switch (event.logicalKey) {
+        LogicalKeyboardKey.arrowUp when alt && index > 0 => StageAction.moveUp,
+        LogicalKeyboardKey.arrowDown
+            when alt && index < widget.stages.length - 1 =>
+          StageAction.moveDown,
+        LogicalKeyboardKey.delete when !alt => StageAction.remove,
+        _ => null,
+      };
+      if (action == null) return KeyEventResult.ignored;
+      widget.onKey(id, action);
+      return KeyEventResult.handled;
+    },
+    child: child,
+  );
+
   /// The gap before the stage at [index]: 6 high, and the insertion
   /// slot while the pointer is over it.
   Widget _gap(int index) {
@@ -614,11 +682,11 @@ class _RackColumnState extends State<RackColumn> {
       child: DecoratedBox(
         position: DecorationPosition.foreground,
         decoration: ShapeDecoration(
+          color: candidates.isEmpty
+              ? Colors.transparent
+              : Tokens.fg.withValues(alpha: 0.3),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(Tokens.rSm),
-            side: candidates.isEmpty
-                ? BorderSide.none
-                : BorderSide(color: Tokens.accent, width: 2),
           ),
         ),
         child: child,
@@ -773,22 +841,17 @@ class _StageTileState extends State<_StageTile> {
   Widget build(BuildContext context) {
     final e = widget.effect;
     final on = e.enabled;
-    final light = !Tokens.palette.isDark;
     final title = stageTitle(e);
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(Tokens.rSm),
-      side: widget.selected
-          ? BorderSide(
-              color: light ? Tokens.accent : Tokens.accentDim,
-              width: 2,
-              strokeAlign: BorderSide.strokeAlignInside,
-            )
-          : BorderSide.none,
     );
-    final color = widget.selected
-        ? (light ? Tokens.surface : Tokens.surface4)
-        : Tokens.inset;
-    final faint = on ? null : Tokens.fgFaint;
+    final color = widget.selected ? Tokens.selected : Tokens.inset;
+    final faint = on
+        ? null
+        : widget.selected
+        ? Tokens.fgDim
+        : Tokens.fgFaint;
+    final quiet = widget.selected ? Tokens.fg : Tokens.fgDim;
     final levels = widget.levels;
     final more = widget.phone || widget.selected || _hover || _focus;
     final row = Row(
@@ -797,7 +860,10 @@ class _StageTileState extends State<_StageTile> {
           width: 16,
           child: Text(
             widget.index.toString().padLeft(2, '0'),
-            style: Tokens.numeric.copyWith(fontSize: 11, color: Tokens.fgFaint),
+            style: Tokens.numeric.copyWith(
+              fontSize: 11,
+              color: widget.selected ? quiet : Tokens.fgFaint,
+            ),
           ),
         ),
         const SizedBox(width: 8),
@@ -827,7 +893,7 @@ class _StageTileState extends State<_StageTile> {
                       style: Tokens.numeric.copyWith(
                         fontSize: 11,
                         height: 1.35,
-                        color: faint ?? Tokens.fgDim,
+                        color: faint ?? quiet,
                       ),
                     )
                   : ListenableBuilder(
@@ -839,7 +905,7 @@ class _StageTileState extends State<_StageTile> {
                         style: Tokens.numeric.copyWith(
                           fontSize: 11,
                           height: 1.35,
-                          color: faint ?? Tokens.fgDim,
+                          color: faint ?? quiet,
                         ),
                       ),
                     ),
@@ -869,7 +935,7 @@ class _StageTileState extends State<_StageTile> {
               tooltip: 'More for $title',
               size: widget.phone ? 32 : 28,
               iconSize: 18,
-              color: Tokens.fgDim,
+              color: quiet,
               onTap: () => widget.onMenu(_centre(context)),
             ),
           ),
@@ -1163,12 +1229,9 @@ class _MeterTap extends StatelessWidget {
                 Positioned.fill(
                   child: DecoratedBox(
                     decoration: ShapeDecoration(
+                      color: Tokens.inset,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
-                        side: BorderSide(
-                          color: Tokens.line2,
-                          strokeAlign: BorderSide.strokeAlignInside,
-                        ),
                       ),
                     ),
                     child: Padding(
@@ -1270,13 +1333,8 @@ class _Gone extends StatelessWidget {
     height: 26,
     clipBehavior: Clip.antiAlias,
     decoration: ShapeDecoration(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: BorderSide(
-          color: Tokens.line2,
-          strokeAlign: BorderSide.strokeAlignInside,
-        ),
-      ),
+      color: Tokens.inset,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
     ),
     child: CustomPaint(
       painter: _Hatch(Tokens.line),
@@ -1389,11 +1447,6 @@ class _Ghost extends StatelessWidget {
                   color: Tokens.accentWash,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(Tokens.rSm),
-                    side: BorderSide(
-                      color: Tokens.accentDim,
-                      width: 2,
-                      strokeAlign: BorderSide.strokeAlignInside,
-                    ),
                   ),
                 ),
                 child: Padding(
@@ -1461,10 +1514,6 @@ class _MoreBelow extends StatelessWidget {
   Widget build(BuildContext context) {
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(10),
-      side: BorderSide(
-        color: Tokens.line,
-        strokeAlign: BorderSide.strokeAlignInside,
-      ),
     );
     return Semantics(
       button: true,
@@ -1472,7 +1521,7 @@ class _MoreBelow extends StatelessWidget {
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
-        type: MaterialType.transparency,
+        color: Tokens.inset,
         shape: shape,
         child: InkWell(
           onTap: onTap,

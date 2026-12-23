@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import 'waveform_viewport.dart';
+
 /// The envelope of the view, one physical pixel column at a time: for
 /// each column the lowest and highest sample of every bin it touches
 /// (min and max kept apart, as the engine measured them), the RMS of
@@ -320,6 +322,19 @@ void _extend(
     bt.add(bt.last);
     bb.add(bb.last);
   }
+}
+
+/// Where the envelope of [view] starts. A live one that has a bin or more
+/// a pixel moves by whole physical pixels, on a grid fixed in time: its
+/// columns always take the same bins, so the peaks do not shimmer as they
+/// run.
+double envelopeStart(WaveformViewport view, double width, double dpr) {
+  final at = view.viewStartAbs;
+  final wave = view.wave;
+  if (!view.live || wave == null || wave.bins == 0 || width <= 0) return at;
+  final column = view.visibleSecs / (width * dpr);
+  final bin = wave.duration.inMicroseconds / 1e6 / wave.bins;
+  return bin < column ? (at / column).round() * column : at;
 }
 
 /// Keeps the last [WaveEnvelope] built, so the paths are made once for a

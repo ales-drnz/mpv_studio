@@ -42,6 +42,12 @@ class _QueueingPlayback extends PlaybackFake {
   }
 }
 
+Future<void> _clear(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('More').first);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Clear'));
+}
+
 void main() {
   setUpAll(loadStudioFonts);
 
@@ -51,7 +57,9 @@ void main() {
     ) async {
       final (player, details) = await threeEntries(() => tester.pump());
       await pumpQueue(tester, player, details, picked: const ['/a.m3u']);
-      await tester.tap(buttonWithText<TextButton>('Load playlist'));
+      await tester.tap(find.bySemanticsLabel('More ways to add'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Playlist file…'));
       await tester.pumpAndSettle();
       expect(player.calls.last, startsWith('openPlaylistFile'));
       expect(find.text('Queue replaced'), findsOneWidget);
@@ -64,7 +72,7 @@ void main() {
     testWidgets('clearing is at once and can be undone', (tester) async {
       final (player, details) = await threeEntries(() => tester.pump());
       await pumpQueue(tester, player, details);
-      await tester.tap(buttonWithText<TextButton>('Clear queue'));
+      await _clear(tester);
       await tester.pumpAndSettle();
       expect(find.text('Clear the queue?'), findsNothing);
       expect(player.calls, contains('clearPlaylist'));
@@ -81,7 +89,7 @@ void main() {
   ) async {
     final (player, details) = await threeEntries(() => tester.pump());
     await pumpQueue(tester, player, details, picked: const ['/m/new.flac']);
-    await tester.tap(buttonWithText<TextButton>('Clear queue'));
+    await _clear(tester);
     await tester.pumpAndSettle();
     await tester.tap(buttonWithText<FilledButton>('Add files').last);
     // Not pumpAndSettle: the toast's ring runs until it times out.

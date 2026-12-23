@@ -262,6 +262,10 @@ class FakePlayerStream implements PlayerStream {
   Stream<String> get path => _s((s) => s.file.path);
   @override
   Stream<void> get seekCompleted => const Stream.empty();
+  @override
+  Stream<FftFrame> get fft => const Stream.empty();
+  @override
+  Stream<Loudness> get loudnessMeter => const Stream.empty();
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>

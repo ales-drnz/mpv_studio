@@ -189,12 +189,6 @@ void main() {
     }
   });
 
-  test('compact density is standard on touch', () {
-    expect(StudioDensity.compact.rowHeight(touch: false), 36);
-    expect(StudioDensity.compact.rowHeight(touch: true), 48);
-    expect(StudioDensity.comfortable.rowHeight(touch: true), 56);
-  });
-
   group('PopoverLayout', () {
     const screen = Size(800, 600);
     const child = Size(300, 200);

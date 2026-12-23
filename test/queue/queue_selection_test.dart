@@ -43,7 +43,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(player.items, [webSong]);
-    expect(find.text('Removed 2 tracks'), findsOneWidget);
+    expect(find.textContaining('Removed 2 tracks'), findsOneWidget);
     expect(find.byType(FloatingToolbar), findsNothing);
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();

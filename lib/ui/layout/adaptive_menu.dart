@@ -1,3 +1,4 @@
+import '../studio_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -114,7 +115,7 @@ class _MenuRow<T> extends StatelessWidget {
     return Row(
       children: [
         if (item.icon != null) ...[
-          Icon(
+          StudioIcon(
             item.icon,
             size: 18,
             color: !item.enabled

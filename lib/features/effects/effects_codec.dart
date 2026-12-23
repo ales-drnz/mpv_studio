@@ -120,23 +120,6 @@ class EffectsCodec {
 
   // ---- MPV Studio 0.2 -------------------------------------------------
 
-  /// The keys of the 0.2 blob, in the order its modules ran.
-  static const legacyKeys = [
-    'eq',
-    'comp',
-    'bass',
-    'treble',
-    'crossfeed',
-    'crystalizer',
-    'stereo',
-    'subboost',
-    'loudnorm',
-  ];
-
-  /// Whether [json] is a blob written by MPV Studio 0.2.
-  static bool isLegacy(Object? json) =>
-      json is Map && json['chain'] == null && legacyKeys.any(json.containsKey);
-
   /// Reads the 0.2 blob: one module per featured filter, all of them always
   /// present. Only the modules the user touched become stages (switched on,
   /// or with a value off its default), in the old fixed order, so the

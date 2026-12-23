@@ -100,8 +100,8 @@ void main() {
     expect(kSettingValues.keys.where(_actions.contains), isEmpty);
     expect(kSettingValues.keys.where(_liveReadings.contains), isEmpty);
     expect(kSettingValues.keys.where((k) => !ids.contains(k)), isEmpty);
-    expect(settingValueOf('networkTimeout'), isNotNull);
-    expect(settingValueOf('reset'), isNull);
+    expect(kSettingValues['networkTimeout'], isNotNull);
+    expect(kSettingValues['reset'], isNull);
   });
 
   test('a fresh install has nothing modified', () async {
@@ -128,7 +128,7 @@ void main() {
   for (final MapEntry(key: id, value: v) in samples.entries) {
     test('$id: a change is modified, a reset is not', () async {
       final s = await _freshScope();
-      final value = settingValueOf(id)!;
+      final value = kSettingValues[id]!;
       expect(value.modified(s), isFalse);
       await value.write(s, v);
       expect(value.read(s), v);
@@ -165,30 +165,30 @@ void main() {
 
   test('the comparison', () async {
     final s = await _freshScope();
-    final proxy = settingValueOf('httpProxy')!;
+    final proxy = kSettingValues['httpProxy']!;
     expect(proxy.show(''), 'none');
     // An empty string is no value: not modified against an empty fallback.
     await proxy.write(s, '');
     expect(proxy.modified(s), isFalse);
-    final speed = settingValueOf('speed')!;
+    final speed = kSettingValues['speed']!;
     await speed.write(s, 1.0 + 1e-12);
     expect(speed.modified(s), isFalse);
     expect(
-      settingValueOf('networkTimeout')!.show(const Duration(seconds: 60)),
+      kSettingValues['networkTimeout']!.show(const Duration(seconds: 60)),
       '60 s',
     );
   });
 
   test('a choice reads as its control names it, not its raw value', () {
-    expect(settingValueOf('gapless')!.show(Gapless.yes), 'Strict');
-    expect(settingValueOf('repeat')!.show(Loop.playlist), 'Queue');
-    expect(settingValueOf('replayGainMode')!.show(ReplayGain.no), 'Off');
-    expect(settingValueOf('hlsVariant')!.show(HlsBitrate.max), 'Highest');
-    expect(settingValueOf('logLevel')!.show(LogLevel.v), 'Verbose');
+    expect(kSettingValues['gapless']!.show(Gapless.yes), 'Strict');
+    expect(kSettingValues['repeat']!.show(Loop.playlist), 'Queue');
+    expect(kSettingValues['replayGainMode']!.show(ReplayGain.no), 'Off');
+    expect(kSettingValues['hlsVariant']!.show(HlsBitrate.max), 'Highest');
+    expect(kSettingValues['logLevel']!.show(LogLevel.v), 'Verbose');
     expect(
-      settingValueOf('fftWindow')!.show(WindowFunction.blackmanHarris),
+      kSettingValues['fftWindow']!.show(WindowFunction.blackmanHarris),
       'Blackman-Harris',
     );
-    expect(settingValueOf('theme')!.show(ThemeMode.system), 'System');
+    expect(kSettingValues['theme']!.show(ThemeMode.system), 'System');
   });
 }

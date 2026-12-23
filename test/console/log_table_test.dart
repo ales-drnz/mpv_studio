@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/console/board/console_toolbar.dart';
 import 'package:mpv_studio/features/console/board/log_table.dart';
-import 'package:mpv_studio/features/console/widgets/console_log_view.dart';
+import 'package:mpv_studio/features/console/console_line.dart';
 import 'package:mpv_studio/shell/ui_memory.dart';
 import 'package:mpv_studio/ui/widgets/table_columns.dart';
 

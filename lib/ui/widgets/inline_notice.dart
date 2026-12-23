@@ -1,3 +1,4 @@
+import '../studio_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../tokens.dart';
@@ -43,7 +44,7 @@ class InlineNotice extends StatelessWidget {
       mainAxisSize: action == null ? MainAxisSize.max : MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: Tokens.iconMd, color: _color),
+        StudioIcon(icon, size: Tokens.iconMd, color: _color),
         const SizedBox(width: Tokens.s12),
         Flexible(child: Text(text, style: Tokens.body)),
       ],

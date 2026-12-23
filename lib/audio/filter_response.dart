@@ -537,32 +537,6 @@ Response? tiltResponse({
   return _chain(sections, fs, level);
 }
 
-/// aphaser's feedback comb with its delay at [delayMs].
-Response phaserResponse({
-  required double fs,
-  required double inGain,
-  required double outGain,
-  required double delayMs,
-  required double decay,
-}) => (hz) {
-  final d = math.max(1.0, delayMs * fs / 1000);
-  final den = _add(_one, _scale(_z(2 * math.pi * hz / fs, d), -decay));
-  return _div((inGain * outGain, 0), den);
-};
-
-/// flanger with its delay at [delayMs]; [width] and [regen] in percent.
-Response flangerResponse({
-  required double fs,
-  required double delayMs,
-  required double regen,
-  required double width,
-}) => (hz) {
-  final w = width / 100, fb = regen / 100;
-  final dry = 1 / (1 + w), wet = w / (1 + w) * (1 - fb.abs());
-  final z = _z(2 * math.pi * hz / fs, delayMs * fs / 1000);
-  return _add((dry, 0), _div(_scale(z, wet), _add(_one, _scale(z, -fb))));
-};
-
 /// biquad with its raw coefficients.
 Response? rawBiquadResponse({
   required double fs,

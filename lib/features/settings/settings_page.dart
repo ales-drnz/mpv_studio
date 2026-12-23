@@ -3,17 +3,11 @@ import 'package:flutter/services.dart';
 
 import '../../shell/ui_memory.dart';
 import '../../ui/layout/layout.dart';
-import '../../ui/tokens.dart';
-import '../../ui/widgets/focus_ring.dart';
-import '../../ui/widgets/lead_tile.dart';
 import '../onboarding/onboarding.dart';
-import 'restart_banner.dart';
 import 'setting_anchor.dart';
 import 'settings_board.dart';
 import 'settings_catalog.dart';
-import 'settings_groups.dart';
 import 'settings_scope.dart';
-import 'settings_search.dart';
 
 /// The full configuration, in seven groups by purpose ([SettingsGroupId]).
 /// Every control writes straight through to the live player; the
@@ -100,6 +94,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 _searchField.requestFocus,
             const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
                 _searchField.requestFocus,
+            // One page at a time: back to the list of groups.
+            if (_open != null && !_wide(context))
+              const SingleActivator(LogicalKeyboardKey.escape): _close,
           },
           // Holds the keyboard focus when nothing inside has it, so the
           // shortcuts above work as soon as the page shows.
@@ -109,24 +106,15 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  /// Whether the page is the design board's on a desktop: wide, with a
+  /// pointer.
+  bool _wide(BuildContext context) =>
+      TransportPresence.of(context) &&
+      context.layout.isPointer &&
+      !context.layout.width.below(WidthClass.expanded);
+
   Widget _layout(BuildContext context, BoxConstraints c) {
-    final layout = context.layout;
-    // The design board's page on a phone: one page at a time.
-    if (layout.width == WidthClass.compact) {
-      return SettingsBoard(
-        phone: true,
-        phoneList: _open == null,
-        group: _open ?? SettingsGroupId.general,
-        onGroup: _openGroup,
-        onClose: _close,
-        query: _query,
-        searchFocus: _searchField,
-      );
-    }
-    // The design board's page on a desktop: wide, with a pointer.
-    if (TransportPresence.of(context) &&
-        layout.isPointer &&
-        !layout.width.below(WidthClass.expanded)) {
+    if (_wide(context)) {
       return SettingsBoard(
         group: _open ?? SettingsGroupId.general,
         onGroup: _openGroup,
@@ -134,244 +122,21 @@ class _SettingsPageState extends State<SettingsPage> {
         searchFocus: _searchField,
       );
     }
-    final body = c.maxWidth - layout.pagePadding.horizontal;
-    final split = TwoPane.splitsAt(body.clamp(0, Breakpoints.wide));
-    // With room for three columns the page grows, and the group's cards
-    // go in two columns beside the list.
-    final three = split && body >= Breakpoints.threeColumns;
-    // Side by side, a group is always open; one at a time, the list shows
-    // until the user picks one.
-    final open = _open ?? (split ? SettingsGroupId.general : null);
-    final pushed = !split && open != null;
-    final query = _query.text.trim();
-
-    final list = Padding(
-      padding: EdgeInsets.only(right: split ? layout.gap : 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ScrollRoom.fixed(
-            child: SettingsSearchField(
-              controller: _query,
-              focusNode: _searchField,
-              onSubmit: () {
-                final results = searchSettings(_query.text.trim());
-                if (results.isNotEmpty) _reveal(results.first);
-              },
-            ),
-          ),
-          const SizedBox(height: Tokens.s12),
-          Expanded(
-            child: query.isEmpty
-                ? _GroupList(selected: split ? open : null, onOpen: _openGroup)
-                : SettingsSearchResults(
-                    query: query,
-                    onOpen: _reveal,
-                    onSearch: (word) => _query.value = TextEditingValue(
-                      text: word,
-                      selection: TextSelection.collapsed(offset: word.length),
-                    ),
-                  ),
-          ),
-        ],
-      ),
-    );
-
-    final detail = open == null
-        ? null
-        : Padding(
-            padding: EdgeInsets.only(left: split ? layout.gap : 0),
-            child: _GroupDetail(
-              key: ValueKey(open),
-              group: open,
-              heading: split,
-            ),
-          );
-
-    return PageFrame(
-      title: pushed ? open.title : 'Settings',
-      onBack: pushed ? _close : null,
-      scrollable: false,
-      maxWidth: three ? Breakpoints.full : Breakpoints.wide,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ScrollRoom.fixed(child: const RestartBanner()),
-          Expanded(
-            child: TwoPane(list: list, detail: detail, onCloseDetail: _close),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The seven groups, each with its summary.
-class _GroupList extends StatelessWidget {
-  const _GroupList({required this.selected, required this.onOpen});
-
-  /// The group shown beside the list, highlighted; null when one at a time.
-  final SettingsGroupId? selected;
-  final ValueChanged<SettingsGroupId> onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    return FocusTraversalGroup(
-      child: ListView(
-        padding: PageEnd.padding(context),
-        children: [
-          for (final g in SettingsGroupId.values)
-            Padding(
-              // Gaps between the tiles only: the last one ends at the
-              // page end.
-              padding: EdgeInsets.only(top: g.index > 0 ? Tokens.s8 : 0),
-              child: _GroupTile(
-                group: g,
-                selected: g == selected,
-                pushes: selected == null,
-                onTap: () => onOpen(g),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _GroupTile extends StatelessWidget {
-  const _GroupTile({
-    required this.group,
-    required this.selected,
-    required this.pushes,
-    required this.onTap,
-  });
-
-  final SettingsGroupId group;
-  final bool selected;
-
-  /// Opening it covers the list (shows a chevron).
-  final bool pushes;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = selected ? Tokens.onAccentContainer : null;
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: Material(
-        color: selected ? Tokens.accentContainer : Tokens.surface,
-        shape: Tokens.shape(Tokens.rLg),
-        child: FocusRing(
-          shape: Tokens.shape(Tokens.rLg),
-          inside: true,
-          child: InkWell(
-            onTap: onTap,
-            customBorder: Tokens.shape(Tokens.rLg),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: context.layout.minTap + Tokens.s16,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(Tokens.s16),
-                child: LeadTile(
-                  icon: group.icon,
-                  title: group.title,
-                  subtitle: group.summary,
-                  color: ink,
-                  selected: selected,
-                  trailing: pushes
-                      ? Icon(
-                          Icons.chevron_right_rounded,
-                          color: ink ?? Tokens.fgFaint,
-                        )
-                      : null,
-                ),
-              ),
-            ),
-          ),
+    // The design board's page on a phone and on a tablet: one page at a
+    // time, no wider than its rows read well.
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: SettingsBoard(
+          phone: true,
+          phoneList: _open == null,
+          group: _open ?? SettingsGroupId.general,
+          onGroup: _openGroup,
+          onClose: _close,
+          query: _query,
+          searchFocus: _searchField,
         ),
-      ),
-    );
-  }
-}
-
-/// The section cards of one group, scrolling on their own. [heading] shows
-/// the group's title on top (beside the list, where the page title says
-/// "Settings").
-class _GroupDetail extends StatelessWidget {
-  const _GroupDetail({super.key, required this.group, required this.heading});
-
-  final SettingsGroupId group;
-  final bool heading;
-
-  @override
-  Widget build(BuildContext context) {
-    final sections = settingsSections(group);
-    // Gaps between the cards only: the last one ends at the page end.
-    Widget column(Iterable<Widget> cards) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (i, section) in cards.indexed) ...[
-          if (i > 0) const SizedBox(height: Tokens.s24),
-          section,
-        ],
-      ],
-    );
-    return FocusTraversalGroup(
-      child: LayoutBuilder(
-        builder: (context, c) {
-          final gap = context.layout.gap;
-          final two =
-              sections.length > 1 &&
-              c.maxWidth >= 2 * Breakpoints.cardColumn + gap;
-          // Two columns read down the first, then the second, in the
-          // group's order.
-          final half = (sections.length + 1) ~/ 2;
-          return SingleChildScrollView(
-            padding: PageEnd.padding(context),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (heading)
-                  Padding(
-                    // Inset like the rows of the cards below.
-                    padding: const EdgeInsets.fromLTRB(
-                      Tokens.s16,
-                      Tokens.s8,
-                      Tokens.s16,
-                      Tokens.s8,
-                    ),
-                    child: Semantics(
-                      header: true,
-                      child: Text(group.title, style: Tokens.titleSm),
-                    ),
-                  ),
-                if (two)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // A traversal group per column: Tab reads down the
-                      // first, then the second, not across the rows.
-                      Expanded(
-                        child: FocusTraversalGroup(
-                          child: column(sections.take(half)),
-                        ),
-                      ),
-                      SizedBox(width: gap),
-                      Expanded(
-                        child: FocusTraversalGroup(
-                          child: column(sections.skip(half)),
-                        ),
-                      ),
-                    ],
-                  )
-                else
-                  column(sections),
-              ],
-            ),
-          );
-        },
       ),
     );
   }

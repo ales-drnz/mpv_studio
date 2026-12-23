@@ -353,13 +353,8 @@ class _BypassToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = on ? Tokens.amber : Tokens.fgDim;
-    final shape = StadiumBorder(
-      side: BorderSide(
-        color: on ? Tokens.amber : Tokens.line2,
-        strokeAlign: BorderSide.strokeAlignInside,
-      ),
-    );
+    final fg = on ? Tokens.amber : Tokens.onTonal;
+    final shape = StadiumBorder();
     return Semantics(
       key: const ValueKey('rack-bypass'),
       button: true,
@@ -375,9 +370,7 @@ class _BypassToggle extends StatelessWidget {
         child: FocusRing(
           shape: shape,
           child: Material(
-            color: on
-                ? Tokens.amber.withValues(alpha: 0.18)
-                : Colors.transparent,
+            color: on ? Tokens.amber.withValues(alpha: 0.18) : Tokens.tonal,
             shape: shape,
             child: InkWell(
               onTap: onTap,
@@ -387,7 +380,7 @@ class _BypassToggle extends StatelessWidget {
                 child: Container(
                   height: iconOnly ? 40 : 36,
                   padding: iconOnly
-                      ? const EdgeInsets.only(left: 10, right: 6)
+                      ? const EdgeInsets.symmetric(horizontal: 10)
                       : const EdgeInsets.only(left: 14, right: 8),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -431,6 +424,8 @@ class PhoneEffectsToolbar extends StatelessWidget {
     required this.onChains,
     required this.onUndo,
     required this.undoLabel,
+    required this.onRedo,
+    required this.redoLabel,
     required this.bypass,
     required this.onBypass,
     required this.lufs,
@@ -444,8 +439,8 @@ class PhoneEffectsToolbar extends StatelessWidget {
   final bool dirty;
   final VoidCallback? onPrevious, onNext;
   final VoidCallback onChains;
-  final VoidCallback? onUndo;
-  final String undoLabel;
+  final VoidCallback? onUndo, onRedo;
+  final String undoLabel, redoLabel;
   final bool bypass;
   final VoidCallback? onBypass;
 
@@ -494,7 +489,15 @@ class PhoneEffectsToolbar extends StatelessWidget {
                 key: const ValueKey('rack-undo'),
                 glyph: Glyphs.undoFx,
                 tooltip: undoLabel,
+                size: 40,
                 onTap: onUndo,
+              ),
+              FxIconButton(
+                key: const ValueKey('rack-redo'),
+                glyph: Glyphs.redo,
+                tooltip: redoLabel,
+                size: 40,
+                onTap: onRedo,
               ),
             ],
           ),

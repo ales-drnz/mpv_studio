@@ -21,7 +21,8 @@ class RecordingTaps {
 }
 
 /// Pumps the rack page over [engine] at [size], laid out for [input], and
-/// returns its controller. [footer] goes under the chain output.
+/// returns its controller. A pointer window from 840
+/// wide has the shell's transport bar, as in the app.
 Future<RackController> pumpRack(
   WidgetTester tester,
   FakeEngine engine, {
@@ -31,7 +32,6 @@ Future<RackController> pumpRack(
   double textScale = 1,
   EdgeInsets padding = EdgeInsets.zero,
   RecordingTaps? taps,
-  Widget? footer,
   void Function(RackController rack)? before,
   ChainLibrary? chains,
 }) async {
@@ -46,7 +46,12 @@ Future<RackController> pumpRack(
         pcm: const Stream.empty(),
         spectrum: const SpectrumSettings(),
         loudness: const Stream.empty(),
-        child: SignalChainView(rack: rack, footer: footer, chains: chains),
+        child: input == InputMode.pointer && size.width >= Breakpoints.expanded
+            ? TransportPresence(
+                barShown: true,
+                child: SignalChainView(rack: rack, chains: chains),
+              )
+            : SignalChainView(rack: rack, chains: chains),
       ),
     ),
     size: size,

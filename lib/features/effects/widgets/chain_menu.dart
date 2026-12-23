@@ -1,3 +1,4 @@
+import '../../../ui/studio_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -5,63 +6,9 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/round_icon_button.dart';
-import '../../../ui/widgets/studio_popover.dart';
 import '../../../ui/widgets/studio_snack.dart';
 import '../rack_controller.dart';
 import '../saved_chains.dart';
-import 'rack_parts.dart';
-
-/// The Chains button of the rack header and its panel: the saved chains
-/// (a tap loads one, with an undo; the bin deletes one, with an undo),
-/// "Save as" typed in place, and the chain copied to or pasted from the
-/// clipboard. It is a popover, not a menu with dialogs behind it.
-class ChainsButton extends StatefulWidget {
-  const ChainsButton({
-    super.key,
-    required this.rack,
-    required this.library,
-    this.compact = false,
-  });
-
-  final RackController rack;
-  final ChainLibrary library;
-  final bool compact;
-
-  @override
-  State<ChainsButton> createState() => _ChainsButtonState();
-}
-
-class _ChainsButtonState extends State<ChainsButton> {
-  final _popover = StudioPopoverController();
-
-  @override
-  void dispose() {
-    _popover.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => StudioPopover(
-    controller: _popover,
-    maxWidth: 360,
-    semanticLabel: 'Chains',
-    builder: (_) => ChainPanel(
-      rack: widget.rack,
-      library: widget.library,
-      // The toasts go to the page, which outlives the panel.
-      messenger: context,
-      onDone: _popover.close,
-    ),
-    child: RackHeaderButton(
-      key: const ValueKey('rack-chains'),
-      icon: Icons.bookmarks_outlined,
-      label: 'Chains',
-      tooltip: 'Save, load and share chains',
-      compact: widget.compact,
-      onTap: _popover.toggle,
-    ),
-  );
-}
 
 /// The content of the Chains popover.
 class ChainPanel extends StatefulWidget {
@@ -233,12 +180,12 @@ class _ChainPanelState extends State<ChainPanel> {
           children: [
             TextButton.icon(
               onPressed: hasChain ? _copy : null,
-              icon: const Icon(Icons.copy_rounded),
+              icon: const StudioIcon(Icons.copy_rounded),
               label: const Text('Copy as text'),
             ),
             TextButton.icon(
               onPressed: _paste,
-              icon: const Icon(Icons.content_paste_rounded),
+              icon: const StudioIcon(Icons.content_paste_rounded),
               label: const Text('Paste a chain'),
             ),
           ],
@@ -296,7 +243,7 @@ class _SavedRow extends StatelessWidget {
                       ),
                       child: Row(
                         children: [
-                          Icon(
+                          StudioIcon(
                             Icons.bookmark_rounded,
                             size: Tokens.iconMd,
                             color: Tokens.fgDim,

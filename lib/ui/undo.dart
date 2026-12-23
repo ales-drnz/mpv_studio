@@ -78,6 +78,15 @@ class UndoStack extends ChangeNotifier {
   /// even with the same key (a slider released, a field left).
   void seal() => _sealed = true;
 
+  /// Forgets the latest entry without undoing it: what it did has been put
+  /// back already (a drag given up with Escape).
+  void discard() {
+    if (_done.isEmpty) return;
+    _done.removeLast();
+    _sealed = true;
+    notifyListeners();
+  }
+
   /// Takes back the latest change; returns it, or null when there is none.
   UndoEntry? undo() {
     if (_done.isEmpty) return null;

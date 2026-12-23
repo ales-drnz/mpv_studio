@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpv_studio/features/console/widgets/console_controls.dart';
+import 'package:mpv_studio/features/console/board/command_line.dart';
 import 'package:mpv_studio/features/stream/http_options.dart';
 import 'package:mpv_studio/features/stream/widgets/http_options_panel.dart';
 import 'package:mpv_studio/features/stream/widgets/stream_form.dart';
@@ -49,12 +49,13 @@ void main() {
         body: Column(
           children: [
             CustomUrlBar(onPlay: (_) {}),
-            ConsoleInput(
+            BoardCommandField(
               controller: command,
-              focusNode: focus,
+              focus: focus,
+              ghost: '',
               onChanged: (_) {},
               onTap: () {},
-              onSubmitted: (_) {},
+              onRun: (_) {},
             ),
           ],
         ),

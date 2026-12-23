@@ -11,8 +11,8 @@ import '../support/layout_harness.dart';
 import 'playback_fake.dart';
 import 'playback_harness.dart';
 
-/// The page on its own, by default as a rail window holds it (a tablet
-/// on its side): the stage. A desktop window has the board, under the
+/// The page on its own, by default as a rail window holds it: the one
+/// form of phones and tablets. A desktop window has the board, under the
 /// shell's transport bar ([pumpPlayback] at a desktop size).
 Future<void> _pumpPage(
   WidgetTester tester,
@@ -49,7 +49,7 @@ void main() {
     testWidgets('next at the end of the queue says so', (tester) async {
       final player = playingTrack()..nextResult = false;
       await _pumpPage(tester, player);
-      await tester.tap(find.byTooltip('Next (long press to force)'));
+      await tester.tap(find.bySemanticsLabel('Next track'));
       await tester.pump();
       expect(player.calls, ['next']);
       expect(find.text('End of queue'), findsOneWidget);
@@ -59,7 +59,7 @@ void main() {
     testWidgets('previous at the start of the queue says so', (tester) async {
       final player = playingTrack()..previousResult = false;
       await _pumpPage(tester, player);
-      await tester.tap(find.byTooltip('Previous (long press to force)'));
+      await tester.tap(find.bySemanticsLabel('Previous track'));
       await tester.pump();
       expect(player.calls, ['previous']);
       expect(find.text('Start of queue'), findsOneWidget);
@@ -69,36 +69,48 @@ void main() {
     testWidgets('a move to another entry shows no toast', (tester) async {
       final player = playingTrack();
       await _pumpPage(tester, player);
-      await tester.tap(find.byTooltip('Next (long press to force)'));
+      await tester.tap(find.bySemanticsLabel('Next track'));
       await tester.pump();
       expect(find.text('End of queue'), findsNothing);
     });
 
-    testWidgets('a spinner rings play while seeking or buffering', (
+    testWidgets('play turns into a spinner while the player waits', (
       tester,
     ) async {
       final player = playingTrack();
       await _pumpPage(tester, player);
-      expect(find.byKey(const ValueKey('play-busy')), findsNothing);
+      final busy = find.byKey(const ValueKey('play-busy'));
+      expect(busy, findsNothing);
 
-      player.emit((s) => s.copyWith(seeking: true));
-      await tester.pump();
-      expect(find.byKey(const ValueKey('play-busy')), findsOneWidget);
-      expect(find.text('Seeking'), findsOneWidget);
-
-      player.emit((s) => s.copyWith(seeking: false));
       player.emitExtra((p) => p.playbackState = MpvPlaybackState.buffering);
       await tester.pump();
-      expect(find.text('Buffering'), findsOneWidget);
+      expect(busy, findsOneWidget);
+      expect(find.byTooltip(RegExp(r'\(Buffering\)')), findsOneWidget);
 
       player.emitExtra((p) => p.playbackState = MpvPlaybackState.paused);
       await tester.pump();
-      expect(find.byKey(const ValueKey('play-busy')), findsNothing);
+      expect(busy, findsNothing);
+
+      // A seek is said, but too short for a spinner.
+      player.emit((s) => s.copyWith(seeking: true));
+      await tester.pump();
+      expect(busy, findsNothing);
+      expect(find.byTooltip(RegExp(r'\(Seeking\)')), findsOneWidget);
+    });
+
+    testWidgets('the transport bar waits the same way', (tester) async {
+      final player = playingTrack();
+      await pumpPlayback(tester, player, size: studioSize('1440x900'));
+      player.emitExtra((p) => p.playbackState = MpvPlaybackState.buffering);
+      await tester.pump();
+      expect(find.byKey(const ValueKey('play-busy')), findsOneWidget);
     });
   });
 
   group('A-B loop', () {
-    testWidgets('the chip shows the points and the loops left', (tester) async {
+    testWidgets('the bar shows how often it repeats and the loops left', (
+      tester,
+    ) async {
       final player = playingTrack()
         ..emit(
           (s) => s.copyWith(
@@ -109,32 +121,14 @@ void main() {
           ),
         );
       await _pumpPage(tester, player);
-      expect(find.text('1:00 to 1:30'), findsOneWidget);
+      expect(find.text('3×'), findsOneWidget);
       expect(find.text('2 left'), findsOneWidget);
 
-      // Once the run is over, the badge falls back to the count.
+      // Once the run is over, only the count.
       player.emit((s) => s.copyWith(remainingAbLoops: null));
       await tester.pump();
-      expect(find.text('3x'), findsOneWidget);
-    });
-
-    testWidgets('the chip menu sets points and the loop count', (tester) async {
-      final player = playingTrack();
-      await _pumpPage(tester, player);
-
-      await tester.tap(find.text('A-B loop'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Set A at 2:03'));
-      await tester.pumpAndSettle();
-      expect(player.calls, ['setAbLoopA 123000']);
-      expect(find.text('A 2:03'), findsOneWidget);
-
-      await tester.tap(find.text('A 2:03'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Repeat 3 times'));
-      await tester.pumpAndSettle();
-      expect(player.calls.last, 'setAbLoopCount 3');
-      await _settleToast(tester);
+      expect(find.text('3×'), findsOneWidget);
+      expect(find.text('2 left'), findsNothing);
     });
 
     testWidgets('the waveform menu sets loop B where it was clicked', (
@@ -160,56 +154,14 @@ void main() {
     });
   });
 
-  group('chapters', () {
-    // The carousel of medium windows; the wide hero has the chapter lane.
-    const carousel = Size(1024, 700);
-
-    testWidgets('the title comes from the chapter tags first', (tester) async {
-      final player = playingTrack();
-      await _pumpPage(tester, player, size: carousel);
-      final title = find.byKey(const ValueKey('chapter-title'));
-      expect(tester.widget<Text>(title).data, 'Theme');
-      expect(find.text('Chapter 2 of 3'), findsOneWidget);
-
-      player.emit(
-        (s) => s.copyWith(chapterMetadata: const {'TITLE': 'Main theme'}),
-      );
-      await tester.pump();
-      expect(tester.widget<Text>(title).data, 'Main theme');
-    });
-
-    testWidgets('previous and next chapter step the chapter', (tester) async {
-      final player = playingTrack();
-      await _pumpPage(tester, player, size: carousel);
-      await tester.tap(find.byTooltip('Next chapter'));
-      await tester.pump();
-      expect(player.calls, ['setChapter 2']);
-      await tester.tap(find.byTooltip('Previous chapter'));
-      await tester.pump();
-      expect(player.calls, ['setChapter 2', 'setChapter 1']);
-    });
-
-    testWidgets('before the first chapter no chapter is claimed', (
-      tester,
-    ) async {
-      final player = playingTrack()
-        ..emit((s) => s.copyWith(currentChapter: null));
-      await _pumpPage(tester, player, size: carousel);
-      final title = find.byKey(const ValueKey('chapter-title'));
-      expect(tester.widget<Text>(title).data, 'Before the first chapter');
-      expect(find.text('3 chapters'), findsOneWidget);
-      await tester.tap(find.byTooltip('Next chapter'));
-      expect(player.calls, ['setChapter 0']);
-    });
-
-    testWidgets('a track without chapters shows no chapter line', (
-      tester,
-    ) async {
-      final player = playingTrack()
-        ..emit((s) => s.copyWith(chapters: const [], currentChapter: null));
-      await _pumpPage(tester, player, size: carousel);
-      expect(find.byTooltip('Next chapter'), findsNothing);
-    });
+  testWidgets('a track without chapters has no list of them', (tester) async {
+    final player = playingTrack();
+    await _pumpPage(tester, player);
+    final list = find.text('Coda', skipOffstage: false);
+    expect(list, findsOneWidget);
+    player.emit((s) => s.copyWith(chapters: const [], currentChapter: null));
+    await tester.pump();
+    expect(list, findsNothing);
   });
 
   group('states', () {
@@ -365,7 +317,6 @@ void main() {
       tester,
     ) async {
       final player = playingTrack();
-      // A tall tablet: a phone's page has no waveform.
       await _pumpPage(
         tester,
         player,
@@ -407,7 +358,7 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('every icon button has a tooltip', (tester) async {
+  testWidgets('every button says what it does', (tester) async {
     await _pumpPage(tester, playingTrack());
     for (final button in tester.widgetList<InkWell>(
       find.descendant(
@@ -420,14 +371,11 @@ void main() {
           .ancestor(of: find.byWidget(button), matching: find.byType(Tooltip))
           .evaluate()
           .isNotEmpty;
-      final isTextButton = find
-          .ancestor(
-            of: find.byWidget(button),
-            matching: find.byType(ButtonStyleButton),
-          )
+      final hasText = find
+          .descendant(of: find.byWidget(button), matching: find.byType(Text))
           .evaluate()
           .isNotEmpty;
-      expect(hasTooltip || isTextButton, isTrue, reason: '$button');
+      expect(hasTooltip || hasText, isTrue, reason: '$button');
     }
   });
 
@@ -464,23 +412,13 @@ void main() {
         expect(error is ArgumentError, isFalse);
       });
     }
-
-    testWidgets('phone landscape has one info button', (tester) async {
-      await pumpPlayback(tester, playingTrack(), size: studioSize('780x360'));
-      expect(find.byTooltip('Track and playback info'), findsOneWidget);
-    });
   });
 
   testWidgets('the wheel pans a zoomed waveform, not the page', (tester) async {
-    // A small tablet's column: a phone's page has no waveform.
-    await _pumpPage(tester, playingTrack(), size: const Size(640, 800));
-    final page = tester.state<ScrollableState>(
-      find
-          .descendant(
-            of: find.byType(CustomScrollView),
-            matching: find.byType(Scrollable),
-          )
-          .first,
+    // Two columns: the waveform's scrolls on its own.
+    await _pumpPage(tester, playingTrack(), size: const Size(900, 500));
+    final page = Scrollable.of(
+      tester.element(find.bySemanticsLabel('Waveform and position')),
     );
     final meter = tester.getCenter(
       find.bySemanticsLabel('Waveform and position'),
@@ -566,10 +504,12 @@ void main() {
     bool canZoomOut() =>
         tester
             .widget<InkWell>(
-              find.descendant(
-                of: find.byTooltip('Zoom out'),
-                matching: find.byType(InkWell),
-              ),
+              find
+                  .descendant(
+                    of: find.byTooltip('Zoom out'),
+                    matching: find.byType(InkWell),
+                  )
+                  .first,
             )
             .onTap !=
         null;
@@ -577,44 +517,28 @@ void main() {
     expect(canZoomOut(), isFalse, reason: 'the whole track shows at first');
     await tester.tap(find.byTooltip('Zoom in'));
     await tester.pump();
+    await tester.pump();
     expect(canZoomOut(), isTrue);
 
     setStudioView(tester, const Size(780, 360));
     await tester.pumpAndSettle();
-    expect(canZoomOut(), isTrue, reason: 'the zoom survived the new layout');
+    expect(canZoomOut(), isTrue, reason: 'the zoom survived the new shape');
   });
 
-  group('waveform targets', () {
-    testWidgets('on touch the scrollbar is a full target and the zoom pill '
-        'sits beside it', (tester) async {
-      await _pumpPage(
-        tester,
-        playingTrack(),
-        // A tall tablet: a phone's page has no waveform.
-        size: const Size(800, 1280),
-        input: InputMode.touch,
-      );
-      final bar = find.byType(WaveformScrollBar);
-      expect(tester.getSize(bar).height, greaterThanOrEqualTo(48));
-      final zoom = tester.getRect(find.byType(WaveformZoomControls));
-      final strip = tester.getRect(bar);
-      // In the scrollbar's row, not over the waveform.
-      expect(zoom.center.dy, closeTo(strip.center.dy, 1));
-      expect(zoom.left, greaterThanOrEqualTo(strip.right));
-      expectNoOverflow(tester);
-    });
-
-    testWidgets('with a pointer the zoom pill sits beside the scrollbar', (
+  testWidgets('under a finger the waveform scrolls by a full target', (
+    tester,
+  ) async {
+    await _pumpPage(
       tester,
-    ) async {
-      await _pumpPage(tester, playingTrack());
-      final bar = tester.getRect(find.byType(WaveformScrollBar));
-      final zoom = tester.getRect(find.byType(WaveformZoomControls));
-      // In the scrollbar's row, never over the waveform's data.
-      expect(zoom.center.dy, closeTo(bar.center.dy, 1));
-      expect(zoom.left, greaterThanOrEqualTo(bar.right));
-      expect(bar.height, 16);
-    });
+      playingTrack(),
+      size: const Size(800, 1280),
+      input: InputMode.touch,
+    );
+    await tester.tap(find.byTooltip('Zoom in'));
+    await tester.pump();
+    final bar = find.byType(WaveformScrollBar);
+    expect(tester.getSize(bar).height, greaterThanOrEqualTo(48));
+    expectNoOverflow(tester);
   });
 
   testWidgets('the desktop board names the chapters in a lane, one click '

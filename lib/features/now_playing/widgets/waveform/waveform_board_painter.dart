@@ -7,8 +7,33 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../../../../ui/tokens.dart';
 import '../../../../util/duration_format.dart';
 import 'waveform_envelope.dart';
-import 'waveform_painter.dart' show rulerTicks;
 import 'waveform_viewport.dart';
+
+/// The times, in seconds, of the ruler's ticks in a view from [viewStart]
+/// to [viewEnd]: every multiple of [step] inside both the view and the
+/// timeline ([start] to [end]). A tick just before the view is left out,
+/// not drawn with its label pushed in from the edge over the next one.
+List<double> rulerTicks({
+  required double viewStart,
+  required double viewEnd,
+  required double step,
+  required double start,
+  required double end,
+}) {
+  if (step <= 0 || !viewStart.isFinite || !viewEnd.isFinite) return const [];
+  // A hair of tolerance, so a tick on an edge survives rounding.
+  const eps = 1e-6;
+  final from = viewStart < start ? start : viewStart;
+  final to = viewEnd > end ? end : viewEnd;
+  return [
+    for (
+      var t = ((from - eps) / step).ceilToDouble() * step;
+      t <= to + eps;
+      t += step
+    )
+      t,
+  ];
+}
 
 /// The waveform as the design board draws it: the true envelope, one
 /// physical pixel column at a time (each column's own min and max, so an
@@ -103,7 +128,7 @@ class BoardWavePainter extends CustomPainter {
     if (wv != null) {
       final env = cache.resolve(
         wv,
-        viewStart: tLeft,
+        viewStart: envelopeStart(view, w, dpr),
         visibleSecs: view.visibleSecs,
         width: w,
         top: top,
@@ -111,6 +136,14 @@ class BoardWavePainter extends CustomPainter {
         dpr: dpr,
         margin: margin,
       );
+      // Past the newest audio of a live stream: the line it will land on.
+      final edge = view.live ? view.xOf(wv.end, w) : w;
+      if (edge < w) {
+        canvas.drawRect(
+          Rect.fromLTRB(math.max(0, edge), mid - 0.5, w, mid + 0.5),
+          Paint()..color = palette.line2,
+        );
+      }
       final rest = palette.fgFaint;
       paintWaveEnvelope(
         canvas,
@@ -198,13 +231,7 @@ class BoardWavePainter extends CustomPainter {
         Rect.fromLTWH(bx, h - 4 - bh - 2, bw + 2, bh + 2),
         const Radius.circular(6),
       );
-      canvas.drawRRect(r, Paint()..color = palette.surface2);
-      canvas.drawRRect(
-        r.deflate(0.5),
-        Paint()
-          ..color = palette.line2
-          ..style = PaintingStyle.stroke,
-      );
+      canvas.drawRRect(r, Paint()..color = palette.popover);
       tp
         ..paint(canvas, Offset(bx + 7, h - 4 - bh + 1))
         ..dispose();
@@ -292,14 +319,25 @@ class BoardRulerPainter extends CustomPainter {
       color: palette.fgFaint,
       height: 16 / 10,
     );
+    // A live ruler runs with the waveform: its labels leave and enter
+    // through the edges, not all at once.
+    final live = view.live;
+    final each = step(view.visibleSecs, w);
+    if (live) {
+      canvas
+        ..save()
+        ..clipRect(Offset.zero & size);
+    }
     for (final t in rulerTicks(
-      viewStart: tLeft,
+      viewStart: live ? tLeft - each : tLeft,
       viewEnd: tLeft + view.visibleSecs,
-      step: step(view.visibleSecs, w),
-      start: view.originSecs,
-      end: view.originSecs + view.timelineSecs,
+      step: each,
+      start: live ? math.min(view.originSecs, tLeft - each) : view.originSecs,
+      end: view.axisEnd,
     )) {
-      final x = ((t - tLeft) * pxPerSec).roundToDouble();
+      if (t < 0) continue;
+      final at = (t - tLeft) * pxPerSec;
+      final x = live ? at : at.roundToDouble();
       canvas.drawRect(Rect.fromLTWH(x, 1, 1, 16), mark);
       final tp = TextPainter(
         textDirection: TextDirection.ltr,
@@ -308,9 +346,10 @@ class BoardRulerPainter extends CustomPainter {
           style: style,
         ),
       )..layout();
-      if (x + 5 + tp.width <= w) tp.paint(canvas, Offset(x + 5, 1));
+      if (live || x + 5 + tp.width <= w) tp.paint(canvas, Offset(x + 5, 1));
       tp.dispose();
     }
+    if (live) canvas.restore();
   }
 
   @override

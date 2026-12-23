@@ -18,6 +18,8 @@ class Palette {
     required this.bg,
     required this.surface,
     required this.surface2,
+    required this.popover,
+    required this.selected,
     required this.surface3,
     required this.surface4,
     required this.cardOnChrome,
@@ -55,6 +57,14 @@ class Palette {
 
   /// The shell chrome (sidebar, rail, bars), sheets and dialogs.
   final Color surface2;
+
+  /// What opens over the page (menus, panels, the command palette): a
+  /// tone of its own against every surface under it, with no outline.
+  final Color popover;
+
+  /// A box picked among its like that keeps its own inks (a stage's
+  /// tile, an open field): a tone past [surface4] in dark.
+  final Color selected;
 
   /// Fields, segmented tracks, placeholders.
   final Color surface3;
@@ -154,6 +164,8 @@ class Palette {
     bg: Color(0xFF24282D), // T16, the logo disc: the stage
     surface: Color(0xFF31353A), // T22, cards and rows
     surface2: Color(0xFF181C21), // T10, chrome, sheets, dialogs
+    popover: Color(0xFF101317), // T6, under every surface
+    selected: Color(0xFF5B5F65), // T40, 1.6:1 on the field tone
     surface3: Color(0xFF3A3E43), // T26, fields, segmented tracks
     surface4: Color(0xFF484C51), // T32, inactive tracks
     cardOnChrome: Color(0xFF31353A), // the card tone, 1.39:1 on chrome
@@ -191,6 +203,8 @@ class Palette {
     bg: Color(0xFFEBEEF5), // T94, the stage, 1.16:1 on the chrome
     surface: Color(0xFFFFFFFF), // white cards and rows
     surface2: Color(0xFFFFFFFF), // white chrome, sheets, dialogs
+    popover: Color(0xFFDDE0E7), // T89, 1.3:1 on white
+    selected: Color(0xFFBDC0C7), // T77, 1.6:1 on the stage
     // T84, fields: 1.5:1 on white, 1.29:1 on bg, 1.23:1 to the ring grey.
     surface3: Color(0xFFD0D3DA),
     surface4: Color(0xFFB6B9BF), // T75, a ring grey step: tracks, 2:1 on white
@@ -221,15 +235,16 @@ class Palette {
     red: Color(0xFFAE2F34), // 5.6:1 on bg
   );
 
-  // ---- The logo (fixed, the same in both themes) --------------------
+  // ---- The logo (its disc and triangle swap in the light theme) -----
 
-  /// The logo disc, also [dark]'s stage.
+  /// The logo disc in the dark theme, the triangle in the light one; also
+  /// [dark]'s stage.
   static const Color logoGraphite = Color(0xFF24282D);
 
   /// The logo ring.
   static const Color logoRing = Color(0xFFBFBFBF);
 
-  /// The logo's play triangle.
+  /// The logo's play triangle in the dark theme, the disc in the light one.
   static const Color logoWhite = Color(0xFFFFFFFF);
 
   static Palette _active = dark;

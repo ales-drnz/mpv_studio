@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/now_playing/playback_scope.dart';
-import 'package:mpv_studio/features/now_playing/widgets/transport_controls.dart';
+import 'package:mpv_studio/features/now_playing/phone/phone_now_playing.dart';
 import 'package:mpv_studio/shell/mini_player.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/theme.dart';
@@ -50,13 +50,15 @@ void main() {
     _expectStoppedOnSameEntry(player);
   });
 
-  testWidgets('the Stop button of Playback keeps the queue', (tester) async {
+  testWidgets("Stop in Now Playing's menu keeps the queue", (tester) async {
     final (player, _) = await threeEntries(() => tester.pump());
     await _pump(
       tester,
-      PlaybackScope(player: player, child: const TransportControls()),
+      PlaybackScope(player: player, child: const PhoneNowPlaying()),
     );
-    await tester.tap(find.byTooltip('Stop'));
+    await tester.tap(find.bySemanticsLabel('More actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Stop'));
     await tester.pumpAndSettle();
     _expectStoppedOnSameEntry(player);
   });
@@ -65,9 +67,11 @@ void main() {
     final (player, _) = emptyQueue();
     await _pump(
       tester,
-      PlaybackScope(player: player, child: const TransportControls()),
+      PlaybackScope(player: player, child: const PhoneNowPlaying()),
     );
-    await tester.tap(find.byTooltip('Stop'));
+    await tester.tap(find.bySemanticsLabel('More actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Stop'));
     await tester.pumpAndSettle();
     expect(player.calls, ['stop keepPlaylist']);
   });

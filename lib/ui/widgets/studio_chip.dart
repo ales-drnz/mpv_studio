@@ -1,3 +1,4 @@
+import '../studio_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../tokens.dart';
@@ -52,7 +53,7 @@ class StudioChip extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (icon case final icon?) ...[
-                      Icon(icon, size: Tokens.iconSm, color: ink),
+                      StudioIcon(icon, size: Tokens.iconSm, color: ink),
                       const SizedBox(width: Tokens.s8),
                     ],
                     Flexible(

@@ -7,6 +7,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../shell/sections.dart';
 import '../../../ui/glyphs.dart';
+import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/focus_ring.dart';
 import '../http_options.dart' show formatChunkSize;
@@ -32,7 +33,12 @@ class LabSide extends StatefulWidget {
     required this.recent,
     required this.tab,
     required this.onTab,
+    this.bare = false,
   });
+
+  /// Without its row of tabs and its margins: a narrow page has them in
+  /// its own.
+  final bool bare;
 
   final StreamActions actions;
   final LabRecent recent;
@@ -107,6 +113,12 @@ class _LabSideState extends State<LabSide> {
     final state = _player.state;
     final chapters = state.file.chapters;
     final playing = state.playback.playlist.current != null;
+    final page = switch (widget.tab) {
+      LabSideTab.probe => _probe(state),
+      LabSideTab.chapters => _chapters(state),
+      LabSideTab.recent => _recent(),
+    };
+    if (widget.bare) return page;
     return ColoredBox(
       color: Tokens.bg,
       child: Column(
@@ -150,20 +162,20 @@ class _LabSideState extends State<LabSide> {
             ),
           ),
           Container(height: 1, color: Tokens.line),
-          Expanded(
-            child: switch (widget.tab) {
-              LabSideTab.probe => _probe(state),
-              LabSideTab.chapters => _chapters(state),
-              LabSideTab.recent => _recent(),
-            },
-          ),
+          Expanded(child: page),
         ],
       ),
     );
   }
 
+  EdgeInsets _pad(EdgeInsets board) =>
+      widget.bare ? PageEnd.padding(context, top: 4) : board;
+
   Widget _quiet(String text) => Padding(
-    padding: const EdgeInsets.all(20),
+    padding: EdgeInsets.symmetric(
+      horizontal: widget.bare ? 4 : 20,
+      vertical: 20,
+    ),
     child: Text(
       text,
       style: Tokens.body.copyWith(fontSize: 13, color: Tokens.fgFaint),
@@ -204,7 +216,7 @@ class _LabSideState extends State<LabSide> {
         ('Fail fast', 'on'),
     ];
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      padding: _pad(const EdgeInsets.all(12)),
       children: [
         LabCard(
           child: Column(
@@ -237,7 +249,7 @@ class _LabSideState extends State<LabSide> {
                   LabIconButton(
                     glyph: Glyphs.copy,
                     tooltip: 'Copy URL',
-                    size: 28,
+                    size: context.layout.isTouch ? 40 : 28,
                     onTap: () async {
                       await Clipboard.setData(ClipboardData(text: url));
                       widget.actions.toast?.call('URL copied');
@@ -404,7 +416,7 @@ class _LabSideState extends State<LabSide> {
     }
     final now = state.playback.currentChapter;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
+      padding: _pad(const EdgeInsets.fromLTRB(12, 10, 12, 14)),
       children: [
         for (final (i, c) in chapters.indexed) ...[
           if (i > 0) const SizedBox(height: Tokens.s4),
@@ -430,7 +442,7 @@ class _LabSideState extends State<LabSide> {
       );
     }
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
+      padding: _pad(const EdgeInsets.fromLTRB(12, 10, 12, 14)),
       children: [
         for (final (i, e) in entries.indexed) ...[
           if (i > 0) const SizedBox(height: Tokens.s4),
@@ -490,7 +502,7 @@ class _ChapterRow extends StatelessWidget {
             onTap: onTap,
             customBorder: shape,
             child: Container(
-              height: 36,
+              height: context.layout.isTouch ? 48 : 36,
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Row(
                 spacing: 10,
@@ -547,7 +559,10 @@ class _RecentRow extends StatelessWidget {
             onTap: onTap,
             customBorder: shape,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              padding: EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: context.layout.isTouch ? 12 : 8,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 2,
@@ -597,7 +612,7 @@ class _Link extends StatelessWidget {
             onTap: onTap,
             customBorder: shape,
             child: Container(
-              height: 32,
+              height: context.layout.isTouch ? 48 : 32,
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Row(
                 spacing: 8,

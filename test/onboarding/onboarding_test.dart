@@ -161,12 +161,9 @@ void main() {
     );
   });
 
-  testWidgets('a server from the menu opens the Library on it', (tester) async {
+  testWidgets('the button of a server opens the Library on it', (tester) async {
     final app = await pumpWelcome(tester);
-    await tester.tap(find.text('Connect a server'));
-    await tester.pumpAndSettle();
-    // An anchored menu, not a sheet.
-    expect(find.byType(BottomSheet), findsNothing);
+    await tester.ensureVisible(find.text('Plex'));
     await tester.tap(find.text('Plex'));
     await tester.pumpAndSettle();
     expect(_at(app), '/stream?tab=plex');
@@ -193,6 +190,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(_at(app), Section.stream.path);
     expect(find.text(_title), findsOneWidget);
+    await tester.ensureVisible(find.text('Back to the library'));
     await tester.tap(find.text('Back to the library'));
     await tester.pumpAndSettle();
     expect(find.text(_title), findsNothing);

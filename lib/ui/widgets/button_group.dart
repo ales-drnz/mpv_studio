@@ -1,3 +1,4 @@
+import '../studio_icon.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -131,7 +132,8 @@ class _Segment extends StatelessWidget {
     final content = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (item.icon != null) Icon(item.icon, size: Tokens.iconMd, color: fg),
+        if (item.icon != null)
+          StudioIcon(item.icon, size: Tokens.iconMd, color: fg),
         if (item.icon != null && label != null)
           const SizedBox(width: Tokens.s8),
         if (label != null)
@@ -188,138 +190,6 @@ class _Segment extends StatelessWidget {
           },
         ),
       ),
-    );
-  }
-}
-
-/// A split button: a main action and, connected to it, a narrow segment
-/// with a chevron that opens its variants (a menu or a popover). "Save"
-/// and "Save as new", "Add files" and "Add a folder, a URL…".
-///
-/// [filled] draws both halves in the accent (the page's primary action);
-/// otherwise they are tonal. [menuOpen] turns the chevron while the
-/// variants are showing.
-class SplitButton extends StatelessWidget {
-  const SplitButton({
-    super.key,
-    required this.label,
-    required this.onPressed,
-    required this.onMenu,
-    required this.menuTooltip,
-    this.icon,
-    this.filled = false,
-    this.menuOpen = false,
-  });
-
-  final String label;
-  final IconData? icon;
-  final VoidCallback? onPressed;
-  final VoidCallback? onMenu;
-  final String menuTooltip;
-  final bool filled;
-  final bool menuOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final height = math.max(Tokens.controlH, context.layout.minTap);
-    final pill = height / 2;
-    final ltr = Directionality.of(context) == TextDirection.ltr;
-    final mainShape = ltr
-        ? _segmentShape(pill, _innerRadius)
-        : _segmentShape(_innerRadius, pill);
-    final menuShape = ltr
-        ? _segmentShape(_innerRadius, pill)
-        : _segmentShape(pill, _innerRadius);
-    final fill = filled ? Tokens.accent : Tokens.tonal;
-    Color fgOf(bool enabled) => !enabled
-        ? Tokens.fgFaint
-        : filled
-        ? Tokens.onAccent
-        : Tokens.onTonal;
-    final mainFg = fgOf(onPressed != null);
-    final menuFg = fgOf(onMenu != null);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Semantics(
-          button: true,
-          enabled: onPressed != null,
-          label: label,
-          excludeSemantics: true,
-          onTap: onPressed,
-          child: FocusRing(
-            shape: mainShape,
-            child: Material(
-              color: fill,
-              shape: mainShape,
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: onPressed,
-                customBorder: mainShape,
-                child: SizedBox(
-                  height: height,
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.only(
-                      start: Tokens.s16,
-                      end: Tokens.s12,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (icon != null) ...[
-                          Icon(icon, size: Tokens.iconMd, color: mainFg),
-                          const SizedBox(width: Tokens.s8),
-                        ],
-                        Text(
-                          label,
-                          style: Tokens.labelLg.copyWith(color: mainFg),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: _segmentGap),
-        Semantics(
-          button: true,
-          enabled: onMenu != null,
-          expanded: menuOpen,
-          label: menuTooltip,
-          excludeSemantics: true,
-          onTap: onMenu,
-          child: Tooltip(
-            message: menuTooltip,
-            child: FocusRing(
-              shape: menuShape,
-              child: Material(
-                color: fill,
-                shape: menuShape,
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: onMenu,
-                  customBorder: menuShape,
-                  child: SizedBox(
-                    height: height,
-                    width: math.max(36, context.layout.isTouch ? height : 36),
-                    child: AnimatedRotation(
-                      turns: menuOpen ? 0.5 : 0,
-                      duration: Tokens.motion(context, Tokens.motionShort),
-                      child: Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        size: Tokens.iconMd,
-                        color: menuFg,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

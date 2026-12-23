@@ -42,14 +42,22 @@ void main() {
     });
   }
 
-  testWidgets('a tall card keeps the board\'s stacked boxes', (tester) async {
+  // Side by side: the same rows, down to the foot of the bars.
+  testWidgets('a tall card fills its height with the readings', (tester) async {
     await pumpPage(tester, const Size(1192, 795));
-    final loudness = tester.widget<BoardLoudness>(find.byType(BoardLoudness));
-    expect(loudness.dense, isFalse);
     expect(
-      tester.getSize(find.byType(BoardLoudness)).height,
-      lessThanOrEqualTo(BoardLoudness.fullHeight),
+      tester.widget<BoardLoudness>(find.byType(BoardLoudness)).fill,
+      isTrue,
     );
+    Rect box(String label) => tester.getRect(
+      find.ancestor(of: find.text(label), matching: find.byType(MeterBox)),
+    );
+    final bars = tester.getRect(find.byType(BoardPpm));
+    final peak = box('Peak'), rms = box('RMS'), whole = box('Whole file');
+    expect(peak.top, bars.top);
+    expect(rms.bottom, moreOrLessEquals(bars.bottom, epsilon: 0.1));
+    expect(whole.top, moreOrLessEquals(rms.top, epsilon: 0.1));
+    expect(whole.bottom, moreOrLessEquals(rms.bottom, epsilon: 0.1));
   });
 
   test('the PPM scale labels every mark on a tall card', () {

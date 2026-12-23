@@ -1,3 +1,55 @@
+## [0.5.6] - 23-12-2026
+
+**Added**
+- On desktop, the main parameters of the effects are rotary knobs: drag up or down, hold Shift for a fine turn, double-click to reset, or type the value.
+- Each knob has a scale with its two ends, and the one of the compressor threshold shows the level that comes in, amber where it goes past.
+- A knob also turns with the wheel and the arrow keys, and one turn is one step of undo.
+- On phones, Now Playing has the waveform that zooms, with two fingers or its buttons, the A-B loop under it and the volume.
+- On phones, Engine shows the signal path, the buffers and the figures of the desktop page.
+- On phones, the Console has the history and the watched properties of the desktop page, with its filters and its search.
+- On phones, the Queue has the search, the groups and the selection of several tracks.
+- On phones, the Lab has the probe, the chapters and the recent URLs of the desktop page.
+- An effect written by hand can be edited again on its page, with its FFmpeg options.
+- A stage can go back to its defaults from its menu, and the change can be undone.
+- On desktop, Alt with the up and down arrows moves the selected stage, and Delete removes it.
+- On phones, Effects has Redo and can add an effect written by hand.
+- An effect that needs a file or a value says what is missing while it is off.
+- Effects says when the player refuses the chain, and why.
+- The Play button shows that the track is loading or waiting for data.
+- The A-B loop shows how many repeats are left.
+
+**Changed**
+- On tablets, the pages have the form of the phone ones, and a wide tablet has the Now Playing of the desktop.
+- On phones held sideways, Now Playing and the page of an effect stand in two columns.
+- Boxes, buttons and chips have no outline: each stands out by its own tone.
+- The waveform of a radio slides under a playhead that stays still, and the audio already received reaches the right edge.
+- On desktop, the rows of the queue and of the Lab have a space between them, and the current one has no bar at its left.
+- On desktop, a wide Settings window shows a whole group in two columns.
+- On desktop, a wide window keeps the columns of the queue, the Lab and the Console close together.
+- The graphs of the effects and the output spectrum have a finer grid, with a line for each step of a decade.
+- The equalizers show the sound that comes in as a soft shape and the one that goes out as a thin line over it.
+- On desktop, the scale of the effects meters stands between the bars it reads, with the peaks under them.
+- The ratio of the compressor and of the gate has finer steps at low values, where they are heard most.
+- The sliders of the effects cover only the values each effect accepts.
+- The ring of the app icon stops short of the triangle, on every platform and inside the app.
+- On iOS and macOS, the app icon is made of glass, with light on its edges.
+- The app icon has a light look, shown when the system is in light mode, and the mark inside the app follows the theme.
+- The app has one set of icons, the same on phones and on desktop.
+- On tablets, the Library has the search, the views and the grid of covers of the phone one, with more covers on each row.
+- On tablets, the sections are in the same order as on desktop.
+- The first screen says the same things on phones and on desktop, and each server has its own button on both.
+
+**Fixed**
+- The position line of a radio no longer jumps back and forth.
+- The hint of the Console prompt no longer overlaps what you type.
+- The queue shows the short name of the format with its sample rate, not a long name cut at the end.
+- On desktop, the names of the streams in the Lab are no longer cut in a small window.
+- Buttons, tags and values are as far from the bottom of their box as from its side.
+- Labels and values share the same baseline in the meters, the effects and the engine figures.
+- The search of the Console brings each result into view when long lines wrap.
+- On desktop, the formats and the icon of the drop zone on the first screen can be seen again.
+- In a narrow window, Escape goes from a group of Settings back to the list.
+
 ## [0.5.5] - 23-12-2026
 
 **Added**

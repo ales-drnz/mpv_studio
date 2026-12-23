@@ -1,44 +1,181 @@
 part of 'phone_now_playing.dart';
 
-/// The desktop's meters on the phone: the output spectrum with the sample
-/// peak beside it, and the loudness under them on one line. The page
-/// scrolls to it where the screen is short.
+/// The desktop's waveform card on the phone: the zoom and the playhead to
+/// follow on a line, the waveform (one finger seeks, two zoom, a long
+/// press opens its menu), the time to the millisecond under it, and the
+/// A-B loop while one is set.
+class PhoneWaveform extends StatefulWidget {
+  const PhoneWaveform({
+    super.key,
+    required this.player,
+    required this.guard,
+    this.meterKey,
+  });
+
+  final PlayerApi player;
+  final CallGuard guard;
+  final Key? meterKey;
+
+  @override
+  State<PhoneWaveform> createState() => _PhoneWaveformState();
+}
+
+class _PhoneWaveformState extends State<PhoneWaveform> {
+  final _wave = WaveformController();
+
+  @override
+  void dispose() {
+    _wave.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final player = widget.player;
+    final ro = Tokens.numeric.copyWith(fontSize: 12, color: Tokens.fgDim);
+    final strong = ro.copyWith(color: Tokens.fg);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+      decoration: ShapeDecoration(
+        color: Tokens.surface,
+        shape: Tokens.shape(24),
+      ),
+      child: ListenableBuilder(
+        listenable: _wave,
+        builder: (context, meter) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const SizedBox(width: 8),
+                const Expanded(child: MeterHead('Waveform')),
+                Text('×${_wave.factor.toStringAsFixed(1)}', style: ro),
+                const SizedBox(width: 4),
+                WaveToolIcon(
+                  size: 40,
+                  icon: Glyphs.zoomOut,
+                  tooltip: 'Zoom out',
+                  onTap: _wave.canZoomOut ? _wave.zoomOut : null,
+                ),
+                WaveToolIcon(
+                  size: 40,
+                  icon: Glyphs.zoomIn,
+                  tooltip: 'Zoom in',
+                  onTap: _wave.canZoomIn ? _wave.zoomIn : null,
+                ),
+                WaveToolIcon(
+                  size: 40,
+                  icon: Glyphs.fit,
+                  tooltip: 'The whole track',
+                  onTap: _wave.canZoomOut ? _wave.fit : null,
+                ),
+                WaveToolIcon(
+                  size: 40,
+                  icon: Glyphs.follow,
+                  tooltip: 'Follow the playhead',
+                  toggle: true,
+                  on: _wave.follow,
+                  onTap: () => _wave.follow = !_wave.follow,
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: SizedBox(height: 148, child: meter),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+              child: SizedBox(
+                height: 28,
+                child: Live<Duration>(
+                  stream: player.stream.position,
+                  initial: player.state.playback.position,
+                  builder: (context, pos) => Live<Duration>(
+                    stream: player.lengthChanges,
+                    initial: player.length,
+                    builder: (context, dur) => Row(
+                      children: [
+                        Text(formatDurationMs(pos), style: strong),
+                        Expanded(
+                          child: Center(
+                            child: _wave.scan == null
+                                ? null
+                                : FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: WaveformScanIndicator(
+                                      fraction: _wave.scan!.fraction,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        if (dur > Duration.zero)
+                          Text(
+                            markEstimated(
+                              formatDurationMs(dur),
+                              player.state.playback.durationEstimated,
+                            ),
+                            style: ro,
+                          )
+                        else if (_wave.awayFromLive)
+                          GoLiveButton(onTap: _wave.goLive)
+                        else if (pos > Duration.zero)
+                          const StatePill('LIVE'),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            LoopRegionBar(player: player, guard: widget.guard, stacked: true),
+          ],
+        ),
+        child: WaveformMeter(key: widget.meterKey, controller: _wave),
+      ),
+    );
+  }
+}
+
+/// The desktop's meters on the phone: the output spectrum, the level with
+/// its figures, and the loudness, one over the other. The page scrolls to
+/// them where the screen is short.
 class PhoneMeters extends StatelessWidget {
   const PhoneMeters({super.key});
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-    decoration: ShapeDecoration(color: Tokens.surface, shape: Tokens.shape(24)),
-    child: Column(
+  Widget build(BuildContext context) {
+    Widget card(Widget child) => Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      decoration: ShapeDecoration(
+        color: Tokens.surface,
+        shape: Tokens.shape(24),
+      ),
+      child: child,
+    );
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
       children: [
-        SizedBox(
-          height: 168,
-          child: LayoutBuilder(
-            builder: (context, c) => Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 12,
-              children: [
-                const Expanded(child: BoardSpectrum()),
-                if (c.maxWidth >= 220)
-                  const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      MeterHead('Peak${metaSeparator}dBFS'),
-                      Expanded(child: BoardPpm()),
-                    ],
-                  ),
-              ],
-            ),
+        card(const SizedBox(height: 168, child: BoardSpectrum())),
+        card(
+          const Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              MeterHead('Level${metaSeparator}dBFS'),
+              SizedBox(height: 160, child: BoardPpm(narrow: false)),
+              SizedBox(height: 12),
+              MeterHead('Loudness${metaSeparator}LUFS'),
+              BoardLoudness(across: true),
+            ],
           ),
         ),
-        const SizedBox(height: 12),
-        const BoardLoudness(across: true),
       ],
-    ),
-  );
+    );
+  }
 }
+
+/// The room beside the page's cards: 16, or 20 with a pointer, clear of
+/// the scroll bar it brings.
+double cardSide(BuildContext context) => context.layout.isPointer ? 20 : 16;
 
 /// The chapters of the track, each a tap away; nothing for a track with
 /// fewer than two.
@@ -58,7 +195,12 @@ class PhoneChapters extends StatelessWidget {
         stream: player.stream.currentChapter,
         initial: player.state.playback.currentChapter,
         builder: (context, current) => Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+          padding: EdgeInsets.fromLTRB(
+            cardSide(context),
+            14,
+            cardSide(context),
+            0,
+          ),
           child: Material(
             color: Tokens.surface,
             shape: Tokens.shape(24),

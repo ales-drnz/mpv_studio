@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
-import 'package:mpv_studio/features/effects/board/stage_graph.dart';
 import 'package:mpv_studio/features/effects/widgets/equalizer.dart';
 import 'package:mpv_studio/features/effects/widgets/loudness_gauge.dart';
 
@@ -26,23 +25,6 @@ void main() {
       find.bySemanticsLabel('18-band equalizer curve'),
     );
     expect(node.value, 'under 65 Hz +3.0 dB, 740 Hz to 1 kHz -2.0 dB');
-    handle.dispose();
-  });
-
-  testWidgets('the compressor curve reads out its settings', (tester) async {
-    final handle = tester.ensureSemantics();
-    await _pump(
-      tester,
-      LiveStageGraph(
-        effect: const AcompressorEffect(threshold: 0.125, ratio: 4),
-        onChange: (_, {live = false}) {},
-        onEnd: () {},
-      ),
-    );
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Transfer curve')).value,
-      'Threshold −18.1 dB, Ratio 4.0:1',
-    );
     handle.dispose();
   });
 

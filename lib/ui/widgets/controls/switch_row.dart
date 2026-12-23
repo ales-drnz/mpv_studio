@@ -48,14 +48,8 @@ class AppSwitch extends StatelessWidget {
   Widget build(BuildContext context) {
     if (boardRows(context)) return BoardSwitch(value: value, enabled: enabled);
     final track = enabled
-        ? (value ? Tokens.accent : Tokens.surface3)
+        ? (value ? Tokens.accent : Tokens.surface4)
         : Tokens.surface3;
-    // Off, the track is the field tone and carries a ring at 3:1, so the
-    // state reads on any card and off never looks half on, as Material 3
-    // switches do.
-    final ring = enabled && !value
-        ? BorderSide(color: Tokens.trackOff, width: 2)
-        : BorderSide.none;
     final knob = enabled
         ? (value ? Tokens.onAccent : Tokens.fgDim)
         : Tokens.fgFaint;
@@ -70,10 +64,7 @@ class AppSwitch extends StatelessWidget {
         width: 48,
         height: 28,
         padding: const EdgeInsets.all(Tokens.s4),
-        decoration: ShapeDecoration(
-          color: track,
-          shape: StadiumBorder(side: ring),
-        ),
+        decoration: ShapeDecoration(color: track, shape: const StadiumBorder()),
         child: AnimatedAlign(
           duration: duration,
           curve: Curves.easeOutBack,

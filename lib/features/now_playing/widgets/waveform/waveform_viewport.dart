@@ -9,11 +9,15 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 ///
 /// A normal track spans `[0, duration]`. A live stream (the envelope is a
 /// rolling window over the demuxer cache, `wave.live`) spans the cached
-/// window instead. It opens on the window's newest end and follows it as
-/// the window grows ([followsLive]); scrolled back, its view is anchored
-/// in absolute media time so it holds still while the window slides, and
-/// scrolled to the end (or [toLive]) it follows again. A track's view
-/// does not follow the playhead: it moves only when the user scrolls.
+/// window instead. Its audio arrives in bursts, so the view never hangs
+/// from the newest end: it follows the playhead ([followsLive]), which
+/// stands still while the audio runs under it. To its right is the audio
+/// received [ahead], which reaches the edge: the playhead stands as far
+/// from there as [LiveLead] says, at [pin] at the furthest. Scrolled away, the
+/// view is anchored in absolute media time so it holds still while the
+/// window slides, and scrolled back to the playhead (or [toLive]) it
+/// follows again. A track's view does not follow the playhead: it moves
+/// only when the user scrolls.
 @immutable
 class WaveformViewport {
   const WaveformViewport({
@@ -23,7 +27,25 @@ class WaveformViewport {
     this.viewStart = 0,
     this.viewLeftAbs = 0,
     this.followsLive = true,
+    this.head = 0,
+    this.glide = 0,
+    this.ahead = double.infinity,
   });
+
+  /// The furthest from the right edge the playhead of a live stream stands,
+  /// as a share of the width.
+  static const double pin = 0.75;
+
+  /// Live only: the playhead, in absolute media seconds.
+  final double head;
+
+  /// Live only: how far the view still is from its place under the
+  /// playhead, in seconds: after a seek it slides there.
+  final double glide;
+
+  /// Live only: the seconds of audio always there past the playhead, which
+  /// the view shows up to its right edge.
+  final double ahead;
 
   /// The narrowest zoom, in seconds across the full width.
   static const double minWindow = 5;
@@ -61,7 +83,7 @@ class WaveformViewport {
   /// does not follow the newest end.
   final double viewLeftAbs;
 
-  /// Live only: whether the view keeps the window's newest end in view.
+  /// Live only: whether the view follows the playhead.
   final bool followsLive;
 
   /// How close to the end a scroll counts as the end, in seconds.
@@ -86,8 +108,26 @@ class WaveformViewport {
   }
 
   /// The furthest the view can start, relative to [originSecs].
-  double get maxStart =>
-      (timelineSecs - _window).clamp(0, timelineSecs).toDouble();
+  double get maxStart {
+    final m = (timelineSecs - _window).clamp(0, timelineSecs).toDouble();
+    return live ? math.max(m, followRel) : m;
+  }
+
+  /// Live only: where the view that follows the playhead starts, relative
+  /// to [originSecs]. Below 0 once the cache has dropped what it shows.
+  double get followRel =>
+      head + ahead.clamp(0, (1 - pin) * _window) - _window - originSecs;
+
+  /// The length the scrollbar runs over: the timeline, and the room a
+  /// live view keeps ahead of the newest audio.
+  double get scrollSecs => math.max(timelineSecs, maxStart + visibleSecs);
+
+  /// The last moment of the time axis: a live one runs to the view's
+  /// edge, past the newest audio.
+  double get axisEnd {
+    final end = originSecs + timelineSecs;
+    return live ? math.max(end, viewStartAbs + visibleSecs) : end;
+  }
 
   /// Whether there is timeline off screen to scroll to.
   bool get canScroll => maxStart > 0;
@@ -102,7 +142,7 @@ class WaveformViewport {
   /// The view's left edge relative to [originSecs].
   double get leftRel {
     if (live) {
-      if (followsLive) return maxStart;
+      if (followsLive) return followRel + glide;
       return (viewLeftAbs - originSecs).clamp(0, maxStart).toDouble();
     }
     return viewStart.clamp(0, maxStart).toDouble();
@@ -150,6 +190,9 @@ class WaveformViewport {
         wave.start < old.start;
     final reset = d != this.duration || restarted;
     return WaveformViewport(
+      head: head,
+      glide: reset ? 0 : glide,
+      ahead: ahead,
       duration: d,
       wave: wave ?? this.wave,
       windowSeconds: reset ? double.infinity : windowSeconds,
@@ -161,6 +204,7 @@ class WaveformViewport {
 
   /// The view with no envelope (the stream went back to null).
   WaveformViewport withoutWave() => WaveformViewport(
+    head: head,
     duration: duration,
     windowSeconds: windowSeconds,
     viewStart: viewStart,
@@ -178,9 +222,10 @@ class WaveformViewport {
     final window = !live && clamped >= timelineSecs ? double.infinity : clamped;
     if (live) {
       // The anchor holds; it is clamped again on read. A view that now
-      // reaches the newest end follows it again.
-      final zoomed = _copy(windowSeconds: window);
-      return zoomed.followsLive || zoomed.leftRel < zoomed.maxStart - _liveSlack
+      // comes to its place under the playhead follows it again.
+      final zoomed = _copy(windowSeconds: window, glide: 0);
+      return zoomed.followsLive ||
+              (zoomed.leftRel - zoomed.followRel).abs() > _liveSlack
           ? zoomed
           : zoomed._copy(followsLive: true);
     }
@@ -200,14 +245,24 @@ class WaveformViewport {
   WaveformViewport scrollTo(double rel) {
     final v = rel.clamp(0, maxStart).toDouble();
     if (!live) return _copy(viewStart: v);
+    // Near its place it follows again, but only on the way there: a slow
+    // scroll away starts with a step as small.
+    final off = (v - followRel).abs();
     return _copy(
       viewLeftAbs: originSecs + v,
-      followsLive: v >= maxStart - _liveSlack,
+      glide: 0,
+      followsLive:
+          off <= _liveSlack && (off == 0 || off < (leftRel - followRel).abs()),
     );
   }
 
-  /// A live view back on the newest end, following it.
-  WaveformViewport toLive() => _copy(followsLive: true);
+  /// A live view back on the playhead, following it.
+  WaveformViewport toLive() => _copy(followsLive: true, glide: 0);
+
+  /// The view with the playhead at [head] (absolute seconds), [glide]
+  /// short of its place.
+  WaveformViewport withHead(double head, {double glide = 0, double? ahead}) =>
+      _copy(head: head, glide: glide, ahead: ahead);
 
   /// Scrolled by [pixels] of a [width] wide meter.
   WaveformViewport scrollByPixels(double pixels, double width) {
@@ -220,7 +275,13 @@ class WaveformViewport {
     double? viewStart,
     double? viewLeftAbs,
     bool? followsLive,
+    double? head,
+    double? glide,
+    double? ahead,
   }) => WaveformViewport(
+    head: head ?? this.head,
+    glide: glide ?? this.glide,
+    ahead: ahead ?? this.ahead,
     duration: duration,
     wave: wave,
     windowSeconds: windowSeconds ?? this.windowSeconds,
@@ -228,4 +289,48 @@ class WaveformViewport {
     viewLeftAbs: viewLeftAbs ?? this.viewLeftAbs,
     followsLive: followsLive ?? this.followsLive,
   );
+}
+
+/// How much audio a live stream always has past the playhead.
+///
+/// What is received grows in bursts and shrinks as it plays. A view that
+/// ends at the newest audio jumps with every burst, and one that ends
+/// further shows a gap; this is the least of the last [memory] seconds,
+/// so the view's edge has audio at every moment and the bursts land past
+/// it. It shrinks at once, in step with the playback, and grows slowly.
+class LiveLead {
+  /// The seconds of playback the least is taken over: longer than the
+  /// segments a stream comes in.
+  static const int memory = 30;
+
+  /// The seconds of playback most of a growth takes.
+  static const double _rise = 2;
+
+  final Map<int, double> _least = {};
+  double? _head, _ahead;
+
+  /// Forgets the stream.
+  void reset() {
+    _least.clear();
+    _head = _ahead = null;
+  }
+
+  /// The audio to count on with the playhead at [head] and the newest
+  /// audio at [end], in seconds.
+  double update(double head, double end) {
+    final lead = math.max(0.0, end - head);
+    final last = _head;
+    // Another place in the stream has another lead.
+    if (last != null && (head - last).abs() > 1) reset();
+    final passed = _head == null ? 0.0 : math.max(0.0, head - _head!);
+    _head = head;
+    final second = head.floor();
+    _least.removeWhere((s, _) => s <= second - memory);
+    _least[second] = math.min(_least[second] ?? lead, lead);
+    final least = _least.values.reduce(math.min);
+    final now = _ahead ?? least;
+    return _ahead = least <= now
+        ? least
+        : now + (least - now) * (1 - math.exp(-passed / _rise));
+  }
 }

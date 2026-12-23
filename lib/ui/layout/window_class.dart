@@ -21,12 +21,6 @@ abstract final class Breakpoints {
   /// A window lower than this is [HeightClass.short] (phones in landscape).
   static const double short = 500;
 
-  /// An available page width (the space the shell leaves the page, not
-  /// the window) from which a page puts two full columns side by side.
-  /// Pages compare their own `LayoutBuilder` width against it, so the
-  /// layout does not move when the sidebar opens or collapses.
-  static const double splitContent = 1080;
-
   /// The default maximum width of a page's readable content, centred on
   /// wider windows.
   static const double readable = 960;
@@ -41,9 +35,6 @@ abstract final class Breakpoints {
 
   /// The maximum width of a page in three columns.
   static const double full = 2200;
-
-  /// The narrowest column of cards worth a second column beside it.
-  static const double cardColumn = 520;
 
   /// The width of a form: a sign-in card, a short settings form.
   static const double form = 440;
@@ -74,9 +65,6 @@ enum WidthClass {
     if (width < Breakpoints.xlarge) return large;
     return xlarge;
   }
-
-  /// Whether this class is [other] or wider.
-  bool atLeast(WidthClass other) => index >= other.index;
 
   /// Whether this class is narrower than [other].
   bool below(WidthClass other) => index < other.index;

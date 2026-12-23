@@ -1,3 +1,4 @@
+import '../../ui/studio_icon.dart';
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -5,14 +6,13 @@ import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../audio/tone_generator.dart';
+import '../../ui/layout/layout.dart';
 import '../../ui/tokens.dart';
 import '../../ui/widgets/controls.dart';
 import '../../ui/widgets/controls/board_rows.dart';
-import '../../ui/widgets/section_body.dart';
 import '../../ui/widgets/state_pill.dart';
-import 'lab/lab_parts.dart' show LabToggle;
+import 'lab/lab_parts.dart' show LabToggle, labControl;
 import 'stream_actions.dart';
-import 'widgets/reference_list.dart';
 import '../../ui/widgets/meta_line.dart';
 
 /// A live PCM input as the Live PCM tab drives it: the part of a
@@ -74,14 +74,14 @@ class PcmTab extends StatefulWidget {
     super.key,
     required this.actions,
     this.open,
-    this.board = false,
+    this.stacked = false,
   });
 
   final StreamActions actions;
 
-  /// The Lab board's layout: the waveforms as connected segments, the
-  /// signal on a scope, the frequency and the level as big values.
-  final bool board;
+  /// A narrow page's: the frequency over the level, the buttons on lines
+  /// of their own.
+  final bool stacked;
 
   /// Opens the input; the player's `openPcmStream` by default.
   final OpenLivePcm? open;
@@ -190,106 +190,6 @@ class _PcmTabState extends State<PcmTab> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    if (widget.board) return _board(context);
-    final source = _source;
-    final playing = source != null && !source.isDone;
-    final g = _generator;
-    final tone = g.kind == ToneKind.sine || g.kind == ToneKind.pulses;
-    return StreamTabBody(
-      children: [
-        Text(
-          'Samples made in Dart, played through openPcmStream: no '
-          'file, no URL.',
-          style: Tokens.body.copyWith(color: Tokens.fgDim),
-        ),
-        const SizedBox(height: Tokens.s16),
-        SettingsGroup(
-          label: 'Signal',
-          children: [
-            SettingTile(
-              title: 'Waveform',
-              below: SegmentedControl<ToneKind>(
-                options: [
-                  for (final k in ToneKind.values) SegmentOption(k, k.label),
-                ],
-                selected: g.kind,
-                onSelect: (k) => setState(() => g.kind = k),
-              ),
-            ),
-            SliderRow(
-              label: 'Frequency',
-              value: g.frequency,
-              min: 20,
-              max: 20000,
-              scale: SliderScale.log,
-              resetTo: 440,
-              format: _hz,
-              enabled: tone,
-              onChanged: (v) => setState(() => g.frequency = v),
-            ),
-            SliderRow(
-              label: 'Level',
-              value: g.levelDb,
-              min: -48,
-              max: 0,
-              step: 1,
-              resetTo: -12,
-              format: (v) => '${v.round()} dBFS',
-              onChanged: (v) => setState(() => g.levelDb = v),
-            ),
-            SwitchRow(
-              label: 'Low latency',
-              subtitle:
-                  'A 100 ms output buffer instead of 200 ms; set when '
-                  'the input opens',
-              value: _lowLatency,
-              enabled: !playing,
-              onChanged: (v) => setState(() => _lowLatency = v),
-            ),
-          ],
-        ),
-        const SizedBox(height: Tokens.s16),
-        Wrap(
-          spacing: Tokens.s16,
-          runSpacing: Tokens.s8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            playing
-                ? FilledButton.icon(
-                    onPressed: _stop,
-                    icon: const Icon(Icons.stop_rounded),
-                    label: const Text('Stop'),
-                  )
-                : FilledButton.icon(
-                    onPressed: _starting ? null : _start,
-                    icon: const Icon(Icons.play_arrow_rounded),
-                    label: const Text('Play live'),
-                  ),
-            StatePill(
-              !playing
-                  ? 'Not playing'
-                  : _player.state.playback.playing
-                  ? 'Feeding the engine'
-                  : 'Paused, the input waits',
-              on: playing && _player.state.playback.playing,
-              color: Tokens.green,
-              tooltip: 'PcmSource',
-            ),
-            if (playing)
-              Text(
-                'Buffered ${source.buffered.inMilliseconds} ms',
-                style: Tokens.numeric,
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  // ---- the Lab board's layout ------------------------------------------
-
   /// 20 ms of what the generator makes now, the left channel, -1 to 1.
   List<double> _preview() {
     final g = _generator;
@@ -305,7 +205,8 @@ class _PcmTabState extends State<PcmTab> {
     return [for (var i = 0; i < samples.length; i += 2) samples[i] / 32767];
   }
 
-  Widget _board(BuildContext context) {
+  @override
+  Widget build(BuildContext context) {
     final source = _source;
     final playing = source != null && !source.isDone;
     final g = _generator;
@@ -317,27 +218,44 @@ class _PcmTabState extends State<PcmTab> {
       '${f.channels}ch',
     ];
     final on = playing && _player.state.playback.playing;
+    final stacked = widget.stacked;
+    final segments = BoardSegments<ToneKind>(
+      label: 'Waveform',
+      height: labControl(context),
+      options: [for (final k in ToneKind.values) (k, k.label)],
+      selected: g.kind,
+      onPick: (k) => setState(() => g.kind = k),
+    );
+    final figures = MetaLine(
+      fmt,
+      style: Tokens.numeric.copyWith(fontSize: 12, color: Tokens.fgFaint),
+    );
+    final latency = Tooltip(
+      message:
+          'A 100 ms output buffer instead of 200 ms; set when the '
+          'input opens',
+      child: LabToggle(
+        label: 'Low latency, set when it opens',
+        value: _lowLatency,
+        enabled: !playing,
+        onChanged: (v) => setState(() => _lowLatency = v),
+      ),
+    );
     return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 14, 20, 16),
+      padding: stacked
+          ? PageEnd.padding(context, top: 4)
+          : const EdgeInsets.fromLTRB(24, 14, 20, 16),
       children: [
-        Row(
-          children: [
-            BoardSegments<ToneKind>(
-              label: 'Waveform',
-              options: [for (final k in ToneKind.values) (k, k.label)],
-              selected: g.kind,
-              onPick: (k) => setState(() => g.kind = k),
-            ),
-            const Spacer(),
-            MetaLine(
-              fmt,
-              style: Tokens.numeric.copyWith(
-                fontSize: 12,
-                color: Tokens.fgFaint,
-              ),
-            ),
-          ],
-        ),
+        if (stacked) ...[
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            child: segments,
+          ),
+          const SizedBox(height: 10),
+          figures,
+        ] else
+          Row(children: [segments, const Spacer(), figures]),
         const SizedBox(height: 14),
         Semantics(
           label: '${g.kind.label} on the scope, 20 milliseconds',
@@ -371,50 +289,43 @@ class _PcmTabState extends State<PcmTab> {
           ),
         ),
         const SizedBox(height: 14),
-        Row(
-          spacing: 14,
-          children: [
-            Expanded(
-              child: _Knob(
-                name: 'Frequency',
-                value: g.kind == ToneKind.sweep
-                    ? '20 Hz – 20 kHz'
-                    : g.kind == ToneKind.pinkNoise
-                    ? '—'
-                    : _hz(g.frequency).split(' ').first,
-                unit: tone ? _hz(g.frequency).split(' ').last : null,
-                ends: ('20 Hz', 'log', '20 kHz'),
-                slider: AppSlider(
-                  value: g.frequency,
-                  min: 20,
-                  max: 20000,
-                  scale: SliderScale.log,
-                  enabled: tone,
-                  semanticLabel: 'Frequency',
-                  semanticValue: _hz,
-                  onChanged: (v) => setState(() => g.frequency = v),
-                ),
-              ),
+        _side([
+          _Knob(
+            name: 'Frequency',
+            value: g.kind == ToneKind.sweep
+                ? '20 Hz – 20 kHz'
+                : g.kind == ToneKind.pinkNoise
+                ? '—'
+                : _hz(g.frequency).split(' ').first,
+            unit: tone ? _hz(g.frequency).split(' ').last : null,
+            ends: ('20 Hz', 'log', '20 kHz'),
+            slider: AppSlider(
+              value: g.frequency,
+              min: 20,
+              max: 20000,
+              scale: SliderScale.log,
+              enabled: tone,
+              semanticLabel: 'Frequency',
+              semanticValue: _hz,
+              onChanged: (v) => setState(() => g.frequency = v),
             ),
-            Expanded(
-              child: _Knob(
-                name: 'Level',
-                value: '${g.levelDb.round()}'.replaceFirst('-', '−'),
-                unit: 'dBFS',
-                ends: ('−48', '', '0 dBFS'),
-                slider: AppSlider(
-                  value: g.levelDb,
-                  min: -48,
-                  max: 0,
-                  step: 1,
-                  semanticLabel: 'Level',
-                  semanticValue: (v) => '${v.round()} dBFS',
-                  onChanged: (v) => setState(() => g.levelDb = v),
-                ),
-              ),
+          ),
+          _Knob(
+            name: 'Level',
+            value: '${g.levelDb.round()}'.replaceFirst('-', '−'),
+            unit: 'dBFS',
+            ends: ('−48', '', '0 dBFS'),
+            slider: AppSlider(
+              value: g.levelDb,
+              min: -48,
+              max: 0,
+              step: 1,
+              semanticLabel: 'Level',
+              semanticValue: (v) => '${v.round()} dBFS',
+              onChanged: (v) => setState(() => g.levelDb = v),
             ),
-          ],
-        ),
+          ),
+        ]),
         const SizedBox(height: 14),
         Row(
           spacing: 10,
@@ -422,25 +333,27 @@ class _PcmTabState extends State<PcmTab> {
             playing
                 ? FilledButton.icon(
                     onPressed: _stop,
-                    icon: const Icon(Icons.stop_rounded),
+                    icon: const StudioIcon(Icons.stop_rounded),
                     label: const Text('Stop'),
                   )
                 : FilledButton.icon(
                     onPressed: _starting ? null : _start,
-                    icon: const Icon(Icons.play_arrow_rounded),
+                    icon: const StudioIcon(Icons.play_arrow_rounded),
                     label: const Text('Play live'),
                   ),
-            StatePill(
-              !playing
-                  ? 'Not playing'
-                  : on
-                  ? 'Feeding the engine'
-                  : 'Paused, the input waits',
-              on: on,
-              color: Tokens.green,
-              tooltip: 'PcmSource',
+            Flexible(
+              child: StatePill(
+                !playing
+                    ? 'Not playing'
+                    : on
+                    ? 'Feeding the engine'
+                    : 'Paused, the input waits',
+                on: on,
+                color: Tokens.green,
+                tooltip: 'PcmSource',
+              ),
             ),
-            if (playing)
+            if (playing && !stacked)
               Flexible(
                 child: Text(
                   'Buffered ${source.buffered.inMilliseconds} ms',
@@ -452,23 +365,41 @@ class _PcmTabState extends State<PcmTab> {
                   ),
                 ),
               ),
-            const Spacer(),
-            Tooltip(
-              message:
-                  'A 100 ms output buffer instead of 200 ms; set when the '
-                  'input opens',
-              child: LabToggle(
-                label: 'Low latency, set when it opens',
-                value: _lowLatency,
-                enabled: !playing,
-                onChanged: (v) => setState(() => _lowLatency = v),
-              ),
-            ),
+            if (!stacked) ...[const Spacer(), latency],
           ],
         ),
+        if (stacked) ...[
+          const SizedBox(height: 10),
+          latency,
+          if (playing)
+            Padding(
+              padding: const EdgeInsets.only(left: 4, top: 4),
+              child: Text(
+                'Buffered ${source.buffered.inMilliseconds} ms',
+                style: Tokens.numeric.copyWith(
+                  fontSize: 12.5,
+                  color: Tokens.fgDim,
+                ),
+              ),
+            ),
+        ],
       ],
     );
   }
+
+  /// [cards] beside one another where they fit, else one over the other.
+  Widget _side(List<Widget> cards) => LayoutBuilder(
+    builder: (context, box) => box.maxWidth < 520
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: cards,
+          )
+        : Row(
+            spacing: 14,
+            children: [for (final c in cards) Expanded(child: c)],
+          ),
+  );
 
   TextStyle get _faintMono =>
       Tokens.numeric.copyWith(fontSize: 11, color: Tokens.fgFaint);

@@ -1,3 +1,4 @@
+import '../ui/studio_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../ui/layout/layout.dart';
@@ -41,7 +42,7 @@ class ShellToolButton extends StatelessWidget {
     final tap = context.layout.minTap;
     final circle = size ?? tap;
     final glyph = this.glyph == null
-        ? Icon(icon, size: 20, color: Tokens.fgDim)
+        ? StudioIcon(icon, size: 20, color: Tokens.fgDim)
         : GlyphIcon(
             this.glyph!,
             size: expanded || (size ?? 40) >= 40 ? 20 : 18,

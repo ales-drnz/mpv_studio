@@ -7,11 +7,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../../studio/playback_issues.dart';
-import '../../../../ui/chart_text.dart';
 import '../../../../ui/layout/layout.dart';
 import '../../../../ui/tokens.dart';
-import '../../../../ui/widgets/round_icon_button.dart';
-import '../../../../ui/widgets/studio_chip.dart';
 import '../../../../util/duration_format.dart';
 import '../../../../util/reactive.dart';
 import '../../playback_scope.dart';
@@ -20,7 +17,6 @@ import 'waveform_board_painter.dart';
 import 'waveform_controls.dart';
 import 'waveform_envelope.dart';
 import 'waveform_menu.dart';
-import 'waveform_painter.dart';
 import 'waveform_pan.dart';
 import 'waveform_viewport.dart';
 import '../../../../util/track_length.dart';
@@ -75,8 +71,17 @@ class WaveformController extends ChangeNotifier {
   /// Shows the whole track.
   void fit() => _fit?.call();
 
-  void _report(WaveformViewport view) {
-    final whole = view.timelineSecs;
+  VoidCallback? _goLive;
+  bool _away = false;
+
+  /// Whether a live stream shows or plays something older than its newest
+  /// audio; [goLive] brings it back there.
+  bool get awayFromLive => _away;
+  void goLive() => _goLive?.call();
+
+  void _report(WaveformViewport view, {required bool away}) {
+    // A live stream has no whole: the window it opens with counts as one.
+    final whole = view.live ? WaveformViewport.liveWindow : view.timelineSecs;
     final shown = view.visibleSecs;
     final f = whole.isFinite && shown.isFinite && shown > 0
         ? whole / shown
@@ -87,11 +92,13 @@ class WaveformController extends ChangeNotifier {
         : null;
     if (f == _factor &&
         scan == _scan &&
+        away == _away &&
         view.canZoomIn == _canZoomIn &&
         view.canZoomOut == _canZoomOut) {
       return;
     }
     _factor = f;
+    _away = away;
     _scan = scan;
     _canZoomIn = view.canZoomIn;
     _canZoomOut = view.canZoomOut;
@@ -108,34 +115,16 @@ class WaveformController extends ChangeNotifier {
 /// Tap or drag to seek; on touch a single tap seeks once a double tap is
 /// ruled out, and a double tap on either half skips 10 s. Right-click or
 /// long press opens the menu (seek, loop points, chapters). The wheel and
-/// trackpad pan the view; the pill zooms it. Fills its parent.
+/// trackpad pan the view; the pill and two fingers zoom it. Fills its
+/// parent.
 class WaveformMeter extends StatefulWidget {
-  const WaveformMeter({
-    super.key,
-    this.controller,
-    this.ownZoom = true,
-    this.board = false,
-    this.lane,
-  });
+  const WaveformMeter({super.key, this.controller, this.lane});
 
-  /// Drawn as the design board has it: the ruler on its own line, [lane]
-  /// under it, thin bars, labelled loop handles; the scrollbar only once
-  /// zoomed in.
-  final bool board;
-
-  /// What sits between the ruler and the bars in the [board] look (the
-  /// chapter lane).
+  /// What sits between the ruler and the bars (the chapter lane).
   final Widget? lane;
 
   /// Drives the zoom from outside; with it the meter reports its zoom.
   final WaveformController? controller;
-
-  /// Whether the meter shows its own zoom pill beside its scrollbar
-  /// (false where a toolbar above it has the zoom).
-  final bool ownZoom;
-
-  /// Height of the time ruler at the top.
-  static const double rulerHeight = 24;
 
   /// The seek step of the accessibility actions.
   static const Duration semanticStep = Duration(seconds: 5);
@@ -152,16 +141,73 @@ class WaveformMeter extends StatefulWidget {
 
 class _WaveformMeterState extends State<WaveformMeter>
     with SingleTickerProviderStateMixin, StreamListenerState<WaveformMeter> {
-  /// The least meter width that fits the scrollbar beside the zoom pill.
-  static const double _zoomRowWidth = 200;
-
   late PlayerApi _player;
   late CallGuard _guard;
   // Made when playback first starts, not lazily on first use: dispose
   // would otherwise make one for a meter that never played, and a ticker
   // cannot be made from a deactivated widget.
   Ticker? _ticker;
-  Ticker get _frames => _ticker ??= createTicker((_) => _advance());
+  Ticker get _frames => _ticker ??= createTicker(_frame);
+
+  Duration _lastFrame = Duration.zero;
+  void _frame(Duration elapsed) {
+    final dt = (elapsed - _lastFrame).inMicroseconds / 1e6;
+    _lastFrame = elapsed;
+    // The rest of a slide, most of it gone in a quarter of a second.
+    if (_glide != 0 && dt > 0) {
+      _glide *= math.exp(-dt / 0.09);
+      if (_glide.abs() * _width / _view.visibleSecs < 0.25) _glide = 0;
+    }
+    _advance();
+  }
+
+  void _startFrames() {
+    if (_frames.isActive) return;
+    _lastFrame = Duration.zero;
+    _frames.start();
+  }
+
+  /// Live only: how far the view still has to slide after a seek, in
+  /// seconds, and where a drag holds it.
+  double _glide = 0;
+  double? _held;
+
+  /// A seek of a live stream not carried out yet: the positions that
+  /// still come from before it are left out, [_early] of them at most.
+  Duration? _sought;
+  int _early = 0;
+
+  /// Live only: whether the user went back in what is cached.
+  bool _behind = false;
+
+  /// Live only: the audio always there past the playhead.
+  final _lead = LiveLead();
+
+  /// Puts a live view under the playhead.
+  void _place() {
+    if (!_view.live) return _lead.reset();
+    final head = (_dragging ? _dragPos : _livePos()).inMicroseconds / 1e6;
+    final before = _view.viewStartAbs;
+    final jumped = (head - _view.head).abs() > 0.3 && _view.head > 0;
+    final ahead = _dragging
+        ? _view.ahead
+        : _lead.update(head, _view.wave!.end.inMicroseconds / 1e6);
+    var next = _view.withHead(head, glide: _glide, ahead: ahead);
+    if (next.followsLive && _width > 0) {
+      final place = next.originSecs + next.followRel;
+      if (_held case final held?) {
+        _glide = held - place;
+      } else if (jumped) {
+        final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+        _glide = still || (before - place).abs() > next.visibleSecs
+            ? 0
+            : before - place;
+      }
+      next = next.withHead(head, glide: _glide);
+    }
+    _view = next;
+    if (_glide != 0 && _held == null) _startFrames();
+  }
 
   /// Where the playhead and the clock were last built.
   double _builtX = double.nan;
@@ -192,14 +238,14 @@ class _WaveformMeterState extends State<WaveformMeter>
   /// it is slower, wakes up once a step and leaves the screen alone.
   void _pace() {
     _slow?.cancel();
-    if (!_playWhenReady || _stalled) {
+    if ((!_playWhenReady || _stalled) && _glide == 0) {
       if (_ticker?.isActive ?? false) _ticker!.stop();
       return;
     }
     final speed = _width * _rate / _view.visibleSecs;
     final wait = _step / speed;
     if (_view.live || !wait.isFinite || wait < 0.03) {
-      if (!_frames.isActive) _frames.start();
+      _startFrames();
       return;
     }
     if (_ticker?.isActive ?? false) _ticker!.stop();
@@ -232,14 +278,65 @@ class _WaveformMeterState extends State<WaveformMeter>
   WaveformViewport _view = const WaveformViewport();
   Duration? _abA;
   Duration? _abB;
-  List<Chapter> _chapters = const [];
-  int? _currentChapter;
 
   bool _dragging = false;
   Duration _dragPos = Duration.zero;
 
   /// The pointer's x over the envelope (preview cursor); null when away.
   double? _hoverX;
+
+  /// The fingers on the waveform, by pointer, and how far apart the two
+  /// of a pinch were at the last move.
+  final _fingers = <int, Offset>{};
+  bool _pinching = false;
+
+  double get _spread {
+    final [a, b, ...] = _fingers.values.toList();
+    return (a.dx - b.dx).abs();
+  }
+
+  double get _middle {
+    final [a, b, ...] = _fingers.values.toList();
+    return (a.dx + b.dx) / 2;
+  }
+
+  void _fingerDown(PointerDownEvent e) {
+    if (e.kind != PointerDeviceKind.touch) return;
+    _fingers[e.pointer] = e.localPosition;
+    if (_fingers.length == 2) _pinching = true;
+  }
+
+  /// Two fingers zoom around the point between them and carry the view
+  /// along; one seeks, as before.
+  void _fingerMove(PointerMoveEvent e) {
+    if (!_fingers.containsKey(e.pointer)) return;
+    if (_fingers.length != 2) {
+      _fingers[e.pointer] = e.localPosition;
+      return;
+    }
+    final spread = _spread, middle = _middle;
+    _fingers[e.pointer] = e.localPosition;
+    if (_width <= 0) return;
+    // Fingers one over the other have no width to compare.
+    final factor = (math.max(spread, 24) / math.max(_spread, 24));
+    final at = _view.timeAtX(middle, _width);
+    var next = _view.zoomBy(factor, around: at);
+    if (!next.live) {
+      final rel = at.inMicroseconds / 1e6 - next.originSecs;
+      next = next.scrollTo(rel - _middle / _width * next.visibleSecs);
+    } else if (middle != _middle) {
+      next = next.scrollByPixels(middle - _middle, _width);
+    }
+    setState(() => _view = next);
+  }
+
+  void _fingerUp(PointerEvent e) {
+    _fingers.remove(e.pointer);
+    // The last finger of a pinch does not seek as it lifts.
+    if (_fingers.isEmpty) {
+      scheduleMicrotask(() => _pinching = false);
+    }
+  }
 
   /// The envelope's width at the last layout, for the wheel and pan.
   double _width = 0;
@@ -263,8 +360,6 @@ class _WaveformMeterState extends State<WaveformMeter>
     _view = _view.withSource(duration: _player.length);
     _abA = s.playback.abLoopA;
     _abB = s.playback.abLoopB;
-    _chapters = s.file.chapters;
-    _currentChapter = s.playback.currentChapter;
     _cached = s.network.demuxerCacheState.seekableRanges;
     if (_playWhenReady) {
       _sw.start();
@@ -276,6 +371,22 @@ class _WaveformMeterState extends State<WaveformMeter>
     }
 
     listen(_player.stream.position, (p) {
+      if (_view.live) {
+        final to = _sought;
+        if (to != null &&
+            (p - to).abs() > const Duration(seconds: 1) &&
+            _early++ < 20) {
+          return;
+        }
+        _sought = null;
+        // The stopwatch and the engine's clock differ by a few
+        // milliseconds an event: met halfway a little at a time, or the
+        // whole waveform would tremble.
+        final at = _livePos(), off = p - at;
+        if (_sw.isRunning && off.abs() < const Duration(milliseconds: 150)) {
+          p = at + off * 0.15;
+        }
+      }
       _anchor = p;
       _sw.reset();
       if (!_stalled) _sw.start();
@@ -288,7 +399,10 @@ class _WaveformMeterState extends State<WaveformMeter>
     // Re-sync the interpolated playhead so it never runs on from the old
     // position and then snaps back.
     listen(_player.stream.seekCompleted, (_) {
+      _sought = null;
+      final before = _livePos();
       _anchor = _player.state.playback.position;
+      if (_view.live) _wentTo(_anchor, before);
       _sw.reset();
       update(() {});
     });
@@ -307,11 +421,6 @@ class _WaveformMeterState extends State<WaveformMeter>
     });
     listen(_player.stream.abLoopA, (v) => update(() => _abA = v));
     listen(_player.stream.abLoopB, (v) => update(() => _abB = v));
-    listen(_player.stream.chapters, (v) => update(() => _chapters = v));
-    listen(
-      _player.stream.currentChapter,
-      (v) => update(() => _currentChapter = v),
-    );
     listen(_player.stream.playbackState, (state) {
       final stalled =
           state == MpvPlaybackState.buffering ||
@@ -365,10 +474,28 @@ class _WaveformMeterState extends State<WaveformMeter>
   bool get _canSeek =>
       _view.live || (_seekable && _view.duration > Duration.zero);
 
+  /// Notes a jump of a live stream: back into what is cached, or on to
+  /// its newest audio.
+  void _wentTo(Duration to, Duration from) {
+    final wave = _view.wave;
+    if (wave == null) return;
+    if (wave.end - to < const Duration(seconds: 2)) {
+      _behind = false;
+    } else if (to < from - const Duration(milliseconds: 500)) {
+      _behind = true;
+    }
+  }
+
   void _seekTo(Duration target) {
     setState(() {
+      if (_view.live) {
+        _wentTo(target, _livePos());
+        _sought = target;
+        _early = 0;
+      }
       _dragPos = target;
       _anchor = target;
+      _sw.reset();
     });
     // Sample-accurate: this is a precise editor, where an exact landing
     // (instead of the nearest keyframe) matters.
@@ -380,6 +507,7 @@ class _WaveformMeterState extends State<WaveformMeter>
   bool _panBy(double pixels) {
     if (!mounted) return false;
     final next = _view.scrollByPixels(pixels, _width);
+    _glide = 0;
     if (next.leftRel == _view.leftRel &&
         next.followsLive == _view.followsLive) {
       return false;
@@ -403,11 +531,13 @@ class _WaveformMeterState extends State<WaveformMeter>
   void _bind(WaveformController? c) {
     c?._zoom = _zoom;
     c?._fit = _fit;
+    c?._goLive = _goLive;
   }
 
   void _unbind(WaveformController? c) {
     if (c?._zoom == _zoom) c?._zoom = null;
     if (c?._fit == _fit) c?._fit = null;
+    if (c?._goLive == _goLive) c?._goLive = null;
   }
 
   @override
@@ -436,6 +566,10 @@ class _WaveformMeterState extends State<WaveformMeter>
       builder: (context, c) {
         _width = c.maxWidth;
         return Listener(
+          onPointerDown: _fingerDown,
+          onPointerMove: _fingerMove,
+          onPointerUp: _fingerUp,
+          onPointerCancel: _fingerUp,
           onPointerSignal: _pan.signal,
           onPointerPanZoomStart: (_) => _pan.start(),
           onPointerPanZoomUpdate: _pan.update,
@@ -470,56 +604,60 @@ class _WaveformMeterState extends State<WaveformMeter>
                   ? (d) => _seekToX(d.localPosition.dx)
                   : null,
               onTapUp: canSeek && touch
-                  ? (d) => _seekToX(d.localPosition.dx)
+                  ? (d) {
+                      if (!_pinching) _seekToX(d.localPosition.dx);
+                    }
                   : null,
               onSecondaryTapUp: canSeek
                   ? (d) => _openMenu(d.globalPosition, d.localPosition.dx)
                   : null,
               onLongPressStart: canSeek
-                  ? (d) => _openMenu(d.globalPosition, d.localPosition.dx)
+                  ? (d) {
+                      if (_pinching) return;
+                      _openMenu(d.globalPosition, d.localPosition.dx);
+                    }
                   : null,
               onHorizontalDragStart: canSeek
                   ? (d) {
+                      if (_pinching) return;
+                      _held = _view.live ? _view.viewStartAbs : null;
+                      _dragPos = _livePos();
                       setState(() => _dragging = true);
                       _seekToX(d.localPosition.dx);
                     }
                   : null,
               onHorizontalDragUpdate: canSeek
-                  ? (d) => _seekToX(d.localPosition.dx)
+                  ? (d) {
+                      if (_dragging && !_pinching) {
+                        _seekToX(d.localPosition.dx);
+                      }
+                    }
                   : null,
+              onHorizontalDragCancel: () {
+                if (!_dragging) return;
+                setState(() {
+                  _held = null;
+                  _dragging = false;
+                });
+              },
               onHorizontalDragEnd: canSeek
-                  ? (_) => setState(() => _dragging = false)
+                  ? (_) => setState(() {
+                      _held = null;
+                      _dragging = false;
+                    })
                   : null,
               child: CustomPaint(
                 size: Size.infinite,
-                painter: widget.board
-                    ? BoardWavePainter(
-                        view: _view,
-                        position: _dragging ? _dragPos : _livePos(),
-                        palette: Tokens.palette,
-                        hoverX: canSeek && !_dragging ? _hoverX : null,
-                        abA: _abA,
-                        abB: _abB,
-                        dpr: dpr,
-                        cache: _envelope,
-                      )
-                    : WaveformPainter(
-                        view: _view,
-                        position: _dragging ? _dragPos : _livePos(),
-                        rulerHeight: WaveformMeter.rulerHeight,
-                        palette: Tokens.palette,
-                        hoverX: canSeek && !_dragging ? _hoverX : null,
-                        abA: _abA,
-                        abB: _abB,
-                        chapters: _chapters,
-                        currentChapter: _currentChapter,
-                        cached: _player.state.network.demuxerViaNetwork
-                            ? _cached
-                            : const [],
-                        scaler: chartTextScaler(context),
-                        dpr: dpr,
-                        cache: _envelope,
-                      ),
+                painter: BoardWavePainter(
+                  view: _view,
+                  position: _dragging ? _dragPos : _livePos(),
+                  palette: Tokens.palette,
+                  hoverX: canSeek && !_dragging ? _hoverX : null,
+                  abA: _abA,
+                  abB: _abB,
+                  dpr: dpr,
+                  cache: _envelope,
+                ),
               ),
             ),
           ),
@@ -533,10 +671,16 @@ class _WaveformMeterState extends State<WaveformMeter>
     );
   }
 
+  /// Whether a live stream shows or plays something older.
+  bool get _awayFromLive => _view.live && (!_view.followsLive || _behind);
+
   /// Back to the newest audio of a live stream: the view follows it
   /// again and the playback goes there, a second short of the edge.
   void _goLive() {
-    setState(() => _view = _view.toLive());
+    setState(() {
+      _view = _view.toLive();
+      _behind = false;
+    });
     final wave = _view.wave;
     if (wave == null) return;
     final end = wave.start + wave.duration - const Duration(seconds: 1);
@@ -545,46 +689,35 @@ class _WaveformMeterState extends State<WaveformMeter>
     if (end > Duration.zero) _guard(() => _player.seek(end));
   }
 
-  /// The board's look: the ruler, the lane, then the bars with room for
+  /// The ruler, the lane, then the bars with room for
   /// the playhead's triangle above them; the scrollbar once zoomed in.
-  Widget _boardBody(BuildContext context, bool touch, Widget scrollBar) =>
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            height: BoardRulerPainter.height,
-            child: CustomPaint(
-              painter: BoardRulerPainter(
-                view: _view,
-                palette: Tokens.palette,
-                cached: _player.state.network.demuxerViaNetwork
-                    ? _cached
-                    : const [],
-              ),
-            ),
+  Widget _body(BuildContext context, bool touch, Widget scrollBar) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SizedBox(
+        height: BoardRulerPainter.height,
+        child: CustomPaint(
+          painter: BoardRulerPainter(
+            view: _view,
+            palette: Tokens.palette,
+            cached: _player.state.network.demuxerViaNetwork
+                ? _cached
+                : const [],
           ),
-          if (widget.lane case final lane?)
-            Padding(padding: const EdgeInsets.only(top: 6), child: lane),
-          Expanded(child: _envelopeCanvas(context, touch)),
-          // Scrolled back on a live stream: the way back to the newest
-          // audio, beside the scrollbar.
-          if (_view.canScroll || (_view.live && !_view.followsLive))
-            Row(
-              children: [
-                Expanded(child: _view.canScroll ? scrollBar : const SizedBox()),
-                if (_view.live && !_view.followsLive) ...[
-                  const SizedBox(width: Tokens.s8),
-                  StudioChip(
-                    label: 'Live',
-                    icon: Icons.fast_forward_rounded,
-                    tooltip: 'Follow the live end',
-                    onTap: _goLive,
-                  ),
-                ],
-              ],
-            ),
-        ],
-      );
+        ),
+      ),
+      if (widget.lane case final lane?)
+        Padding(padding: const EdgeInsets.only(top: 6), child: lane),
+      // The slider around it speaks for it.
+      Expanded(child: ExcludeSemantics(child: _envelopeCanvas(context, touch))),
+      // Always there on a live stream, whose cache soon outgrows the
+      // view: the waveform keeps its height.
+      if (_view.canScroll)
+        scrollBar
+      else if (_view.live)
+        const SizedBox(height: 16),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -602,11 +735,12 @@ class _WaveformMeterState extends State<WaveformMeter>
     }
 
     const step = WaveformMeter.semanticStep;
+    _place();
     _builtSecond = _anchor.inSeconds;
     _builtX = _width > 0 ? _playheadX() : double.nan;
     _bind(widget.controller);
     // Following: a zoomed view pages on once the playhead leaves it.
-    // A live stream follows its newest end on its own.
+    // A live view follows the playhead on its own.
     if ((widget.controller?.follow ?? false) &&
         !_view.live &&
         _view.canScroll &&
@@ -620,28 +754,24 @@ class _WaveformMeterState extends State<WaveformMeter>
     }
     final controller = widget.controller;
     if (controller != null) {
-      final view = _view;
+      final view = _view, away = _awayFromLive;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) controller._report(view);
+        if (mounted) controller._report(view, away: away);
       });
     }
-    final zoom = WaveformZoomControls(
-      canZoomIn: _view.canZoomIn,
-      canZoomOut: _view.canZoomOut,
-      onZoomIn: () => _zoom(WaveformViewport.zoomStep),
-      onZoomOut: () => _zoom(1 / WaveformViewport.zoomStep),
-    );
-    // The zoom pill sits beside the scrollbar, never over the waveform,
-    // on every input. On touch the scrollbar is a full touch target tall.
+    // On touch the scrollbar is a full touch target tall.
     final scrollBar = WaveformScrollBar(
       height: touch ? context.layout.minTap : 16,
       thickness: touch ? 12 : 8,
       enabled: _view.canScroll,
-      viewStart: _view.leftRel,
+      viewStart: math.max(0, _view.leftRel),
       visibleSecs: _view.visibleSecs,
       maxStart: _view.maxStart,
-      timelineSecs: _view.timelineSecs,
-      onChanged: (v) => setState(() => _view = _view.scrollTo(v)),
+      timelineSecs: _view.scrollSecs,
+      onChanged: (v) => setState(() {
+        _glide = 0;
+        _view = _view.scrollTo(v);
+      }),
     );
     return Semantics(
       container: true,
@@ -656,59 +786,7 @@ class _WaveformMeterState extends State<WaveformMeter>
       onDecrease: canSeek
           ? () => _guard(() => _player.seek(-step, relative: true))
           : null,
-      child: widget.board
-          ? _boardBody(context, touch, scrollBar)
-          : Column(
-              children: [
-                Expanded(child: _envelopeCanvas(context, touch)),
-                // A meter too narrow for both keeps the scrollbar; Ctrl with
-                // the wheel and the trackpad's pinch still zoom. Scrolled back on
-                // a live stream it keeps the way to the live end, as an icon.
-                LayoutBuilder(
-                  builder: (context, c) => c.maxWidth < _zoomRowWidth
-                      ? Row(
-                          children: [
-                            Expanded(child: scrollBar),
-                            if (_view.live && !_view.followsLive) ...[
-                              const SizedBox(width: Tokens.s4),
-                              RoundIconButton(
-                                icon: Icons.fast_forward_rounded,
-                                size: Tokens.iconMd,
-                                tooltip: 'Follow the live end',
-                                onTap: _goLive,
-                              ),
-                            ],
-                          ],
-                        )
-                      : Row(
-                          children: [
-                            Expanded(child: scrollBar),
-                            // Scrolled back on a live stream: back to the
-                            // newest audio, following it again.
-                            if (_view.live && !_view.followsLive) ...[
-                              const SizedBox(width: Tokens.s8),
-                              StudioChip(
-                                label: 'Live',
-                                icon: Icons.fast_forward_rounded,
-                                tooltip: 'Follow the live end',
-                                onTap: _goLive,
-                              ),
-                            ],
-                            if (_view.wave?.decoding == true) ...[
-                              const SizedBox(width: Tokens.s8),
-                              WaveformScanIndicator(
-                                fraction: _percent(_view.wave?.decodeFraction),
-                              ),
-                            ],
-                            if (widget.ownZoom) ...[
-                              const SizedBox(width: Tokens.s8),
-                              zoom,
-                            ],
-                          ],
-                        ),
-                ),
-              ],
-            ),
+      child: _body(context, touch, scrollBar),
     );
   }
 }

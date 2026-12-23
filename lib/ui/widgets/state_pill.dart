@@ -38,12 +38,8 @@ class StatePill extends StatelessWidget {
             width: dot,
             height: dot,
             decoration: ShapeDecoration(
-              color: on ? color ?? Tokens.accent : Colors.transparent,
-              shape: CircleBorder(
-                side: on
-                    ? BorderSide.none
-                    : BorderSide(color: Tokens.trackOff, width: 1.5),
-              ),
+              color: on ? color ?? Tokens.accent : Tokens.trackOff,
+              shape: const CircleBorder(),
             ),
           ),
           const SizedBox(width: Tokens.s8),

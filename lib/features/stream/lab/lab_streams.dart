@@ -5,9 +5,11 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../shell/ui_memory.dart';
 import '../../../ui/glyphs.dart';
-import '../../../ui/layout/adaptive_menu.dart';
+import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
+import '../../../ui/widgets/meta_line.dart';
 import '../../../ui/widgets/table_columns.dart';
+import '../../queue/widgets/queue_board.dart' show belowBox;
 import '../http_options.dart';
 import '../stream_actions.dart';
 import '../stream_catalog.dart';
@@ -50,10 +52,14 @@ const _columns = [
   TableColumn('Bitrate', width: 78, initial: 78, min: 56, max: 160),
   TableColumn('Ch', width: 24, initial: 24, min: 24, max: 80),
   TableColumn('Kind', width: 78, initial: 78, min: 56, max: 160),
-  TableColumn('Host', width: 116, initial: 116, min: 56, max: 280),
-  TableColumn('', width: 92),
+  TableColumn('Host', width: 132, initial: 132, min: 80, max: 280),
+  // What is over on a wide window; the actions of a row lie on its end.
+  TableColumn('', width: 0),
 ];
 const _gap = 12.0;
+
+/// The width of a row's three actions.
+const _actionsWidth = 88.0;
 
 /// The streams table's columns, shared by its header and rows below,
 /// resized from the header and kept between sessions.
@@ -71,6 +77,8 @@ class LabColumns extends StatelessWidget {
     // The rows' insets: 24 at the start, 20 at the end (the row's 12
     // off the edge, the scroll bar's gutter, and its own 8).
     inset: 44,
+    flexMin: 220,
+    flexMax: 440,
     restored: [
       for (final c in _columns)
         c.resizable ? UiMemory.recall<double>(context, _key(c)) : null,
@@ -96,7 +104,19 @@ class LabStreams extends StatefulWidget {
     this.hasGlobalUserAgent = _none,
     this.filter = LabFilter.all,
     this.filterRequest,
+    this.stacked = false,
+    this.find,
+    this.finding = false,
   });
+
+  /// A narrow page's: the address, the filters and the streams one above
+  /// the other, each stream on two lines.
+  final bool stacked;
+
+  /// Stacked: what is typed in the filter field, and whether it shows (the
+  /// page's search button).
+  final TextEditingController? find;
+  final bool finding;
 
   final StreamActions actions;
   final LabRecent recent;
@@ -117,13 +137,17 @@ class _LabStreamsState extends State<LabStreams> {
   HttpOptions _options = HttpOptions.lastUsed;
   bool _open = false;
   String? _problem;
-  final _find = TextEditingController();
+  final _own = TextEditingController();
+
+  TextEditingController get _find => widget.find ?? _own;
 
   @override
   void initState() {
     super.initState();
-    _find.addListener(() => setState(() {}));
+    _find.addListener(_typed);
   }
+
+  void _typed() => setState(() {});
 
   @override
   void didUpdateWidget(LabStreams old) {
@@ -136,7 +160,8 @@ class _LabStreamsState extends State<LabStreams> {
 
   @override
   void dispose() {
-    _find.dispose();
+    _find.removeListener(_typed);
+    _own.dispose();
     super.dispose();
   }
 
@@ -162,6 +187,93 @@ class _LabStreamsState extends State<LabStreams> {
         item.url.toLowerCase().contains(q);
   }
 
+  Widget _field() => LabUrlField(
+    shortcut: true,
+    stacked: widget.stacked,
+    onPlay: (url) => _send(url, widget.actions.play),
+    onQueue: (url) => _send(url, (m) => widget.actions.enqueue([m])),
+    trailing: HttpOptionsChip(
+      count: _options.count,
+      open: _open,
+      onTap: () => setState(() => _open = !_open),
+    ),
+  );
+
+  Widget _problemLine() => Semantics(
+    liveRegion: true,
+    child: Text(_problem!, style: Tokens.label.copyWith(color: Tokens.red)),
+  );
+
+  Widget _optionsPanel({required bool board}) => HttpOptionsPanel(
+    board: board,
+    initial: _options,
+    globalUserAgent: widget.hasGlobalUserAgent(),
+    onChanged: (o) => setState(() {
+      _options = o;
+      if (_problem != null) _problem = o.problem;
+    }),
+  );
+
+  List<Widget> _chips(List<StreamItem> all) => [
+    for (final f in LabFilter.values)
+      LabChip(
+        label: f.label,
+        count: all.where(f.keeps).length,
+        on: f == _filter,
+        onTap: () => setState(() => _filter = f),
+      ),
+  ];
+
+  Widget _stacked(List<Widget> rows, List<StreamItem> all) =>
+      // Not a list view: the address and the options keep what is typed in
+      // them out of sight too.
+      SingleChildScrollView(
+        padding: PageEnd.padding(context, top: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.finding) ...[
+              LabFindField(
+                controller: _find,
+                hint: 'Filter streams',
+                stacked: true,
+              ),
+              const SizedBox(height: 12),
+            ] else ...[
+              _field(),
+              if (_problem != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: _problemLine(),
+                ),
+              if (_open)
+                Padding(
+                  key: const ValueKey('http-options'),
+                  padding: const EdgeInsets.only(top: 8),
+                  child: _optionsPanel(board: false),
+                ),
+              const SizedBox(height: 12),
+            ],
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              child: Row(spacing: 6, children: _chips(all)),
+            ),
+            if (rows.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 48),
+                child: Text(
+                  'No stream matches',
+                  textAlign: TextAlign.center,
+                  style: Tokens.body.copyWith(color: Tokens.fgFaint),
+                ),
+              )
+            else
+              ...rows,
+          ],
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final a = widget.actions;
@@ -174,8 +286,13 @@ class _LabStreamsState extends State<LabStreams> {
         for (final c in labCatalog) {
           final items = c.items.where(_shown).toList();
           if (items.isEmpty) continue;
-          rows.add(LabGroupHeader(c.name, items.length));
+          rows.add(
+            LabGroupHeader(c.name, items.length, stacked: widget.stacked),
+          );
           for (final item in items) {
+            if (widget.stacked && item != items.first) {
+              rows.add(const SizedBox(height: Tokens.rowGap));
+            }
             rows.add(
               LabStreamRow(
                 item: item,
@@ -183,36 +300,23 @@ class _LabStreamsState extends State<LabStreams> {
                 playing: streamMedia(item).uri == origin,
                 actions: a,
                 recent: widget.recent,
+                stacked: widget.stacked,
               ),
             );
           }
         }
+        if (widget.stacked) return _stacked(rows, all);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 14, 20, 10),
-              child: LabUrlField(
-                shortcut: true,
-                onPlay: (url) => _send(url, a.play),
-                onQueue: (url) => _send(url, (m) => a.enqueue([m])),
-                trailing: HttpOptionsChip(
-                  count: _options.count,
-                  open: _open,
-                  onTap: () => setState(() => _open = !_open),
-                ),
-              ),
+              child: _field(),
             ),
             if (_problem != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(38, 0, 20, 10),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _problem!,
-                    style: Tokens.label.copyWith(color: Tokens.red),
-                  ),
-                ),
+                child: _problemLine(),
               ),
             if (_open)
               Padding(
@@ -226,15 +330,7 @@ class _LabStreamsState extends State<LabStreams> {
                     color: Tokens.surface,
                     shape: Tokens.shape(16),
                   ),
-                  child: HttpOptionsPanel(
-                    board: true,
-                    initial: _options,
-                    globalUserAgent: widget.hasGlobalUserAgent(),
-                    onChanged: (o) => setState(() {
-                      _options = o;
-                      if (_problem != null) _problem = o.problem;
-                    }),
-                  ),
+                  child: _optionsPanel(board: true),
                 ),
               ),
             Padding(
@@ -242,13 +338,7 @@ class _LabStreamsState extends State<LabStreams> {
               child: Row(
                 spacing: 6,
                 children: [
-                  for (final f in LabFilter.values)
-                    LabChip(
-                      label: f.label,
-                      count: all.where(f.keeps).length,
-                      on: f == _filter,
-                      onTap: () => setState(() => _filter = f),
-                    ),
+                  ..._chips(all),
                   const Spacer(),
                   LabFindField(controller: _find, hint: 'Filter streams'),
                 ],
@@ -291,19 +381,27 @@ class _LabStreamsState extends State<LabStreams> {
 
 /// The filter field (`flt`): 32 high, 220 wide, on surface 3.
 class LabFindField extends StatelessWidget {
-  const LabFindField({super.key, required this.controller, required this.hint});
+  const LabFindField({
+    super.key,
+    required this.controller,
+    required this.hint,
+    this.stacked = false,
+  });
+
+  /// A narrow page's: as wide as the page, a finger tall, ready to type in.
+  final bool stacked;
 
   final TextEditingController controller;
   final String hint;
 
   @override
   Widget build(BuildContext context) => Container(
-    width: 220,
-    height: 32,
-    padding: const EdgeInsets.symmetric(horizontal: 10),
+    width: stacked ? null : 220,
+    height: stacked ? 44 : 32,
+    padding: EdgeInsets.symmetric(horizontal: stacked ? 14 : 10),
     decoration: ShapeDecoration(
       color: Tokens.surface3,
-      shape: Tokens.shape(10),
+      shape: stacked ? Tokens.pill : Tokens.shape(10),
     ),
     child: Row(
       spacing: 8,
@@ -312,6 +410,7 @@ class LabFindField extends StatelessWidget {
         Expanded(
           child: TextField(
             controller: controller,
+            autofocus: stacked,
             style: Tokens.body.copyWith(fontSize: 13),
             decoration:
                 InputDecoration.collapsed(
@@ -363,7 +462,19 @@ class _Cells extends StatelessWidget {
 
 /// A group's name over its rows, with how many it holds.
 class LabGroupHeader extends StatelessWidget {
-  const LabGroupHeader(this.name, this.count, {super.key});
+  const LabGroupHeader(
+    this.name,
+    this.count, {
+    super.key,
+    this.stacked = false,
+    this.centred = false,
+  });
+
+  /// In a line with a button: its middle.
+  final bool centred;
+
+  /// On a narrow page, which has the margin already.
+  final bool stacked;
 
   final String name;
   final int count;
@@ -372,9 +483,16 @@ class LabGroupHeader extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     header: true,
     child: Container(
-      height: 30,
-      alignment: Alignment.bottomLeft,
-      padding: const EdgeInsets.only(left: 24, bottom: 5),
+      height: stacked ? 40 : 30,
+      alignment: centred ? Alignment.centerLeft : Alignment.bottomLeft,
+      padding: EdgeInsets.only(
+        left: stacked ? 4 : 24,
+        bottom: centred
+            ? 0
+            : stacked
+            ? 8
+            : 5,
+      ),
       child: Text.rich(
         TextSpan(
           text: name,
@@ -396,7 +514,7 @@ class LabGroupHeader extends StatelessWidget {
 
 /// One reference stream: its name, codec, bitrate, channels, kind and
 /// host. Hovered, it lights up with Play next, Add to queue and Play; the
-/// one playing carries the accent bar. A double click plays it, a right
+/// one playing has its name in bold on a lit row. A double click plays it, a right
 /// click opens its menu.
 class LabStreamRow extends StatefulWidget {
   const LabStreamRow({
@@ -407,7 +525,12 @@ class LabStreamRow extends StatefulWidget {
     required this.actions,
     required this.recent,
     this.glyph,
+    this.stacked = false,
   });
+
+  /// A narrow page's: a card on two lines that a tap plays, its menu on a
+  /// button.
+  final bool stacked;
 
   final StreamItem item;
 
@@ -474,6 +597,93 @@ class _LabStreamRowState extends State<LabStreamRow> {
     await _run(RowAction.values.byName(picked));
   }
 
+  Widget _card(BuildContext context, String kbps) {
+    final item = widget.item;
+    final playing = widget.playing;
+    final shape = Tokens.shape(Tokens.rLg);
+    return Semantics(
+      container: true,
+      button: true,
+      label: [item.label, item.codec, kbps, item.kind.label].join(', '),
+      value: playing ? 'playing' : null,
+      onTap: () => _run(RowAction.playNow),
+      onLongPress: () => _menu(null),
+      child: Material(
+        color: playing ? Tokens.accentWash : Tokens.surface,
+        shape: shape,
+        child: InkWell(
+          onTap: () => _run(RowAction.playNow),
+          onLongPress: () => _menu(null),
+          onSecondaryTapUp: (d) => _menu(d.globalPosition),
+          customBorder: shape,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+            child: Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: ExcludeSemantics(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 4,
+                      children: [
+                        Text(
+                          item.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Tokens.body.copyWith(
+                            fontSize: 14,
+                            fontWeight: playing
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                          ),
+                        ),
+                        Row(
+                          spacing: 8,
+                          children: [
+                            if (playing)
+                              GlyphIcon(
+                                Glyphs.loudBars,
+                                size: 16,
+                                color: Tokens.accent,
+                              )
+                            else if (widget.glyph != null)
+                              GlyphIcon(
+                                widget.glyph!,
+                                size: 15,
+                                color: Tokens.fgFaint,
+                              ),
+                            KindTag(item.kind),
+                            Expanded(
+                              child: MetaLine([
+                                item.codec,
+                                kbps,
+                                '${item.channels}ch',
+                                item.host,
+                              ], style: labMono.copyWith(fontSize: 12)),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Builder(
+                  builder: (context) => LabIconButton(
+                    glyph: Glyphs.moreV,
+                    tooltip: 'More',
+                    size: 40,
+                    onTap: () => _menu(belowBox(context)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
@@ -481,6 +691,7 @@ class _LabStreamRowState extends State<LabStreamRow> {
     final lit = _hover || _focus;
     final shape = Tokens.shape(10);
     final kbps = item.kbps == null ? 'VBR' : '${item.kbps} kbps';
+    if (widget.stacked) return _card(context, kbps);
     final name = Row(
       spacing: 8,
       children: [
@@ -505,6 +716,8 @@ class _LabStreamRowState extends State<LabStreamRow> {
         ),
       ],
     );
+    final spare = TableColumns.of(context).columns.last.width ?? 0;
+    final beside = spare >= _actionsWidth;
     final row = _Cells(
       name: name,
       cells: [
@@ -517,15 +730,23 @@ class _LabStreamRowState extends State<LabStreamRow> {
         Text(kbps, maxLines: 1, style: labMono),
         Text('${item.channels}', style: labMono),
         KindTag(item.kind),
-        Text(
-          item.host,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: labMono.copyWith(color: Tokens.fgFaint),
-        ),
-        if (lit)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+        // The actions take its place where they have no room beside it.
+        if (lit && !beside)
+          const SizedBox.shrink()
+        else
+          Text(
+            item.host,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: labMono.copyWith(color: Tokens.fgFaint),
+          ),
+        const SizedBox.shrink(),
+      ],
+    );
+    final actions = !lit
+        ? null
+        : Row(
+            mainAxisSize: MainAxisSize.min,
             spacing: 2,
             children: [
               LabIconButton(
@@ -548,11 +769,7 @@ class _LabStreamRowState extends State<LabStreamRow> {
                 onTap: () => _run(RowAction.playNow),
               ),
             ],
-          )
-        else
-          const SizedBox.shrink(),
-      ],
-    );
+          );
     return Focus(
       skipTraversal: true,
       onFocusChange: (f) => setState(() => _focus = f),
@@ -570,11 +787,12 @@ class _LabStreamRowState extends State<LabStreamRow> {
               onLongPress: () => _menu(null),
               child: Padding(
                 // The right 12 keeps the scroll bar's gutter.
+                // Clear of the rows above and below: two lit ones never meet.
                 padding: const EdgeInsets.fromLTRB(
                   8,
-                  0,
+                  Tokens.rowGap / 2,
                   Tokens.scrollGutter,
-                  0,
+                  Tokens.rowGap / 2,
                 ),
                 child: Material(
                   color: playing
@@ -588,7 +806,7 @@ class _LabStreamRowState extends State<LabStreamRow> {
                     onTap: () {},
                     customBorder: shape,
                     child: SizedBox(
-                      height: 36,
+                      height: 36 - Tokens.rowGap,
                       child: Stack(
                         children: [
                           Positioned.fill(
@@ -600,18 +818,12 @@ class _LabStreamRowState extends State<LabStreamRow> {
                               child: row,
                             ),
                           ),
-                          if (playing)
+                          if (actions != null)
                             Positioned(
-                              left: 0,
-                              top: 8,
-                              bottom: 8,
-                              child: Container(
-                                width: 3,
-                                decoration: ShapeDecoration(
-                                  color: Tokens.accent,
-                                  shape: Tokens.shape(2),
-                                ),
-                              ),
+                              top: 0,
+                              bottom: 0,
+                              right: 2,
+                              child: actions,
                             ),
                         ],
                       ),

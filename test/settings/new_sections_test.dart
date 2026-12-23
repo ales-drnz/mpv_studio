@@ -50,7 +50,7 @@ void main() {
           normalizer: normalizer,
           guard: unguarded,
           restart: restart,
-          child: SingleChildScrollView(child: section),
+          child: settingsRows(SingleChildScrollView(child: section)),
         ),
       ),
     );

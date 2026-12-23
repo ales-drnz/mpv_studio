@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,13 +9,15 @@ import '../../../ui/glyphs.dart';
 import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/button_group.dart';
+import '../../../ui/widgets/controls/knob.dart';
 import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/meta_line.dart';
 import '../param_names.dart';
 import '../rack_catalog.dart';
 import '../stage_items.dart';
 import '../widgets/impulse_editors.dart';
-import '../widgets/stage_editor_parts.dart' show ModelFilePicker;
+import '../widgets/model_file_picker.dart';
+import '../widgets/submit_text_row.dart';
 import 'board_graph.dart';
 import 'fx_parts.dart';
 import 'stage_graph.dart';
@@ -97,6 +100,7 @@ class StageInspector extends StatefulWidget {
     required this.levels,
     required this.spectrum,
     required this.onChange,
+    this.onStart,
     required this.onEnd,
     required this.onPower,
     required this.onMenu,
@@ -127,6 +131,9 @@ class StageInspector extends StatefulWidget {
   final StageLevels? levels;
   final SpectrumSettings spectrum;
   final void Function(AudioEffect next, {bool live}) onChange;
+
+  /// A control is taken, and let go.
+  final VoidCallback? onStart;
   final VoidCallback onEnd;
   final VoidCallback onPower;
   final void Function(Offset at) onMenu;
@@ -174,13 +181,28 @@ class _StageInspectorState extends State<StageInspector> {
     }
   }
 
-  /// The editor of a convolution or headphone stage, else `null`.
-  Widget? _impulse() => impulseEditorOf(
-    e,
-    onChange: widget.onChange,
-    onEnd: widget.onEnd,
-    onError: widget.onError ?? (_) {},
-  );
+  /// The editor of a raw, convolution or headphone stage, else `null`.
+  Widget? _ownEditor() {
+    if (e case final RawAudioEffect raw) {
+      return SubmitTextRow(
+        label: 'lavfi entry',
+        description: 'Inserted as written. Enter or the check applies it.',
+        value: raw.entry,
+        hint: 'lavfi-aecho=0.8:0.9:500:0.3',
+        maxLines: 3,
+        onSubmit: (v) {
+          widget.onChange(rawEntrySubmitted(raw, v));
+          widget.onEnd();
+        },
+      );
+    }
+    return impulseEditorOf(
+      e,
+      onChange: widget.onChange,
+      onEnd: widget.onEnd,
+      onError: widget.onError ?? (_) {},
+    );
+  }
 
   /// The user's own model, for a stage that runs one; the bundled models
   /// are its presets.
@@ -205,11 +227,11 @@ class _StageInspectorState extends State<StageInspector> {
         ? (const <ParamSpec>[], const <ParamSpec>[])
         : boardParams(d, e: e, phone: widget.phone, items: _items != null);
     if (widget.phone) return _phonePage(main, rest);
-    final impulse = _impulse();
-    if (impulse != null) {
+    final own = _ownEditor();
+    if (own != null) {
       // The card's right 16 is the scroll view's, where its bar runs.
       return Container(
-        padding: const EdgeInsets.fromLTRB(16, 12, 0, 16),
+        padding: const EdgeInsets.fromLTRB(16, 14, 0, 16),
         decoration: ShapeDecoration(
           color: Tokens.surface,
           shape: Tokens.shape(Tokens.rMd),
@@ -218,7 +240,7 @@ class _StageInspectorState extends State<StageInspector> {
           padding: const EdgeInsets.only(right: 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [_header(), const SizedBox(height: 10), impulse],
+            children: [_header(), const SizedBox(height: 10), own],
           ),
         ),
       );
@@ -228,7 +250,7 @@ class _StageInspectorState extends State<StageInspector> {
     // layouts that do not scroll keep it.
     const right = EdgeInsets.only(right: 16);
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 0, 16),
+      padding: const EdgeInsets.fromLTRB(16, 14, 0, 16),
       decoration: ShapeDecoration(
         color: Tokens.surface,
         shape: Tokens.shape(Tokens.rMd),
@@ -245,6 +267,10 @@ class _StageInspectorState extends State<StageInspector> {
               _itemEditor(items),
             ],
             ?_modelPicker(),
+            if (_waiting() case final note?) ...[
+              const SizedBox(height: 10),
+              note,
+            ],
             if (display != null &&
                 main.isEmpty &&
                 rest.isEmpty &&
@@ -257,7 +283,10 @@ class _StageInspectorState extends State<StageInspector> {
                   style: Tokens.body.copyWith(color: Tokens.fgDim),
                 ),
               ),
-            if (main.isNotEmpty) ...[const SizedBox(height: 10), _grid(main)],
+            if (main.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              _grid(main, knobs: true),
+            ],
             if (rest.isNotEmpty) ...[
               const SizedBox(height: 10),
               _advancedRow(rest),
@@ -322,6 +351,22 @@ class _StageInspectorState extends State<StageInspector> {
     );
   }
 
+  /// What an off stage waits for: the settings it cannot run without.
+  Widget? _waiting() {
+    final names = [
+      for (final p
+          in descriptorOf(e.filter)?.params.whereType<StringParam>() ??
+              const <StringParam>[])
+        if (p.required && p.get(e).trim().isEmpty) p.name,
+    ];
+    if (names.isEmpty) return null;
+    return Text(
+      'Off until ${names.join(' and ')} '
+      '${names.length == 1 ? 'is' : 'are'} filled in.',
+      style: Tokens.caption,
+    );
+  }
+
   bool get _isTone => e is BassEffect || e is TrebleEffect;
 
   /// The height under which the panel scrolls, for its display to keep
@@ -343,7 +388,7 @@ class _StageInspectorState extends State<StageInspector> {
 
   Widget _phonePage(List<ParamSpec> main, List<ParamSpec> rest) {
     final display = _phoneDisplay();
-    final impulse = _impulse();
+    final own = _ownEditor();
     final link = Tokens.label.copyWith(
       fontSize: 12.5,
       fontWeight: FontWeight.w600,
@@ -379,48 +424,75 @@ class _StageInspectorState extends State<StageInspector> {
       );
     }
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(16, 12, 16, PageEnd.of(context)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 10,
-        children: [
+    final controls = <Widget>[
+      if (widget.previous != null || widget.next != null)
+        SizedBox(
+          height: 28,
+          child: Row(
+            children: [
+              neighbour(widget.previous, before: true),
+              const Spacer(),
+              ExcludeSemantics(child: Text('swipe', style: fxCap())),
+              const Spacer(),
+              neighbour(widget.next, before: false),
+            ],
+          ),
+        ),
+      ?own,
+      if (_items case final items?) _itemEditor(items),
+      ?_modelPicker(),
+      ?_waiting(),
+      if (own == null &&
+          main.isEmpty &&
+          rest.isEmpty &&
+          e is! SuperequalizerEffect)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: Tokens.s24),
+          child: Text(
+            _nothingToSet,
+            textAlign: TextAlign.center,
+            style: Tokens.body.copyWith(color: Tokens.fgDim),
+          ),
+        ),
+      if (main.isNotEmpty) _grid(main, columns: 2),
+      if (rest.isNotEmpty) ...[
+        _advancedRow(rest),
+        if (_advanced) _grid(rest, columns: 2),
+      ],
+    ];
+    return LayoutBuilder(
+      builder: (context, box) {
+        Widget column(List<Widget> children, EdgeInsets padding) =>
+            SingleChildScrollView(
+              padding: padding,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 10,
+                children: children,
+              ),
+            );
+        final end = PageEnd.of(context);
+        // A low window: the controls beside the graphic, not under it.
+        if (display != null &&
+            box.maxWidth >= 620 &&
+            box.maxHeight < box.maxWidth * 0.6) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: column([display], EdgeInsets.fromLTRB(16, 12, 8, end)),
+              ),
+              Expanded(
+                child: column(controls, EdgeInsets.fromLTRB(8, 12, 16, end)),
+              ),
+            ],
+          );
+        }
+        return column([
           ?display,
-          if (widget.previous != null || widget.next != null)
-            SizedBox(
-              height: 28,
-              child: Row(
-                children: [
-                  neighbour(widget.previous, before: true),
-                  const Spacer(),
-                  ExcludeSemantics(child: Text('swipe', style: fxCap())),
-                  const Spacer(),
-                  neighbour(widget.next, before: false),
-                ],
-              ),
-            ),
-          ?impulse,
-          if (_items case final items?) _itemEditor(items),
-          ?_modelPicker(),
-          if (impulse == null &&
-              main.isEmpty &&
-              rest.isEmpty &&
-              e is! SuperequalizerEffect)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: Tokens.s24),
-              child: Text(
-                _nothingToSet,
-                textAlign: TextAlign.center,
-                style: Tokens.body.copyWith(color: Tokens.fgDim),
-              ),
-            ),
-          if (main.isNotEmpty) _grid(main, columns: 2, height: 72),
-          if (rest.isNotEmpty) ...[
-            _advancedRow(rest),
-            if (_advanced) _grid(rest, columns: 2, height: 72),
-          ],
-        ],
-      ),
+          ...controls,
+        ], EdgeInsets.fromLTRB(16, 12, 16, end));
+      },
     );
   }
 
@@ -546,81 +618,85 @@ class _StageInspectorState extends State<StageInspector> {
     ];
     final presets = stagePresetsOf(e);
     final on = e.enabled;
-    return SizedBox(
-      height: 44,
-      child: Row(
-        spacing: 10,
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: ShapeDecoration(
-              color: Tokens.tonal,
-              shape: Tokens.shape(Tokens.rSm),
+    return LayoutBuilder(
+      builder: (context, box) => SizedBox(
+        // Two lines: they grow with the text.
+        height: math.max(44, MediaQuery.textScalerOf(context).scale(39)),
+        child: Row(
+          spacing: 10,
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: ShapeDecoration(
+                color: Tokens.tonal,
+                shape: Tokens.shape(Tokens.rSm),
+              ),
+              alignment: Alignment.center,
+              child: GlyphIcon(stageGlyph(e), size: 22, color: Tokens.onTonal),
             ),
-            alignment: Alignment.center,
-            child: GlyphIcon(stageGlyph(e), size: 22, color: Tokens.onTonal),
-          ),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    title,
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Tokens.heading.copyWith(height: 1.35),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  MetaLine(
+                    sub,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: Tokens.heading.copyWith(height: 1.35),
+                    style: Tokens.numeric.copyWith(
+                      fontSize: 11,
+                      color: Tokens.fgFaint,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                MetaLine(
-                  sub,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Tokens.numeric.copyWith(
-                    fontSize: 11,
-                    color: Tokens.fgFaint,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          if (presets.isNotEmpty)
-            StagePresetButton(
-              presets: presets,
-              effect: e,
-              from: widget.preset,
-              onPick: widget.onPreset,
-            ),
-          AbSwitch(slot: widget.slot, onSlot: widget.onSlot),
-          FxIconButton(
-            glyph: Glyphs.power,
-            tooltip: on ? 'Switch $title off' : 'Switch $title on',
-            selected: on,
-            size: 32,
-            iconSize: 18,
-            fill: on ? Tokens.accent : Tokens.tonal,
-            color: on ? Tokens.onAccent : Tokens.onTonal,
-            onTap: widget.onPower,
-          ),
-          Builder(
-            builder: (context) => FxIconButton(
-              glyph: Glyphs.moreV,
-              tooltip: 'More for $title',
+            if (presets.isNotEmpty)
+              StagePresetButton(
+                named: box.maxWidth >= 420,
+                presets: presets,
+                effect: e,
+                from: widget.preset,
+                onPick: widget.onPreset,
+              ),
+            AbSwitch(slot: widget.slot, onSlot: widget.onSlot),
+            FxIconButton(
+              glyph: Glyphs.power,
+              tooltip: on ? 'Switch $title off' : 'Switch $title on',
+              selected: on,
               size: 32,
-              onTap: () {
-                final box = context.findRenderObject() as RenderBox?;
-                widget.onMenu(
-                  box?.localToGlobal(box.size.center(Offset.zero)) ??
-                      Offset.zero,
-                );
-              },
+              iconSize: 18,
+              fill: on ? Tokens.accent : Tokens.tonal,
+              color: on ? Tokens.onAccent : Tokens.onTonal,
+              onTap: widget.onPower,
             ),
-          ),
-        ],
+            Builder(
+              builder: (context) => FxIconButton(
+                glyph: Glyphs.moreV,
+                tooltip: 'More for $title',
+                size: 32,
+                onTap: () {
+                  final box = context.findRenderObject() as RenderBox?;
+                  widget.onMenu(
+                    box?.localToGlobal(box.size.center(Offset.zero)) ??
+                        Offset.zero,
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -794,10 +870,10 @@ class _StageInspectorState extends State<StageInspector> {
                 ),
               ),
             ),
-          ..._spectrumLegend(dashes()),
+          ..._spectrumLegend(),
         ], _rangePick());
       case StageView.spectrum:
-        return row(_spectrumLegend(dashes()));
+        return row(_spectrumLegend());
       case StageView.transfer:
         final t = stageTransfer(e)!;
         Widget reading() {
@@ -839,9 +915,9 @@ class _StageInspectorState extends State<StageInspector> {
     }
   }
 
-  List<Widget> _spectrumLegend(Widget dashes) => [
+  List<Widget> _spectrumLegend() => [
     _Legend(
-      label: 'spectrum out',
+      label: 'spectrum in',
       mark: Container(
         width: 14,
         height: 8,
@@ -851,7 +927,14 @@ class _StageInspectorState extends State<StageInspector> {
         ),
       ),
     ),
-    _Legend(label: 'in', mark: dashes),
+    _Legend(
+      label: 'out',
+      mark: Container(
+        width: 14,
+        height: 1.5,
+        color: Tokens.fg.withValues(alpha: 0.6),
+      ),
+    ),
   ];
 
   Widget _rangePick() => FxSegments<double>(
@@ -945,7 +1028,6 @@ class _StageInspectorState extends State<StageInspector> {
           _grid(
             items.params(at),
             columns: widget.phone ? 2 : (items.params(at).length == 4 ? 4 : 3),
-            height: widget.phone ? 72 : 76,
           ),
       ],
     );
@@ -958,46 +1040,128 @@ class _StageInspectorState extends State<StageInspector> {
     _ => [for (final n in stageNodes(e)) n.hz],
   };
 
-  Widget _grid(List<ParamSpec> params, {int columns = 3, double height = 76}) =>
-      LayoutBuilder(
-        builder: (context, c) {
-          final w = ((c.maxWidth - 8 * (columns - 1)) / columns)
-              .floorToDouble();
-          return Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final p in params)
-                SizedBox(
-                  // A line of text has the row to itself.
-                  width: p is StringParam ? c.maxWidth : w,
-                  child: _ParamCell(
-                    param: p,
-                    effect: e,
-                    height: height,
-                    editing: _editing == p.name,
-                    onEditing: (on) => setState(
-                      () => _editing = on
-                          ? p.name
-                          : (_editing == p.name ? null : _editing),
-                    ),
-                    onChange: widget.onChange,
-                    onEnd: widget.onEnd,
+  /// [knobs] draws the values set by ear as knobs, where there is a
+  /// pointer to turn them with and the cells have the room.
+  Widget _grid(
+    List<ParamSpec> params, {
+    int columns = 3,
+    double height = 76,
+    bool knobs = false,
+  }) => _cells(params, columns, height, knobs);
+
+  Widget _cells(
+    List<ParamSpec> params,
+    int most,
+    double height,
+    bool knobs,
+  ) => LayoutBuilder(
+    builder: (context, c) {
+      // Three in a narrow inspector cut the names and the choices.
+      final columns = c.maxWidth < MediaQuery.textScalerOf(context).scale(420)
+          ? math.min(2, most)
+          : most;
+      // A hair less than the share, or rounding wraps the last one.
+      final w = (c.maxWidth - 8 * (columns - 1)) / columns - 0.01;
+      final turned = [
+        if (knobs &&
+            !context.layout.isTouch &&
+            MediaQuery.textScalerOf(context).scale(10) <= 13 &&
+            stageTurns(e, params))
+          for (final p in params)
+            if (turnsParam(p)) p,
+      ];
+      final cells = [
+        for (final p in params)
+          if (!turned.contains(p)) p,
+      ];
+      // Under the panel what is left shares the row: no hole at its end.
+      final wide = turned.isEmpty || cells.length >= columns
+          ? w
+          : (c.maxWidth - 8 * (cells.length - 1)) / math.max(1, cells.length) -
+                0.01;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          if (turned.isNotEmpty) _panel(turned, c.maxWidth),
+          if (cells.isNotEmpty)
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final p in cells)
+                  SizedBox(
+                    // A line of text has the row to itself.
+                    width: p is StringParam ? c.maxWidth : wide,
+                    child: _cell(p, height: height),
                   ),
-                ),
-            ],
-          );
-        },
+              ],
+            ),
+        ],
       );
+    },
+  );
+
+  Widget _cell(ParamSpec p, {double height = 76, KnobSize? knob}) => _ParamCell(
+    key: ValueKey(p.name),
+    param: p,
+    effect: e,
+    height: height,
+    editing: _editing == p.name,
+    onEditing: (on) => setState(
+      () => _editing = on ? p.name : (_editing == p.name ? null : _editing),
+    ),
+    knob: knob,
+    levels: widget.levels,
+    onStart: widget.onStart,
+    onChange: widget.onChange,
+    onEnd: widget.onEnd,
+  );
+
+  /// The knobs side by side on one surface, up to six in a row and the
+  /// rows about as long, so the hand goes from one to the next.
+  Widget _panel(List<ParamSpec> params, double width) {
+    const inset = 8.0, least = 78.0;
+    final room = width - inset * 2;
+    final fit = (room / least).floor().clamp(1, 6);
+    final rows = (params.length / fit).ceil();
+    final across = (params.length / rows).ceil();
+    // Few knobs keep to the hand's reach on a wide window.
+    final each = math.min(room / across, 168.0);
+    final size = each >= 140 && MediaQuery.heightOf(context) >= 900
+        ? KnobSize.extra
+        : each >= 104
+        ? KnobSize.large
+        : KnobSize.medium;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: inset, vertical: 10),
+      decoration: ShapeDecoration(
+        color: Tokens.inset,
+        shape: Tokens.shape(Tokens.rSm),
+      ),
+      child: Column(
+        spacing: 12,
+        children: [
+          for (var i = 0; i < params.length; i += across)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (final p in params.skip(i).take(across))
+                  SizedBox(
+                    width: each - 0.01,
+                    child: _cell(p, knob: size),
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
 
   Widget _advancedRow(List<ParamSpec> rest) {
     final changed = rest.where((p) => paramChanged(p, e)).length;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(Tokens.rSm),
-      side: BorderSide(
-        color: Tokens.line,
-        strokeAlign: BorderSide.strokeAlignInside,
-      ),
     );
     void toggle() => setState(() => _advanced = !_advanced);
     return Semantics(
@@ -1009,14 +1173,14 @@ class _StageInspectorState extends State<StageInspector> {
       child: FocusRing(
         shape: shape,
         child: Material(
-          type: MaterialType.transparency,
+          color: Tokens.inset,
           shape: shape,
           child: InkWell(
             onTap: toggle,
             customBorder: shape,
             child: Container(
               height: 40,
-              padding: const EdgeInsets.only(left: 10, right: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Row(
                 spacing: 8,
                 children: [
@@ -1102,13 +1266,17 @@ class _DashLine extends CustomPainter {
 
 /// One parameter as a cell: its name, the dot when it is off its
 /// default, its value (typed in place), then its track or its options.
-class _ParamCell extends StatelessWidget {
+class _ParamCell extends StatefulWidget {
   const _ParamCell({
+    super.key,
     this.height = 76,
     required this.param,
     required this.effect,
     required this.editing,
     required this.onEditing,
+    this.knob,
+    this.levels,
+    this.onStart,
     required this.onChange,
     required this.onEnd,
   });
@@ -1119,7 +1287,71 @@ class _ParamCell extends StatelessWidget {
   final bool editing;
   final ValueChanged<bool> onEditing;
   final void Function(AudioEffect next, {bool live}) onChange;
+  final VoidCallback? onStart;
   final VoidCallback onEnd;
+
+  /// The knob a number is turned with; a track without it.
+  final KnobSize? knob;
+
+  /// What goes into the stage, shown on the knob of its threshold.
+  final StageLevels? levels;
+
+  @override
+  State<_ParamCell> createState() => _ParamCellState();
+}
+
+class _ParamCellState extends State<_ParamCell> {
+  ParamSpec get param => widget.param;
+  AudioEffect get effect => widget.effect;
+  double get height => widget.height;
+  bool get editing => widget.editing;
+  ValueChanged<bool> get onEditing => widget.onEditing;
+  void Function(AudioEffect next, {bool live}) get onChange => widget.onChange;
+
+  /// Opens the value's field, asked by the knob.
+  final _type = _Opener();
+
+  /// How long the wheel and the keys rest before a run of steps is over:
+  /// a filter that restarts for a change restarts once.
+  static const Duration _rest = Duration(milliseconds: 400);
+  Timer? _settle;
+
+  /// The value before the drag, for Escape.
+  AudioEffect? _before;
+
+  void onEnd() {
+    _settle?.cancel();
+    _settle = null;
+    widget.onEnd();
+  }
+
+  void _take() {
+    _settle?.cancel();
+    _settle = null;
+    _before = effect;
+    widget.onStart?.call();
+  }
+
+  void _step(DoubleParam d, int direction, {bool fine = false, int times = 1}) {
+    if (_settle == null) widget.onStart?.call();
+    _settle?.cancel();
+    _settle = Timer(_rest, onEnd);
+    final next = paramNudge(d, effect, direction, fine: fine, times: times);
+    onChange(d.set(effect, next), live: true);
+  }
+
+  @override
+  void dispose() {
+    if (_settle != null) {
+      _settle!.cancel();
+      // Gone before the run came to rest: it is over now.
+      Future.microtask(widget.onEnd);
+    }
+    _type.dispose();
+    super.dispose();
+  }
+
+  static const double _top = 8, _nameHeight = 26, _foot = 10;
 
   static bool _wordy(EnumParam p, AudioEffect e) {
     final names = [
@@ -1135,19 +1367,25 @@ class _ParamCell extends StatelessWidget {
     final e = effect;
     final label = paramLabel(p.name, e.filter);
     final unit = paramUnit(p, e);
-    // A track fills what the cell has under the name: easy to hit.
-    final trackHeight = height - 10 - 26;
+    final trackHeight = height - _top - _nameHeight - _foot;
     Widget? value;
     Widget? below;
     switch (p) {
       case DoubleParam d:
         final at = paramAt(d, e, d.get(e));
-        final (lo, hi, _) = paramRange(d, e);
-        final bipolar = lo < 0 && hi > 0 && p.name == 'gain';
+        final neutral = paramCenter(d, e);
+        final center = neutral == null ? null : paramAt(d, e, neutral);
+        final defaultAt = paramAt(d, e, d.def);
+        void reset() {
+          onChange(d.set(e, d.def));
+          onEnd();
+        }
+
         value = EditableValue(
           text: paramText(p, e),
           unit: unit,
-          label: label,
+          label: widget.knob == null ? label : '$label, type a value',
+          opener: _type,
           onEditing: onEditing,
           onSubmit: (t) {
             final v = paramParse(d, e, t);
@@ -1156,25 +1394,59 @@ class _ParamCell extends StatelessWidget {
             onEnd();
             return true;
           },
-          onStep: (dir, {fine = false}) {
-            final t = (at + dir * (fine ? 0.001 : 0.01)).clamp(0.0, 1.0);
-            onChange(d.set(e, paramFrom(d, e, t)));
-            onEnd();
-          },
+          onStep: (dir, {fine = false}) => _step(d, dir, fine: fine),
         );
+        if (widget.knob case final size?) {
+          return _turned(
+            size,
+            label,
+            value,
+            StudioKnob(
+              size: size,
+              label: label,
+              value: at,
+              center: center,
+              defaultAt: defaultAt,
+              scale: paramScale(d, e),
+              ends: paramEnds(d, e),
+              levels: _threshold ? widget.levels : null,
+              level: _threshold ? _level : null,
+              warns: e is AcompressorEffect,
+              spoken: [paramText(p, e), ?unit].join(' '),
+              stepped: (dir) => [
+                paramText(p, d.set(e, paramNudge(d, e, dir))),
+                ?unit,
+              ].join(' '),
+              onStart: _take,
+              onChanged: (t) =>
+                  onChange(d.set(effect, paramFrom(d, effect, t)), live: true),
+              onStep: (dir, {fine = false, times = 1}) =>
+                  _step(d, dir, fine: fine, times: times),
+              onCancel: () {
+                if (_before case final b?) {
+                  onChange(d.set(effect, d.get(b)), live: true);
+                }
+              },
+              onEnd: onEnd,
+              onReset: reset,
+              onType: _type.open,
+            ),
+          );
+        }
         below = FxTrack(
           label: label,
           value: at,
-          center: bipolar ? paramAt(d, e, 0) : null,
-          defaultAt: bipolar ? null : paramAt(d, e, d.def),
+          center: center,
+          defaultAt: center == null || (defaultAt - center).abs() > 0.005
+              ? defaultAt
+              : null,
           height: trackHeight,
           spoken: (t) =>
               [paramText(p, d.set(e, paramFrom(d, e, t))), ?unit].join(' '),
-          onReset: () {
-            onChange(d.set(e, d.def));
-            onEnd();
-          },
+          onReset: reset,
+          onStart: _take,
           onChanged: (t) => onChange(d.set(e, paramFrom(d, e, t)), live: true),
+          onStep: (dir, {fine = false}) => _step(d, dir, fine: fine),
           onEnd: onEnd,
         );
       case IntParam i when i.max - i.min <= 5:
@@ -1249,7 +1521,7 @@ class _ParamCell extends StatelessWidget {
         // a sideways scroll cut the last one at the cell's edge ("kH").
         below = FittedBox(
           fit: BoxFit.scaleDown,
-          alignment: AlignmentDirectional.centerStart,
+          alignment: AlignmentDirectional.bottomStart,
           child: FxSegments<Object>(
             label: label,
             mono: monoOptions(p),
@@ -1276,61 +1548,32 @@ class _ParamCell extends StatelessWidget {
     }
     // Typing on touch keeps the track: there is no keys' hint to show.
     final track = below is FxTrack && (!editing || context.layout.isTouch);
-    return Container(
-      height: height,
-      // A track sits 12 under the name; options and the hint 8, into the
-      // padding below, as the board's negative margin has them.
-      // A shorter cell (the phone's 72) takes it from under the track.
-      padding: EdgeInsets.fromLTRB(
-        12,
-        10,
-        12,
-        track ? 0 : math.max(0, 4 - (76 - height)),
-      ),
-      decoration: ShapeDecoration(
-        color: Tokens.inset,
-        shape: Tokens.shape(Tokens.rSm),
-      ),
-      // Always there, so the value keeps its field as the ring comes.
-      foregroundDecoration: ShapeDecoration(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Tokens.rSm),
-          side: BorderSide(
-            color: editing ? Tokens.line2 : Colors.transparent,
-            strokeAlign: BorderSide.strokeAlignInside,
-          ),
-        ),
-      ),
-      child: Column(
+    // The options stand 12 off the foot as they do off the side; a track
+    // runs on the same line, with all of the rest to take it by.
+    return _frame(
+      EdgeInsets.fromLTRB(12, _top, 12, track ? _foot : 12),
+      Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
-            height: 26,
+            height: _nameHeight,
             child: Row(
               spacing: 6,
               children: [
                 // The name gives way to the value in a narrow cell.
-                Expanded(
-                  child: Row(
-                    spacing: 6,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: fxLabel(Tokens.fg),
-                        ),
-                      ),
-                      if (paramChanged(p, e)) const ModDot(),
-                    ],
+                Expanded(child: _name(label)),
+                // Its own padding hangs out, so the figures end as far
+                // from the side as the name starts.
+                // Always there, or the field would lose its state.
+                if (value != null)
+                  Transform.translate(
+                    offset: Offset(editing ? 0 : 8, 0),
+                    child: value,
                   ),
-                ),
-                ?value,
               ],
             ),
           ),
-          if (!track) const SizedBox(height: 8),
+          if (!track) const Spacer(),
           // The keys' hint, where there are keys.
           if (editing && p is! StringParam && !context.layout.isTouch)
             monoText(
@@ -1353,6 +1596,66 @@ class _ParamCell extends StatelessWidget {
       ),
     );
   }
+
+  Widget _name(String label) => Row(
+    mainAxisSize: widget.knob == null ? MainAxisSize.max : MainAxisSize.min,
+    spacing: 6,
+    children: [
+      Flexible(
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: fxLabel(Tokens.fg),
+        ),
+      ),
+      if (paramChanged(param, effect)) const ModDot(),
+    ],
+  );
+
+  Widget _frame(EdgeInsets padding, Widget child) => Container(
+    height: height,
+    padding: padding,
+    decoration: ShapeDecoration(
+      color: Tokens.inset,
+      shape: Tokens.shape(Tokens.rSm),
+    ),
+    child: child,
+  );
+
+  /// The knobs that have the stage's own detector beside them.
+  bool get _threshold =>
+      param.name == 'threshold' &&
+      (effect is AcompressorEffect || effect is AgateEffect);
+
+  /// Where the level the detector reads is on the threshold's scale.
+  double? _level() {
+    final db = widget.levels?.detected;
+    if (db == null) return null;
+    final d = param as DoubleParam;
+    final (lo, hi, _) = paramRange(d, effect);
+    return ((db - lo) / (hi - lo)).clamp(0.0, 1.0);
+  }
+
+  /// A knob with its name over it and its value under it, on its axis.
+  Widget _turned(KnobSize size, String label, Widget value, Widget knob) =>
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [Flexible(child: _name(label))],
+          ),
+          const SizedBox(height: 4),
+          knob,
+          FittedBox(fit: BoxFit.scaleDown, child: value),
+        ],
+      );
+}
+
+/// Asks a field to open.
+class _Opener extends ChangeNotifier {
+  void open() => notifyListeners();
 }
 
 /// A choice among many: the one picked, and a menu of the others.
@@ -1398,7 +1701,7 @@ class _PickButton extends StatelessWidget {
       child: FocusRing(
         shape: shape,
         child: Material(
-          color: Tokens.surface3,
+          color: Tokens.surface4,
           shape: shape,
           child: InkWell(
             onTap: open,
@@ -1445,9 +1748,13 @@ class StagePresetButton extends StatelessWidget {
     required this.from,
     required this.onPick,
     this.height = 36,
+    this.named = true,
   });
 
   final double height;
+
+  /// Whether the preset's name shows (a narrow header has its star only).
+  final bool named;
 
   final List<StagePreset> presets;
   final AudioEffect effect;
@@ -1499,19 +1806,20 @@ class StagePresetButton extends StatelessWidget {
                 children: [
                   GlyphIcon(Glyphs.starFx, size: 15, color: Tokens.fg),
                   // The name gives way in a narrow row (the phone's).
-                  Flexible(
-                    child: Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Tokens.label.copyWith(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0,
-                        color: Tokens.fg,
+                  if (named)
+                    Flexible(
+                      child: Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Tokens.label.copyWith(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0,
+                          color: Tokens.fg,
+                        ),
                       ),
                     ),
-                  ),
                   if (changed) const ModDot(tooltip: 'Changed from the preset'),
                   GlyphIcon(Glyphs.fxDown, size: 16, color: Tokens.fg),
                 ],

@@ -615,20 +615,16 @@ class PaletteSearchField extends StatelessWidget {
         child: FocusRing(
           child: Material(
             key: CommandPaletteHost.anchor,
-            color: Tokens.surface3,
-            // While the palette shows it grows out of here: outlined.
-            shape: showing
-                ? StadiumBorder(
-                    side: BorderSide(color: Tokens.accent, width: 2),
-                  )
-                : Tokens.pill,
+            // While the palette shows it grows out of here: lit.
+            color: showing ? Tokens.selected : Tokens.surface3,
+            shape: Tokens.pill,
             child: InkWell(
               onTap: open,
               customBorder: Tokens.pill,
               child: SizedBox(
                 height: Tokens.controlH,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  padding: const EdgeInsets.only(left: 14, right: 11),
                   child: Row(
                     children: [
                       GlyphIcon(

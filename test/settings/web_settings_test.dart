@@ -15,8 +15,10 @@ void main() {
     await pumpStudio(
       tester,
       h.wrap(
-        const Scaffold(
-          body: SingleChildScrollView(child: ConnectionSection(web: true)),
+        Scaffold(
+          body: settingsRows(
+            const SingleChildScrollView(child: ConnectionSection(web: true)),
+          ),
         ),
       ),
     );

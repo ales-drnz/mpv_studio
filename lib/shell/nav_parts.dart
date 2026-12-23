@@ -1,3 +1,4 @@
+import '../ui/studio_icon.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -89,7 +90,7 @@ class _NavDestinationState extends State<NavDestination> {
         semanticsValue = w.semanticsValue;
     const duration = NavDestination._duration;
     final fg = active ? Tokens.onAccent : Tokens.fgDim;
-    Widget glyph = Icon(
+    Widget glyph = StudioIcon(
       active ? activeIcon ?? icon : icon,
       size: 24,
       color: fg,
@@ -307,10 +308,10 @@ class NavGroupGap extends StatelessWidget {
   );
 }
 
-/// The app mark, the circular logo drawn in its own colours whatever the
-/// theme: the graphite disc, the ring grey ring and the white rounded
-/// play triangle ([Palette.logoGraphite], [Palette.logoRing],
-/// [Palette.logoWhite]).
+/// The app mark, the circular logo in the look of the theme, as the app
+/// icon follows the system: a graphite disc with a white play triangle in
+/// the dark, the two swapped in the light, and a grey ring cut short of the
+/// triangle ([Palette.logoGraphite], [Palette.logoRing], [Palette.logoWhite]).
 class StudioMark extends StatelessWidget {
   const StudioMark({super.key, this.size = 32});
 
@@ -318,41 +319,76 @@ class StudioMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-    child: CustomPaint(size: Size.square(size), painter: _MarkPainter()),
+    child: CustomPaint(
+      size: Size.square(size),
+      painter: _MarkPainter(Theme.of(context).brightness),
+    ),
   );
 }
 
 class _MarkPainter extends CustomPainter {
+  const _MarkPainter(this.brightness);
+
+  final Brightness brightness;
+
+  /// The logo's grid, the one of the layers of ios/Runner/AppIcon.icon.
+  static const _grid = 1024.0;
+
+  /// The ring, cut where the triangle passes so the two never touch.
+  static final _ring = Path()
+    ..moveTo(829.7, 608.9)
+    ..cubicTo(804.5, 692.2, 747.6, 762.3, 671.2, 804.1)
+    ..cubicTo(594.8, 845.9, 505.1, 856.1, 421.3, 832.5)
+    ..lineTo(493.7, 792.9)
+    ..cubicTo(546.8, 796.3, 599.8, 784.5, 646.5, 759)
+    ..cubicTo(693.2, 733.4, 731.6, 695.1, 757.4, 648.5)
+    ..close()
+    ..moveTo(254, 722.9)
+    ..cubicTo(205.5, 663.5, 179, 589.2, 179, 512.5)
+    ..cubicTo(179, 435.8, 205.5, 361.5, 254, 302.1)
+    ..lineTo(254, 400)
+    ..cubicTo(238.5, 435.5, 230.5, 473.8, 230.5, 512.5)
+    ..cubicTo(230.5, 551.2, 238.5, 589.5, 254, 625)
+    ..close()
+    ..moveTo(422.6, 192.1)
+    ..cubicTo(506, 168.9, 595.2, 179.3, 671.2, 220.9)
+    ..cubicTo(747.2, 262.5, 803.9, 332.1, 829.3, 414.9)
+    ..lineTo(756.6, 375)
+    ..cubicTo(730.8, 329.1, 692.7, 291.3, 646.5, 266)
+    ..cubicTo(600.3, 240.7, 547.9, 228.9, 495.3, 232)
+    ..close();
+
+  static final _play = Path()
+    ..moveTo(369.1, 197.0)
+    ..cubicTo(351.3, 187.3, 329.7, 187.7, 312.2, 198.0)
+    ..cubicTo(294.6, 208.4, 284, 227.2, 284, 247.5)
+    ..lineTo(284, 776.5)
+    ..cubicTo(284, 796.8, 294.8, 815.6, 312.2, 825.9)
+    ..cubicTo(329.6, 836.3, 351.3, 836.7, 369.1, 827.0)
+    ..lineTo(852.1, 562.5)
+    ..cubicTo(870.5, 552.4, 882, 533.0, 882, 512.0)
+    ..cubicTo(882, 491.0, 870.5, 471.6, 852.1, 461.5)
+    ..close();
+
   @override
   void paint(Canvas canvas, Size size) {
-    final r = size.width / 2;
-    final c = Offset(r, r);
-    canvas.drawCircle(c, r, Paint()..color = Palette.logoGraphite);
+    canvas.scale(size.width / _grid);
+    final (disc, play) = switch (brightness) {
+      Brightness.dark => (Palette.logoGraphite, Palette.logoWhite),
+      Brightness.light => (Palette.logoWhite, Palette.logoGraphite),
+    };
+    final ink = Paint();
     canvas.drawCircle(
-      c,
-      r * 0.6,
-      Paint()
-        ..color = Palette.logoRing
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = r * 0.1,
+      const Offset(_grid / 2, _grid / 2),
+      _grid / 2,
+      ink..color = disc,
     );
-    final s = size.width;
-    final tri = Path()
-      ..moveTo(s * 0.32, s * 0.24)
-      ..lineTo(s * 0.80, s * 0.50)
-      ..lineTo(s * 0.32, s * 0.76)
-      ..close();
-    // Filled, then stroked with round joins: the logo's rounded corners.
-    final ink = Paint()
-      ..color = Palette.logoWhite
-      ..strokeJoin = StrokeJoin.round
-      ..strokeWidth = s * 0.08;
-    canvas.drawPath(tri, ink..style = PaintingStyle.fill);
-    canvas.drawPath(tri, ink..style = PaintingStyle.stroke);
+    canvas.drawPath(_ring, ink..color = Palette.logoRing);
+    canvas.drawPath(_play, ink..color = play);
   }
 
   @override
-  bool shouldRepaint(_MarkPainter old) => false;
+  bool shouldRepaint(_MarkPainter old) => old.brightness != brightness;
 }
 
 /// The rounded panel the section body sits in on the rail and sidebar

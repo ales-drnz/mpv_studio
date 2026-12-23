@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/engine/engine_board.dart';
 import 'package:mpv_studio/features/engine/engine_session.dart';
+import 'package:mpv_studio/ui/layout/layout.dart';
 
 import '../../tool/showcase/still_stopwatch.dart' show ClockStopwatch;
 import '../support/fake_player.dart';
@@ -182,6 +183,7 @@ void main() {
       WidgetTester tester, {
       Size size = const Size(1440, 900),
       PlayerState state = playing,
+      double? page,
     }) async {
       chain = [];
       bypass = false;
@@ -196,14 +198,21 @@ void main() {
       await pumpStudio(
         tester,
         Scaffold(
-          body: EngineBoard(
-            player: player,
-            session: session,
-            onSay: said.add,
-            onSetting: opened.add,
-            onLink: (l) => opened.add(l.name),
-            chain: () => chain,
-            bypassed: () => bypass,
+          // As under the desktop's transport bar.
+          body: SizedBox(
+            width: page,
+            child: TransportPresence(
+              barShown: true,
+              child: EngineBoard(
+                player: player,
+                session: session,
+                onSay: said.add,
+                onSetting: opened.add,
+                onLink: (l) => opened.add(l.name),
+                chain: () => chain,
+                bypassed: () => bypass,
+              ),
+            ),
           ),
         ),
         size: size,
@@ -346,6 +355,17 @@ void main() {
       await end(tester);
     });
 
+    testWidgets('the verdict is as wide as its text', (tester) async {
+      await pump(tester);
+      final text = find.textContaining('it-perfect').first;
+      final tag = find.ancestor(of: text, matching: find.byType(Container));
+      expect(
+        tester.getSize(tag.first).width,
+        closeTo(tester.getSize(text).width + 14, 1),
+      );
+      await end(tester);
+    });
+
     testWidgets('a narrow window: the figures and steps take two rows', (
       tester,
     ) async {
@@ -373,7 +393,7 @@ void main() {
       tester,
     ) async {
       // The page of a 1024 by 700 window, beside the sidebar.
-      await pump(tester, size: const Size(784, 900));
+      await pump(tester, size: const Size(1024, 900), page: 784);
       final line = tester.renderObject<RenderParagraph>(
         find.textContaining('last '),
       );

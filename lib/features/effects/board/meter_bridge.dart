@@ -75,7 +75,7 @@ class _MeterBridgeState extends State<MeterBridge> {
 
   /// What the column holds besides the bars, at the text's size: the
   /// bars give up what it lacks.
-  static const _rest = 414.0;
+  static const _rest = 416.0;
 
   /// Whether the column scrolls (a low window): its bar's gutter shows.
   bool _scrolls = false;
@@ -94,7 +94,7 @@ class _MeterBridgeState extends State<MeterBridge> {
         return NotificationListener<ScrollMetricsNotification>(
           // Sent after the layout, outside it.
           onNotification: (n) {
-            final scrolls = n.metrics.maxScrollExtent > 0;
+            final scrolls = n.metrics.maxScrollExtent > 1;
             if (n.depth == 0 && scrolls != _scrolls && mounted) {
               setState(() => _scrolls = scrolls);
             }
@@ -125,14 +125,17 @@ class _MeterBridgeState extends State<MeterBridge> {
     List<Widget> meters() => <Widget>[
       ExcludeSemantics(
         child: SizedBox(
-          height: _bars + 4 + 13,
+          height: _bars + 4 + MediaQuery.textScalerOf(context).scale(13),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 14,
             children: [
-              _io('IN', i, labels: false),
-              _io('OUT', o, labels: true),
+              _io('IN', i),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: SizedBox(height: _bars, child: const BoardMeterScale()),
+              ),
+              _io('OUT', o),
             ],
           ),
         ),
@@ -143,10 +146,20 @@ class _MeterBridgeState extends State<MeterBridge> {
         label: 'Peak in ${peak(i)}, out ${peak(o)} dBFS',
         excludeSemantics: true,
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(peak(i), style: _mono),
-            Text('${peak(o)} dBFS', style: _mono),
+            // Each under its own bars, the unit under the scale.
+            _under(peak(i), _mono),
+            SizedBox(
+              width: BoardMeterScale.width,
+              child: Text(
+                'dBFS',
+                textAlign: TextAlign.center,
+                softWrap: false,
+                style: fxCap(mono: true).copyWith(fontSize: 10),
+              ),
+            ),
+            _under(peak(o), _mono),
           ],
         ),
       ),
@@ -311,7 +324,7 @@ class _MeterBridgeState extends State<MeterBridge> {
               spacing: 16,
               children: [
                 SizedBox(
-                  width: 112,
+                  width: 116,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [metersBlock()],
@@ -359,24 +372,34 @@ class _MeterBridgeState extends State<MeterBridge> {
   TextStyle get _mono =>
       Tokens.numeric.copyWith(fontSize: 11.5, color: Tokens.fgDim);
 
-  Widget _io(String label, SideLevels? s, {required bool labels}) {
+  /// A figure in the middle of the bars over it, 27 wide and 6 off the
+  /// scale.
+  Widget _under(String text, TextStyle style) => SizedBox(
+    width: 39,
+    child: Text(
+      text,
+      textAlign: TextAlign.center,
+      softWrap: false,
+      overflow: TextOverflow.visible,
+      style: style,
+    ),
+  );
+
+  Widget _io(String label, SideLevels? s) {
     final bars = BoardVMeter(
       levels: [s?.left ?? -60, s?.right ?? -60],
       peaks: s == null ? null : [s.holdLeft, s.holdRight],
       clips: s == null ? null : [s.holdLeft >= -0.1, s.holdRight >= -0.1],
-      labels: labels,
+      labels: false,
       barWidth: 12,
       gap: 3,
     );
     return Column(
-      crossAxisAlignment: labels
-          ? CrossAxisAlignment.start
-          : CrossAxisAlignment.center,
       spacing: 4,
       children: [
         SizedBox(height: _bars, width: bars.width, child: bars),
         Padding(
-          padding: EdgeInsets.only(left: labels ? 8 : 0),
+          padding: EdgeInsets.zero,
           child: Text(
             label,
             style: Tokens.label.copyWith(
@@ -605,13 +628,17 @@ class _Button extends StatelessWidget {
                 spacing: 8,
                 children: [
                   GlyphIcon(glyph, size: 16, color: fg),
-                  Text(
-                    label,
-                    style: Tokens.label.copyWith(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0,
-                      color: fg,
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Tokens.label.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0,
+                        color: fg,
+                      ),
                     ),
                   ),
                 ],

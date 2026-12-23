@@ -13,7 +13,9 @@ void main() {
 
   Future<void> open(WidgetTester tester, String size) async {
     await pumpPlayback(tester, playingTrack(), size: studioSize(size));
-    await tester.tap(find.byTooltip('Track and playback info'));
+    await tester.tap(find.bySemanticsLabel('More actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Track info'));
     await tester.pumpAndSettle();
   }
 

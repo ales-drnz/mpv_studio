@@ -8,7 +8,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../shell/status_notes.dart';
 import '../../../ui/glyphs.dart';
-import '../../../ui/layout/adaptive_menu.dart';
+import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/undo.dart';
 import '../../../ui/widgets/meta_line.dart';
@@ -660,6 +660,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
     final index = rack.chain.indexOf(id);
     final title = stageTitle(stage.effect);
     final before = rack.chain.effects;
+    final open = rack.isExpanded(id);
     rack.remove(id);
     void undo() {
       _goneTimer?.cancel();
@@ -667,7 +668,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
       // Already back (the history's undo): not twice. Else back in its
       // place, whatever changed since.
       if (listEquals(rack.chain.effects, before)) return;
-      rack.putBack(stage.effect, index);
+      rack.putBack(stage.effect, index, open: open);
     }
 
     _goneTimer?.cancel();
@@ -745,11 +746,34 @@ class _EffectsBoardState extends State<EffectsBoard> {
 
   Future<void> _menu(int id, Offset at) async {
     final picked = await showStageMenu(context, rack, id, position: at);
-    if (picked == StageAction.remove) {
-      _remove(id);
-    } else if (picked != null) {
-      widget.onAction(id, picked);
+    if (picked != null) _act(id, picked);
+  }
+
+  void _act(int id, StageAction action) {
+    switch (action) {
+      case StageAction.remove:
+        _remove(id);
+      case StageAction.reset:
+        _reset(id);
+      default:
+        widget.onAction(id, action);
     }
+  }
+
+  /// Every setting of stage [id] back to the filter's own, on or off as
+  /// it is.
+  void _reset(int id) {
+    final before = rack.chain.stage(id)?.effect;
+    final d = before == null ? null : descriptorOf(before.filter);
+    if (before == null || d == null) return;
+    rack.edit(id, d.setEnabled(d.create(), before.enabled));
+    final after = rack.chain.stage(id)?.effect;
+    _say(
+      '${stageTitle(before)} reset',
+      onUndo: () {
+        if (rack.chain.stage(id)?.effect == after) rack.edit(id, before);
+      },
+    );
   }
 
   void _move(int from, int to) {
@@ -900,6 +924,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
             loudness: rack.meterOn ? env?.loudness : null,
             tapInstance: rack.chain.tapInstance(id) ?? 0,
             onChange: (next, {live = false}) => rack.edit(id, next, live: live),
+            onStart: rack.grip,
             onEnd: rack.flush,
             onError: rack.reportError,
             onPower: () => powerStage(rack, id, !stage.effect.enabled),
@@ -957,79 +982,87 @@ class _EffectsBoardState extends State<EffectsBoard> {
             const SingleActivator(LogicalKeyboardKey.slash): () =>
                 widget.onAdd(null),
           },
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              toolbar,
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 8,
-                    children: [
-                      RackColumn(
-                        stages: stages,
-                        selected: selected,
-                        levels: {
-                          for (final MapEntry(:key, :value) in _levels.entries)
-                            key: value.$2,
-                        },
-                        ports: widget.signal.ports,
-                        meterReading: _shortTerm,
-                        onSelect: _select,
-                        onPower: (id) => powerStage(
-                          rack,
-                          id,
-                          !(rack.chain.stage(id)?.effect.enabled ?? true),
-                        ),
-                        onMenu: _menu,
-                        onInsert: (i) => widget.onAdd(i),
-                        onAdd: () => widget.onAdd(null),
-                        onMove: _move,
-                        gone: _gone == null
-                            ? null
-                            : (
-                                index: _gone!.index,
-                                text: '${_gone!.title} removed',
-                                onUndo: _gone!.undo,
-                              ),
-                        onRackMenu: _rackMenu,
-                        onDropNew: (d, i) =>
-                            _insert(stageOf(d), i, recent: d.name),
-                        browse: browser == null
-                            ? null
-                            : (
-                                index: slot,
-                                after: before == null
-                                    ? null
-                                    : stageTitle(before.effect),
-                                place: place,
-                                model: browser,
-                                browser: StageBrowser(
-                                  model: browser,
-                                  onInsert: (d) =>
-                                      _insert(stageOf(d), slot, recent: d.name),
-                                  onReplace: before == null
+          child: LayoutBuilder(
+            builder: (context, box) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                toolbar,
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 8,
+                      children: [
+                        RackColumn(
+                          width: box.maxWidth < 1060 ? 272 : 320,
+                          stages: stages,
+                          selected: selected,
+                          levels: {
+                            for (final MapEntry(:key, :value)
+                                in _levels.entries)
+                              key: value.$2,
+                          },
+                          ports: widget.signal.ports,
+                          meterReading: _shortTerm,
+                          onSelect: _select,
+                          onPower: (id) => powerStage(
+                            rack,
+                            id,
+                            !(rack.chain.stage(id)?.effect.enabled ?? true),
+                          ),
+                          onMenu: _menu,
+                          onKey: _act,
+                          onInsert: (i) => widget.onAdd(i),
+                          onAdd: () => widget.onAdd(null),
+                          onMove: _move,
+                          gone: _gone == null
+                              ? null
+                              : (
+                                  index: _gone!.index,
+                                  text: '${_gone!.title} removed',
+                                  onUndo: _gone!.undo,
+                                ),
+                          onRackMenu: _rackMenu,
+                          onDropNew: (d, i) =>
+                              _insert(stageOf(d), i, recent: d.name),
+                          browse: browser == null
+                              ? null
+                              : (
+                                  index: slot,
+                                  after: before == null
                                       ? null
-                                      : (d) => _replace(d, before),
-                                  onRaw: () => _insert(
-                                    const RawAudioEffect('', enabled: false),
-                                    slot,
+                                      : stageTitle(before.effect),
+                                  place: place,
+                                  model: browser,
+                                  browser: StageBrowser(
+                                    model: browser,
+                                    onInsert: (d) => _insert(
+                                      stageOf(d),
+                                      slot,
+                                      recent: d.name,
+                                    ),
+                                    onReplace: before == null
+                                        ? null
+                                        : (d) => _replace(d, before),
+                                    onRaw: () => _insert(
+                                      const RawAudioEffect('', enabled: false),
+                                      slot,
+                                    ),
+                                    onImpulse: (k) => _insertImpulse(k, slot),
+                                    onClose: () => widget.onCloseAdd?.call(),
                                   ),
-                                  onImpulse: (k) => _insertImpulse(k, slot),
                                   onClose: () => widget.onCloseAdd?.call(),
                                 ),
-                                onClose: () => widget.onCloseAdd?.call(),
-                              ),
-                      ),
-                      Expanded(child: middle),
-                      bridge,
-                    ],
+                        ),
+                        Expanded(child: middle),
+                        bridge,
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },
@@ -1102,6 +1135,10 @@ class _EffectsBoardState extends State<EffectsBoard> {
             undoLabel: history.latest == null
                 ? 'Undo'
                 : 'Undo: ${history.latest!.label}',
+            onRedo: history.canRedo ? history.redo : null,
+            redoLabel: history.nextRedo == null
+                ? 'Redo'
+                : 'Redo: ${history.nextRedo!.label}',
             bypass: rack.bypass,
             onBypass: rack.canBypass
                 ? () => rack.setBypass(!rack.bypass)
@@ -1143,6 +1180,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
                 !(rack.chain.stage(id)?.effect.enabled ?? true),
               ),
               onMenu: _menu,
+              onKey: _act,
               onInsert: (i) => widget.onAdd(i),
               onAdd: () => widget.onAdd(null),
               onMove: _move,
@@ -1165,6 +1203,10 @@ class _EffectsBoardState extends State<EffectsBoard> {
                         model: browser,
                         onInsert: (d) =>
                             _insert(stageOf(d), slot, recent: d.name),
+                        onRaw: () => _insert(
+                          const RawAudioEffect('', enabled: false),
+                          slot,
+                        ),
                         onImpulse: (k) => _insertImpulse(k, slot),
                         onClose: () => widget.onCloseAdd?.call(),
                       ),
@@ -1210,6 +1252,31 @@ class _EffectsBoardState extends State<EffectsBoard> {
       duration: Tokens.motion(context, Tokens.motionMedium),
       curve: Curves.easeOutCubic,
     );
+    // The preset and A/B: a row of their own, in the head of a low window.
+    final tools = Row(
+      spacing: 8,
+      children: [
+        if (presets.isNotEmpty)
+          Flexible(
+            child: StagePresetButton(
+              presets: presets,
+              effect: e,
+              from: _presetOf[id],
+              height: 34,
+              onPick: (p) {
+                _presetOf[id] = p.name;
+                rack.edit(id, p.apply(e));
+              },
+            ),
+          ),
+        AbSwitch(
+          slot: _ab[id]?.$1 ?? 0,
+          onSlot: (s) => _slot(id, s),
+          height: 34,
+        ),
+      ],
+    );
+    final low = context.layout.isShort;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1260,6 +1327,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
                     ],
                   ),
                 ),
+                if (low) Flexible(child: tools),
                 FxIconButton(
                   glyph: Glyphs.power,
                   tooltip: on ? 'Switch $title off' : 'Switch $title on',
@@ -1290,43 +1358,20 @@ class _EffectsBoardState extends State<EffectsBoard> {
             ),
           ),
         ),
-        Container(
-          height: 47,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            spacing: 8,
-            children: [
-              // The preset's name gives way first; the dots keep theirs.
-              Expanded(
-                child: Row(
-                  spacing: 8,
-                  children: [
-                    if (presets.isNotEmpty)
-                      Flexible(
-                        child: StagePresetButton(
-                          presets: presets,
-                          effect: e,
-                          from: _presetOf[id],
-                          height: 34,
-                          onPick: (p) {
-                            _presetOf[id] = p.name;
-                            rack.edit(id, p.apply(e));
-                          },
-                        ),
-                      ),
-                    AbSwitch(
-                      slot: _ab[id]?.$1 ?? 0,
-                      onSlot: (s) => _slot(id, s),
-                      height: 34,
-                    ),
-                  ],
-                ),
-              ),
-              // One stage has no pages to show: no lone dot at the edge.
-              if (shown.length > 1) _PageDots(count: shown.length, at: i),
-            ],
+        if (!low)
+          Container(
+            height: 47,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              spacing: 8,
+              children: [
+                // The preset's name gives way first; the dots keep theirs.
+                Expanded(child: tools),
+                // One stage has no pages to show: no lone dot at the edge.
+                if (shown.length > 1) _PageDots(count: shown.length, at: i),
+              ],
+            ),
           ),
-        ),
         // The line under the row: a rule of its own, no one-sided border.
         Container(height: 1, color: Tokens.line),
         Expanded(
@@ -1352,6 +1397,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
                 tapInstance: rack.chain.tapInstance(s.id) ?? 0,
                 onChange: (next, {live = false}) =>
                     rack.edit(s.id, next, live: live),
+                onStart: rack.grip,
                 onEnd: rack.flush,
                 onError: rack.reportError,
                 onPower: () => powerStage(rack, s.id, !s.effect.enabled),
@@ -1494,12 +1540,11 @@ class _NamingFieldState extends State<_NamingField> {
     }
     return Container(
       width: 300,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.all(10),
       decoration: ShapeDecoration(
-        color: Tokens.surface2,
+        color: Tokens.popover,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(Tokens.rSm),
-          side: BorderSide(color: Tokens.line2),
         ),
       ),
       child: Column(

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
-import 'package:mpv_studio/features/effects/widgets/add_stage_catalog.dart';
+import 'package:mpv_studio/features/effects/board/stage_browser.dart';
 
 import '../support/fake_engine.dart';
 import 'rack_harness.dart';
@@ -59,11 +59,11 @@ void main() {
 
   testWidgets('Escape closes the catalog, back where it was', (tester) async {
     await pumpRack(tester, FakeEngine([_bass]));
-    await tester.tap(find.byKey(const ValueKey('rack-add')));
+    await tester.tap(find.bySemanticsLabel('Add stage'));
     await tester.pumpAndSettle();
-    expect(find.byType(AddStageCatalog), findsOneWidget);
+    expect(find.byType(PhoneStageBrowser), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(find.byType(AddStageCatalog), findsNothing);
+    expect(find.byType(PhoneStageBrowser), findsNothing);
   });
 }

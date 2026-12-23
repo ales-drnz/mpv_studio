@@ -1,3 +1,4 @@
+import '../../../ui/studio_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../../../ui/tokens.dart';
@@ -41,7 +42,7 @@ class ServerCover extends StatelessWidget {
                 final side = c.biggest.shortestSide;
                 final small = side < 64;
                 return Center(
-                  child: Icon(
+                  child: StudioIcon(
                     placeholderIcon,
                     size: small ? 20 : (side * 0.32).clamp(20, 40),
                     color: small ? Tokens.fgDim : Tokens.fgFaint,

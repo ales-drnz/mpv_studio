@@ -137,7 +137,7 @@ void main() {
     );
   }
 
-  for (final tab in [StreamTab.lab, StreamTab.resolver]) {
+  for (final tab in [StreamTab.lab, StreamTab.resolver, StreamTab.pcm]) {
     Widget page() => streamView(
       player: StreamPlayer(
         PlayerState(
@@ -282,7 +282,7 @@ void main() {
           'http_options',
           palette: palette,
           then: () async {
-            await tester.tap(find.byTooltip('HTTP options'));
+            await tester.tap(find.text('HTTP options').first);
             await tester.pumpAndSettle();
             await tester.tap(find.text('Add header'));
             await tester.pumpAndSettle();

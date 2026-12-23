@@ -9,13 +9,13 @@ import '../../../shell/dock_info.dart';
 import '../../../shell/sections.dart';
 import '../../../studio/playback_issues.dart';
 import '../../../ui/glyphs.dart';
-import '../../../ui/layout/adaptive_menu.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/button_group.dart';
 import '../../../util/duration_format.dart';
 import '../../../ui/widgets/controls/board_rows.dart';
 import '../../../ui/widgets/escape_closes.dart';
 import '../../../ui/widgets/focus_ring.dart';
+import '../../../ui/widgets/state_pill.dart';
 import '../../../ui/widgets/studio_snack.dart';
 import '../../../util/delivery.dart';
 import '../../../util/reactive.dart';
@@ -25,12 +25,21 @@ import '../playback_scope.dart';
 import '../track_identity.dart';
 import '../transport_actions.dart';
 import '../widgets/board_meters.dart';
+import '../widgets/board_parts.dart'
+    show GoLiveButton, LoopRegionBar, WaveToolIcon;
 import '../widgets/cover_art.dart';
 import '../widgets/double_tap_seek.dart';
 import '../widgets/info_sheet.dart';
 import '../widgets/playback_states.dart';
 import '../widgets/speed_pitch.dart';
-import '../../queue/widgets/playlist_banner.dart';
+import '../widgets/volume_control.dart';
+import '../widgets/waveform/waveform_board_painter.dart' show formatDurationMs;
+import '../widgets/waveform/waveform_controls.dart';
+import '../widgets/waveform/waveform_meter.dart';
+import '../../../ui/layout/layout.dart';
+import '../widgets/playback_busy.dart';
+import '../../../ui/widgets/studio_spinner.dart';
+import '../../queue/queue_groups.dart' show mediaFileName;
 import '../../../ui/widgets/meta_line.dart';
 import '../../../util/track_length.dart';
 
@@ -49,13 +58,32 @@ part 'phone_track_info.dart';
 ///
 /// [onClose] closes it (the arrow, a swipe down on the top half).
 class PhoneNowPlaying extends StatefulWidget {
-  const PhoneNowPlaying({super.key, this.onClose, this.favorites});
+  const PhoneNowPlaying({
+    super.key,
+    this.onClose,
+    this.favorites,
+    this.waveformKey,
+  });
 
   final VoidCallback? onClose;
   final FavoritesController? favorites;
 
+  /// The waveform's identity, shared with the desktop's page, so a window
+  /// resized from one to the other keeps the waveform it has read.
+  final Key? waveformKey;
+
   /// The cover's side on the board.
   static const double cover = 232;
+
+  /// The cover's side on a tablet standing up.
+  static const double tabletCover = 320;
+
+  /// The narrowest page that puts the player and its graphs side by side,
+  /// when it is also wider than it is high.
+  static const double sideWidth = 620;
+
+  /// The narrowest page that shows the waveform and the meters.
+  static const double cardsWidth = 300;
 
   @override
   State<PhoneNowPlaying> createState() => _PhoneNowPlayingState();
@@ -105,108 +133,241 @@ class _PhoneNowPlayingState extends State<PhoneNowPlaying> {
     return false;
   }
 
+  /// The waveform card keeps its state when a turn of the device moves it
+  /// to the other column.
+  final _waveCard = GlobalKey(debugLabel: 'phone waveform card');
+
   @override
   Widget build(BuildContext context) {
     final scope = PlaybackScope.of(context);
     final close = widget.onClose;
-    // The top half closes on a swipe down; the controls below keep their
-    // own drags (the seek line, the sliders).
-    final head = GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onVerticalDragEnd: close == null || _scrolls
-          ? null
-          : (d) {
-              if ((d.primaryVelocity ?? 0) > _swipe) close();
-            },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _TopBar(player: scope.player, guard: scope.guard, onClose: close),
-          const SizedBox(height: 4),
-          Center(child: _CookieCover(player: scope.player)),
-        ],
-      ),
-    );
     return LayoutBuilder(
-      builder: (context, c) => NotificationListener<Notification>(
-        onNotification: (n) {
-          if (n is ScrollMetricsNotification && n.depth == 0) {
-            final scrolls = n.metrics.maxScrollExtent > 0;
-            if (scrolls != _scrolls) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) setState(() => _scrolls = scrolls);
-              });
-            }
-          } else if (n is ScrollNotification) {
-            _onScroll(n, close);
-          }
-          return false;
-        },
-        child: SingleChildScrollView(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: c.maxHeight),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const PlaybackBanners(),
-                head,
-                const SizedBox(height: 20),
-                _TitleRow(player: scope.player, favorites: widget.favorites),
-                const SizedBox(height: 12),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  // The track's delivery follows the track.
-                  child: Live<Playlist>(
-                    stream: scope.player.stream.playlist,
-                    initial: scope.player.state.playback.playlist,
-                    builder: (context, _) =>
-                        _Chips(player: scope.player, scope: scope),
+      builder: (context, c) {
+        final side =
+            c.maxWidth >= PhoneNowPlaying.sideWidth && c.maxWidth > c.maxHeight;
+        final low = side && c.maxHeight < 480;
+        final bar = _TopBar(
+          player: scope.player,
+          guard: scope.guard,
+          onClose: close,
+        );
+        final Widget page;
+        if (side) {
+          page = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const PlaybackBanners(),
+              _closing(close, bar),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: _player(
+                        cover: low
+                            ? 88
+                            : math.min(
+                                PhoneNowPlaying.cover,
+                                c.maxHeight * 0.34,
+                              ),
+                        low: low,
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 14),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: WavySeek(player: scope.player, guard: scope.guard),
-                ),
-                const SizedBox(height: 14),
-                _Transport(player: scope.player, guard: scope.guard),
-                const SizedBox(height: 18),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: _Modes(
-                    player: scope.player,
-                    guard: scope.guard,
-                    speedOpen: _speedOpen,
-                    onSpeed: () => setState(() => _speedOpen = !_speedOpen),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: _graphs(),
+                    ),
                   ),
+                ],
+              ),
+              const SizedBox(height: Tokens.s16),
+            ],
+          );
+        } else {
+          final tablet = c.maxWidth >= 560 && c.maxHeight >= 1000;
+          final cover = tablet
+              ? PhoneNowPlaying.tabletCover
+              : PhoneNowPlaying.cover;
+          page = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const PlaybackBanners(),
+              _closing(
+                close,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    bar,
+                    const SizedBox(height: 4),
+                    Center(
+                      child: _CookieCover(player: scope.player, size: cover),
+                    ),
+                  ],
                 ),
-                AnimatedSize(
-                  duration: Tokens.motion(context, Tokens.motionMedium),
-                  curve: Curves.easeOutCubic,
-                  alignment: Alignment.topCenter,
-                  child: _speedOpen
-                      ? Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 3, 16, 0),
-                          child: PhoneSpeedPanel(
-                            player: scope.player,
-                            guard: scope.guard,
-                          ),
-                        )
-                      : const SizedBox(width: double.infinity),
-                ),
-                const SizedBox(height: 14),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16),
-                  child: PhoneMeters(),
-                ),
+              ),
+              const SizedBox(height: 20),
+              ..._player(),
+              // A window too narrow for their figures leaves them out.
+              if (c.maxWidth >= PhoneNowPlaying.cardsWidth) ...[
+                const SizedBox(height: 6),
+                ..._graphs(),
+              ] else
                 PhoneChapters(player: scope.player, guard: scope.guard),
-                const SizedBox(height: Tokens.s24),
-              ],
+              const SizedBox(height: Tokens.s24),
+            ],
+          );
+        }
+        return NotificationListener<Notification>(
+          onNotification: (n) {
+            if (n is ScrollMetricsNotification && n.depth == 0) {
+              final scrolls = n.metrics.maxScrollExtent > 0;
+              if (scrolls != _scrolls) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) setState(() => _scrolls = scrolls);
+                });
+              }
+            } else if (n is ScrollNotification) {
+              _onScroll(n, close);
+            }
+            return false;
+          },
+          child: SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: c.maxHeight),
+              child: page,
             ),
           ),
-        ),
+        );
+      },
+    );
+  }
+
+  /// The top of the page closes on a swipe down; the controls below keep
+  /// their own drags (the seek line, the sliders).
+  Widget _closing(VoidCallback? close, Widget child) => GestureDetector(
+    behavior: HitTestBehavior.translucent,
+    onVerticalDragEnd: close == null || _scrolls
+        ? null
+        : (d) {
+            if ((d.primaryVelocity ?? 0) > _swipe) close();
+          },
+    child: child,
+  );
+
+  /// The title, the chips, the seek line and the controls; the [cover]
+  /// over them, or beside the title in a [low] window.
+  List<Widget> _player({double? cover, bool low = false}) {
+    final scope = PlaybackScope.of(context);
+    final title = _TitleRow(
+      player: scope.player,
+      favorites: widget.favorites,
+      low: low,
+    );
+    final chips = Padding(
+      padding: EdgeInsets.symmetric(horizontal: low ? 16 : 24),
+      // The track's delivery follows the track.
+      child: Live<Playlist>(
+        stream: scope.player.stream.playlist,
+        initial: scope.player.state.playback.playlist,
+        builder: (context, _) => _Chips(player: scope.player, scope: scope),
       ),
     );
+    return [
+      if (low && cover != null)
+        Padding(
+          padding: const EdgeInsets.only(left: 16),
+          child: Row(
+            children: [
+              _CookieCover(player: scope.player, size: cover),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 8,
+                  children: [title, chips],
+                ),
+              ),
+            ],
+          ),
+        )
+      else ...[
+        if (cover != null) ...[
+          Center(
+            child: _CookieCover(player: scope.player, size: cover),
+          ),
+          const SizedBox(height: 16),
+        ],
+        title,
+        const SizedBox(height: 12),
+        chips,
+      ],
+      SizedBox(height: low ? 8 : 14),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: WavySeek(player: scope.player, guard: scope.guard),
+      ),
+      SizedBox(height: low ? 4 : 14),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        child: _Transport(player: scope.player, guard: scope.guard),
+      ),
+      SizedBox(height: low ? 8 : 18),
+      Padding(
+        padding: EdgeInsets.symmetric(horizontal: cardSide(context)),
+        child: _Modes(
+          player: scope.player,
+          guard: scope.guard,
+          speedOpen: _speedOpen,
+          onSpeed: () => setState(() => _speedOpen = !_speedOpen),
+        ),
+      ),
+      AnimatedSize(
+        duration: Tokens.motion(context, Tokens.motionMedium),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: _speedOpen
+            ? Padding(
+                padding: EdgeInsets.fromLTRB(
+                  cardSide(context),
+                  3,
+                  cardSide(context),
+                  0,
+                ),
+                child: PhoneSpeedPanel(
+                  player: scope.player,
+                  guard: scope.guard,
+                ),
+              )
+            : const SizedBox(width: double.infinity),
+      ),
+      const SizedBox(height: 6),
+      const Padding(
+        padding: EdgeInsets.only(left: 16, right: 24),
+        child: VolumeControl(),
+      ),
+    ];
+  }
+
+  /// The waveform, the meters and the chapters.
+  List<Widget> _graphs() {
+    final scope = PlaybackScope.of(context);
+    final sides = EdgeInsets.symmetric(horizontal: cardSide(context));
+    return [
+      Padding(
+        padding: sides,
+        child: PhoneWaveform(
+          key: _waveCard,
+          player: scope.player,
+          guard: scope.guard,
+          meterKey: widget.waveformKey,
+        ),
+      ),
+      const SizedBox(height: 8),
+      Padding(padding: sides, child: const PhoneMeters()),
+      PhoneChapters(player: scope.player, guard: scope.guard),
+    ];
   }
 }
 
@@ -280,7 +441,7 @@ class _TopBar extends StatelessWidget {
         StudioMenuItem(
           value: 'undoSeek',
           label: 'Undo the last seek',
-          icon: Icons.settings_backup_restore_rounded,
+          icon: Icons.undo_rounded,
         ),
         StudioMenuItem(value: 'stop', label: 'Stop', icon: Icons.stop_rounded),
       ],
@@ -309,15 +470,21 @@ class _TopBar extends StatelessWidget {
         return SizedBox(
           height: 56,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+            // The buttons' round ends 8 outside the cards.
+            padding: EdgeInsets.symmetric(horizontal: cardSide(context) - 8),
             child: Row(
               spacing: 4,
               children: [
-                PhoneIconButton(
-                  glyph: Glyphs.chevronDown,
-                  tooltip: 'Close Now Playing',
-                  onTap: onClose,
-                ),
+                // Where it is a section of the rail there is nothing to
+                // close: the arrow's room keeps the text centred.
+                if (onClose == null)
+                  const SizedBox(width: 48)
+                else
+                  PhoneIconButton(
+                    glyph: Glyphs.chevronDown,
+                    tooltip: 'Close Now Playing',
+                    onTap: onClose,
+                  ),
                 Expanded(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -368,25 +535,22 @@ class _TopBar extends StatelessWidget {
 /// The cover clipped to the nine-lobe cookie of Material 3 Expressive:
 /// the one special shape, kept for what is playing.
 class _CookieCover extends StatelessWidget {
-  const _CookieCover({required this.player});
+  const _CookieCover({required this.player, required this.size});
 
   final PlayerApi player;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     final scope = PlaybackScope.of(context);
-    // The phone's gesture of the cover: a double tap on a half skips
-    // 10 s back or on.
+    // The gesture of the cover under a finger: a double tap on a half
+    // skips 10 s back or on.
     return DoubleTapSeek(
-      enabled: true,
+      enabled: context.layout.isTouch,
       onSeek: (by) => scope.guard(() => player.seek(by, relative: true)),
       child: ClipPath(
         clipper: const CookieClipper(),
-        child: CoverArtView(
-          player: player,
-          size: PhoneNowPlaying.cover,
-          radius: 0,
-        ),
+        child: CoverArtView(player: player, size: size, radius: 0),
       ),
     );
   }
@@ -427,9 +591,12 @@ class CookieClipper extends CustomClipper<Path> {
 /// The title in display type, who and from what album under it, and the
 /// favourite of a server track at the end.
 class _TitleRow extends StatelessWidget {
-  const _TitleRow({required this.player, this.favorites});
+  const _TitleRow({required this.player, this.favorites, this.low = false});
 
   final PlayerApi player;
+
+  /// A low window: one line of a smaller title.
+  final bool low;
   final FavoritesController? favorites;
 
   @override
@@ -455,14 +622,14 @@ class _TitleRow extends StatelessWidget {
 
         final title =
             pick('title', const ['title']) ??
-            (m == null ? '' : PlaylistBanner.nameOf(m.uri));
+            (m == null ? '' : mediaFileName(m.uri));
         final by = [
           ?pick('artist', const ['artist', 'album_artist']),
           ?pick('album', const ['album']),
         ];
         final fav = favorites;
         return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
+          padding: EdgeInsets.symmetric(horizontal: low ? 16 : 24),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             spacing: 8,
@@ -475,10 +642,10 @@ class _TitleRow extends StatelessWidget {
                       header: true,
                       child: Text(
                         title,
-                        maxLines: 2,
+                        maxLines: low ? 1 : 2,
                         overflow: TextOverflow.ellipsis,
                         style: Tokens.display.copyWith(
-                          fontSize: 30,
+                          fontSize: low ? 22 : 30,
                           fontWeight: FontWeight.w700,
                           letterSpacing: -0.4,
                           height: 1.1,

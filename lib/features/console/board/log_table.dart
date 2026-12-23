@@ -9,7 +9,7 @@ import '../../../ui/tokens.dart';
 import '../../../ui/widgets/empty_state.dart';
 import '../../../ui/widgets/table_columns.dart';
 import '../log_search.dart';
-import '../widgets/console_log_view.dart';
+import '../console_line.dart';
 import 'console_toolbar.dart';
 
 /// The columns of the log: time, module, then the message. Time and
@@ -25,7 +25,7 @@ const double _gap = 12;
 
 /// The least width a wrapped message is given.
 const double _wrapMessage = 240;
-const _rowPadding = EdgeInsets.only(left: 20, right: 16);
+const _rowPadding = EdgeInsets.only(left: 24, right: 20);
 
 /// A row of the log, without wrapping.
 const double kLogRowHeight = 22;
@@ -107,7 +107,12 @@ class LogTable extends StatefulWidget {
     required this.wrap,
     required this.emptyTitle,
     this.emptyMessage,
+    this.stacked = false,
   });
+
+  /// Each line on two rows, its level, module and time over its message,
+  /// with no columns: the log of a phone held upright.
+  final bool stacked;
 
   final List<ConsoleLine> lines;
   final ScrollController controller;
@@ -173,6 +178,7 @@ class _LogTableState extends State<LogTable> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, c) {
+      if (widget.stacked) return _rows(across: false);
       // The rows end the scroll bar's gutter short of the table's edge.
       final fixed =
           _rowPadding.horizontal +
@@ -247,7 +253,7 @@ class _LogTableState extends State<LogTable> {
         right: Tokens.scrollGutter,
         bottom: across ? 0 : Tokens.scrollGutter,
       ),
-      itemExtent: widget.wrap ? null : kLogRowHeight,
+      itemExtent: widget.wrap || widget.stacked ? null : kLogRowHeight,
       // A row has nothing to keep alive off screen.
       addAutomaticKeepAlives: false,
       itemCount: lines.length,
@@ -261,6 +267,7 @@ class _LogTableState extends State<LogTable> {
           matches: widget.matches[i] ?? const [],
           current: widget.current?.line == i ? widget.current : null,
           wrap: widget.wrap,
+          stacked: widget.stacked,
         );
         // The row built for this line with the same inputs is handed back
         // as it was, which Flutter does not build again: lines arriving
@@ -276,6 +283,7 @@ class _LogTableState extends State<LogTable> {
           matches: key.matches,
           current: key.current,
           wrap: key.wrap,
+          stacked: key.stacked,
           // The row may outlive its place: lines dropped at the top move
           // it up, so the tap asks where its line is now.
           onTap: () => widget.onTapRow(widget.lines.indexOf(line)),
@@ -302,10 +310,11 @@ class _RowInputs {
     required this.matches,
     required this.current,
     required this.wrap,
+    required this.stacked,
   });
 
   final double time, module;
-  final bool stripe, selected, wrap;
+  final bool stripe, selected, wrap, stacked;
   final List<LogMatch> matches;
   final LogMatch? current;
 
@@ -317,12 +326,13 @@ class _RowInputs {
       other.stripe == stripe &&
       other.selected == selected &&
       other.wrap == wrap &&
+      other.stacked == stacked &&
       other.current == current &&
       listEquals(other.matches, matches);
 
   @override
   int get hashCode =>
-      Object.hash(time, module, stripe, selected, wrap, current);
+      Object.hash(time, module, stripe, selected, wrap, stacked, current);
 }
 
 class _LogRow extends StatelessWidget {
@@ -335,13 +345,14 @@ class _LogRow extends StatelessWidget {
     required this.matches,
     required this.current,
     required this.wrap,
+    required this.stacked,
     required this.onTap,
     required this.onTapModule,
   });
 
   final ConsoleLine line;
   final double time, module;
-  final bool stripe, selected, wrap;
+  final bool stripe, selected, wrap, stacked;
   final List<LogMatch> matches;
   final LogMatch? current;
   final VoidCallback onTap, onTapModule;
@@ -413,6 +424,7 @@ class _LogRow extends StatelessWidget {
       softWrap: wrap,
     );
     final at = line.at;
+    if (stacked) return _stacked(module, message, at);
     return Semantics(
       selected: selected,
       label: line.plain,
@@ -485,6 +497,75 @@ class _LogRow extends StatelessWidget {
                   child: ColoredBox(color: Tokens.red),
                 ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The line on two rows; a command and its answers on one, under the
+  /// messages.
+  Widget _stacked(Widget module, Widget message, DateTime? at) {
+    final time = at == null
+        ? null
+        : Text(
+            consoleTime(at),
+            maxLines: 1,
+            softWrap: false,
+            style: _mono.copyWith(fontSize: 11, color: Tokens.fgFaint),
+          );
+    final log = line.kind == ConsoleLineKind.log;
+    final input = line.kind == ConsoleLineKind.input;
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: line.plain,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ColoredBox(
+          color: selected ? Tokens.accentWash : Colors.transparent,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: _levelW,
+                  height: 16,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: _badge,
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (log)
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 18),
+                          child: Row(
+                            spacing: 8,
+                            children: [
+                              Expanded(child: module),
+                              ?time,
+                            ],
+                          ),
+                        ),
+                      message,
+                    ],
+                  ),
+                ),
+                if (input && time != null)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 8),
+                    child: time,
+                  ),
+              ],
+            ),
           ),
         ),
       ),

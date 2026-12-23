@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_board_painter.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_controls.dart';
-import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_painter.dart';
 
 import '../support/layout_harness.dart';
 import 'playback_fake.dart';
@@ -40,9 +39,7 @@ void main() {
       expect(shown, findsOneWidget);
       expect(find.text('7%'), findsOneWidget);
       final wave = find.byWidgetPredicate(
-        (w) =>
-            w is CustomPaint &&
-            (w.painter is BoardWavePainter || w.painter is WaveformPainter),
+        (w) => w is CustomPaint && w.painter is BoardWavePainter,
       );
       expect(tester.getRect(shown).overlaps(tester.getRect(wave)), isFalse);
 

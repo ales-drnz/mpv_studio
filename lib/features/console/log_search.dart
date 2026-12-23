@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show TextRange;
 
-import 'widgets/console_log_view.dart';
+import 'console_line.dart';
 
 /// Where a search hit is in a line: its module or its message.
 enum LogField { module, message }

@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_board_painter.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_envelope.dart';
-import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_painter.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_viewport.dart';
 import 'package:mpv_studio/ui/palette.dart';
 
@@ -278,27 +277,6 @@ void main() {
       // Lane from 4 to 104, centre 54, full scale 48 px.
       expect(alphaAt(px, size, 200, (54 - 0.8 * 48).round()), greaterThan(0));
       expect(alphaAt(px, size, 200, (54 + 0.5 * 48).round()), 0);
-    });
-
-    testWidgets('the classic meter does the same', (tester) async {
-      const size = Size(300, 124);
-      final px = (await tester.runAsync(
-        () => render(
-          WaveformPainter(
-            view: view,
-            position: Duration.zero,
-            rulerHeight: 24,
-            palette: Palette.dark,
-          ),
-          size,
-        ),
-      ))!;
-      // Lane from 24 to 124, centre 74, full scale 47 px.
-      expect(alphaAt(px, size, 200, (74 - 0.8 * 47).round()), greaterThan(0));
-      // Below -0.1 only the lane's background (no envelope ink).
-      final lowY = (74 + 0.5 * 47).round();
-      final above = alphaAt(px, size, 200, (74 - 0.5 * 47).round());
-      expect(alphaAt(px, size, 200, lowY), lessThan(above));
     });
   });
 }

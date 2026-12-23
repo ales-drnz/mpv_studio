@@ -4,12 +4,9 @@ import '../tokens.dart';
 import 'controls.dart';
 import 'controls/board_rows.dart';
 import 'controls/phone_rows.dart';
-import 'section_header.dart';
 
-/// A labelled group of settings rows inside a single tonal card (radius
-/// [Tokens.rLg]). The label sits above the card, inset like the rows;
-/// rows sit flush, separated only by their own vertical rhythm. It has no
-/// margin: the list it sits in spaces the groups.
+/// A labelled section of Settings, as the design board draws it: one card
+/// of rows on a desktop, a segmented list in one column.
 class SettingsGroup extends StatelessWidget {
   final String label;
   final List<Widget> children;
@@ -18,39 +15,17 @@ class SettingsGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final board = SettingsBoardRows.maybeOf(context);
-    if (board != null) return _board(context, board);
-    // Each row carries its own horizontal padding and vertical rhythm; the
-    // rows sit flush in the surface card with no separating lines.
-    final rows = <Widget>[
-      for (final child in children)
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Tokens.s16),
-          child: child,
-        ),
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SectionHeader(label),
-        Container(
-          clipBehavior: Clip.antiAlias,
-          padding: const EdgeInsets.symmetric(vertical: Tokens.s4),
-          decoration: ShapeDecoration(
-            color: Tokens.surface,
-            shape: Tokens.shape(Tokens.rLg),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: rows,
-          ),
-        ),
-      ],
+    final board = SettingsBoardRows.of(context);
+    // A section the search or a filter empties hides but stays built, so
+    // its rows keep their state and their subscriptions.
+    final hidden = board.firstVisible(label) == null && board.hidesEmpty;
+    return Visibility(
+      visible: !hidden,
+      maintainState: true,
+      child: board.phone ? _phone(context, board) : _desktop(context, board),
     );
   }
-}
 
-extension on SettingsGroup {
   /// The section on a phone: its label, then its rows as a segmented
   /// list (each row its own surface, 2 apart).
   Widget _phone(BuildContext context, SettingsBoardRows board) {
@@ -62,7 +37,7 @@ extension on SettingsGroup {
         children: [
           Padding(
             // 6 under the label, and the 2 above the first row: 8.
-            padding: EdgeInsets.fromLTRB(12, first ? 4 : 16, 12, 6),
+            padding: EdgeInsets.fromLTRB(16, first ? 4 : 16, 16, 6),
             child: Semantics(
               header: true,
               child:
@@ -96,20 +71,9 @@ extension on SettingsGroup {
     );
   }
 
-  /// The card as the design board draws it: the section's name above
-  /// (but for the first of a group, which the sticky heading names), the
-  /// rows flush with hairlines between them, 880 at most.
-  Widget _board(BuildContext context, SettingsBoardRows board) {
-    // A section the search or a filter empties hides but stays built, so
-    // its rows keep their state and their subscriptions.
-    final hidden = board.firstVisible(label) == null && board.hidesEmpty;
-    return Visibility(
-      visible: !hidden,
-      maintainState: true,
-      child: board.phone ? _phone(context, board) : _desktop(context, board),
-    );
-  }
-
+  /// The card on a desktop: the section's name above (but for the first
+  /// of a group, which the sticky heading names), the rows flush with
+  /// hairlines between them, [kSettingsCard] at most.
   Widget _desktop(BuildContext context, SettingsBoardRows board) {
     final heading = !board.isFirstSection(label);
     return KeyedSubtree(
@@ -117,7 +81,7 @@ extension on SettingsGroup {
       child: Align(
         alignment: Alignment.topLeft,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 880),
+          constraints: const BoxConstraints(maxWidth: kSettingsCard),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -154,6 +118,39 @@ extension on SettingsGroup {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The widest card of the desktop Settings. From twice [kSettingsColumn] up
+/// the panel sets two columns of cards instead of a wider one.
+const double kSettingsCard = 2 * kSettingsColumn + kSettingsGap;
+
+/// The least a card needs to keep its controls beside their names, and
+/// the gap between two columns of cards.
+const double kSettingsColumn = 600, kSettingsGap = 24;
+
+/// A line of explanation at the foot of a card, its text at the edge of
+/// the rows' names. The results of a search leave it out.
+class SettingsNote extends StatelessWidget {
+  const SettingsNote(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final board = SettingsBoardRows.of(context);
+    if (board.hidesEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: EdgeInsets.fromLTRB(board.phone ? 16 : 36, 8, 16, 12),
+      child: Text(
+        text,
+        style: Tokens.body.copyWith(
+          fontSize: 12.5,
+          height: 1.4,
+          color: Tokens.fgFaint,
         ),
       ),
     );

@@ -1,3 +1,4 @@
+import '../../../ui/studio_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../../../ui/layout/layout.dart';
@@ -38,27 +39,27 @@ class QueueEmpty extends StatelessWidget {
       actions: [
         FilledButton.icon(
           onPressed: onAddFiles,
-          icon: const Icon(Icons.add_rounded, size: 18),
+          icon: const StudioIcon(Icons.add_rounded, size: 18),
           label: const Text('Add files'),
           style: FilledButton.styleFrom(minimumSize: buttonSize),
         ),
         if (canPickFolder)
           OutlinedButton.icon(
             onPressed: onAddFolder,
-            icon: const Icon(Icons.folder_open_rounded, size: 18),
+            icon: const StudioIcon(Icons.folder_open_rounded, size: 18),
             label: const Text('Add folder'),
             style: _outlined(buttonSize),
           ),
         OutlinedButton.icon(
           onPressed: onLoadPlaylist,
-          icon: const Icon(Icons.playlist_play_rounded, size: 18),
+          icon: const StudioIcon(Icons.playlist_play_rounded, size: 18),
           label: const Text('Load playlist'),
           style: _outlined(buttonSize),
         ),
         if (onBrowseStreams != null)
           OutlinedButton.icon(
             onPressed: onBrowseStreams,
-            icon: const Icon(Icons.podcasts_rounded, size: 18),
+            icon: const StudioIcon(Icons.podcasts_rounded, size: 18),
             label: const Text('Browse the library'),
             style: _outlined(buttonSize),
           ),

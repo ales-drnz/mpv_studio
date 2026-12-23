@@ -1,3 +1,4 @@
+import '../../../ui/studio_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../../../ui/layout/layout.dart';
@@ -54,7 +55,7 @@ class AccountButton extends StatelessWidget {
                     );
                     if (picked == true) onAction?.call();
                   },
-            icon: Icon(icon),
+            icon: StudioIcon(icon),
             label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
             style: OutlinedButton.styleFrom(
               minimumSize: Size(0, controlHeightOf(context)),

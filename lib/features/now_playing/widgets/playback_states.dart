@@ -1,3 +1,4 @@
+import '../../../ui/studio_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
@@ -31,31 +32,31 @@ class EmptyPlayback extends StatelessWidget {
       title: 'Nothing playing',
       message: queued
           ? 'The queue is ready. Play it, or add more to listen to.'
-          : 'Open audio files from this device, or go to Stream for a URL, '
-                'a radio station or a media server.',
+          : 'Open audio files from this device, or go to the Library for a '
+                'folder or a media server.',
       // One filled primary: playing the queue when it has entries, else
       // opening files.
       actions: [
         if (queued) ...[
           FilledButton.icon(
             onPressed: onPlayQueue,
-            icon: const Icon(Icons.play_arrow_rounded),
+            icon: const StudioIcon(Icons.play_arrow_rounded),
             label: const Text('Play the queue'),
           ),
           OutlinedButton.icon(
             onPressed: onOpenFiles,
-            icon: const Icon(Icons.folder_open_rounded),
+            icon: const StudioIcon(Icons.folder_open_rounded),
             label: const Text('Open files'),
           ),
         ] else
           FilledButton.icon(
             onPressed: onOpenFiles,
-            icon: const Icon(Icons.folder_open_rounded),
+            icon: const StudioIcon(Icons.folder_open_rounded),
             label: const Text('Open files'),
           ),
         OutlinedButton.icon(
           onPressed: onOpenStream,
-          icon: const Icon(Icons.library_music_outlined),
+          icon: const StudioIcon(Icons.library_music_outlined),
           label: const Text('Go to Library'),
         ),
       ],
@@ -304,7 +305,7 @@ class _Banner extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, size: Tokens.iconMd, color: color),
+                StudioIcon(icon, size: Tokens.iconMd, color: color),
                 const SizedBox(width: Tokens.s8),
                 Flexible(
                   child: Text(

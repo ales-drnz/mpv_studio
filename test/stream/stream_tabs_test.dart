@@ -5,7 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/stream/library/album_views.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/stream/http_options.dart';
-import 'package:mpv_studio/features/stream/lab_tab.dart';
+import 'package:mpv_studio/features/stream/lab/lab_parts.dart';
+import 'package:mpv_studio/features/stream/lab/lab_streams.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/features/stream/samba/samba_share.dart';
 import 'package:mpv_studio/features/stream/samba/samba_tab.dart';
@@ -52,6 +53,7 @@ void main() {
       tester,
       streamView(
         player: StreamPlayer(),
+        tab: StreamTab.jellyfin,
         samba: Builder(
           builder: (_) {
             sambaBuilt++;
@@ -65,7 +67,7 @@ void main() {
     await tester.tap(find.text('Samba'));
     await tester.pumpAndSettle();
     expect(find.text('samba body'), findsOneWidget);
-    await tester.tap(find.text('Lab'));
+    await tester.tap(find.text('Jellyfin').first);
     await tester.pumpAndSettle();
     expect(find.text('samba body', skipOffstage: false), findsOneWidget);
   });
@@ -80,9 +82,9 @@ void main() {
           resolver: resolver,
           tab: StreamTab.resolver,
         ),
-        '1440x900',
+        '412x915',
       );
-      expect(find.textContaining('No calls yet'), findsOneWidget);
+      expect(find.textContaining('No call yet'), findsOneWidget);
 
       final entry = SignedUrlResolver.wrap('http://localhost:8000/a.flac');
       final expired =
@@ -95,23 +97,18 @@ void main() {
               )
               as String;
       await tester.pump();
-      expect(find.text('Expired link'), findsOneWidget);
-      expect(find.text('Before open'), findsOneWidget);
+      expect(find.text('expired'), findsOneWidget);
 
       resolver.resolve(
         SourceResolveRequest(media: Media(entry), uri: expired, isRetry: true),
       );
       await tester.pump();
-      expect(find.text('Retry'), findsOneWidget);
-      expect(find.text('Fresh link'), findsOneWidget);
-      expect(
-        find.textContaining('gave http://localhost:8000/a.flac?exp='),
-        findsOneWidget,
-      );
+      expect(find.text('renewed'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^Retry, ')), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Clear the log'));
+      await tester.tap(find.text('Clear the log'));
       await tester.pump();
-      expect(find.textContaining('No calls yet'), findsOneWidget);
+      expect(find.textContaining('No call yet'), findsOneWidget);
     });
 
     testWidgets('the switch turns simulated expiry off', (tester) async {
@@ -123,9 +120,9 @@ void main() {
           resolver: resolver,
           tab: StreamTab.resolver,
         ),
-        '1440x900',
+        '412x915',
       );
-      await tester.tap(find.text('Simulate expiry'));
+      await tester.tap(find.text('First link expired'));
       await tester.pump();
       expect(resolver.simulateExpiry, isFalse);
     });
@@ -137,7 +134,7 @@ void main() {
       await pumpAt(
         tester,
         streamView(player: player, tab: StreamTab.resolver),
-        '1440x900',
+        '412x915',
       );
       await tester.tap(find.text('MP3 128k Stereo, signed'));
       await tester.pump();
@@ -152,14 +149,11 @@ void main() {
       await pumpAt(
         tester,
         streamView(player: player, tab: StreamTab.resolver),
-        '1440x900',
+        '412x915',
       );
-      final field = find.widgetWithText(
-        TextField,
-        'URL to sign, e.g. http://localhost:8000/a.flac',
-      );
+      final field = find.widgetWithText(TextField, 'URL to sign');
       await tester.enterText(field, 'localhost:8000/a.flac');
-      await tester.tap(find.byTooltip('Play').first);
+      await tester.tap(find.text('Play'));
       await tester.pump();
       expect(player.loaded, isEmpty);
       expect(
@@ -168,7 +162,7 @@ void main() {
       );
 
       await tester.enterText(field, 'http://localhost:8000/a.flac');
-      await tester.tap(find.byTooltip('Play').first);
+      await tester.tap(find.text('Play'));
       await tester.pump();
       expect(
         player.loaded.single.uri,
@@ -182,14 +176,19 @@ void main() {
   });
 
   group('Lab URL entry', () {
+    final urlField = find.widgetWithText(
+      TextField,
+      'Paste a URL: http, https, HLS, a playlist',
+    );
+
     Future<StreamPlayer> pumpLab(WidgetTester tester) async {
       final player = StreamPlayer();
-      await pumpAt(tester, streamView(player: player), '1440x900');
+      await pumpAt(tester, streamView(player: player), '412x915');
       return player;
     }
 
     Future<void> openOptions(WidgetTester tester) async {
-      await tester.tap(find.byTooltip('HTTP options'));
+      await tester.tap(find.text('HTTP options'));
       await tester.pumpAndSettle();
     }
 
@@ -208,11 +207,8 @@ void main() {
       await tester.enterText(find.widgetWithText(TextField, 'Value'), 'abc123');
       await tester.tap(find.text('8 MiB'));
       await tester.pump();
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Paste a URL'),
-        'http://localhost:8000/01_pulse.flac',
-      );
-      await tester.tap(find.byTooltip('Play').first);
+      await tester.enterText(urlField, 'http://localhost:8000/01_pulse.flac');
+      await tester.tap(find.text('Play'));
       await tester.pump();
 
       final media = player.loaded.single;
@@ -235,11 +231,8 @@ void main() {
       await tester.pump();
       expect(find.text('Commas are not allowed.'), findsOneWidget);
 
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Paste a URL'),
-        'http://localhost:8000/a.flac',
-      );
-      await tester.tap(find.byTooltip('Play').first);
+      await tester.enterText(urlField, 'http://localhost:8000/a.flac');
+      await tester.tap(find.text('Play'));
       await tester.pump();
       expect(player.loaded, isEmpty);
       expect(find.text('Accept: commas are not allowed.'), findsOneWidget);
@@ -252,12 +245,14 @@ void main() {
       await pumpAt(
         tester,
         Scaffold(
-          body: LabTab(
+          body: LabStreams(
+            stacked: true,
             actions: actionsFor(player),
+            recent: LabRecent(),
             hasGlobalUserAgent: () => true,
           ),
         ),
-        '1440x900',
+        '412x915',
       );
       await openOptions(tester);
       expect(find.text('Default (Settings, Network)'), findsOneWidget);
@@ -265,11 +260,8 @@ void main() {
         find.widgetWithText(SettingTile, 'User agent'),
         'Mozilla/5.0 (KHTML, like Gecko)',
       );
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Paste a URL'),
-        'http://localhost:8000/a.flac',
-      );
-      await tester.tap(find.byTooltip('Play').first);
+      await tester.enterText(urlField, 'http://localhost:8000/a.flac');
+      await tester.tap(find.text('Play'));
       await tester.pump();
       expect(player.loaded, isEmpty);
       expect(
@@ -280,10 +272,7 @@ void main() {
 
     testWidgets('a bare URL plays with no options', (tester) async {
       final player = await pumpLab(tester);
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Paste a URL'),
-        'http://localhost:8000/a.flac',
-      );
+      await tester.enterText(urlField, 'http://localhost:8000/a.flac');
       await tester.testTextInput.receiveAction(TextInputAction.go);
       await tester.pump();
       expect(player.loaded.single.httpHeaders, isNull);

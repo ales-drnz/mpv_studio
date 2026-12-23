@@ -2,7 +2,7 @@
 /// [appVersion] is the version of pubspec.yaml (test/studio/app_info_test
 /// keeps them equal).
 const appName = 'MPV Studio';
-const appVersion = '0.5.5';
+const appVersion = '0.5.6';
 
 /// The version of mpv_audio_kit in pubspec.lock, as More shows it (the
 /// same test keeps them equal).

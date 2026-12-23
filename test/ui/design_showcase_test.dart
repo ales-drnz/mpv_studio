@@ -7,7 +7,6 @@ import 'package:mpv_studio/features/effects/effects_page.dart';
 import 'package:mpv_studio/features/effects/rack_catalog.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
 import 'package:mpv_studio/features/effects/rack_environment.dart';
-import 'package:mpv_studio/features/effects/widgets/loudness_panel.dart';
 import 'package:mpv_studio/features/queue/queue_page.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
 import 'package:mpv_studio/shell/mini_player.dart';
@@ -254,23 +253,7 @@ void main() {
           pcm: const Stream.empty(),
           spectrum: const SpectrumSettings(),
           loudness: const Stream.empty(),
-          child: SignalChainView(
-            rack: rack,
-            footer: LoudnessPanel(
-              meterOn: true,
-              onMeterChanged: (_) {},
-              readings: const Stream.empty(),
-              scan: const LoudnessScan(
-                state: LoudnessScanState.ready,
-                integrated: -11.2,
-                range: 6.4,
-                truePeak: 0.9,
-              ),
-              normalizationOn: true,
-              appliedGainDb: -6.8,
-              targetLufs: -18,
-            ),
-          ),
+          child: SignalChainView(rack: rack),
         ),
       );
       expectNoOverflow(tester);

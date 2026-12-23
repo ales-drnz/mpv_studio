@@ -87,7 +87,7 @@ void main() {
       FakeEngine([const AcompressorEffect(ratio: 4)]),
       chains: library,
     );
-    await tester.tap(find.byKey(const ValueKey('rack-chains')));
+    await tester.tap(find.bySemanticsLabel(RegExp('^Chain: ')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'Warm');
     await tester.tap(buttonWithText<FilledButton>('Save'));
@@ -112,9 +112,7 @@ void main() {
   testWidgets('Ctrl+Delete on a stage header removes nothing', (tester) async {
     final engine = FakeEngine([const BassEffect(gain: 4)]);
     final rack = await pumpRack(tester, engine);
-    final header = find.byKey(
-      ValueKey('stage-header-${rack.chain.stages.single.id}'),
-    );
+    final header = find.byKey(ValueKey('stage-${rack.chain.stages.single.id}'));
     Focus.of(
       tester.element(
         find.descendant(of: header, matching: find.byType(Row)).first,

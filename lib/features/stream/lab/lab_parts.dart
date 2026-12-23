@@ -5,6 +5,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../shell/command_palette.dart' show KeyCap;
 import '../../../ui/glyphs.dart';
+import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/controls/board_rows.dart' show BoardSwitch;
 import '../../../ui/undo.dart' show isEditingText;
@@ -19,6 +20,10 @@ TextStyle get labMono => Tokens.numeric.copyWith(
   fontWeight: FontWeight.w400,
   color: Tokens.fgDim,
 );
+
+/// How tall the Lab's small controls are: 32 with a pointer, a finger's
+/// 40 on touch.
+double labControl(BuildContext context) => context.layout.isTouch ? 40 : 32;
 
 /// A group's or a column's heading: 11.5, semibold, faint.
 TextStyle get labHeading => Tokens.body.copyWith(
@@ -77,7 +82,11 @@ class LabUrlField extends StatefulWidget {
     this.hint = 'Paste a URL: http, https, HLS, a playlist',
     this.trailing,
     this.shortcut = false,
+    this.stacked = false,
   });
+
+  /// A narrow page's: the URL on a line of its own, the buttons under it.
+  final bool stacked;
 
   final ValueChanged<String> onPlay, onQueue;
   final String hint;
@@ -141,62 +150,117 @@ class _LabUrlFieldState extends State<LabUrlField> {
     final apple =
         defaultTargetPlatform == TargetPlatform.macOS ||
         defaultTargetPlatform == TargetPlatform.iOS;
+    final url = TextField(
+      controller: _text,
+      focusNode: _focus,
+      keyboardType: TextInputType.url,
+      autocorrect: false,
+      enableSuggestions: false,
+      textInputAction: TextInputAction.go,
+      onSubmitted: (_) => _submit(widget.onPlay),
+      style: Tokens.numeric.copyWith(
+        fontSize: 13.5,
+        fontWeight: FontWeight.w400,
+        color: Tokens.fg,
+      ),
+      decoration:
+          InputDecoration.collapsed(
+            hintText: widget.hint,
+            hintStyle: Tokens.numeric.copyWith(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w400,
+              color: Tokens.fgFaint,
+            ),
+          ).copyWith(
+            // Not the theme's focus ring: the box is the field.
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+          ),
+    );
+    final fill = focused || !Tokens.palette.isDark
+        ? Tokens.surface2
+        : Tokens.surface3;
+    final ring = focused
+        ? BorderSide(
+            color: Tokens.accent,
+            width: 2,
+            strokeAlign: BorderSide.strokeAlignInside,
+          )
+        : BorderSide.none;
+    final control = labControl(context);
+    final add = LabIconButton(
+      glyph: Glyphs.addToQueue,
+      tooltip: 'Add to queue',
+      size: control,
+      onTap: () => _submit(widget.onQueue),
+    );
+    final play = LabPlayButton(onTap: () => _submit(widget.onPlay));
+    if (widget.stacked) {
+      return Container(
+        padding: const EdgeInsets.all(8),
+        decoration: ShapeDecoration(
+          color: fill,
+          shape: Tokens.shape(Tokens.rLg, side: ring),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 4,
+          children: [
+            SizedBox(
+              height: 44,
+              child: Row(
+                spacing: 8,
+                children: [
+                  const SizedBox.shrink(),
+                  GlyphIcon(Glyphs.link, size: 18, color: Tokens.fgDim),
+                  Expanded(child: url),
+                  if (!empty)
+                    LabIconButton(
+                      glyph: Glyphs.close,
+                      tooltip: 'Clear the address',
+                      size: control,
+                      onTap: _text.clear,
+                    ),
+                ],
+              ),
+            ),
+            Row(
+              spacing: 4,
+              children: [
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: widget.trailing ?? const SizedBox.shrink(),
+                    ),
+                  ),
+                ),
+                add,
+                play,
+              ],
+            ),
+          ],
+        ),
+      );
+    }
     return Container(
       height: 44,
       padding: const EdgeInsets.only(left: 14, right: 6),
       decoration: ShapeDecoration(
-        color: Tokens.surface2,
-        shape: Tokens.shape(
-          14,
-          side: BorderSide(
-            color: focused ? Tokens.accent : Tokens.line2,
-            width: focused ? 2 : 1,
-            strokeAlign: BorderSide.strokeAlignInside,
-          ),
-        ),
+        color: fill,
+        shape: Tokens.shape(14, side: ring),
       ),
       child: Row(
         spacing: 8,
         children: [
           GlyphIcon(Glyphs.link, size: 18, color: Tokens.fgDim),
-          Expanded(
-            child: TextField(
-              controller: _text,
-              focusNode: _focus,
-              keyboardType: TextInputType.url,
-              autocorrect: false,
-              enableSuggestions: false,
-              textInputAction: TextInputAction.go,
-              onSubmitted: (_) => _submit(widget.onPlay),
-              style: Tokens.numeric.copyWith(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w400,
-                color: Tokens.fg,
-              ),
-              decoration:
-                  InputDecoration.collapsed(
-                    hintText: widget.hint,
-                    hintStyle: Tokens.numeric.copyWith(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w400,
-                      color: Tokens.fgFaint,
-                    ),
-                  ).copyWith(
-                    // Not the theme's focus ring: the box is the field.
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                  ),
-            ),
-          ),
+          Expanded(child: url),
           if (empty && widget.shortcut && !focused)
             ExcludeSemantics(child: KeyCap(apple ? '⌘ U' : 'Ctrl U')),
           ?widget.trailing,
-          LabIconButton(
-            glyph: Glyphs.addToQueue,
-            tooltip: 'Add to queue',
-            onTap: () => _submit(widget.onQueue),
-          ),
-          LabPlayButton(onTap: () => _submit(widget.onPlay)),
+          add,
+          play,
         ],
       ),
     );
@@ -226,7 +290,7 @@ class LabPlayButton extends StatelessWidget {
             onTap: onTap,
             customBorder: shape,
             child: Container(
-              height: 32,
+              height: labControl(context),
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -337,8 +401,8 @@ class HttpOptionsChip extends StatelessWidget {
             onTap: onTap,
             customBorder: shape,
             child: Container(
-              height: 32,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
+              height: labControl(context),
+              padding: const EdgeInsets.only(left: 10, right: 7),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 spacing: 6,
@@ -383,7 +447,7 @@ class HttpOptionsChip extends StatelessWidget {
   }
 }
 
-/// A filter chip of the Lab (`chip`): 30 high, radius 8, an outline, the
+/// A filter chip of the Lab (`chip`): 30 high, radius 8, tonal, the
 /// count in mono; picked, the accent container.
 class LabChip extends StatelessWidget {
   const LabChip({
@@ -403,16 +467,8 @@ class LabChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shape = Tokens.shape(
-      8,
-      side: on
-          ? BorderSide.none
-          : BorderSide(
-              color: Tokens.line2,
-              strokeAlign: BorderSide.strokeAlignInside,
-            ),
-    );
-    final fg = on ? Tokens.onAccentContainer : Tokens.fgDim;
+    final shape = Tokens.shape(8);
+    final fg = on ? Tokens.onAccentContainer : Tokens.onTonal;
     return Semantics(
       button: true,
       selected: on,
@@ -421,13 +477,13 @@ class LabChip extends StatelessWidget {
       onTap: onTap,
       child: FocusRing(
         child: Material(
-          color: on ? Tokens.accentContainer : Colors.transparent,
+          color: on ? Tokens.accentContainer : Tokens.tonal,
           shape: shape,
           child: InkWell(
             onTap: onTap,
             customBorder: shape,
             child: Container(
-              height: 30,
+              height: context.layout.isTouch ? 40 : 30,
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -462,8 +518,8 @@ class LabChip extends StatelessWidget {
   }
 }
 
-/// What a stream is, as a 20 high tag: Live with its red dot, HLS on a
-/// fill, Lossless in green, File in faint outline.
+/// What a stream is, as a 20 high tag on a fill: Live with its red dot,
+/// Lossless in green, File in a quieter ink.
 class KindTag extends StatelessWidget {
   const KindTag(this.kind, {super.key});
 
@@ -471,15 +527,13 @@ class KindTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (fg, fill, edge) = switch (kind) {
-      StreamKind.live => (Tokens.fgDim, Colors.transparent, Tokens.line2),
-      StreamKind.hls => (Tokens.fg, Tokens.surface3, Colors.transparent),
+    final (fg, fill) = switch (kind) {
+      StreamKind.live || StreamKind.hls => (Tokens.fg, Tokens.surface3),
       StreamKind.lossless => (
         Tokens.green,
-        Colors.transparent,
-        Tokens.green.withValues(alpha: 0.4),
+        Tokens.green.withValues(alpha: 0.16),
       ),
-      StreamKind.file => (Tokens.fgFaint, Colors.transparent, Tokens.line2),
+      StreamKind.file => (Tokens.fgDim, Tokens.surface3),
     };
     // A narrow cell, larger text: the tag shrinks to it.
     return FittedBox(
@@ -490,16 +544,7 @@ class KindTag extends StatelessWidget {
         child: Container(
           height: 20,
           padding: const EdgeInsets.symmetric(horizontal: 6),
-          decoration: ShapeDecoration(
-            color: fill,
-            shape: Tokens.shape(
-              6,
-              side: BorderSide(
-                color: edge,
-                strokeAlign: BorderSide.strokeAlignInside,
-              ),
-            ),
-          ),
+          decoration: ShapeDecoration(color: fill, shape: Tokens.shape(6)),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             spacing: 5,
@@ -545,6 +590,8 @@ class LabPanelTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Under a finger the picked tab alone keeps its icon.
+    final touch = context.layout.isTouch;
     final fg = on ? Tokens.onAccentContainer : Tokens.fgDim;
     return Semantics(
       button: true,
@@ -560,13 +607,13 @@ class LabPanelTab extends StatelessWidget {
             onTap: onTap,
             customBorder: Tokens.pill,
             child: Container(
-              height: 32,
-              padding: const EdgeInsets.symmetric(horizontal: 9),
+              height: labControl(context),
+              padding: EdgeInsets.symmetric(horizontal: touch ? 12 : 9),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 spacing: 7,
                 children: [
-                  GlyphIcon(glyph, size: 16, color: fg),
+                  if (!touch || on) GlyphIcon(glyph, size: 16, color: fg),
                   Text(
                     label,
                     style: Tokens.body.copyWith(
@@ -609,7 +656,7 @@ class LabCard extends StatelessWidget {
 
 /// Names and values in two columns (`kv`): the name faint, the value mono.
 class LabFacts extends StatelessWidget {
-  const LabFacts(this.facts, {super.key, this.nameWidth = 96});
+  const LabFacts(this.facts, {super.key, this.nameWidth = 80});
 
   final List<(String, String)> facts;
   final double nameWidth;
@@ -633,12 +680,12 @@ class LabFacts extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Expanded(
               // monoText: Roboto Mono has no arrow ("floatp → float").
               child: monoText(
                 value,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: Tokens.numeric.copyWith(
                   fontSize: 12.5,
@@ -709,7 +756,10 @@ class LabToggle extends StatelessWidget {
             onTap: enabled ? flip : null,
             customBorder: shape,
             child: Padding(
-              padding: const EdgeInsets.all(4),
+              padding: EdgeInsets.symmetric(
+                horizontal: 4,
+                vertical: context.layout.isTouch ? 10 : 4,
+              ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 spacing: 8,

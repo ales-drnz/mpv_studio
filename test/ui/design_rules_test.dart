@@ -79,4 +79,32 @@ void main() {
     ];
     expect(offences, isEmpty, reason: offences.join('\n'));
   });
+
+  // Boxes are flat: a fill makes the shape. A line around one is only the
+  // ring of a field being typed in, in the accent or the red of an error.
+  test('no box has an outline', () {
+    final side = RegExp(r'BorderSide\(\s*color: ([^,]+),');
+    const rings = {
+      'Tokens.accent',
+      'search.invalid ? Tokens.red : Tokens.accent',
+    };
+    // Marks, not boxes: a radio, a node on the wire.
+    const marks = {
+      'lib/ui/widgets/controls/phone_rows.dart',
+      'lib/features/effects/board/rack_column.dart',
+      'lib/ui/theme.dart',
+      'lib/ui/widgets/controls/app_text_field.dart',
+    };
+    final offences = [
+      for (final f
+          in Directory('lib')
+              .listSync(recursive: true)
+              .whereType<File>()
+              .where((f) => f.path.endsWith('.dart')))
+        if (!marks.contains(f.path.replaceAll(r'\', '/')))
+          for (final m in side.allMatches(f.readAsStringSync()))
+            if (!rings.contains(m[1]!.trim())) '${f.path}: ${m[1]}',
+    ];
+    expect(offences, isEmpty, reason: offences.join('\n'));
+  });
 }

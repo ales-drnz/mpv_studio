@@ -11,7 +11,6 @@ import '../../../ui/widgets/controls/board_rows.dart';
 import '../../../ui/widgets/empty_state.dart';
 import '../../../ui/widgets/reorder_proxy.dart';
 import '../../../ui/widgets/section_body.dart';
-import '../../../ui/widgets/section_header.dart';
 import '../setting_anchor.dart';
 import '../settings_catalog.dart';
 import '../settings_scope.dart';
@@ -131,14 +130,10 @@ class _SessionSectionState extends State<SessionSection> {
     ];
   });
 
-  /// The inset of the editor's headings and captions: on the Settings
-  /// board as its section labels (8 on a desktop, 12 on a phone), in the
-  /// older layout as [SectionHeader].
-  double _inset(BuildContext context) {
-    final board = SettingsBoardRows.maybeOf(context);
-    if (board == null) return Tokens.s16;
-    return board.phone ? Tokens.s12 : Tokens.s8;
-  }
+  /// The inset of the editor's headings and captions, as the board's
+  /// section labels: 8 on a desktop, 12 in one column.
+  double _inset(BuildContext context) =>
+      SettingsBoardRows.of(context).phone ? Tokens.s12 : Tokens.s8;
 
   Widget _caption(BuildContext context, String text) => Padding(
     padding: EdgeInsets.fromLTRB(
@@ -150,10 +145,8 @@ class _SessionSectionState extends State<SessionSection> {
     child: Text(text, style: Tokens.caption),
   );
 
-  /// A heading of the editor: the board's section label on the board, the
-  /// app's [SectionHeader] elsewhere.
+  /// A heading of the editor, as the board's section labels.
   Widget _heading(BuildContext context, String text) {
-    if (SettingsBoardRows.maybeOf(context) == null) return SectionHeader(text);
     final inset = _inset(context);
     return Padding(
       // As [SettingsGroup]'s labels: 20 above on a desktop, 16 on a phone.
@@ -177,15 +170,14 @@ class _SessionSectionState extends State<SessionSection> {
     );
   }
 
-  /// The editor as wide as the cards above it: 880 at most on a desktop
+  /// The editor as wide as the cards above it: [kSettingsCard] at most on a desktop
   /// board, as [SettingsGroup] has them.
   Widget _width(BuildContext context, Widget child) {
-    final board = SettingsBoardRows.maybeOf(context);
-    if (board == null || board.phone) return child;
+    if (SettingsBoardRows.of(context).phone) return child;
     return Align(
       alignment: Alignment.topLeft,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 880),
+        constraints: const BoxConstraints(maxWidth: kSettingsCard),
         child: child,
       ),
     );
@@ -263,7 +255,6 @@ class _SessionSectionState extends State<SessionSection> {
                     ),
                     _shownList(),
                     if (_availableSupported.isNotEmpty) ...[
-                      const SizedBox(height: Tokens.s16),
                       _heading(context, 'More actions'),
                       Wrap(
                         spacing: Tokens.s8,
@@ -280,7 +271,6 @@ class _SessionSectionState extends State<SessionSection> {
                       ),
                     ],
                     if (_allUnsupported.isNotEmpty) ...[
-                      const SizedBox(height: Tokens.s16),
                       _heading(context, 'Not shown on $_platform'),
                       _caption(
                         context,
@@ -313,10 +303,8 @@ class _SessionSectionState extends State<SessionSection> {
   }
 
   bool _controlsShown(BuildContext context) {
-    final b = SettingsBoardRows.maybeOf(context);
-    return b == null ||
-        !b.hidesEmpty ||
-        b.visible(SettingsCatalog.sessionControls.id);
+    final b = SettingsBoardRows.of(context);
+    return !b.hidesEmpty || b.visible(SettingsCatalog.sessionControls.id);
   }
 
   Widget _shownList() {

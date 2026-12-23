@@ -1140,13 +1140,13 @@ class BoardToolbar extends StatelessWidget {
       return SizedBox(
         height: 64,
         child: Padding(
-          padding: const EdgeInsets.only(left: 24, right: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Row(
             spacing: 8,
             children: [
               Expanded(child: crumbRow),
               // 208 as the board draws it, narrower on a tight pane.
-              searchBox(math.min(208, math.max(120, width * 0.3))),
+              searchBox(math.min(208, math.max(120, width * 0.235))),
               ...trailing,
             ],
           ),
@@ -1155,7 +1155,7 @@ class BoardToolbar extends StatelessWidget {
     }
     return NarrowToolbar(
       child: Padding(
-        padding: const EdgeInsets.only(left: 24, right: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1338,102 +1338,111 @@ class _AlbumTileState extends State<AlbumTile> {
             onLongPressStart: phone
                 ? (d) => _menu(context, d.globalPosition)
                 : null,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: phone ? 0 : 2,
+            child: Stack(
+              clipBehavior: Clip.none,
               children: [
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Stack(
-                    children: [
-                      Container(
-                        foregroundDecoration: widget.selected
-                            ? ShapeDecoration(
-                                shape: Tokens.shape(
-                                  Tokens.rMd,
-                                  side: BorderSide(
-                                    color: Tokens.accent,
-                                    width: 2,
-                                  ),
-                                ),
-                              )
-                            : null,
-                        child: SizedBox.square(
-                          dimension: AlbumTile.widthOf(context),
-                          child: ServerCover(
-                            url: a.artUrl,
-                            radius: phone ? AlbumTile.phoneRadius : Tokens.rMd,
-                            seed: a.title,
-                          ),
-                        ),
+                // Picked, it stands on a tone of its own.
+                if (widget.selected)
+                  Positioned(
+                    left: -8,
+                    top: -8,
+                    right: -8,
+                    bottom: -8,
+                    child: DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: Tokens.selected,
+                        shape: Tokens.shape(Tokens.rLg),
                       ),
-                      if (_hover) ...[
-                        Positioned(
-                          right: 10,
-                          bottom: 10,
-                          child: _CoverButton(
-                            size: 48,
-                            radius: 16,
-                            glyph: Glyphs.play,
-                            glyphSize: 22,
-                            tooltip: 'Play',
-                            filled: true,
-                            onTap: widget.onPlay,
-                          ),
-                        ),
-                        Positioned(
-                          right: 10,
-                          top: 10,
-                          child: Builder(
-                            builder: (context) => _CoverButton(
-                              size: 32,
-                              radius: 16,
-                              glyph: Glyphs.more,
-                              glyphSize: 18,
-                              tooltip: 'More',
-                              onTap: () {
-                                final box =
-                                    context.findRenderObject() as RenderBox?;
-                                _menu(
-                                  context,
-                                  box?.localToGlobal(
-                                        box.size.bottomLeft(Offset.zero),
-                                      ) ??
-                                      Offset.zero,
-                                );
-                              },
+                    ),
+                  ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: phone ? 0 : 2,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Stack(
+                        children: [
+                          SizedBox.square(
+                            dimension: AlbumTile.widthOf(context),
+                            child: ServerCover(
+                              url: a.artUrl,
+                              radius: phone
+                                  ? AlbumTile.phoneRadius
+                                  : Tokens.rMd,
+                              seed: a.title,
                             ),
                           ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                Text(
-                  a.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Tokens.body.copyWith(
-                    fontSize: phone ? 14 : 13.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                MetaLine(
-                  sub,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Tokens.body.copyWith(
-                    fontSize: 12.5,
-                    color: Tokens.fgDim,
-                  ),
-                ),
-                Text(
-                  widget.format?.label ?? '',
-                  style: Tokens.numeric.copyWith(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: Tokens.fgFaint,
-                  ),
+                          if (_hover) ...[
+                            Positioned(
+                              right: 10,
+                              bottom: 10,
+                              child: _CoverButton(
+                                size: 48,
+                                radius: 16,
+                                glyph: Glyphs.play,
+                                glyphSize: 22,
+                                tooltip: 'Play',
+                                filled: true,
+                                onTap: widget.onPlay,
+                              ),
+                            ),
+                            Positioned(
+                              right: 10,
+                              top: 10,
+                              child: Builder(
+                                builder: (context) => _CoverButton(
+                                  size: 32,
+                                  radius: 16,
+                                  glyph: Glyphs.more,
+                                  glyphSize: 18,
+                                  tooltip: 'More',
+                                  onTap: () {
+                                    final box =
+                                        context.findRenderObject()
+                                            as RenderBox?;
+                                    _menu(
+                                      context,
+                                      box?.localToGlobal(
+                                            box.size.bottomLeft(Offset.zero),
+                                          ) ??
+                                          Offset.zero,
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    Text(
+                      a.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Tokens.body.copyWith(
+                        fontSize: phone ? 14 : 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    MetaLine(
+                      sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Tokens.body.copyWith(
+                        fontSize: 12.5,
+                        color: Tokens.fgDim,
+                      ),
+                    ),
+                    Text(
+                      widget.format?.label ?? '',
+                      style: Tokens.numeric.copyWith(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: Tokens.fgFaint,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

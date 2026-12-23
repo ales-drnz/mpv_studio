@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpv_studio/ui/glyphs.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 
 import '../support/layout_harness.dart';
@@ -19,7 +20,9 @@ void main() {
       size: const Size(412, 915),
       input: InputMode.touch,
     );
-    final handle = find.byIcon(Icons.drag_indicator_rounded).first;
+    final handle = find
+        .byWidgetPredicate((w) => w is GlyphIcon && w.glyph == Glyphs.drag)
+        .first;
     final gesture = await tester.startGesture(tester.getCenter(handle));
     await tester.pump(const Duration(milliseconds: 700));
     for (var i = 0; i < 10; i++) {

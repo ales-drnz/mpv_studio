@@ -41,13 +41,24 @@ class DemoPage extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 24),
-          const SettingsGroup(
-            label: 'Details',
-            children: [
-              InfoRow(label: 'Sample rate', value: '44.1 kHz'),
-              InfoRow(label: 'Format', value: 'FLAC, 16 bit'),
-              InfoRow(label: 'Output', value: 'PipeWire'),
-            ],
+          const SectionHeader('Details'),
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: Tokens.s16,
+              vertical: Tokens.s4,
+            ),
+            decoration: ShapeDecoration(
+              color: Tokens.surface,
+              shape: Tokens.shape(Tokens.rLg),
+            ),
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                InfoRow(label: 'Sample rate', value: '44.1 kHz'),
+                InfoRow(label: 'Format', value: 'FLAC, 16 bit'),
+                InfoRow(label: 'Output', value: 'PipeWire'),
+              ],
+            ),
           ),
         ],
       ),

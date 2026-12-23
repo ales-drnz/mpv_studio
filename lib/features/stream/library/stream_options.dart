@@ -1,3 +1,4 @@
+import '../../../ui/studio_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../../../ui/tokens.dart';
@@ -72,7 +73,7 @@ class StreamOptionsButton extends StatefulWidget {
   final StreamOptions options;
   final ValueChanged<StreamOptions> onChanged;
 
-  /// What opens the popover, instead of the outlined button: given
+  /// What opens the popover, instead of the tonal button: given
   /// whether it is open and the toggle.
   final Widget Function(bool open, VoidCallback toggle)? trigger;
 
@@ -119,7 +120,7 @@ class _StreamOptionsButtonState extends State<StreamOptionsButton> {
           )
         : OutlinedButton.icon(
             onPressed: _popover.toggle,
-            icon: const Icon(Icons.tune_rounded, size: 20),
+            icon: const StudioIcon(Icons.tune_rounded, size: 20),
             label: Text(describeStreamOptions(widget.options)),
             style: OutlinedButton.styleFrom(
               minimumSize: Size(0, controlHeightOf(context)),

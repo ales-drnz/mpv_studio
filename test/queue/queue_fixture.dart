@@ -84,18 +84,22 @@ Future<void> pumpQueue(
   EdgeInsets padding = EdgeInsets.zero,
   List<String> picked = const [],
 }) async {
+  final view = QueueView(
+    player: player,
+    guard: unguarded,
+    details: details,
+    pickFiles: () async => picked,
+    pickFolder: () async => picked.isEmpty ? null : '/picked',
+    scanFolder: (_) async => picked,
+    pickPlaylist: () async => picked.isEmpty ? null : picked.first,
+  );
+  // A desktop window has the shell's transport bar, as in the app.
   await pumpStudio(
     tester,
     Scaffold(
-      body: QueueView(
-        player: player,
-        guard: unguarded,
-        details: details,
-        pickFiles: () async => picked,
-        pickFolder: () async => picked.isEmpty ? null : '/picked',
-        scanFolder: (_) async => picked,
-        pickPlaylist: () async => picked.isEmpty ? null : picked.first,
-      ),
+      body: input == InputMode.pointer && size.width >= Breakpoints.expanded
+          ? TransportPresence(barShown: true, child: view)
+          : view,
     ),
     size: size,
     input: input,

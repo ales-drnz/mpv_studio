@@ -4,7 +4,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../shell/command_palette.dart' show KeyCap;
 import '../../../ui/glyphs.dart';
-import '../../../ui/layout/adaptive_menu.dart';
+import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/button_group.dart';
 import '../../../ui/widgets/focus_ring.dart';
@@ -52,78 +52,94 @@ class QueueBoardToolbar extends StatelessWidget {
       height: 64,
       child: Padding(
         padding: const EdgeInsets.only(left: 24, right: 12),
-        child: Row(
-          spacing: 10,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  'Queue',
-                  style: Tokens.heading.copyWith(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
+        child: LayoutBuilder(
+          builder: (context, box) => Row(
+            spacing: 10,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    'Queue',
+                    style: Tokens.heading.copyWith(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
-            ),
-            Expanded(
-              child: Row(
-                children: [
-                  Text(count == 1 ? '1 track' : '$count tracks', style: mono),
-                  if (total > Duration.zero) ...[
-                    MetaRule(style: mono),
-                    Text(formatDuration(total), style: mono),
+              Expanded(
+                child: Row(
+                  children: [
+                    Text(count == 1 ? '1 track' : '$count tracks', style: mono),
+                    if (total > Duration.zero && box.maxWidth >= 640) ...[
+                      MetaRule(style: mono),
+                      Text(formatDuration(total), style: mono),
+                    ],
+                    if (failed > 0) ...[
+                      MetaRule(style: mono),
+                      Text(
+                        '$failed failed',
+                        style: mono.copyWith(color: Tokens.amber),
+                      ),
+                    ],
                   ],
-                  if (failed > 0) ...[
-                    MetaRule(style: mono),
-                    Text(
-                      '$failed failed',
-                      style: mono.copyWith(color: Tokens.amber),
-                    ),
-                  ],
-                ],
+                ),
               ),
-            ),
-            // Nothing to find in an empty queue: only the ways to add.
-            if (count > 0 || find.text.isNotEmpty)
-              _FindField(controller: find, focus: findFocus),
-            _AddSplit(onAdd: onAddFiles, onMenu: onAddMenu, popover: addUrl),
-            Builder(
-              builder: (context) => _Icon(
-                glyph: Glyphs.more,
-                tooltip: 'More',
-                onTap: () => onMore(_below(context)),
+              // Nothing to find in an empty queue: only the ways to add.
+              if (count > 0 || find.text.isNotEmpty)
+                QueueFindField(
+                  controller: find,
+                  focus: findFocus,
+                  width: (box.maxWidth - 500).clamp(120, 220).toDouble(),
+                ),
+              _AddSplit(onAdd: onAddFiles, onMenu: onAddMenu, popover: addUrl),
+              Builder(
+                builder: (context) => _Icon(
+                  glyph: Glyphs.more,
+                  tooltip: 'More',
+                  onTap: () => onMore(belowBox(context)),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-Offset _below(BuildContext context) {
+/// The bottom left corner of [context]'s box, for a menu.
+Offset belowBox(BuildContext context) {
   final box = context.findRenderObject() as RenderBox?;
   return box?.localToGlobal(box.size.bottomLeft(Offset.zero)) ?? Offset.zero;
 }
 
-class _FindField extends StatelessWidget {
-  const _FindField({required this.controller, required this.focus});
+/// Find in queue: a pill as wide as [width].
+class QueueFindField extends StatelessWidget {
+  const QueueFindField({
+    super.key,
+    required this.controller,
+    required this.focus,
+    required this.width,
+  });
+
+  final double width;
 
   final TextEditingController controller;
   final FocusNode focus;
 
   @override
   Widget build(BuildContext context) {
+    final touch = context.layout.isTouch;
     final apple =
         Theme.of(context).platform == TargetPlatform.macOS ||
         Theme.of(context).platform == TargetPlatform.iOS;
     return Container(
-      width: 220,
-      height: 36,
-      padding: const EdgeInsets.only(left: 12, right: 10),
+      width: width,
+      height: touch ? 44 : 36,
+      padding: EdgeInsets.only(left: touch ? 14 : 12, right: touch ? 2 : 10),
       decoration: ShapeDecoration(color: Tokens.surface3, shape: Tokens.pill),
       child: Row(
         spacing: 8,
@@ -140,13 +156,13 @@ class _FindField extends StatelessWidget {
               child: TextField(
                 controller: controller,
                 focusNode: focus,
-                style: Tokens.body.copyWith(fontSize: 13),
+                style: Tokens.body.copyWith(fontSize: touch ? 14 : 13),
                 cursorHeight: 16,
                 decoration:
                     InputDecoration.collapsed(
                       hintText: 'Find in queue',
                       hintStyle: Tokens.body.copyWith(
-                        fontSize: 13,
+                        fontSize: touch ? 14 : 13,
                         color: Tokens.fgFaint,
                       ),
                     ).copyWith(
@@ -159,12 +175,15 @@ class _FindField extends StatelessWidget {
           ),
           ListenableBuilder(
             listenable: controller,
-            builder: (context, _) => controller.text.isEmpty
+            builder: (context, _) =>
+                controller.text.isEmpty && (touch || width < 180)
+                ? const SizedBox.shrink()
+                : controller.text.isEmpty
                 ? ExcludeSemantics(child: KeyCap(apple ? 'Cmd F' : 'Ctrl F'))
                 : _Icon(
                     glyph: Glyphs.close,
                     tooltip: 'Clear the search',
-                    size: 24,
+                    size: touch ? 40 : 24,
                     onTap: controller.clear,
                   ),
           ),
@@ -242,12 +261,12 @@ class _AddSplit extends StatelessWidget {
           controller: popover,
           maxWidth: 420,
           semanticLabel: 'Add an address',
-          builder: (context) => _UrlForm(popover: popover),
+          builder: (context) => QueueUrlForm(popover: popover),
           child: Builder(
             builder: (context) => part(
               right,
               'More ways to add',
-              () => onMenu(_below(context)),
+              () => onMenu(belowBox(context)),
               Center(
                 widthFactor: 1,
                 child: GlyphIcon(Glyphs.chevronDown, size: 18, color: fg),
@@ -274,16 +293,17 @@ class UrlEntry extends InheritedWidget {
   bool updateShouldNotify(UrlEntry old) => old.onAdd != onAdd;
 }
 
-class _UrlForm extends StatefulWidget {
-  const _UrlForm({required this.popover});
+/// The address to add, typed.
+class QueueUrlForm extends StatefulWidget {
+  const QueueUrlForm({super.key, required this.popover});
 
   final StudioPopoverController popover;
 
   @override
-  State<_UrlForm> createState() => _UrlFormState();
+  State<QueueUrlForm> createState() => _QueueUrlFormState();
 }
 
-class _UrlFormState extends State<_UrlForm> {
+class _QueueUrlFormState extends State<QueueUrlForm> {
   final _text = TextEditingController();
 
   @override

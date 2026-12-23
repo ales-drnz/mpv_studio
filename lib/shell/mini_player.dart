@@ -1,3 +1,4 @@
+import '../ui/studio_icon.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -7,7 +8,7 @@ import '../features/effects/rack_controller.dart';
 import '../features/now_playing/track_identity.dart';
 import '../features/now_playing/transport_actions.dart';
 import '../features/now_playing/widgets/cover_art.dart';
-import '../features/now_playing/widgets/transport_controls.dart'
+import '../features/now_playing/widgets/playback_busy.dart'
     show PlaybackBusy, PlaybackWait;
 import '../studio/control_steps.dart';
 import '../studio/playback_issues.dart';
@@ -825,7 +826,7 @@ class _PlayPause extends StatelessWidget {
                               shape: BoxShape.circle,
                               color: Tokens.accent,
                             ),
-                            child: Icon(
+                            child: StudioIcon(
                               wants
                                   ? Icons.pause_rounded
                                   : Icons.play_arrow_rounded,
@@ -912,10 +913,8 @@ class FxBypassToggle extends StatelessWidget {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(
-                              on
-                                  ? Icons.layers_clear_rounded
-                                  : Icons.layers_rounded,
+                            GlyphIcon(
+                              on ? Glyphs.bypass : Glyphs.effects,
                               size: compact ? 20 : 18,
                               color: color,
                             ),

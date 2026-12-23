@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../ui/glyphs.dart';
+import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/meta_line.dart';
 import '../../../ui/widgets/focus_ring.dart';
@@ -18,22 +19,28 @@ import 'queue_tile.dart' show QueueThumb;
 /// source.
 abstract final class QueueTable {
   static const double rowHeight = 44;
-  static const double headHeight = TableHeader.defaultHeight;
 
   /// The column widths but the title's, which takes the rest.
-  static const double numW = 44, albumW = 172, formatW = 112;
+  static const double numW = 44, formatW = 112;
   static const double lengthW = 56, handleW = 28, gap = 12;
 
   /// The table's padding, 8 on each side.
   static const padding = EdgeInsets.symmetric(horizontal: 8);
 
+  /// The album's column in a table [width] wide: three eighths of what it
+  /// shares with the title, so neither is cut while the other has room.
+  static double albumW(double width) {
+    final fixed = padding.horizontal + numW + formatW + lengthW + handleW;
+    return ((width - fixed - 5 * gap) * 3 / 8).clamp(96, 640).toDouble();
+  }
+
   /// The columns, the head's and the rows' (a getter: the clock takes
   /// the palette in use). The cover opens the title's column, under its
   /// heading; the drag handle has none, nor a line.
-  static List<TableColumn> get table => [
+  static List<TableColumn> table(double width) => [
     const TableColumn('#', width: numW, end: true),
     const TableColumn('Title, artist'),
-    const TableColumn('Album', width: albumW),
+    TableColumn('Album', width: albumW(width)),
     const TableColumn('Format', width: formatW),
     TableColumn(
       'Length',
@@ -52,12 +59,14 @@ abstract final class QueueTable {
     required Widget format,
     required Widget length,
     required Widget handle,
-  }) => Padding(
-    padding: padding,
-    child: TableCells(
-      columns: table,
-      gap: gap,
-      children: [number, title, album, format, length, handle],
+  }) => LayoutBuilder(
+    builder: (context, box) => Padding(
+      padding: padding,
+      child: TableCells(
+        columns: table(box.maxWidth),
+        gap: gap,
+        children: [number, title, album, format, length, handle],
+      ),
     ),
   );
 }
@@ -70,10 +79,12 @@ class QueueTableHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     foregroundDecoration: _Hairline(Tokens.line, top: false),
-    child: TableHeader(
-      columns: QueueTable.table,
-      gap: QueueTable.gap,
-      padding: QueueTable.padding,
+    child: LayoutBuilder(
+      builder: (context, box) => TableHeader(
+        columns: QueueTable.table(box.maxWidth),
+        gap: QueueTable.gap,
+        padding: QueueTable.padding,
+      ),
     ),
   );
 }
@@ -103,6 +114,20 @@ class QueueGroupHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final mono = Tokens.numeric.copyWith(fontSize: 11.5, color: Tokens.fgDim);
     final count = group.length == 1 ? '1 track' : '${group.length} tracks';
+    // Under a finger the buttons are its size and the name has the line
+    // to itself, the count and the place under it.
+    final touch = context.layout.isTouch;
+    final title = Text(
+      group.title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Tokens.label.copyWith(
+        fontSize: touch ? 13.5 : 12.5,
+        fontWeight: FontWeight.w600,
+        color: Tokens.fg,
+      ),
+    );
+    final figures = [count, if (total > Duration.zero) formatDuration(total)];
     return Semantics(
       header: true,
       label:
@@ -110,11 +135,18 @@ class QueueGroupHeader extends StatelessWidget {
           '${total > Duration.zero ? ', ${formatDuration(total)}' : ''}',
       explicitChildNodes: true,
       child: Container(
-        height: 40,
-        margin: const EdgeInsets.only(top: 8, bottom: 2),
-        padding: const EdgeInsets.only(left: 12, right: 8),
+        height: touch
+            ? MediaQuery.textScalerOf(context).scale(48).clamp(48, 88)
+            : 40,
+        margin: EdgeInsets.only(
+          top: touch ? (group.start == 0 ? 0 : 12) : 8,
+          bottom: touch ? 0 : 2,
+        ),
+        padding: EdgeInsets.only(left: touch ? 16 : 12, right: 8),
         decoration: ShapeDecoration(
-          color: Tokens.surface,
+          // Under a finger the rows are cards: the header is plain, not
+          // to be taken for one of them.
+          color: touch ? Colors.transparent : Tokens.surface,
           shape: Tokens.shape(Tokens.rSm),
         ),
         child: Row(
@@ -131,33 +163,29 @@ class QueueGroupHeader extends StatelessWidget {
               color: Tokens.fg,
             ),
             Expanded(
-              child: Row(
-                spacing: 8,
-                children: [
-                  Flexible(
-                    child: Text(
-                      group.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Tokens.label.copyWith(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: Tokens.fg,
-                      ),
+              child: touch
+                  ? Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 2,
+                      children: [
+                        title,
+                        MetaLine([...figures, ?group.place], style: mono),
+                      ],
+                    )
+                  : Row(
+                      spacing: 8,
+                      children: [
+                        Flexible(child: title),
+                        MetaLine(figures, style: mono),
+                      ],
                     ),
-                  ),
-                  MetaLine([
-                    count,
-                    if (total > Duration.zero) formatDuration(total),
-                  ], style: mono),
-                ],
-              ),
             ),
-            if (group.place case final p?)
+            if (!touch && group.place != null)
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 240),
                 child: Text(
-                  p,
+                  group.place!,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: mono,
@@ -224,11 +252,11 @@ class _SmallIcon extends StatelessWidget {
             onTap: onTap,
             customBorder: const CircleBorder(),
             child: SizedBox.square(
-              dimension: 28,
+              dimension: context.layout.isTouch ? 40 : 28,
               child: Center(
                 child: GlyphIcon(
                   glyph,
-                  size: 16,
+                  size: context.layout.isTouch ? 20 : 16,
                   color: onTap == null ? Tokens.fgFaint : Tokens.fgDim,
                 ),
               ),
@@ -240,7 +268,7 @@ class _SmallIcon extends StatelessWidget {
   );
 }
 
-/// One row of the table. Playing: a 3 wide accent bar at its left, the
+/// One row of the table. Playing: the
 /// equaliser for its number and its title in the accent, no fill (it is
 /// not the selection). Selected: washed, a check for its number. Under
 /// the pointer: the card tone and the drag handle. Failed: the title
@@ -446,6 +474,8 @@ class _QueueTableRowState extends State<QueueTableRow> {
             foregroundDecoration: w.lineAbove
                 ? _Hairline(Tokens.line, top: true)
                 : null,
+            // Clear of the rows above and below: two lit ones never meet.
+            padding: const EdgeInsets.symmetric(vertical: Tokens.rowGap / 2),
             child: Material(
               color: w.selected
                   ? Tokens.accentWash
@@ -453,28 +483,7 @@ class _QueueTableRowState extends State<QueueTableRow> {
                   ? Tokens.surface
                   : Colors.transparent,
               shape: shape,
-              child: InkWell(
-                onTap: w.onTap,
-                customBorder: shape,
-                child: Stack(
-                  children: [
-                    Positioned.fill(child: row),
-                    if (w.current)
-                      Positioned(
-                        left: 0,
-                        top: 8,
-                        bottom: 8,
-                        child: Container(
-                          width: 3,
-                          decoration: ShapeDecoration(
-                            color: Tokens.accent,
-                            shape: Tokens.shape(2),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+              child: InkWell(onTap: w.onTap, customBorder: shape, child: row),
             ),
           ),
         ),

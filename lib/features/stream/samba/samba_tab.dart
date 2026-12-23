@@ -1,3 +1,4 @@
+import '../../../ui/studio_icon.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -353,7 +354,10 @@ class _SambaTabState extends State<SambaTab> {
               children: [
                 for (final name in shares)
                   ActionChip(
-                    avatar: const Icon(Icons.folder_shared_outlined, size: 18),
+                    avatar: const StudioIcon(
+                      Icons.folder_shared_outlined,
+                      size: 18,
+                    ),
                     label: Text(name),
                     onPressed: _connecting ? null : () => _pickShare(name),
                   ),
@@ -413,7 +417,7 @@ class _SambaTabState extends State<SambaTab> {
               ),
               child: Row(
                 children: [
-                  Icon(
+                  StudioIcon(
                     Icons.folder_open_rounded,
                     size: Tokens.iconMd,
                     color: Tokens.fgDim,
@@ -491,7 +495,7 @@ class _SambaTabState extends State<SambaTab> {
                     trailing: [
                       Padding(
                         padding: const EdgeInsets.only(right: Tokens.s8),
-                        child: Icon(
+                        child: StudioIcon(
                           Icons.chevron_right_rounded,
                           size: 24,
                           color: Tokens.fgDim,

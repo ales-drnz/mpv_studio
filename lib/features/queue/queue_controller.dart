@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:file_selector/file_selector.dart';
@@ -8,6 +7,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../studio/playback_issues.dart';
 import '../../util/media_import.dart';
+import '../../util/save_text.dart';
 import 'queue_snapshot.dart';
 
 /// Picks files or a folder and hands back the paths, empty when cancelled.
@@ -26,22 +26,16 @@ typedef PlaylistPicker = Future<String?> Function();
 /// true when it was written, false when the user gave no place.
 typedef PlaylistSaver = Future<bool> Function(String name, String contents);
 
-/// Saves a playlist through the system's save dialog.
-Future<bool> savePlaylistFile(String name, String contents) async {
-  final at = await getSaveLocation(
-    suggestedName: name,
-    acceptedTypeGroups: const [
-      XTypeGroup(label: 'Playlists', extensions: ['m3u8', 'm3u']),
-    ],
-  );
-  if (at == null) return false;
-  await XFile.fromData(
-    Uint8List.fromList(utf8.encode(contents)),
-    mimeType: 'audio/x-mpegurl',
-    name: name,
-  ).saveTo(at.path);
-  return true;
-}
+/// Saves a playlist through the system's save dialog; on a phone, which
+/// has none, it goes to the clipboard.
+Future<bool> savePlaylistFile(String name, String contents) async =>
+    await saveText(
+      name: name,
+      contents: contents,
+      type: const XTypeGroup(label: 'Playlists', extensions: ['m3u8', 'm3u']),
+      mimeType: 'audio/x-mpegurl',
+    ) !=
+    SaveOutcome.cancelled;
 
 /// Where [QueueController.moveMany] puts the entries.
 enum QueueMoveTarget { top, bottom, afterCurrent }

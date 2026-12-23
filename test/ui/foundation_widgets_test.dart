@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,7 +6,6 @@ import 'package:mpv_studio/ui/layout/window_class.dart';
 import 'package:mpv_studio/ui/palette.dart';
 import 'package:mpv_studio/ui/undo.dart';
 import 'package:mpv_studio/ui/widgets/button_group.dart';
-import 'package:mpv_studio/ui/widgets/inline_edit.dart';
 import 'package:mpv_studio/ui/widgets/studio_popover.dart';
 
 import '../support/layout_harness.dart';
@@ -96,7 +94,7 @@ void main() {
     });
   });
 
-  group('ConnectedButtonGroup and SplitButton', () {
+  group('ConnectedButtonGroup', () {
     testWidgets('segments say which one is selected and run their action', (
       tester,
     ) async {
@@ -136,26 +134,6 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('a split button runs its action and opens its variants', (
-      tester,
-    ) async {
-      var saved = 0;
-      var menus = 0;
-      await pump(
-        tester,
-        SplitButton(
-          label: 'Save',
-          icon: Icons.save_rounded,
-          onPressed: () => saved++,
-          onMenu: () => menus++,
-          menuTooltip: 'More ways to save',
-        ),
-      );
-      await tester.tap(find.text('Save'));
-      await tester.tap(find.byIcon(Icons.keyboard_arrow_down_rounded));
-      expect((saved, menus), (1, 1));
-    });
-
     testWidgets('on touch every segment is a full tap target', (tester) async {
       await pump(
         tester,
@@ -172,220 +150,6 @@ void main() {
       );
       expect(tester.getSize(find.byType(ConnectedButtonGroup)).height, 48);
     });
-  });
-
-  group('InlineEditableText', () {
-    testWidgets('a double click edits, Enter commits, Escape cancels', (
-      tester,
-    ) async {
-      final names = <String>[];
-      await pump(
-        tester,
-        StatefulBuilder(
-          builder: (context, setState) => InlineEditableText(
-            value: names.isEmpty ? 'Night listening' : names.last,
-            semanticLabel: 'Chain name',
-            validator: (t) => t.isEmpty ? 'A chain needs a name' : null,
-            onSubmitted: (t) => setState(() => names.add(t)),
-          ),
-        ),
-      );
-      await tester.tap(find.text('Night listening'));
-      await tester.pump(kDoubleTapMinTime);
-      await tester.tap(find.text('Night listening'));
-      await tester.pumpAndSettle();
-      expect(find.byType(TextField), findsOneWidget);
-
-      await tester.enterText(find.byType(TextField), '  ');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
-      expect(find.text('A chain needs a name'), findsOneWidget);
-      expect(names, isEmpty);
-
-      await tester.enterText(find.byType(TextField), 'Late night ');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
-      expect(names, ['Late night']);
-      expect(find.byType(TextField), findsNothing);
-
-      // Enter on the focused text starts again; Escape restores.
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'Scrap');
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-      expect(names, ['Late night']);
-      expect(find.text('Late night'), findsOneWidget);
-    });
-  });
-
-  group('EditableValue', () {
-    Future<List<double>> host(
-      WidgetTester tester,
-      List<double> ends, {
-      double start = 0,
-    }) async {
-      final values = <double>[start];
-      await pump(
-        tester,
-        StatefulBuilder(
-          builder: (context, setState) => EditableValue(
-            value: values.last,
-            min: -24,
-            max: 24,
-            step: 0.5,
-            fineStep: 0.1,
-            defaultValue: 0,
-            unit: 'dB',
-            semanticLabel: 'Gain',
-            onChanged: (v) => setState(() => values.add(v)),
-            onChangeEnd: ends.add,
-          ),
-        ),
-      );
-      return values;
-    }
-
-    testWidgets('the wheel steps it and settles into one change end', (
-      tester,
-    ) async {
-      final ends = <double>[];
-      final values = await host(tester, ends);
-      final at = tester.getCenter(find.byType(EditableValue));
-      final pointer = TestPointer(1, PointerDeviceKind.mouse);
-      await tester.sendEventToBinding(pointer.hover(at));
-      for (var i = 0; i < 3; i++) {
-        await tester.sendEventToBinding(pointer.scroll(const Offset(0, -20)));
-        await tester.pump();
-      }
-      expect(values.last, 1.5);
-      expect(ends, isEmpty);
-      await tester.pump(EditableValue.settle);
-      expect(ends, [1.5]);
-      expect(find.text('1.5 dB'), findsOneWidget);
-    });
-
-    testWidgets('arrows step, Shift steps finely, Delete resets', (
-      tester,
-    ) async {
-      final ends = <double>[];
-      final values = await host(tester, ends, start: 3);
-      await tester.tap(find.byType(EditableValue));
-      await tester.pumpAndSettle();
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
-      expect(values.last, 3.5);
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-      expect(values.last, closeTo(3.4, 1e-9));
-      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
-      expect(values.last, 0);
-      expect(ends.last, 0, reason: 'a reset ends the change at once');
-      await tester.pump(EditableValue.settle);
-    });
-
-    testWidgets('a double click types a value, clamped to the range', (
-      tester,
-    ) async {
-      final ends = <double>[];
-      final values = await host(tester, ends);
-      await tester.tap(find.byType(EditableValue));
-      await tester.pump(kDoubleTapMinTime);
-      await tester.tap(find.byType(EditableValue));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), '40 dB');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
-      expect(values.last, 24);
-      expect(ends, [24]);
-    });
-
-    testWidgets('Ctrl click sets the default', (tester) async {
-      final ends = <double>[];
-      final values = await host(tester, ends, start: 6);
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-      await tester.tap(find.byType(EditableValue));
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-      await tester.pumpAndSettle();
-      expect(values.last, 0);
-    });
-  });
-
-  group('InlineConfirm', () {
-    testWidgets('the first press arms, the second confirms', (tester) async {
-      var resets = 0;
-      await pump(
-        tester,
-        InlineConfirm(
-          label: 'Reset all settings',
-          armedLabel: 'Click again to reset',
-          window: const Duration(seconds: 3),
-          onConfirmed: () => resets++,
-        ),
-      );
-      await tester.tap(find.text('Reset all settings'));
-      await tester.pump();
-      expect(find.text('Click again to reset (3s)'), findsOneWidget);
-      await tester.tap(find.textContaining('Click again'));
-      await tester.pumpAndSettle();
-      expect(resets, 1);
-      expect(find.text('Reset all settings'), findsOneWidget);
-    });
-
-    testWidgets('it disarms when the countdown runs out', (tester) async {
-      var resets = 0;
-      await pump(
-        tester,
-        InlineConfirm(
-          label: 'Reset',
-          armedLabel: 'Again',
-          window: const Duration(seconds: 2),
-          onConfirmed: () => resets++,
-        ),
-      );
-      await tester.tap(find.text('Reset'));
-      await tester.pump(const Duration(seconds: 1));
-      expect(find.text('Again (1s)'), findsOneWidget);
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pumpAndSettle();
-      expect(find.text('Reset'), findsOneWidget);
-      await tester.tap(find.text('Reset'));
-      await tester.pump();
-      expect(resets, 0, reason: 'the press after the timeout only arms');
-      await tester.pump(const Duration(seconds: 3));
-    });
-  });
-
-  testWidgets('an insertion slot opens on hover and inserts on tap', (
-    tester,
-  ) async {
-    var inserted = 0;
-    await pump(
-      tester,
-      SizedBox(
-        width: 300,
-        child: InsertionSlot(
-          label: 'Insert a stage here',
-          onInsert: () => inserted++,
-        ),
-      ),
-    );
-    expect(
-      tester.getSize(find.byType(InsertionSlot)).height,
-      InsertionSlot.closedHeight,
-    );
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(
-      location: tester.getCenter(find.byType(InsertionSlot)),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      tester.getSize(find.byType(InsertionSlot)).height,
-      InsertionSlot.openHeight,
-    );
-    await tester.tap(find.byType(InsertionSlot));
-    expect(inserted, 1);
-    await mouse.removePointer();
   });
 
   group('UndoShortcuts and CommandShortcuts', () {

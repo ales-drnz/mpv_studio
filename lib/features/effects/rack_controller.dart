@@ -157,8 +157,24 @@ class RackController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Sends a pending live write now.
+  /// Whether a control is held: everything until [flush] is one step for
+  /// the history, however long it rests on the way.
+  bool get gripped => _gripped;
+  bool _gripped = false;
+
+  /// A control is taken: [flush] when it is let go.
+  void grip() {
+    if (_gripped) return;
+    _gripped = true;
+    notifyListeners();
+  }
+
+  /// Sends a pending live write now, and lets go of a held control.
   void flush() {
+    if (_gripped) {
+      _gripped = false;
+      notifyListeners();
+    }
     if (_throttleTimer == null && !_dirty) return;
     _throttleTimer?.cancel();
     _throttleTimer = null;
@@ -270,11 +286,6 @@ class RackController extends ChangeNotifier {
   bool get canBypass =>
       _bypass || _chain.effects.any((e) => e.enabled && !isMeterStage(e));
 
-  void toggleExpanded(int id) {
-    if (!_expanded.remove(id)) _expanded.add(id);
-    notifyListeners();
-  }
-
   /// Opens stage [id] and makes it [focused]. With [only], every other
   /// stage closes: the detail layouts edit one stage at a time.
   void open(int id, {bool only = false}) {
@@ -312,24 +323,6 @@ class RackController extends ChangeNotifier {
   }
 
   // ---- Taps -----------------------------------------------------------
-
-  /// Whether stage [id] gets its before and after meters: open, switched
-  /// on, with a filter, not bypassed, and within the [maxTappedStages]
-  /// stages opened last, so the stage just opened always gets them.
-  bool tapGranted(int id) => _tapped().contains(id);
-
-  /// Open stages that would have meters but are over the tap budget.
-  bool tapDenied(int id) => _tappable().contains(id) && !_tapped().contains(id);
-
-  List<int> _tappable() => [
-    if (!_bypass)
-      for (final id in _expanded.toList().reversed)
-        if (_chain.stage(id)?.effect case final e?
-            when e.enabled && e.filter != null)
-          id,
-  ];
-
-  Set<int> _tapped() => _tappable().take(maxTappedStages).toSet();
 
   // ---- Engine ---------------------------------------------------------
 

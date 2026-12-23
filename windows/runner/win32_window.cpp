@@ -25,6 +25,8 @@ constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
 constexpr const wchar_t kGetPreferredBrightnessRegKey[] =
   L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
 constexpr const wchar_t kGetPreferredBrightnessRegValue[] = L"AppsUseLightTheme";
+/// The same for the taskbar, which has a setting of its own.
+constexpr const wchar_t kTaskbarBrightnessRegValue[] = L"SystemUsesLightTheme";
 
 // The number of Win32Window objects that currently exist.
 static int g_active_window_count = 0;
@@ -51,6 +53,31 @@ void EnableFullDpiSupportIfAvailable(HWND hwnd) {
     enable_non_client_dpi_scaling(hwnd);
   }
   FreeLibrary(user32_module);
+}
+
+/// Whether the user chose light mode for |value| (windows or taskbar).
+bool IsLight(const wchar_t* value) {
+  DWORD light_mode = 0;
+  DWORD size = sizeof(light_mode);
+  return RegGetValue(HKEY_CURRENT_USER, kGetPreferredBrightnessRegKey, value,
+                     RRF_RT_REG_DWORD, nullptr, &light_mode,
+                     &size) == ERROR_SUCCESS &&
+         light_mode != 0;
+}
+
+/// Gives the window the light or the dark icon in one of its two places: the
+/// title bar (ICON_SMALL) or the taskbar (ICON_BIG). The icons are shared, so
+/// the system owns the handles and switching leaks nothing.
+void SetIcon(HWND window, WPARAM place, bool light) {
+  const bool small_icon = place == ICON_SMALL;
+  HANDLE icon = LoadImage(
+      GetModuleHandle(nullptr),
+      MAKEINTRESOURCE(light ? IDI_APP_ICON_LIGHT : IDI_APP_ICON), IMAGE_ICON,
+      GetSystemMetrics(small_icon ? SM_CXSMICON : SM_CXICON),
+      GetSystemMetrics(small_icon ? SM_CYSMICON : SM_CYICON), LR_SHARED);
+  if (icon) {
+    SendMessage(window, WM_SETICON, place, reinterpret_cast<LPARAM>(icon));
+  }
 }
 
 }  // namespace
@@ -216,6 +243,14 @@ Win32Window::MessageHandler(HWND hwnd,
     case WM_DWMCOLORIZATIONCOLORCHANGED:
       UpdateTheme(hwnd);
       return 0;
+
+    case WM_SETTINGCHANGE:
+      // Only this message says that the taskbar went light or dark.
+      if (lparam && lstrcmpW(reinterpret_cast<const wchar_t*>(lparam),
+                             L"ImmersiveColorSet") == 0) {
+        UpdateTheme(hwnd);
+      }
+      break;
   }
 
   return DefWindowProc(window_handle_, message, wparam, lparam);
@@ -285,4 +320,6 @@ void Win32Window::UpdateTheme(HWND const window) {
     DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
                           &enable_dark_mode, sizeof(enable_dark_mode));
   }
+  SetIcon(window, ICON_SMALL, IsLight(kGetPreferredBrightnessRegValue));
+  SetIcon(window, ICON_BIG, IsLight(kTaskbarBrightnessRegValue));
 }

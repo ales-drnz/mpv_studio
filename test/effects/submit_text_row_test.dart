@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpv_studio/features/effects/widgets/param_controls.dart';
+import 'package:mpv_studio/features/effects/widgets/submit_text_row.dart';
 
 import '../support/layout_harness.dart';
 

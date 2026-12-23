@@ -1,13 +1,10 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpv_audio_kit/mpv_audio_kit.dart';
-import 'package:mpv_studio/features/effects/rack_catalog.dart';
+import 'package:mpv_studio/ui/glyphs.dart';
 import 'package:mpv_studio/ui/palette.dart';
 
-import '../effects/rack_harness.dart';
 import '../queue/queue_fixture.dart';
-import '../support/fake_engine.dart';
 import '../support/layout_harness.dart';
 
 /// While a drag holds it, the item keeps its own rounded shape, lifted by
@@ -60,23 +57,9 @@ void main() {
       await pumpQueue(tester, player, details, palette: palette);
       await _expectLiftedInShape(
         tester,
-        find.byIcon(Icons.drag_indicator_rounded).first,
-      );
-    });
-
-    testWidgets('$theme a rack stage lifts in its own shape', (tester) async {
-      await pumpRack(
-        tester,
-        FakeEngine([
-          const BassEffect(gain: 6),
-          const AcompressorEffect(ratio: 4),
-          kMeterStage,
-        ]),
-        palette: palette,
-      );
-      await _expectLiftedInShape(
-        tester,
-        find.byIcon(Icons.drag_indicator_rounded).first,
+        find
+            .byWidgetPredicate((w) => w is GlyphIcon && w.glyph == Glyphs.drag)
+            .first,
       );
     });
   }

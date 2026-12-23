@@ -252,13 +252,18 @@ class _GridPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (geo.w <= 0 || geo.h <= 0) return;
-    final grid = Paint()..color = palette.line;
     final labels = !geo.compact || size.height > 60;
     final labelSize = geo.compact ? 9.0 : 10.0;
+    paintLogGrid(
+      canvas,
+      Rect.fromLTRB(geo.left, geo.top, geo.right, geo.bottom),
+      low: 20,
+      high: 20000,
+      x: geo.x,
+      palette: palette,
+    );
     for (final f in _hz) {
       final x = geo.x(f.toDouble());
-      grid.strokeWidth = (f == 100 || f == 1000 || f == 10000) ? 1.2 : 1;
-      canvas.drawLine(Offset(x, geo.top), Offset(x, geo.bottom), grid);
       // 10k gives way where it would touch 20k at the edge.
       final room = f != 10000 || geo.right - x > labelSize * 3.4;
       if (labels && room) {
@@ -278,6 +283,18 @@ class _GridPainter extends CustomPainter {
     }
     if (geo.dbRange case final range?) {
       final step = range <= 12 ? 6 : 12;
+      if (!geo.compact) {
+        // Halfway between the lines that have a figure.
+        final half = Paint()
+          ..color = palette.line.withValues(alpha: palette.line.a * 0.5);
+        for (var d = -range + step / 2; d < range; d += step) {
+          canvas.drawLine(
+            Offset(geo.left, geo.y(d)),
+            Offset(geo.right, geo.y(d)),
+            half,
+          );
+        }
+      }
       for (var d = -range; d <= range; d += step) {
         final y = geo.y(d);
         canvas.drawLine(
@@ -337,8 +354,7 @@ class _GridPainter extends CustomPainter {
       !old.geo.sameAs(geo) || old.palette != palette;
 }
 
-/// What goes into the stage as a dashed line, what comes out as a faint
-/// fill.
+/// What goes into the stage as a soft shape, what comes out as a thin line.
 class _SpectraPainter extends CustomPainter {
   _SpectraPainter({
     required this.geo,
@@ -371,33 +387,25 @@ class _SpectraPainter extends CustomPainter {
     if (geo.w <= 0 || geo.h <= 0) return;
     canvas.save();
     canvas.clipRect(geo.plot);
-    // The output as a faint fill, the input as a dashed line.
-    if (_points(levels.post.bands) case final pts?) {
-      final line = _line(pts);
+    // What goes in as a soft shape, what comes out as a thin line over it:
+    // where they part is what the stage does.
+    if (_points(levels.pre.bands) case final pts?) {
       canvas.drawPath(
-        Path.from(line)
+        _line(pts)
           ..lineTo(pts.last.dx, geo.bottom)
           ..lineTo(pts.first.dx, geo.bottom)
           ..close(),
-        Paint()..color = palette.fg.withValues(alpha: 0.06),
-      );
-      canvas.drawPath(
-        line,
-        Paint()
-          ..color = palette.fg.withValues(alpha: 0.22)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1,
+        Paint()..color = palette.fg.withValues(alpha: 0.13),
       );
     }
-    if (_points(levels.pre.bands) case final pts?) {
-      paintDashedLine(
-        canvas,
-        pts,
+    if (_points(levels.post.bands) case final pts?) {
+      canvas.drawPath(
+        _line(pts),
         Paint()
-          ..color = palette.fgFaint.withValues(alpha: 0.7)
+          ..color = palette.fg.withValues(alpha: 0.42)
+          ..style = PaintingStyle.stroke
+          ..strokeJoin = StrokeJoin.round
           ..strokeWidth = 1,
-        3,
-        3,
       );
     }
     canvas.restore();
@@ -706,6 +714,72 @@ class _VMeterPainter extends CustomPainter {
       old.m.barWidth != m.barWidth ||
       old.m.gap != m.gap ||
       old.palette != palette;
+}
+
+/// The scale between two [BoardVMeter]s, a tick towards each: the same
+/// figures read for both.
+class BoardMeterScale extends StatelessWidget {
+  const BoardMeterScale({super.key});
+
+  static const double width = 36;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    child: CustomPaint(
+      size: Size.infinite,
+      painter: _MeterScalePainter(Tokens.palette),
+    ),
+  );
+}
+
+class _MeterScalePainter extends CustomPainter {
+  _MeterScalePainter(this.palette);
+
+  final Palette palette;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final h = size.height - 10;
+    final tick = Paint()
+      ..color = palette.fgFaint.withValues(alpha: palette.fgFaint.a * 0.7);
+    double y(int db) => 5 + h * ppmShareFromTop(db.toDouble());
+    void ticks(int db, double length) {
+      final at = y(db).roundToDouble() - 0.5;
+      canvas
+        ..drawRect(Rect.fromLTWH(0, at, length, 1), tick)
+        ..drawRect(Rect.fromLTWH(size.width - length, at, length, 1), tick);
+    }
+
+    const figures = [0, -6, -12, -18, -24, -40, -60];
+    for (final db in const [-3, -9, -15, -21, -30, -50]) {
+      ticks(db, 3);
+    }
+    double? last;
+    for (final db in figures) {
+      ticks(db, 5);
+      final tp = TextPainter(
+        text: TextSpan(
+          text: db == 0 ? '0' : '−${-db}',
+          style: Tokens.numeric.copyWith(fontSize: 9.5, color: palette.fgFaint),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final top = y(db) - tp.height / 2;
+      // A figure that would touch the one over it gives way.
+      if (last == null || top >= last - 2) {
+        tp.paint(canvas, Offset((size.width - tp.width) / 2, top));
+        last = top + tp.height;
+      }
+      tp.dispose();
+    }
+  }
+
+  @override
+  bool shouldRebuildSemantics(_MeterScalePainter oldDelegate) => false;
+
+  @override
+  bool shouldRepaint(_MeterScalePainter old) => old.palette != palette;
 }
 
 /// A gain reduction meter: 0 at the top to −24, finer near the top,

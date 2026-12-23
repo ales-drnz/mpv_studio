@@ -3,11 +3,12 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart' show Media;
 
 import '../../../shell/ui_memory.dart';
 import '../../../ui/glyphs.dart';
+import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
+import '../../../ui/widgets/meta_line.dart';
 import '../../../ui/widgets/table_columns.dart';
 import '../../../ui/widgets/controls/board_rows.dart';
-import '../resolver_tab.dart'
-    show signableUrlProblem, signedExamples, signedMedia;
+import '../signed_examples.dart';
 import '../signed_url_resolver.dart';
 import '../stream_actions.dart';
 import '../widgets/reference_list.dart' show PlaylistBuilder, playingOrigin;
@@ -33,7 +34,11 @@ class LabResolver extends StatefulWidget {
     required this.actions,
     required this.resolver,
     required this.recent,
+    this.stacked = false,
   });
+
+  /// A narrow page's: every call a card on two lines rather than a table.
+  final bool stacked;
 
   final StreamActions actions;
   final SignedUrlResolver resolver;
@@ -55,6 +60,97 @@ class _LabResolverState extends State<LabResolver> {
     send(media);
   }
 
+  Widget _stacked(
+    BuildContext context,
+    String origin,
+    List<ResolveLogEntry> log,
+  ) {
+    final a = widget.actions;
+    final r = widget.resolver;
+    return SingleChildScrollView(
+      padding: PageEnd.padding(context, top: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LabUrlField(
+            stacked: true,
+            hint: 'URL to sign',
+            onPlay: (url) => _send(url, a.play),
+            onQueue: (url) => _send(url, (m) => a.enqueue([m])),
+            trailing: LabToggle(
+              label: 'First link expired',
+              value: r.simulateExpiry,
+              onChanged: (v) => r.simulateExpiry = v,
+            ),
+          ),
+          if (_problem != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  _problem!,
+                  style: Tokens.label.copyWith(color: Tokens.red),
+                ),
+              ),
+            ),
+          for (final c in signedExamples) ...[
+            LabGroupHeader(c.name, c.items.length, stacked: true),
+            for (final (i, item) in c.items.indexed) ...[
+              if (i > 0) const SizedBox(height: Tokens.rowGap),
+              LabStreamRow(
+                item: item,
+                media: signedMedia(item.url, title: item.label),
+                playing: signedMedia(item.url, title: item.label).uri == origin,
+                actions: a,
+                recent: widget.recent,
+                glyph: Glyphs.lock,
+                stacked: true,
+              ),
+            ],
+          ],
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: LabGroupHeader(
+                  'Calls',
+                  log.length,
+                  stacked: true,
+                  centred: true,
+                ),
+              ),
+              BoardTextButton(
+                label: 'Clear the log',
+                glyph: Glyphs.trash,
+                height: labControl(context),
+                onTap: log.isEmpty ? null : r.clearLog,
+              ),
+            ],
+          ),
+          for (final (i, e) in log.indexed) ...[
+            if (i > 0) const SizedBox(height: Tokens.rowGap),
+            _LogCard(e),
+          ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
+            child: Text(
+              log.isEmpty
+                  ? 'No call yet: play a signed link.'
+                  : 'Runs before each open, and again, as a retry, after a '
+                        'failed one.',
+              style: Tokens.body.copyWith(
+                fontSize: 12.5,
+                height: 1.5,
+                color: Tokens.fgFaint,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final a = widget.actions;
@@ -66,6 +162,7 @@ class _LabResolverState extends State<LabResolver> {
         builder: (context, _) {
           final origin = playingOrigin(pl);
           final log = r.log;
+          if (widget.stacked) return _stacked(context, origin, log);
           return ListView(
             padding: const EdgeInsets.only(bottom: 16),
             children: [
@@ -192,7 +289,7 @@ class _LogColumns extends StatelessWidget {
   Widget build(BuildContext context) => ResizableColumns(
     columns: _logColumns,
     gap: 12,
-    inset: 40,
+    inset: 44,
     restored: [
       for (final c in _logColumns)
         c.resizable ? UiMemory.recall<double>(context, _key(c)) : null,
@@ -213,10 +310,103 @@ class _LogHeader extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const TableHeader(padding: EdgeInsets.only(left: 24, right: 16)),
+      const TableHeader(padding: EdgeInsets.only(left: 24, right: 20)),
       Container(height: 1, color: Tokens.line),
     ],
   );
+}
+
+/// The URL mpv was opening, as the log shows it.
+String _shownUrl(ResolveLogEntry e) {
+  final inner = SignedUrlResolver.unwrap(e.uri);
+  return inner == null
+      ? e.uri
+      : 'signed://${inner.replaceFirst(RegExp('^https?://'), '')}';
+}
+
+String _took(ResolveLogEntry e) {
+  final ms = e.elapsed.inMicroseconds / 1000;
+  return ms < 1 ? '<1 ms' : '${ms.round()} ms';
+}
+
+/// What came of a call, as a tag in its colour.
+class _OutcomeTag extends StatelessWidget {
+  const _OutcomeTag(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final (fg, fill) = switch (label) {
+      'expired' => (Tokens.amber, Tokens.amber.withValues(alpha: 0.4)),
+      'kept' => (Tokens.fgFaint, Tokens.line2),
+      _ => (Tokens.green, Tokens.green.withValues(alpha: 0.4)),
+    };
+    return Container(
+      height: 20,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: ShapeDecoration(color: fill, shape: Tokens.shape(6)),
+      child: Center(
+        widthFactor: 1,
+        child: Text(
+          label,
+          style: Tokens.numeric.copyWith(fontSize: 11, color: fg),
+        ),
+      ),
+    );
+  }
+}
+
+/// A call of the log on a narrow page: when, what came of it and how long
+/// it took, over the URL.
+class _LogCard extends StatelessWidget {
+  const _LogCard(this.entry);
+
+  final ResolveLogEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = entry;
+    final shown = _shownUrl(e);
+    final label = outcomeLabel(e);
+    return Semantics(
+      container: true,
+      label: '${e.isRetry ? 'Retry, ' : ''}$shown, $label, ${_took(e)}',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+        decoration: ShapeDecoration(
+          color: Tokens.surface,
+          shape: Tokens.shape(Tokens.rLg),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 6,
+          children: [
+            Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: MetaLine([
+                    _LogRow.clock(e.at),
+                    if (e.isRetry) 'retry',
+                  ], style: labMono.copyWith(color: Tokens.fgFaint)),
+                ),
+                _OutcomeTag(label),
+                Text(_took(e), style: labMono),
+              ],
+            ),
+            Text(
+              shown,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: labMono.copyWith(color: Tokens.fg),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _LogRow extends StatelessWidget {
@@ -224,7 +414,7 @@ class _LogRow extends StatelessWidget {
 
   final ResolveLogEntry entry;
 
-  static String _clock(DateTime t) {
+  static String clock(DateTime t) {
     String two(int v) => v.toString().padLeft(2, '0');
     return '${two(t.hour)}:${two(t.minute)}:${two(t.second)}.'
         '${t.millisecond.toString().padLeft(3, '0')}';
@@ -233,16 +423,8 @@ class _LogRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final e = entry;
-    final inner = SignedUrlResolver.unwrap(e.uri);
-    final shown = inner == null
-        ? e.uri
-        : 'signed://${inner.replaceFirst(RegExp('^https?://'), '')}';
+    final shown = _shownUrl(e);
     final label = outcomeLabel(e);
-    final (fg, edge) = switch (label) {
-      'expired' => (Tokens.amber, Tokens.amber.withValues(alpha: 0.4)),
-      'kept' => (Tokens.fgFaint, Tokens.line2),
-      _ => (Tokens.green, Tokens.green.withValues(alpha: 0.4)),
-    };
     final ms = e.elapsed.inMicroseconds / 1000;
     return Semantics(
       container: true,
@@ -256,11 +438,11 @@ class _LogRow extends StatelessWidget {
           children: [
             Positioned.fill(
               child: Padding(
-                padding: const EdgeInsets.only(left: 24, right: 16),
+                padding: const EdgeInsets.only(left: 24, right: 20),
                 child: TableCells(
                   children: [
                     Text(
-                      _clock(e.at),
+                      clock(e.at),
                       maxLines: 1,
                       overflow: TextOverflow.clip,
                       style: labMono.copyWith(color: Tokens.fgFaint),
@@ -273,30 +455,10 @@ class _LogRow extends StatelessWidget {
                     ),
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: Container(
-                        height: 20,
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        alignment: Alignment.center,
-                        decoration: ShapeDecoration(
-                          shape: Tokens.shape(
-                            6,
-                            side: BorderSide(
-                              color: edge,
-                              strokeAlign: BorderSide.strokeAlignInside,
-                            ),
-                          ),
-                        ),
-                        child: Text(
-                          label,
-                          style: Tokens.numeric.copyWith(
-                            fontSize: 11,
-                            color: fg,
-                          ),
-                        ),
-                      ),
+                      child: _OutcomeTag(label),
                     ),
                     Text(
-                      ms < 1 ? '<1 ms' : '${ms.round()} ms',
+                      _took(e),
                       textAlign: TextAlign.right,
                       maxLines: 1,
                       style: labMono,

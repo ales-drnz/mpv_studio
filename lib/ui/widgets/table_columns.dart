@@ -418,6 +418,7 @@ class ResizableColumns extends StatefulWidget {
     this.gap = 0,
     this.inset = 0,
     this.flexMin = 160,
+    this.flexMax = double.infinity,
     this.restored,
     this.onKeep,
   });
@@ -425,6 +426,10 @@ class ResizableColumns extends StatefulWidget {
   final List<TableColumn> columns;
   final Widget child;
   final double gap, inset, flexMin;
+
+  /// The widest the column without a width gets: on a wide window what is
+  /// over goes to the last column, and the others stay close to it.
+  final double flexMax;
   final List<double?>? restored;
   final ValueChanged<List<double>>? onKeep;
 
@@ -465,6 +470,14 @@ class _ResizableColumnsState extends State<ResizableColumns> {
       final c = widget.columns[widest];
       w[widest] = (w[widest]! - over()).clamp(c.min, c.max).toDouble();
     }
+    // Counted on the widths a table opens with, so a column dragged wider
+    // still takes from the flexible one, its edge under the pointer.
+    final opening = widget.columns.fold<double>(
+      0,
+      (a, c) => a + (c.initial ?? c.width ?? 0),
+    );
+    final spare = math.min(room - gaps - opening - widget.flexMax, -over());
+    if (spare > 0 && w.last != null) w.last = w.last! + spare;
     return w;
   }
 

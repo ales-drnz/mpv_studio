@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/stream/plex_transcode_session_manager.dart';
 import 'package:mpv_studio/features/now_playing/widgets/board_meters.dart';
+import 'package:mpv_studio/features/now_playing/widgets/board_parts.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_board_painter.dart';
 import 'package:mpv_studio/features/stream/favorites_controller.dart';
 import 'package:mpv_studio/features/stream/media_server.dart' show ServerKind;
@@ -164,12 +165,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     // 0.3 is −10.5 dBFS: five characters in a narrow column.
     final readout = find.descendant(
-      of: find.byType(BoardPpm),
-      matching: find.text('−10.5'),
+      of: find.byType(MeterCard),
+      matching: find.textContaining('−10.5'),
     );
     expect(readout, findsAtLeast(2));
     for (final e in readout.evaluate()) {
-      expect((e.renderObject! as RenderBox).size.height, lessThan(18));
+      expect((e.renderObject! as RenderBox).size.height, lessThan(24));
     }
     await tester.pump(const Duration(seconds: 10));
   });

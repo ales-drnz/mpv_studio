@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_painter.dart';
+import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_board_painter.dart';
 
 List<double> _ticks(double from, double to, {double step = 60}) =>
     rulerTicks(viewStart: from, viewEnd: to, step: step, start: 0, end: 292);

@@ -1,3 +1,4 @@
+import '../../../ui/studio_icon.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -318,7 +319,7 @@ class _LibraryBrowserState extends State<LibraryBrowser> {
                   hint: _view == LibraryView.songs
                       ? 'Search songs'
                       : 'Search albums',
-                  leading: Icon(
+                  leading: StudioIcon(
                     Icons.search_rounded,
                     size: 20,
                     color: Tokens.fgDim,
@@ -401,7 +402,7 @@ class _LibraryBrowserState extends State<LibraryBrowser> {
                   newPageErrorIndicatorBuilder: (_, _) => Center(
                     child: TextButton.icon(
                       onPressed: fetchNextPage,
-                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      icon: const StudioIcon(Icons.refresh_rounded, size: 18),
                       label: const Text('Could not load more. Retry'),
                     ),
                   ),

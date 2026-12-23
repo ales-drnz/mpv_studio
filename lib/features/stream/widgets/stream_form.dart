@@ -1,3 +1,4 @@
+import '../../../ui/studio_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../../../ui/layout/layout.dart';
@@ -53,7 +54,9 @@ class StreamTextField extends StatelessWidget {
       showLabel: true,
       hint: hint,
       monospace: true,
-      leading: icon == null ? null : Icon(icon, size: 20, color: Tokens.fgDim),
+      leading: icon == null
+          ? null
+          : StudioIcon(icon, size: 20, color: Tokens.fgDim),
       obscureText: obscure,
       validator: validator,
       autofocus: autofocus,

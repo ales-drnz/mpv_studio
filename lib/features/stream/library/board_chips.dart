@@ -185,7 +185,7 @@ class GridRowsToggle extends StatelessWidget {
   }
 }
 
-/// An outlined chip of the toolbar, 36 high in its 12 corner; filled in
+/// A tonal chip of the toolbar, 36 high in its 12 corner; filled in
 /// the accent while its popover shows.
 class _OutlinedChip extends StatelessWidget {
   const _OutlinedChip({
@@ -202,10 +202,7 @@ class _OutlinedChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shape = Tokens.shape(
-      Tokens.rSm,
-      side: BorderSide(color: open ? Tokens.accent : Tokens.line2),
-    );
+    final shape = Tokens.shape(Tokens.rSm);
     return Semantics(
       button: true,
       expanded: open,
@@ -215,7 +212,7 @@ class _OutlinedChip extends StatelessWidget {
       child: FocusRing(
         shape: Tokens.shape(Tokens.rSm),
         child: Material(
-          color: open ? Tokens.accent : Colors.transparent,
+          color: open ? Tokens.accent : Tokens.tonal,
           shape: shape,
           child: InkWell(
             onTap: onTap,
@@ -311,7 +308,7 @@ class AccountChip extends StatefulWidget {
   final VoidCallback? onManage;
   final String? quality;
 
-  /// What opens the popover, instead of the outlined chip: given whether
+  /// What opens the popover, instead of the tonal chip: given whether
   /// it is open and the toggle (the phone's pill in the search).
   final Widget Function(bool open, VoidCallback toggle)? trigger;
 
@@ -366,9 +363,6 @@ class _AccountChipState extends State<AccountChip> {
               decoration: BoxDecoration(
                 color: widget.state.unreachable ? Tokens.red : Tokens.green,
                 shape: BoxShape.circle,
-                border: open
-                    ? Border.all(color: Tokens.accent, width: 2)
-                    : null,
               ),
             ),
             // A long name gives way before the toolbar does.
@@ -816,11 +810,8 @@ class FilterChipBoard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shape = Tokens.shape(
-      Tokens.rXs,
-      side: on ? BorderSide.none : BorderSide(color: Tokens.line2),
-    );
-    final fg = on ? Tokens.fg : Tokens.fgDim;
+    final shape = Tokens.shape(Tokens.rXs);
+    final fg = on ? Tokens.onAccentContainer : Tokens.onTonal;
     return Semantics(
       button: true,
       toggled: dropdown ? null : on,
@@ -830,7 +821,7 @@ class FilterChipBoard extends StatelessWidget {
       child: FocusRing(
         shape: Tokens.shape(Tokens.rXs),
         child: Material(
-          color: on ? Tokens.accentWash : Colors.transparent,
+          color: on ? Tokens.accentContainer : Tokens.tonal,
           shape: shape,
           child: InkWell(
             onTap: onTap,

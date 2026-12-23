@@ -4,9 +4,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../../../util/reactive.dart';
 import '../../../audio/pcm_analysis.dart' show amplitudeToDb;
 import '../rack_catalog.dart';
-import '../rack_environment.dart';
 import '../widgets/equalizer.dart';
-import '../widgets/graphic_height.dart';
 import '../widgets/loudness_gauge.dart';
 import '../widgets/stereo_scope.dart';
 import 'board_graph.dart';
@@ -354,114 +352,4 @@ class StageGraph extends StatelessWidget {
       ),
     );
   }
-}
-
-/// A [StageGraph] with taps of its own, while the rack grants them
-/// ([live]): the layouts without the board's meters.
-class LiveStageGraph extends StatefulWidget {
-  const LiveStageGraph({
-    super.key,
-    required this.effect,
-    required this.onChange,
-    required this.onEnd,
-    this.live = false,
-    this.loudness,
-    this.tapInstance = 0,
-  });
-
-  final AudioEffect effect;
-  final void Function(AudioEffect next, {bool live}) onChange;
-  final VoidCallback onEnd;
-  final bool live;
-  final Stream<Loudness>? loudness;
-  final int tapInstance;
-
-  @override
-  State<LiveStageGraph> createState() => _LiveStageGraphState();
-}
-
-class _LiveStageGraphState extends State<LiveStageGraph> {
-  StageLevels? _levels;
-  Object? _key;
-  int _item = 0;
-
-  void _sync() {
-    final env = RackEnvironment.maybeOf(context);
-    final f = widget.effect.filter;
-    final view = stageView(widget.effect);
-    final wants =
-        widget.live &&
-        env != null &&
-        f != null &&
-        (view == StageView.response ||
-            view == StageView.transfer ||
-            view == StageView.spectrum);
-    final key = wants
-        ? (f, widget.tapInstance, env.taps, env.spectrum, env.view)
-        : null;
-    if (key != _key) {
-      _levels?.dispose();
-      _levels = !wants
-          ? null
-          : StageLevels(
-              taps: env.taps,
-              filter: f,
-              instance: widget.tapInstance,
-              spectrum: view == StageView.transfer ? null : env.spectrum,
-              view: env.view,
-            );
-      _key = key;
-    }
-    _levels?.effect = widget.effect;
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _sync();
-  }
-
-  @override
-  void didUpdateWidget(LiveStageGraph old) {
-    super.didUpdateWidget(old);
-    _sync();
-  }
-
-  @override
-  void dispose() {
-    _levels?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, c) {
-      final graph = StageGraph(
-        effect: widget.effect,
-        levels: _levels,
-        spectrum:
-            RackEnvironment.maybeOf(context)?.spectrum ??
-            const SpectrumSettings(),
-        onChange: widget.onChange,
-        onEnd: widget.onEnd,
-        loudness: widget.loudness,
-        tapInstance: widget.tapInstance,
-        selected: _item,
-        onSelect: (i) => setState(() => _item = i),
-      );
-      return switch (stageView(widget.effect)) {
-        StageView.bands || StageView.stereo || StageView.loudness => graph,
-        _ => SizedBox(
-          height: graphicHeight(
-            context,
-            c.maxWidth,
-            ratio: 0.24,
-            min: 132,
-            max: 220,
-          ),
-          child: graph,
-        ),
-      };
-    },
-  );
 }

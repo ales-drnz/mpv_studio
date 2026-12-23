@@ -359,4 +359,18 @@ void main() {
       expect(failureShort(const EntryOutcome(EntryEnd.failed)), 'Failed');
     });
   });
+
+  test('the format has the short name of a codec, with its rate', () {
+    expect(
+      formatOfParams(
+        const AudioParams(
+          codec: 'FLAC (Free Lossless Audio Codec)',
+          codecName: 'flac',
+          sampleRate: 48000,
+        ),
+        900000,
+      ),
+      'FLAC 48',
+    );
+  });
 }

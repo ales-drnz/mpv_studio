@@ -1,3 +1,4 @@
+import '../ui/studio_icon.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -234,7 +235,7 @@ class ShortcutsPage extends StatelessWidget {
                       children: [
                         IconButton(
                           tooltip: 'Back',
-                          icon: const Icon(Icons.arrow_back_rounded),
+                          icon: const StudioIcon(Icons.arrow_back_rounded),
                           onPressed: () => Navigator.of(context).maybePop(),
                         ),
                         const SizedBox(width: Tokens.s8),

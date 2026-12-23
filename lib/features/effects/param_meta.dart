@@ -380,11 +380,13 @@ const _late = ParamView(
   hi: 2000,
 );
 const _q = ParamView(digits: 2, log: true, lo: 0.1, hi: 20);
+const _ratio = ParamView(unit: ':1', digits: 1, log: true, lo: 1, hi: 20);
 const _times = ParamView(unit: '×', digits: 2);
 
 /// The views of the parameters no rule gets right.
 const Map<String, ParamView> _views = {
   'acompressor.threshold': ParamView.level(-60, 0),
+  'acompressor.ratio': _ratio,
   'acompressor.knee': ParamView.level(0, 18),
   'acompressor.makeup': ParamView.level(0, 36, plus: true),
   'acontrast.contrast': _percent,
@@ -425,7 +427,7 @@ const Map<String, ParamView> _views = {
   'agate.range': ParamView.level(-90, 0),
   'agate.knee': ParamView.level(0, 18),
   'agate.makeup': ParamView.level(0, 36, plus: true),
-  'agate.ratio': ParamView(unit: ':1', digits: 1, log: true, lo: 1, hi: 20),
+  'agate.ratio': _ratio,
   'agate.attack': ParamView.time(0.01, 500),
   'agate.release': ParamView.time(1, 2000),
   'alimiter.attack': ParamView.time(0.1, 80),
@@ -482,7 +484,7 @@ const Map<String, ParamView> _views = {
   'dynaudnorm.targetrms': ParamView.level(-60, 0),
   'dynaudnorm.threshold': ParamView.level(-90, 0),
   'ebur128.panlaw': ParamView(unit: 'dB', digits: 2),
-  'extrastereo.m': _times,
+  'extrastereo.m': ParamView(unit: '×', digits: 2, lo: 0, hi: 8),
   'firequalizer.accuracy': ParamView(
     unit: 'Hz',
     digits: 1,

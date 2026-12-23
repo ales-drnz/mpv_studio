@@ -11,16 +11,12 @@ import '../../ui/tokens.dart';
 import '../../ui/widgets/controls.dart';
 import '../../ui/widgets/focus_ring.dart';
 import '../../shell/ui_memory.dart';
-import 'chapters_tab.dart';
 import 'library/library_board.dart';
 import 'favorites_controller.dart';
 import 'lab/lab_board.dart';
 import 'lab/lab_parts.dart' show LabRecent;
-import 'lab_tab.dart';
 import 'library/server_library_tab.dart';
 import 'media_server.dart';
-import 'pcm_tab.dart';
-import 'resolver_tab.dart';
 import 'samba/samba_tab.dart'
     if (dart.library.js_interop) 'samba/samba_tab_web.dart';
 import 'signed_url_resolver.dart';
@@ -234,16 +230,11 @@ class _StreamViewState extends State<StreamView> {
   final _visited = <StreamTab>{};
 
   Widget _body(StreamTab tab) => switch (tab) {
-    StreamTab.lab => LabTab(
-      actions: widget.actions,
-      hasGlobalUserAgent: widget.hasGlobalUserAgent,
-    ),
-    StreamTab.chapters => ChaptersTab(actions: widget.actions),
-    StreamTab.pcm => PcmTab(actions: widget.actions),
-    StreamTab.resolver => ResolverTab(
-      actions: widget.actions,
-      resolver: widget.resolver,
-    ),
+    // The Lab's own page has them ([LabBoard]).
+    StreamTab.lab ||
+    StreamTab.chapters ||
+    StreamTab.resolver ||
+    StreamTab.pcm => const SizedBox.shrink(),
     StreamTab.jellyfin => ServerLibraryTab(
       server: widget.jellyfin,
       actions: widget.actions,
@@ -258,27 +249,24 @@ class _StreamViewState extends State<StreamView> {
   };
 
   /// The Library (the sources, not the Lab's tools) on a desktop, the
-  /// board's column of sources beside the open one, or on a phone, its
-  /// row of sources over the open one.
-  bool get _board =>
-      widget.tabs.every((t) => t.isSource) &&
-      (context.layout.isCompact ||
-          TransportPresence.of(context) && context.layout.isPointer);
+  /// board's column of sources beside the open one, or on a phone or a
+  /// tablet, a row of sources over the open one.
+  bool get _board => widget.tabs.every((t) => t.isSource);
 
   /// The Lab's tools on a desktop with a pointer and the transport bar,
   /// wide enough for the board.
-  bool get _labBoard {
+  bool get _labWide {
     final layout = context.layout;
-    return widget.tabs.every((t) => !t.isSource) &&
-        TransportPresence.of(context) &&
+    return TransportPresence.of(context) &&
         layout.isPointer &&
         !layout.width.below(WidthClass.expanded);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_labBoard) {
+    if (widget.tabs.every((t) => !t.isSource)) {
       return LabBoard(
+        stacked: !_labWide,
         actions: widget.actions,
         resolver: widget.resolver,
         hasGlobalUserAgent: widget.hasGlobalUserAgent,
@@ -290,6 +278,7 @@ class _StreamViewState extends State<StreamView> {
     }
     if (_board) {
       return LibraryBoard(
+        stacked: !(TransportPresence.of(context) && context.layout.isPointer),
         jellyfin: widget.jellyfin,
         plex: widget.plex,
         actions: widget.actions,

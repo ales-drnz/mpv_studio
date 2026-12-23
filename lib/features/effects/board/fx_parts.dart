@@ -79,7 +79,7 @@ class FxIconButton extends StatelessWidget {
   }
 }
 
-/// The board's tag: 20 high, 7 across, in the surface3 fill.
+/// The board's tag: 20 high, 7 across, in the tonal fill.
 class FxTag extends StatelessWidget {
   const FxTag(this.text, {super.key, this.mono = false, this.leading});
 
@@ -91,27 +91,29 @@ class FxTag extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     height: 20,
     padding: const EdgeInsets.symmetric(horizontal: 7),
-    decoration: ShapeDecoration(color: Tokens.surface3, shape: Tokens.shape(6)),
+    decoration: ShapeDecoration(color: Tokens.tonal, shape: Tokens.shape(6)),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         ?leading,
-        monoText(
-          text,
-          maxLines: 1,
-          style: mono
-              ? Tokens.numeric.copyWith(
-                  fontSize: 10.5,
-                  height: 1,
-                  color: Tokens.fgDim,
-                )
-              : Tokens.label.copyWith(
-                  fontSize: 10.5,
-                  height: 1,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0,
-                  color: Tokens.fgDim,
-                ),
+        Flexible(
+          child: monoText(
+            text,
+            maxLines: 1,
+            style: mono
+                ? Tokens.numeric.copyWith(
+                    fontSize: 10.5,
+                    height: 1,
+                    color: Tokens.fgDim,
+                  )
+                : Tokens.label.copyWith(
+                    fontSize: 10.5,
+                    height: 1,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0,
+                    color: Tokens.fgDim,
+                  ),
+          ),
         ),
       ],
     ),
@@ -301,8 +303,10 @@ class FxTrack extends StatelessWidget {
     required this.label,
     this.center,
     this.defaultAt,
+    this.onStart,
     this.onChanged,
     this.onEnd,
+    this.onStep,
     this.step = 0.01,
     this.height = 16,
     this.spoken,
@@ -333,8 +337,14 @@ class FxTrack extends StatelessWidget {
   static Object? _lastTrack;
 
   final ValueChanged<double>? onChanged;
-  final VoidCallback? onEnd;
+
+  /// A drag begins, and a change is over.
+  final VoidCallback? onStart, onEnd;
   final String label;
+
+  /// An arrow key, up (+1) or down (−1), for a value that rounds its own
+  /// steps; [step] along the track without it.
+  final void Function(int direction, {bool fine})? onStep;
 
   /// An arrow key's step, 0 to 1.
   final double step;
@@ -342,6 +352,12 @@ class FxTrack extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final change = onChanged;
+    void nudge(int dir, {bool fine = false}) {
+      if (onStep case final own?) return own(dir, fine: fine);
+      change?.call((value + dir * step * (fine ? 0.1 : 1)).clamp(0.0, 1.0));
+      onEnd?.call();
+    }
+
     String say(double t) =>
         spoken?.call(t.clamp(0, 1)) ?? '${(t.clamp(0, 1) * 100).round()}%';
     return Semantics(
@@ -350,18 +366,8 @@ class FxTrack extends StatelessWidget {
       value: say(value),
       increasedValue: say(value + step),
       decreasedValue: say(value - step),
-      onIncrease: change == null
-          ? null
-          : () {
-              change((value + step).clamp(0.0, 1.0));
-              onEnd?.call();
-            },
-      onDecrease: change == null
-          ? null
-          : () {
-              change((value - step).clamp(0.0, 1.0));
-              onEnd?.call();
-            },
+      onIncrease: change == null ? null : () => nudge(1),
+      onDecrease: change == null ? null : () => nudge(-1),
       child: LayoutBuilder(
         builder: (context, c) {
           final w = c.maxWidth;
@@ -375,26 +381,28 @@ class FxTrack extends StatelessWidget {
                   return KeyEventResult.ignored;
                 }
                 final k = e.logicalKey;
-                final fine = HardwareKeyboard.instance.isShiftPressed ? 0.1 : 1;
+                final fine = HardwareKeyboard.instance.isShiftPressed;
                 if (k == LogicalKeyboardKey.arrowRight ||
                     k == LogicalKeyboardKey.arrowUp) {
-                  change((value + step * fine).clamp(0.0, 1.0));
-                  onEnd?.call();
+                  nudge(1, fine: fine);
                   return KeyEventResult.handled;
                 }
                 if (k == LogicalKeyboardKey.arrowLeft ||
                     k == LogicalKeyboardKey.arrowDown) {
-                  change((value - step * fine).clamp(0.0, 1.0));
-                  onEnd?.call();
+                  nudge(-1, fine: fine);
                   return KeyEventResult.handled;
                 }
                 return KeyEventResult.ignored;
               },
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onHorizontalDragStart: (d) => at(d.localPosition),
+                onHorizontalDragStart: (d) {
+                  onStart?.call();
+                  at(d.localPosition);
+                },
                 onHorizontalDragUpdate: (d) => at(d.localPosition),
                 onHorizontalDragEnd: (_) => onEnd?.call(),
+                onHorizontalDragCancel: () => onEnd?.call(),
                 onTapUp: (d) {
                   // Told apart here: a double tap recognizer would hold
                   // every single one back.
@@ -525,7 +533,11 @@ class EditableValue extends StatefulWidget {
     this.onStep,
     this.onEditing,
     this.free = false,
+    this.opener,
   });
+
+  /// Opens the field when it notifies: another control asks to type.
+  final Listenable? opener;
 
   /// Whether it is a line of text, as wide as it is given, rather than a
   /// number as wide as it is.
@@ -559,13 +571,23 @@ class _EditableValueState extends State<EditableValue> {
   @override
   void initState() {
     super.initState();
+    widget.opener?.addListener(_open);
     _field.addListener(() {
       if (!_field.hasFocus && _editing) _close();
     });
   }
 
   @override
+  void didUpdateWidget(EditableValue old) {
+    super.didUpdateWidget(old);
+    if (old.opener == widget.opener) return;
+    old.opener?.removeListener(_open);
+    widget.opener?.addListener(_open);
+  }
+
+  @override
   void dispose() {
+    widget.opener?.removeListener(_open);
     _text.dispose();
     _field.dispose();
     super.dispose();
@@ -708,6 +730,9 @@ class _EditableValueState extends State<EditableValue> {
               alignment: Alignment.center,
               child: Row(
                 mainAxisSize: free ? MainAxisSize.max : MainAxisSize.min,
+                // The unit stands on the figures' line.
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
                 spacing: 4,
                 children: [
                   if (free)
@@ -739,9 +764,14 @@ class _EditableValueState extends State<EditableValue> {
       child: Listener(
         onPointerSignal: (e) {
           if (e is PointerScrollEvent && !_editing) {
+            // Shift turns some wheels sideways.
+            final d = e.scrollDelta.dy != 0
+                ? e.scrollDelta.dy
+                : e.scrollDelta.dx;
+            if (d == 0) return;
             GestureBinding.instance.pointerSignalResolver.register(e, (_) {
               widget.onStep?.call(
-                e.scrollDelta.dy < 0 ? 1 : -1,
+                d < 0 ? 1 : -1,
                 fine: HardwareKeyboard.instance.isShiftPressed,
               );
             });

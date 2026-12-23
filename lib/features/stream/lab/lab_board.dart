@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../../shell/phone_more.dart' show PhoneMoreScope;
 import '../../../shell/ui_memory.dart';
 import '../../../ui/glyphs.dart';
+import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/controls/board_rows.dart';
 import '../../console/board/console_toolbar.dart' show ToolbarIcon;
+import '../../effects/board/fx_parts.dart' show FxIconButton;
 import '../pcm_tab.dart';
 import '../signed_url_resolver.dart';
 import '../stream_actions.dart';
@@ -54,7 +57,12 @@ class LabBoard extends StatefulWidget {
     this.tabRequest,
     this.memoryKey = 'labTab',
     this.recent,
+    this.stacked = false,
   });
+
+  /// A phone, a tablet or a narrow window: the tools and the panel's
+  /// Probe, Chapters and Recent as tabs over one page.
+  final bool stacked;
 
   final StreamActions actions;
   final SignedUrlResolver resolver;
@@ -87,6 +95,22 @@ class _LabBoardState extends State<LabBoard> {
   bool? _side;
   LabSideTab _sideTab = LabSideTab.probe;
 
+  /// Stacked: a tab of the panel is on screen, not a tool.
+  bool _paneShown = false;
+
+  /// Stacked: the streams' filter field is open.
+  bool _finding = false;
+  final _find = TextEditingController();
+
+  /// From this width the panel stands beside the stacked tools too.
+  static const double _besideAt = 900;
+
+  @override
+  void dispose() {
+    _find.dispose();
+    super.dispose();
+  }
+
   LabRecent get _recent => widget.recent ?? LabRecent.shared;
 
   LabTool? _remembered() {
@@ -97,7 +121,10 @@ class _LabBoardState extends State<LabBoard> {
   }
 
   void _pick(LabTool tool) {
-    setState(() => _tool = tool);
+    setState(() {
+      _tool = tool;
+      _paneShown = false;
+    });
     UiMemory.keep(context, widget.memoryKey, tool.tabName);
   }
 
@@ -107,6 +134,7 @@ class _LabBoardState extends State<LabBoard> {
     final request = widget.tabRequest;
     if (request != null && !identical(request, old.tabRequest)) {
       _tool = LabTool.of(widget.initialTab);
+      _paneShown = false;
     }
   }
 
@@ -121,18 +149,142 @@ class _LabBoardState extends State<LabBoard> {
       filterRequest: widget.initialTab == StreamTab.chapters
           ? widget.tabRequest
           : null,
+      stacked: widget.stacked,
+      find: _find,
+      finding: _finding,
     ),
     LabTool.resolver => LabResolver(
       actions: widget.actions,
       resolver: widget.resolver,
       recent: _recent,
+      stacked: widget.stacked,
     ),
-    LabTool.pcm => PcmTab(actions: widget.actions, board: true),
+    LabTool.pcm => PcmTab(actions: widget.actions, stacked: widget.stacked),
+  };
+
+  /// The tools, each alive once opened; none of them ticks while [off].
+  Widget _tools({bool off = false}) => IndexedStack(
+    key: LabBoard.toolsKey,
+    index: LabTool.values.indexOf(_tool),
+    sizing: StackFit.expand,
+    children: [
+      for (final t in LabTool.values)
+        TickerMode(
+          enabled: t == _tool && !off,
+          child: _visited.contains(t) ? _page(t) : const SizedBox.shrink(),
+        ),
+    ],
+  );
+
+  Widget _column(BuildContext context) => LayoutBuilder(
+    builder: (context, page) {
+      final beside = page.maxWidth >= _besideAt;
+      final pane = _paneShown && !beside;
+      final streams = _tool == LabTool.streams && !pane;
+      return PageFrame(
+        title: 'Lab',
+        onBack: PhoneMoreScope.maybeOf(context),
+        scrollable: false,
+        maxWidth: beside ? Breakpoints.full : Breakpoints.wide,
+        actions: [
+          if (streams)
+            FxIconButton(
+              glyph: Glyphs.search,
+              tooltip: _finding ? 'Close the filter' : 'Filter streams',
+              size: context.layout.minTap,
+              selected: _finding,
+              color: _finding ? Tokens.onAccentContainer : null,
+              fill: _finding ? Tokens.accentContainer : null,
+              onTap: () => setState(() {
+                _finding = !_finding;
+                if (!_finding) _find.clear();
+              }),
+            ),
+        ],
+        bottom: Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            child: _tabs(pane: pane, beside: beside),
+          ),
+        ),
+        body: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Under the panel's tab the tool stays alive.
+                  Offstage(
+                    offstage: pane,
+                    child: _tools(off: pane),
+                  ),
+                  if (pane) _panel(bare: true),
+                ],
+              ),
+            ),
+            if (beside) SizedBox(width: kLabSideWidth, child: _panel()),
+          ],
+        ),
+      );
+    },
+  );
+
+  Widget _panel({bool bare = false}) => LabSide(
+    actions: widget.actions,
+    recent: _recent,
+    tab: _sideTab,
+    onTab: (t) => setState(() => _sideTab = t),
+    bare: bare,
+  );
+
+  Widget _tabs({required bool pane, required bool beside}) => ListenableBuilder(
+    listenable: Listenable.merge([widget.resolver, _recent]),
+    builder: (context, _) => Row(
+      spacing: 2,
+      children: [
+        for (final t in LabTool.values)
+          LabPanelTab(
+            glyph: t.glyph,
+            label: t.label,
+            count: _count(t),
+            on: !pane && t == _tool,
+            onTap: () => _pick(t),
+          ),
+        if (!beside)
+          for (final (t, glyph, label) in [
+            (LabSideTab.probe, Glyphs.eye, 'Probe'),
+            (LabSideTab.chapters, Glyphs.book, 'Chapters'),
+            (LabSideTab.recent, Glyphs.history, 'Recent'),
+          ])
+            LabPanelTab(
+              glyph: glyph,
+              label: label,
+              count: t == LabSideTab.recent
+                  ? '${_recent.entries.length}'
+                  : null,
+              on: pane && t == _sideTab,
+              onTap: () => setState(() {
+                _paneShown = true;
+                _sideTab = t;
+              }),
+            ),
+      ],
+    ),
+  );
+
+  String? _count(LabTool t) => switch (t) {
+    LabTool.streams => '$labStreamCount',
+    LabTool.resolver => '${widget.resolver.log.length}',
+    LabTool.pcm => null,
   };
 
   @override
   Widget build(BuildContext context) {
     _visited.add(_tool);
+    if (widget.stacked) return _column(context);
     return LayoutBuilder(
       builder: (context, page) {
         final side = _side ?? page.maxWidth >= 1000;
@@ -145,33 +297,10 @@ class _LabBoardState extends State<LabBoard> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: IndexedStack(
-                      key: LabBoard.toolsKey,
-                      index: LabTool.values.indexOf(_tool),
-                      sizing: StackFit.expand,
-                      children: [
-                        for (final t in LabTool.values)
-                          TickerMode(
-                            enabled: t == _tool,
-                            child: _visited.contains(t)
-                                ? _page(t)
-                                : const SizedBox.shrink(),
-                          ),
-                      ],
-                    ),
-                  ),
+                  Expanded(child: _tools()),
                   if (side) ...[
                     Container(width: 1, color: Tokens.line),
-                    SizedBox(
-                      width: kLabSideWidth - 1,
-                      child: LabSide(
-                        actions: widget.actions,
-                        recent: _recent,
-                        tab: _sideTab,
-                        onTab: (t) => setState(() => _sideTab = t),
-                      ),
-                    ),
+                    SizedBox(width: kLabSideWidth - 1, child: _panel()),
                   ],
                 ],
               ),
@@ -214,11 +343,7 @@ class _LabBoardState extends State<LabBoard> {
               size: 16,
               color: on ? Tokens.onAccent : Tokens.onTonal,
             ),
-            count: (t) => switch (t) {
-              LabTool.streams => '$labStreamCount',
-              LabTool.resolver => '${widget.resolver.log.length}',
-              LabTool.pcm => null,
-            },
+            count: _count,
           ),
         ),
         const Spacer(),

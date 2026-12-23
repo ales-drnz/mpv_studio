@@ -25,18 +25,6 @@ double framePeak(PcmFrame f) {
   return peak.toDouble();
 }
 
-/// RMS amplitude across every channel of [f] (0 when empty).
-double frameRms(PcmFrame f) {
-  final s = f.samples;
-  if (s.isEmpty) return 0;
-  var sumSq = 0.0;
-  for (var i = 0; i < s.length; i++) {
-    final v = s[i];
-    sumSq += v * v;
-  }
-  return math.sqrt(sumSq / s.length);
-}
-
 /// Per-channel peak amplitudes for the first two channels. Mono frames
 /// report the same value on both sides.
 ({double left, double right}) channelPeaks(PcmFrame f) {
@@ -87,17 +75,3 @@ double stereoCorrelation(PcmFrame f) {
 /// enough; time-constant smoothing lives in [emaTowardsTau].
 double emaTowards(double previous, double target, double alpha) =>
     previous + alpha * (target - previous);
-
-/// Time-constant one-pole smoothing: advances [previous] toward [target]
-/// over [dtSeconds] with time constant [tauSeconds], so the rate is
-/// frame-rate independent.
-double emaTowardsTau(
-  double previous,
-  double target,
-  double dtSeconds,
-  double tauSeconds,
-) {
-  if (tauSeconds <= 0) return target;
-  final alpha = 1 - math.exp(-dtSeconds / tauSeconds);
-  return previous + alpha * (target - previous);
-}

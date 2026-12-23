@@ -17,6 +17,7 @@ import 'package:mpv_studio/features/effects/effects_page.dart';
 import 'package:mpv_studio/features/engine/engine_board.dart';
 import 'package:mpv_studio/features/console/console_log.dart';
 import 'package:mpv_studio/features/console/console_page.dart';
+import 'package:mpv_studio/features/settings/settings_catalog.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
 import 'package:mpv_studio/ui/widgets/controls/board_rows.dart';
 import 'package:mpv_studio/features/engine/engine_session.dart';
@@ -68,7 +69,8 @@ import '../support/layout_harness.dart';
 /// The design board's screens rendered by the app with the board's own
 /// data, for comparing them side by side: written to the folder named by
 /// STUDIO_BOARD, as `STUDIO_BOARD=/dir flutter test --update-goldens
-/// test/board/board_scenes_test.dart`.
+/// test/board/board_scenes_test.dart`. STUDIO_BOARD_SIZE=2560x1300 sets
+/// the desktop ones in another window.
 void main() {
   final out = Platform.environment['STUDIO_BOARD'];
   if (out == null) {
@@ -76,6 +78,10 @@ void main() {
     return;
   }
   setUpAll(loadStudioFonts);
+  final asked = Platform.environment['STUDIO_BOARD_SIZE']?.split('x');
+  final desktop = asked == null
+      ? const Size(1440, 900)
+      : Size(double.parse(asked[0]), double.parse(asked[1]));
 
   const queue = [
     ('Glass Harbour', 'Mara Okafor', 'Glass Harbour', 228),
@@ -205,7 +211,7 @@ void main() {
     required Palette palette,
     bool dock = true,
     String dockTab = 'upNext',
-    Size size = const Size(1440, 900),
+    Size? size,
     PlaybackFake? given,
     QueueDetails? details,
     Widget? Function(Section s, PlaybackFake player, RackController rack)?
@@ -220,7 +226,7 @@ void main() {
     bool firstRun = false,
     bool themeHost = false,
   }) async {
-    setStudioView(tester, size, padding: padding);
+    setStudioView(tester, size ?? desktop, padding: padding);
     usePalette(palette);
     final player = given ?? boardPlayer();
     final rack = RackController(
@@ -821,7 +827,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     Future<void> type(String label, String text, {bool apply = true}) async {
       final value = find.byWidgetPredicate(
-        (w) => w is EditableValue && w.label == label,
+        (w) => w is EditableValue && w.label.split(',').first == label,
       );
       await tester.tap(value);
       await tester.pump(const Duration(milliseconds: 100));
@@ -971,7 +977,7 @@ void main() {
     );
     Future<void> type(String label, String text) async {
       final value = find.byWidgetPredicate(
-        (w) => w is EditableValue && w.label == label,
+        (w) => w is EditableValue && w.label.split(',').first == label,
       );
       await tester.tap(value);
       await tester.pump(const Duration(milliseconds: 100));
@@ -1093,7 +1099,7 @@ void main() {
     await tester.pump(const Duration(seconds: 9));
   });
 
-  testWidgets('engine dark: figures, signal path, buffers', (tester) async {
+  Future<void> engineScene(WidgetTester tester, {bool phone = false}) async {
     final base = boardPlayer();
     final st = base.state;
     final pos = st.playback.position;
@@ -1220,9 +1226,20 @@ void main() {
       section: Section.engine,
       palette: Palette.dark,
       dock: false,
+      size: phone ? const Size(412, 915) : null,
+      padding: phone
+          ? const EdgeInsets.only(top: 32, bottom: 12)
+          : EdgeInsets.zero,
+      input: phone ? InputMode.touch : InputMode.pointer,
       given: player,
-      pageFor: (s, p, rack) =>
-          s != Section.engine ? null : EngineBoard(player: p, session: session),
+      pageFor: (s, p, rack) => s != Section.engine
+          ? null
+          : EngineBoard(
+              player: p,
+              session: session,
+              onSetting: (_) {},
+              onLink: (_) {},
+            ),
     );
     StatusNotesScope.read(
       tester.element(find.byType(EngineBoard)),
@@ -1230,10 +1247,36 @@ void main() {
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(milliseconds: 200));
     }
-    await shot('engine-desktop-dark');
+    if (phone) {
+      await shot('phone-engine-dark');
+      final page = find
+          .descendant(
+            of: find.byType(EngineBoard),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.drag(page, const Offset(0, -560));
+      await tester.pump(const Duration(milliseconds: 400));
+      await shot('phone-engine-dark-b');
+      await tester.drag(page, const Offset(0, -2000));
+      await tester.pump(const Duration(milliseconds: 400));
+      await shot('phone-engine-dark-c');
+    } else {
+      await shot('engine-desktop-dark');
+    }
     await tester.pump(const Duration(seconds: 9));
     session.dispose();
-  });
+  }
+
+  testWidgets(
+    'engine dark: figures, signal path, buffers',
+    (tester) => engineScene(tester),
+  );
+
+  testWidgets(
+    'phone engine dark: the same in a column',
+    (tester) => engineScene(tester, phone: true),
+  );
 
   testWidgets('settings dark: Network, a field dirty, the HLS menu', (
     tester,
@@ -1290,6 +1333,25 @@ void main() {
     await shot('settings-desktop-dark');
     await tester.pump(const Duration(seconds: 9));
   });
+
+  for (final group in SettingsGroupId.values) {
+    testWidgets('settings pages dark: ${group.title}', (tester) async {
+      final h = await SettingsHarness.create(live: true);
+      await pumpBoard(
+        tester,
+        section: Section.settings,
+        palette: Palette.dark,
+        dock: false,
+        pageFor: (s, player, rack) =>
+            s != Section.settings ? null : h.wrap(const SettingsPage()),
+      );
+      await tester.tap(find.bySemanticsLabel(RegExp('^${group.title}')).first);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+      await shot('settings-group-${group.name}');
+      await tester.pump(const Duration(seconds: 9));
+    });
+  }
 
   testWidgets('settings light: Advanced, the options checked, reset armed', (
     tester,
@@ -1780,42 +1842,48 @@ void main() {
     await tester.pump(const Duration(seconds: 9));
   });
 
-  testWidgets('phone library dark: albums', (tester) async {
-    final (jellyfin, plex) = boardLibrary();
-    final player = phonePlayer();
-    await pumpBoard(
-      tester,
-      section: Section.stream,
-      palette: Palette.dark,
-      dock: false,
-      size: const Size(412, 915),
-      padding: const EdgeInsets.only(top: 32, bottom: 12),
-      input: InputMode.touch,
-      given: player,
-      pageFor: (s, _, _) => s != Section.stream
-          ? null
-          : StreamView(
-              actions: StreamActions(player: player, guard: unguarded),
-              jellyfin: jellyfin,
-              plex: plex,
-              favorites: FavoritesController(const {}),
-              resolver: SignedUrlResolver.shared,
-              samba: const SizedBox(),
-              tabs: StreamTab.sources,
-              title: 'Library',
-              initialTab: StreamTab.jellyfin,
-            ),
-      memory: const {
-        'librarySource': 'jellyfin',
-        'libraryView.jellyfin': 'albums',
-      },
-    );
-    for (var i = 0; i < 4; i++) {
-      await tester.pump(const Duration(milliseconds: 200));
-    }
-    await shot('phone-library-dark');
-    await tester.pump(const Duration(seconds: 9));
-  });
+  for (final (name, size) in const [
+    ('phone', Size(412, 915)),
+    ('tablet', Size(800, 1280)),
+    ('tablet-wide', Size(1180, 820)),
+  ]) {
+    testWidgets('$name library dark: albums', (tester) async {
+      final (jellyfin, plex) = boardLibrary();
+      final player = phonePlayer();
+      await pumpBoard(
+        tester,
+        section: Section.stream,
+        palette: Palette.dark,
+        dock: false,
+        size: size,
+        padding: const EdgeInsets.only(top: 32, bottom: 12),
+        input: InputMode.touch,
+        given: player,
+        pageFor: (s, _, _) => s != Section.stream
+            ? null
+            : StreamView(
+                actions: StreamActions(player: player, guard: unguarded),
+                jellyfin: jellyfin,
+                plex: plex,
+                favorites: FavoritesController(const {}),
+                resolver: SignedUrlResolver.shared,
+                samba: const SizedBox(),
+                tabs: StreamTab.sources,
+                title: 'Library',
+                initialTab: StreamTab.jellyfin,
+              ),
+        memory: const {
+          'librarySource': 'jellyfin',
+          'libraryView.jellyfin': 'albums',
+        },
+      );
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      await shot('$name-library-dark');
+      await tester.pump(const Duration(seconds: 9));
+    });
+  }
 
   testWidgets('phone first run dark: the welcome in the Library', (
     tester,
@@ -1990,7 +2058,7 @@ void main() {
     }
     // Makeup being typed, not yet applied.
     final makeup = find.byWidgetPredicate(
-      (w) => w is EditableValue && w.label == 'Makeup',
+      (w) => w is EditableValue && w.label.startsWith('Makeup'),
     );
     await tester.tap(makeup);
     await tester.pump(const Duration(milliseconds: 300));

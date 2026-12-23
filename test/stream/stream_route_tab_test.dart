@@ -36,18 +36,18 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await show(StreamTab.lab, null);
-    expect(shown(), StreamTab.lab.index);
+    await show(StreamTab.plex, null);
+    expect(shown(), StreamTab.plex.index);
 
     final first = Object();
     await show(StreamTab.jellyfin, first);
     expect(shown(), StreamTab.jellyfin.index);
 
     // The user moves on; a rebuild with the same request keeps their tab.
-    await tester.tap(find.text('Lab'));
+    await tester.tap(find.text('Plex').first);
     await tester.pumpAndSettle();
     await show(StreamTab.jellyfin, first);
-    expect(shown(), StreamTab.lab.index);
+    expect(shown(), StreamTab.plex.index);
 
     // Asking for the same tab again is a new request and moves the page.
     await show(StreamTab.jellyfin, Object());

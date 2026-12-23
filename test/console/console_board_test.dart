@@ -295,6 +295,28 @@ void main() {
     await end(tester);
   });
 
+  testWidgets('an empty line shows its hint alone, no pick over it', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.showKeyboard(field());
+    await tester.enterText(field(), 'g');
+    await tester.enterText(field(), '');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('mpv command, or help'), findsOneWidget);
+    final line = find.ancestor(of: field(), matching: find.byType(Stack)).first;
+    expect(
+      find.descendant(
+        of: line,
+        matching: find.byWidgetPredicate(
+          (w) => w is RichText && w.text.toPlainText() == 'get',
+        ),
+      ),
+      findsNothing,
+    );
+    await end(tester);
+  });
+
   testWidgets('History keeps each line with how it went, and pins', (
     tester,
   ) async {

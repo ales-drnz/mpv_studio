@@ -615,11 +615,7 @@ class _PackageItem extends StatelessWidget {
               height: 40,
               child: Row(
                 children: [
-                  Container(
-                    width: 3,
-                    color: selected ? Tokens.accent : Colors.transparent,
-                  ),
-                  const SizedBox(width: 7),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Row(
                       children: [

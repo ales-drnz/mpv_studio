@@ -8,6 +8,8 @@ import '../features/effects/rack_controller.dart';
 import '../features/now_playing/playback_scope.dart';
 import '../features/now_playing/transport_actions.dart';
 import '../features/now_playing/widgets/cover_art.dart';
+import '../features/now_playing/widgets/playback_busy.dart';
+import '../ui/widgets/studio_spinner.dart';
 import '../features/now_playing/widgets/speed_pitch.dart';
 import '../features/now_playing/widgets/board_meters.dart';
 import '../features/now_playing/track_identity.dart';
@@ -450,45 +452,55 @@ class _Play extends StatelessWidget {
   final bool empty;
 
   @override
-  Widget build(BuildContext context) => Live<bool>(
-    stream: player.stream.playWhenReady,
-    initial: player.state.playback.playWhenReady,
-    builder: (context, playing) {
-      final shape = Tokens.shape(14);
-      final label = playing ? 'Pause' : 'Play';
-      return Semantics(
-        button: true,
-        label: label,
-        excludeSemantics: true,
-        onTap: () => togglePlay(player, guard),
-        child: Tooltip(
-          message: label,
-          child: FocusRing(
-            shape: shape,
-            child: Material(
-              color: empty ? Tokens.surface4 : Tokens.accent,
+  Widget build(BuildContext context) => PlaybackBusy(
+    player: player,
+    builder: (context, wait) => Live<bool>(
+      stream: player.stream.playWhenReady,
+      initial: player.state.playback.playWhenReady,
+      builder: (context, playing) {
+        final shape = Tokens.shape(14);
+        final label = playing ? 'Pause' : 'Play';
+        return Semantics(
+          button: true,
+          label: label,
+          value: wait?.label,
+          excludeSemantics: true,
+          onTap: () => togglePlay(player, guard),
+          child: Tooltip(
+            message: wait == null ? label : '$label (${wait.label})',
+            child: FocusRing(
               shape: shape,
-              child: InkWell(
-                onTap: () => togglePlay(player, guard),
-                customBorder: shape,
-                // Square: the one primary control of the bar.
-                child: SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: Center(
-                    child: GlyphIcon(
-                      playing && !empty ? Glyphs.pause : Glyphs.play,
-                      size: 22,
-                      color: empty ? Tokens.fg : Tokens.onAccent,
+              child: Material(
+                color: empty ? Tokens.surface4 : Tokens.accent,
+                shape: shape,
+                child: InkWell(
+                  onTap: () => togglePlay(player, guard),
+                  customBorder: shape,
+                  // Square: the one primary control of the bar.
+                  child: SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: Center(
+                      child: wait != null && wait.spins && !empty
+                          ? const StudioSpinner(
+                              key: ValueKey('play-busy'),
+                              size: 22,
+                              onAccent: true,
+                            )
+                          : GlyphIcon(
+                              playing && !empty ? Glyphs.pause : Glyphs.play,
+                              size: 22,
+                              color: empty ? Tokens.fg : Tokens.onAccent,
+                            ),
                     ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      );
-    },
+        );
+      },
+    ),
   );
 }
 
@@ -680,12 +692,6 @@ class SeekLinePainter extends CustomPainter {
         const Radius.circular(4),
       );
       canvas.drawRRect(region, Paint()..color = palette.accentWash);
-      canvas.drawRRect(
-        region,
-        Paint()
-          ..color = palette.line2
-          ..style = PaintingStyle.stroke,
-      );
     }
     canvas.drawRRect(
       RRect.fromRectAndRadius(
@@ -850,12 +856,9 @@ class BarChip extends StatelessWidget {
     final fg = open
         ? Tokens.onAccent
         : on
-        ? Tokens.fg
-        : Tokens.fgDim;
-    final shape = Tokens.shape(
-      10,
-      side: BorderSide(color: open ? Tokens.accent : Tokens.line2),
-    );
+        ? Tokens.onAccentContainer
+        : Tokens.onTonal;
+    final shape = Tokens.shape(10);
     return Semantics(
       button: true,
       label: tooltip,
@@ -872,8 +875,8 @@ class BarChip extends StatelessWidget {
             color: open
                 ? Tokens.accent
                 : on
-                ? Tokens.accentWash
-                : Colors.transparent,
+                ? Tokens.accentContainer
+                : Tokens.tonal,
             shape: shape,
             child: InkWell(
               onTap: onTap,
@@ -1060,7 +1063,7 @@ class _Volume extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               SizedBox(
-                width: 54,
+                width: MediaQuery.textScalerOf(context).scale(60),
                 child: Text(
                   db(vol, muted: muted),
                   // At the default volume a hair wider than its box.

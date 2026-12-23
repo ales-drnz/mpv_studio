@@ -9,7 +9,7 @@ import 'package:mpv_studio/features/effects/impulse_stages.dart';
 import 'package:mpv_studio/features/effects/rack_catalog.dart';
 import 'package:mpv_studio/features/effects/runtime_params.dart';
 import 'package:mpv_studio/features/effects/widgets/impulse_editors.dart';
-import 'package:mpv_studio/features/effects/widgets/stage_editor.dart';
+import 'package:mpv_studio/features/effects/board/inspector.dart';
 import 'package:mpv_studio/ui/glyphs.dart';
 import 'package:mpv_studio/ui/widgets/controls.dart';
 
@@ -38,6 +38,8 @@ List<AudioEffect> roundTrip(List<AudioEffect> fx) =>
     EffectsCodec.decode(jsonDecode(jsonEncode(EffectsCodec.encode(fx))));
 
 void main() {
+  setUpAll(loadStudioFonts);
+
   group('codec', () {
     test('a convolution stage comes back whole', () {
       final c = ConvolutionEffect(
@@ -267,10 +269,9 @@ void main() {
     tester,
   ) async {
     final engine = FakeEngine([ConvolutionEffect(ir(_roomCopy))]);
-    final rack = await pumpRack(tester, engine);
-    rack.open(rack.chain.stages.first.id);
+    await pumpRack(tester, engine, size: const Size(1440, 900));
     await tester.pumpAndSettle();
-    expect(find.byType(StageEditor), findsOneWidget);
+    expect(find.byType(StageInspector), findsOneWidget);
     expect(find.byType(ConvolutionEditor), findsOneWidget);
     expect(find.text('Mix'), findsOneWidget);
   });

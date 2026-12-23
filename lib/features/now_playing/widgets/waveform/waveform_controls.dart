@@ -4,48 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../../../../ui/tokens.dart';
 import '../../../../ui/widgets/info_pill.dart';
-import '../../../../ui/widgets/round_icon_button.dart';
-
-/// The zoom pill (out and in) over the waveform meter: two bare round
-/// buttons on a field-tone pill, each a full tap target on touch.
-class WaveformZoomControls extends StatelessWidget {
-  const WaveformZoomControls({
-    super.key,
-    required this.canZoomIn,
-    required this.canZoomOut,
-    required this.onZoomIn,
-    required this.onZoomOut,
-  });
-
-  final bool canZoomIn;
-  final bool canZoomOut;
-  final VoidCallback onZoomIn;
-  final VoidCallback onZoomOut;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: ShapeDecoration(color: Tokens.surface3, shape: Tokens.pill),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          RoundIconButton(
-            icon: Icons.zoom_out_rounded,
-            size: 20,
-            tooltip: 'Zoom out',
-            onTap: canZoomOut ? onZoomOut : null,
-          ),
-          RoundIconButton(
-            icon: Icons.zoom_in_rounded,
-            size: 20,
-            tooltip: 'Zoom in',
-            onTap: canZoomIn ? onZoomIn : null,
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 /// The scan that draws the waveform (the loudness scan rides on it), while
 /// it runs: a pill with a ring that fills and the percent, beside the

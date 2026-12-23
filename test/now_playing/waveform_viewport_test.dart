@@ -88,38 +88,80 @@ void main() {
     expect(slid.timeAtX(-500, 300), const Duration(seconds: 110));
   });
 
-  test('a live window opens on its newest end and follows it', () {
-    final live = const WaveformViewport().withSource(
-      wave: _live(startSecs: 100, spanSecs: 120),
-    );
-    // The view ends at the newest audio: 220 - 30.
-    expect(live.viewStartAbs, 190);
+  // The audio of a radio arrives in bursts: the view hangs from the
+  // playhead, never from the newest end.
+  test('a live view keeps the playhead still while audio arrives', () {
+    var live = const WaveformViewport()
+        .withSource(wave: _live(startSecs: 100, spanSecs: 120))
+        .withHead(200);
     expect(live.followsLive, isTrue);
-    final grown = live.withSource(wave: _live(startSecs: 110, spanSecs: 130));
-    expect(grown.viewStartAbs, 210);
+    final x = live.xOf(const Duration(seconds: 200), 1000);
+    expect(x, 1000 * WaveformViewport.pin);
+    // A burst of audio, and a second more played.
+    live = live.withSource(wave: _live(startSecs: 110, spanSecs: 130));
+    expect(live.xOf(const Duration(seconds: 200), 1000), x);
+    live = live.withHead(201);
+    expect(live.xOf(const Duration(seconds: 201), 1000), x);
   });
 
-  test('scrolling back holds; scrolling to the end follows again', () {
-    final live = const WaveformViewport().withSource(
-      wave: _live(startSecs: 100, spanSecs: 120),
-    );
+  test('the audio always there ends at the right edge', () {
+    final live = const WaveformViewport()
+        .withSource(wave: _live(startSecs: 0, spanSecs: 60))
+        .withHead(55, ahead: 4);
+    expect(live.viewStartAbs + live.visibleSecs, 59);
+    // From the first second: what is missing is the past, to the left.
+    expect(live.withHead(3, ahead: 3).viewStartAbs, 6 - 30);
+    // A long cache leaves the playhead at its furthest.
+    expect(live.withHead(20, ahead: 40).viewStartAbs, 20 - 0.75 * 30);
+  });
+
+  test('the lead is the least of a while, bursts or not', () {
+    final lead = LiveLead();
+    var end = 4.0;
+    double? steady;
+    for (var i = 0; i <= 600; i++) {
+      final head = i / 10;
+      if (i > 0 && i % 30 == 0) end += 3;
+      final a = lead.update(head, end);
+      expect(head + a, lessThanOrEqualTo(end + 1e-9), reason: '$head');
+      if (i == 30) steady = a;
+      if (i > 30) expect(a, closeTo(steady!, 0.15), reason: '$head');
+    }
+    // More comes in ahead: it grows, in small steps.
+    var last = lead.update(60, end);
+    for (var i = 1; i <= 400; i++) {
+      final a = lead.update(60 + i / 10, 60 + i / 10 + 9);
+      expect(a - last, inInclusiveRange(-1e-9, 0.5));
+      last = a;
+    }
+    expect(last, greaterThan(8));
+    // A seek is another place, with its own lead.
+    expect(lead.update(10, 100), 90);
+  });
+
+  test('scrolling away holds; scrolling back to the playhead follows', () {
+    final live = const WaveformViewport()
+        .withSource(wave: _live(startSecs: 100, spanSecs: 120))
+        .withHead(200);
     final back = live.scrollTo(20);
     expect(back.followsLive, isFalse);
-    final slid = back.withSource(wave: _live(startSecs: 110, spanSecs: 130));
+    final slid = back
+        .withSource(wave: _live(startSecs: 110, spanSecs: 130))
+        .withHead(210);
     expect(slid.viewStartAbs, 120);
-    final end = slid.scrollTo(slid.maxStart);
-    expect(end.followsLive, isTrue);
-    expect(slid.toLive().followsLive, isTrue);
-    expect(slid.toLive().viewStartAbs, 210);
+    expect(slid.scrollTo(slid.followRel).followsLive, isTrue);
+    expect(slid.toLive().viewStartAbs, 210 - 0.75 * 30);
+    // A slow scroll away starts with a pixel.
+    expect(live.scrollByPixels(-1, 1000).followsLive, isFalse);
   });
 
-  test('zooming out to the end follows again', () {
-    final back = const WaveformViewport()
+  test('zooming a live view keeps the playhead in its place', () {
+    final live = const WaveformViewport()
         .withSource(wave: _live(startSecs: 100, spanSecs: 120))
-        .scrollTo(20);
-    expect(back.followsLive, isFalse);
-    final whole = back.zoomBy(10);
-    expect(whole.followsLive, isTrue);
+        .withHead(200)
+        .zoomBy(0.5);
+    expect(live.followsLive, isTrue);
+    expect(live.xOf(const Duration(seconds: 200), 1000), 750);
   });
 
   test('another live stream follows its own end', () {

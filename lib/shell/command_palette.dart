@@ -466,11 +466,8 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
             explicitChildNodes: true,
             label: 'Command palette',
             child: Material(
-              color: Tokens.surface2,
-              shape: Tokens.shape(
-                Tokens.rLg,
-                side: BorderSide(color: Tokens.line2),
-              ),
+              color: Tokens.popover,
+              shape: Tokens.shape(Tokens.rLg),
               clipBehavior: Clip.antiAlias,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -889,7 +886,7 @@ class _ItemRow extends StatelessWidget {
             child: SizedBox(
               height: height,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: const EdgeInsets.only(left: 8, right: 12),
                 child: Row(
                   spacing: 12,
                   children: [
@@ -989,7 +986,7 @@ class _ChoiceRow extends StatelessWidget {
           child: SizedBox(
             height: _ItemRow.height,
             child: Padding(
-              padding: const EdgeInsets.only(left: 52, right: 12),
+              padding: const EdgeInsets.only(left: 48, right: 12),
               child: Row(
                 spacing: 10,
                 children: [

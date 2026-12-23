@@ -5,10 +5,12 @@ import 'dart:math' as math;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../shell/phone_more.dart';
 import '../../shell/sections.dart';
 import '../../shell/status_notes.dart';
 import '../../studio/player_scope.dart';
@@ -26,21 +28,19 @@ import 'log_search.dart';
 import 'property_reference.dart';
 import '../../ui/layout/layout.dart';
 import '../../ui/tokens.dart';
-import '../../ui/widgets/studio_popover.dart';
-import '../../ui/widgets/round_icon_button.dart';
 import '../../util/reactive.dart';
+import '../../util/save_text.dart';
+import '../effects/board/fx_parts.dart' show FxIconButton;
 import 'completion_engine.dart';
 import 'console_log.dart';
 import 'console_runner.dart';
 import 'hook_monitor.dart';
-import 'suggestion_popup.dart';
-import 'widgets/console_controls.dart';
-import 'widgets/console_log_view.dart';
-import 'widgets/console_side_panel.dart';
+import 'console_line.dart';
 import '../../ui/widgets/studio_snack.dart';
 import '../../ui/widgets/meta_line.dart';
 
 part 'board/console_board_view.dart';
+part 'board/console_phone.dart';
 
 /// The engine console of the app's player.
 class ConsolePage extends StatelessWidget {
@@ -143,6 +143,15 @@ class _ConsoleViewState extends State<ConsoleView>
   ({ConsoleLine line, LogField field, TextRange range})? _hitOn;
   bool _onlyMatching = false;
   bool _wrap = false;
+
+  /// The phone's own: long lines wrap there unless told not to.
+  bool _stackWrap = true;
+
+  /// The phone's search line is open.
+  bool _searchOpen = false;
+
+  /// The phone shows [_tab] in the log's place.
+  bool _paneShown = false;
   Set<String>? _modules;
   LogLevel? _only;
   ConsoleLine? _anchor;
@@ -185,7 +194,6 @@ class _ConsoleViewState extends State<ConsoleView>
   late LogLevel _level = widget.level;
   bool _autoscroll = true;
   bool _scrollScheduled = false;
-  String _query = '';
 
   CompletionResult _result = CompletionResult.empty;
   int _selected = 0;
@@ -313,14 +321,6 @@ class _ConsoleViewState extends State<ConsoleView>
     if (mounted) setState(f);
   }
 
-  bool _visible(ConsoleLine l) {
-    if (l.kind == ConsoleLineKind.log &&
-        logSeverity(l.level) > logSeverity(_level)) {
-      return false;
-    }
-    return l.matches(_query);
-  }
-
   void _setLevel(LogLevel level) {
     setState(() => _level = level);
     // The display filter alone cannot show lines mpv never sent.
@@ -356,9 +356,7 @@ class _ConsoleViewState extends State<ConsoleView>
   }
 
   Future<void> _copyAll() async {
-    final lines = _boardShown
-        ? _boardModel().lines
-        : _lines.where(_visible).toList();
+    final lines = _boardModel().lines;
     final text = lines.map((l) => l.plain).join('\n');
     if (text.isEmpty) {
       _say('Nothing to copy');
@@ -369,34 +367,13 @@ class _ConsoleViewState extends State<ConsoleView>
     _say('Log copied, ${lines.length} lines');
   }
 
-  /// The history newest first, in a menu hanging from [button]; the line
-  /// picked goes to the field. For the layouts without the side panel's
-  /// history.
-  Future<void> _pickHistory(BuildContext button) async {
-    final picked = await showStudioMenu<String>(
-      button,
-      title: 'Command history',
-      items: [
-        for (final line in _history.reversed.toSet())
-          StudioMenuItem(value: line, label: line, icon: Icons.history),
-      ],
-    );
-    if (picked == null || !mounted) return;
-    _historyIndex = _history.length;
-    _input.value = TextEditingValue(
-      text: picked,
-      selection: TextSelection.collapsed(offset: picked.length),
-    );
-    _inputFocus.requestFocus();
-    _typed = false;
-    _recompute();
-  }
-
   // ---- commands ----------------------------------------------------
 
   Future<void> _run(String raw) async {
     final text = raw.trim();
     if (text.isEmpty) return;
+    // Its answer comes in the log.
+    _paneShown = false;
     _add(ConsoleLine(ConsoleLineKind.input, text, at: _clock()));
     _history
       ..remove(text)
@@ -570,259 +547,10 @@ class _ConsoleViewState extends State<ConsoleView>
   @override
   Widget build(BuildContext context) {
     final layout = context.layout;
-    // The design board's page: wide, with a pointer and the transport bar.
-    _boardShown =
-        TransportPresence.of(context) &&
-        layout.isPointer &&
-        !layout.width.below(WidthClass.expanded);
-    if (_boardShown) return _board(context);
-    // Only the board has the watches.
-    _keepWatching(false);
-    final visible = _lines.where(_visible).toList(growable: false);
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyL, control: true): _clear,
-      },
-      child: LayoutBuilder(
-        builder: (context, page) {
-          // With room for three columns the log keeps a reading width
-          // and the commands stand beside it.
-          final three =
-              page.maxWidth - context.layout.pagePadding.horizontal >=
-              Breakpoints.threeColumns;
-          return PageFrame(
-            title: 'Console',
-            scrollable: false,
-            maxWidth: three ? Breakpoints.full : Breakpoints.wide,
-            actions: [
-              RoundIconButton(
-                onTap: () => setState(() => _autoscroll = !_autoscroll),
-                active: _autoscroll,
-                toggled: _autoscroll,
-                label: 'Follow new lines',
-                tooltip: _autoscroll ? 'Stop following' : 'Follow new lines',
-                // Arrows down to the newest line; the old glyph read as
-                // a download.
-                icon: Icons.keyboard_double_arrow_down_rounded,
-                size: Tokens.iconMd,
-              ),
-              RoundIconButton(
-                onTap: _copyAll,
-                tooltip: 'Copy the log',
-                icon: Icons.copy_rounded,
-                size: Tokens.iconMd,
-              ),
-              RoundIconButton(
-                onTap: _clear,
-                tooltip: 'Clear the log',
-                icon: Icons.delete_outline_rounded,
-                size: Tokens.iconMd,
-              ),
-              const _HelpButton(),
-            ],
-            bottom: ConsoleFilterBar(
-              search: _search,
-              onSearch: (q) => setState(() => _query = q.toLowerCase()),
-              level: _level,
-              onLevel: _setLevel,
-            ),
-            // Keyed, so crossing the threshold keeps the field and its focus.
-            body: three
-                ? _withSide(KeyedSubtree(key: _bodyKey, child: _body(visible)))
-                : ScrollRoom.fixed(
-                    child: KeyedSubtree(key: _bodyKey, child: _body(visible)),
-                  ),
-          );
-        },
-      ),
-    );
+    // The design board's page: wide, with a pointer.
+    _boardShown = layout.isPointer && !layout.width.below(WidthClass.expanded);
+    return _boardShown ? _board(context) : _column(context);
   }
-
-  /// [log] with the side panel beside it.
-  /// The panel's list keeps the page margin's room for its scroll bar
-  /// (see ScrollRoom); the log card, which does not scroll, keeps off it.
-  Widget _withSide(Widget log) => Builder(
-    builder: (context) => Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(child: log),
-        SizedBox(width: context.layout.gap),
-        SizedBox(
-          width: _sideWidth + ScrollRoom.of(context),
-          child: ConsoleSidePanel(
-            history: _history,
-            active: _completion.activeCommand(_input.text),
-            onPick: (line) {
-              _historyIndex = _history.length;
-              _input.value = TextEditingValue(
-                text: line,
-                selection: TextSelection.collapsed(offset: line.length),
-              );
-              _inputFocus.requestFocus();
-              _recompute();
-            },
-          ),
-        ),
-      ],
-    ),
-  );
-
-  final _bodyKey = GlobalKey();
-
-  /// The side panel's width.
-  static const double _sideWidth = 360;
-
-  Widget _body(List<ConsoleLine> visible) {
-    final activeCmd = _completion.activeCommand(_input.text);
-    final showPopup = _result.suggestions.isNotEmpty;
-    final showHint =
-        !showPopup && activeCmd != null && activeCmd.signature.isNotEmpty;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: ConsoleLogView(
-                  lines: visible,
-                  controller: _scroll,
-                  emptyTitle: _query.isNotEmpty
-                      ? 'No matching lines'
-                      : 'No log output yet',
-                  emptyMessage: _query.isNotEmpty
-                      ? 'Nothing in the log matches "${_search.text}".'
-                      : 'Type help to start.',
-                ),
-              ),
-              // The popup floats over the bottom of the log, right above
-              // the command line, and is bounded by the log area: it never
-              // pushes the field down behind the keyboard, it scrolls.
-              if (showPopup)
-                Positioned.fill(
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: TapRegion(
-                      groupId: _inputGroup,
-                      onTapOutside: (_) => _dismiss(),
-                      child: SuggestionPopup(
-                        suggestions: _result.suggestions,
-                        selected: _selected,
-                        tokenSoFar: _result.tokenSoFar,
-                        onTap: _accept,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        TapRegion(
-          groupId: _inputGroup,
-          onTapOutside: (_) => _dismiss(),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (showHint)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    Tokens.s16,
-                    Tokens.s8,
-                    Tokens.s16,
-                    0,
-                  ),
-                  child: Text(
-                    '${activeCmd.name}  ${activeCmd.signature}',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Tokens.numeric,
-                  ),
-                ),
-              Padding(
-                // A stable key: the hint above comes and goes, and the
-                // field must keep its focus. The field ends the page, the
-                // gutter above its edge.
-                key: const ValueKey('console-input'),
-                padding: EdgeInsets.only(
-                  top: Tokens.s8,
-                  bottom: PageEnd.of(context),
-                ),
-                child: ConsoleInput(
-                  controller: _input,
-                  focusNode: _inputFocus,
-                  onTap: () {
-                    _typed = false;
-                    _recompute();
-                  },
-                  onChanged: (_) {
-                    _typed = true;
-                    _recompute();
-                  },
-                  onHistory: _history.isEmpty ? null : _pickHistory,
-                  onSubmitted: _run,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// The Console's help in a popover beside its button: what the console
-/// does and its keys. Not a dialog: the log and the field stay in use.
-class _HelpButton extends StatefulWidget {
-  const _HelpButton();
-
-  @override
-  State<_HelpButton> createState() => _HelpButtonState();
-}
-
-class _HelpButtonState extends State<_HelpButton> {
-  final _popover = StudioPopoverController();
-
-  @override
-  void dispose() {
-    _popover.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => StudioPopover(
-    controller: _popover,
-    maxWidth: 480,
-    semanticLabel: 'Console help',
-    builder: (context) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final p in kConsoleHelp)
-          Padding(
-            padding: const EdgeInsets.only(bottom: Tokens.s12),
-            child: Text(p, style: Tokens.body),
-          ),
-        // The keys are the most used part: the label size, not a
-        // caption.
-        Text(
-          'Keys: Enter runs, Tab completes, Up and Down recall, Escape '
-          'closes the suggestions, Ctrl+L clears the log.',
-          style: Tokens.label,
-        ),
-      ],
-    ),
-    child: ListenableBuilder(
-      listenable: _popover,
-      builder: (context, _) => RoundIconButton(
-        onTap: _popover.toggle,
-        tooltip: 'Console help',
-        icon: Icons.help_outline_rounded,
-        size: Tokens.iconMd,
-        selected: _popover.isOpen,
-      ),
-    ),
-  );
 }
 
 /// A line for the Console to run, from elsewhere (the command palette's

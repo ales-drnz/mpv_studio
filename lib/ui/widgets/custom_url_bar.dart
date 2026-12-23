@@ -1,3 +1,4 @@
+import '../studio_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../tokens.dart';
@@ -67,7 +68,7 @@ class _CustomUrlBarState extends State<CustomUrlBar> {
       enableSuggestions: false,
       textInputAction: TextInputAction.go,
       onSubmitted: (_) => _submit(widget.onPlay),
-      leading: Icon(Icons.link_rounded, size: 18, color: Tokens.fgDim),
+      leading: StudioIcon(Icons.link_rounded, size: 18, color: Tokens.fgDim),
       action: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

@@ -1,3 +1,4 @@
+import '../../studio_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../../layout/layout.dart';
@@ -289,7 +290,7 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
                     AnimatedRotation(
                       turns: _open ? 0.5 : 0,
                       duration: Tokens.motion(context, Tokens.motionShort),
-                      child: Icon(
+                      child: StudioIcon(
                         Icons.expand_more_rounded,
                         size: 18,
                         color: Tokens.fgDim,

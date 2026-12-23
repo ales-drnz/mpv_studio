@@ -10,7 +10,6 @@ import 'package:mpv_studio/features/effects/effects_page.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
 import 'package:mpv_studio/features/effects/rack_environment.dart';
 import 'package:mpv_studio/features/engine/engine_board.dart';
-import 'package:mpv_studio/features/engine/engine_page.dart';
 import 'package:mpv_studio/features/engine/engine_session.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
 import 'package:mpv_studio/features/queue/queue_page.dart';
@@ -33,6 +32,7 @@ import '../stream/stream_fakes.dart';
 import '../support/demo_page.dart';
 import '../support/fake_engine.dart';
 import '../support/fake_player.dart';
+import '../support/engine_harness.dart';
 import '../support/layout_harness.dart';
 import '../support/scroll_gutter.dart';
 
@@ -240,8 +240,8 @@ void main() {
           at,
           Section.engine,
           Scaffold(
-            body: EnginePanel(
-              player: FakePlayer(
+            body: engineBoardOn(
+              FakePlayer(
                 const PlayerState(
                   playback: PlaybackState(
                     playlist: Playlist([
@@ -254,7 +254,6 @@ void main() {
                   ),
                 ),
               ),
-              interval: const Duration(hours: 1),
             ),
           ),
         );

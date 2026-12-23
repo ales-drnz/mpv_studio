@@ -1,3 +1,4 @@
+import '../glyphs.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -321,7 +322,7 @@ class PageHeader extends StatelessWidget {
             IconButton(
               onPressed: onBack,
               tooltip: 'Back',
-              icon: Icon(Icons.chevron_left_rounded, color: Tokens.fgDim),
+              icon: GlyphIcon(Glyphs.back, size: 20, color: Tokens.fg),
             ),
           if (title != null)
             Expanded(

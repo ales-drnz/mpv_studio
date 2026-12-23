@@ -82,8 +82,9 @@ void main() {
     await tester.pump();
   }
 
-  Finder value(String label) =>
-      find.byWidgetPredicate((w) => w is EditableValue && w.label == label);
+  Finder value(String label) => find.byWidgetPredicate(
+    (w) => w is EditableValue && w.label.split(',').first == label,
+  );
 
   Future<void> type(WidgetTester tester, String label, String text) async {
     await tester.tap(value(label));

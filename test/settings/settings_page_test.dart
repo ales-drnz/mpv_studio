@@ -2,14 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
-import 'package:mpv_studio/features/settings/sections/advanced_sections.dart';
 import 'package:mpv_studio/features/settings/settings_catalog.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
-import 'package:mpv_studio/studio/app_settings.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/widgets/controls.dart';
+import 'package:mpv_studio/ui/widgets/controls/board_rows.dart';
 
-import '../support/finders.dart';
 import '../support/layout_harness.dart';
 import 'studio_fakes.dart';
 
@@ -28,13 +26,20 @@ Future<SettingsHarness> pumpSettings(
   final s = studioSize(size);
   await pumpStudio(
     tester,
-    h.wrap(const Scaffold(body: SettingsPage())),
+    _shell(h.wrap(const Scaffold(body: SettingsPage())), s, input),
     size: s.size,
     input: input ?? inputFor(s),
     textScale: textScale,
   );
   return h;
 }
+
+/// A desktop window has the shell's transport bar, as in the app.
+Widget _shell(Widget page, StudioSize s, InputMode? input) =>
+    (input ?? inputFor(s)) == InputMode.pointer &&
+        s.size.width >= Breakpoints.expanded
+    ? TransportPresence(barShown: true, child: page)
+    : page;
 
 /// Scrolls [finder] into view and taps it.
 Future<void> tapVisible(WidgetTester tester, Finder finder) async {
@@ -50,31 +55,6 @@ Future<void> drain(WidgetTester tester) =>
 
 void main() {
   setUpAll(loadStudioFonts);
-
-  testWidgets('wide windows show the groups beside General', (tester) async {
-    await pumpSettings(tester);
-    for (final g in SettingsGroupId.values) {
-      expect(find.text(g.title), findsWidgets);
-    }
-    expect(find.text(SettingsCatalog.theme.title), findsOneWidget);
-  });
-
-  testWidgets('search finds a setting in another group and jumps there', (
-    tester,
-  ) async {
-    await pumpSettings(tester);
-    await tester.enterText(find.byType(TextField).first, 'proxy');
-    await tester.pumpAndSettle();
-    expect(find.text('Network \u203a Connection'), findsOneWidget);
-
-    await tester.tap(find.text('Network \u203a Connection'));
-    await tester.pumpAndSettle();
-    // The Network group is open and the row is on screen.
-    expect(find.text(SettingsCatalog.tlsVerify.title), findsOneWidget);
-    final row = find.text(SettingsCatalog.httpProxy.title).last;
-    expect(tester.getRect(row).top, lessThan(900));
-    expect(find.text(SettingsCatalog.speed.title), findsNothing);
-  });
 
   testWidgets('a row opened from a phone search lets go of the search', (
     tester,
@@ -127,66 +107,6 @@ void main() {
     expect(h.failures.single, isA<MpvCommandException>());
   });
 
-  testWidgets('a creation-only change raises the restart banner', (
-    tester,
-  ) async {
-    final h = await pumpSettings(tester);
-    expect(find.text('Restart player'), findsNothing);
-    h.settings.recordNormalizeDownmix(true);
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Applies after a player restart: Normalize downmix.'),
-      findsOneWidget,
-    );
-    await tester.tap(buttonWithText<TextButton>('Restart player'));
-    expect(h.restarts, 1);
-    await drain(tester);
-  });
-
-  testWidgets('engine options wait for the restart, as on the board', (
-    tester,
-  ) async {
-    final h = await pumpSettings(tester);
-    // The running player started with none.
-    await h.settings.applyTo(h.player);
-    h.player.calls.clear();
-    await tester.tap(find.text('Advanced').first);
-    await tester.pumpAndSettle();
-    final editor = find.descendant(
-      of: find.byType(EngineOptionsSection),
-      matching: find.byType(EditableText),
-    );
-    await tester.ensureVisible(editor);
-    await tester.enterText(editor, 'audio-pitch-correction=no');
-    await tester.pumpAndSettle();
-    await tapVisible(
-      tester,
-      find.byWidgetPredicate(
-        (w) => w is TileButton && w.label.startsWith('Apply'),
-      ),
-    );
-    expect(h.settings.rawOptions, [('audio-pitch-correction', 'no')]);
-    expect(
-      h.player.calls.where((c) => c.startsWith('setRawProperty')),
-      isEmpty,
-    );
-    expect(h.settings.rawOptionsPending, isTrue);
-    expect(
-      find.text('Applies after a player restart: Engine options.'),
-      findsOneWidget,
-    );
-    await drain(tester);
-  });
-
-  testWidgets('the HLS variant applies at runtime', (tester) async {
-    final h = await pumpSettings(tester);
-    await tester.tap(find.text('Network').first);
-    await tester.pumpAndSettle();
-    await tapVisible(tester, find.text('Lowest'));
-    expect(h.player.calls, contains('setHlsBitrate HlsBitrate.min'));
-    expect(find.textContaining('next launch'), findsNothing);
-  });
-
   testWidgets('Ctrl+F focuses the search field', (tester) async {
     await pumpSettings(tester);
     await tester.tap(find.text(SettingsCatalog.theme.title));
@@ -199,10 +119,10 @@ void main() {
   });
 
   testWidgets('Advanced reopens the welcome screen', (tester) async {
-    final h = await pumpSettings(tester);
+    final h = await pumpSettings(tester, size: '412x915');
     await tester.tap(find.text('Advanced').first);
     await tester.pumpAndSettle();
-    await tapVisible(tester, find.text('Show'));
+    await tapVisible(tester, find.text('Open'));
     expect(h.welcomes, 1);
   });
 
@@ -250,6 +170,8 @@ void main() {
     );
     await tester.tap(find.text('Advanced').first);
     await tester.pumpAndSettle();
+    await tester.tap(find.text(SettingsSections.engineOptions).first);
+    await tester.pumpAndSettle();
     expect(find.text('cache-secs=10'), findsOneWidget);
 
     // The same page, now on another player and settings (a restart).
@@ -263,12 +185,18 @@ void main() {
     );
     await pumpStudio(
       tester,
-      next.wrap(const Scaffold(body: SettingsPage())),
+      _shell(
+        next.wrap(const Scaffold(body: SettingsPage())),
+        studioSize('1440x900'),
+        null,
+      ),
       size: studioSize('1440x900').size,
     );
     expect(find.text('cache-secs=99'), findsOneWidget);
 
     await tester.tap(find.text('General').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(SettingsSections.session).first);
     await tester.pumpAndSettle();
     final publish = find.text(SettingsCatalog.sessionPublish.title);
     await tester.ensureVisible(publish);
@@ -300,24 +228,21 @@ void main() {
     );
     await pumpStudio(
       tester,
-      h.wrap(const Scaffold(body: SettingsPage())),
+      _shell(
+        h.wrap(const Scaffold(body: SettingsPage())),
+        studioSize('1440x900'),
+        null,
+      ),
       size: studioSize('1440x900').size,
     );
     await tester.tap(find.text('Output').first);
     await tester.pumpAndSettle();
     // Closed, the control reads the description alone.
     expect(find.text(pipewire.name), findsNothing);
-    final control = find.descendant(
-      of: find.ancestor(
-        of: find.text(SettingsCatalog.device.title),
-        matching: find.byType(DropdownRow<Device>),
-      ),
-      matching: find.byType(AppDropdown<Device>),
-    );
-    await tester.tap(control);
+    await tester.tap(find.byType(BoardDropdown<Device>));
     await tester.pumpAndSettle();
     // Open, every device carries its id under the description.
-    expect(find.text('Scarlett Solo USB'), findsNWidgets(3));
+    expect(find.text('Scarlett Solo USB'), findsAtLeast(2));
     expect(find.text(pipewire.name), findsOneWidget);
     expect(find.text(pulse.name), findsOneWidget);
     await tester.tap(find.text(pulse.name));

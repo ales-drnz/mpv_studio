@@ -12,7 +12,7 @@ const _bass = BassEffect(gain: 4);
 const _comp = AcompressorEffect(ratio: 4);
 
 Future<void> _openChains(WidgetTester tester) async {
-  await tester.tap(find.byKey(const ValueKey('rack-chains')));
+  await tester.tap(find.bySemanticsLabel(RegExp('^Chain: ')));
   await tester.pumpAndSettle();
 }
 

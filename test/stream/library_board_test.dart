@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/stream/favorites_controller.dart';
-import 'package:mpv_studio/features/stream/lab_tab.dart' show UrlEntry;
+import 'package:mpv_studio/features/stream/widgets/url_entry.dart'
+    show UrlEntry;
 import 'package:mpv_studio/features/stream/library/library_board.dart';
 import 'package:mpv_studio/features/stream/library/server_board.dart';
 import 'package:mpv_studio/features/stream/library/server_cover.dart';

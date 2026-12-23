@@ -10,6 +10,7 @@ import '../impulse_stages.dart';
 import '../param_meta.dart';
 import '../param_names.dart';
 import '../rack_catalog.dart';
+import '../runtime_params.dart' show isLiveOption;
 import 'fx_parts.dart';
 import 'stage_levels.dart';
 
@@ -164,8 +165,11 @@ bool paramChanged(ParamSpec p, AudioEffect e) {
 /// [p]'s track in its shown unit: low end, high end, and whether log.
 (double, double, bool) paramRange(DoubleParam p, AudioEffect e) {
   final view = paramView(p, e);
-  final a = view.lo ?? view.show(p.min), b = view.hi ?? view.show(p.max);
-  final lo = math.min(a, b), hi = math.max(a, b);
+  final a = view.show(p.min), b = view.show(p.max);
+  final least = math.min(a, b), most = math.max(a, b);
+  // Never past what the filter takes: that part of a track does nothing.
+  final lo = math.max(view.lo ?? least, least);
+  final hi = math.min(view.hi ?? most, most);
   return (lo, hi, view.log && lo > 0);
 }
 
@@ -189,6 +193,127 @@ double paramFrom(DoubleParam p, AudioEffect e, double t) {
   final k = math.pow(10, view.digitsAt(shown)).toDouble();
   final rounded = (shown * k).round() / k;
   return view.store(rounded).clamp(p.min, p.max);
+}
+
+/// Where the round values of [p]'s track are, 0 to 1, for its ticks: 1, 2
+/// and 5 of each decade on a log track, every digit on a short one, an
+/// even step on a linear one.
+List<double> paramScale(DoubleParam p, AudioEffect e) {
+  final (lo, hi, log) = paramRange(p, e);
+  if (!(hi > lo) || !lo.isFinite || !hi.isFinite) return const [];
+  const slack = 1e-9;
+  final out = <double>[];
+  if (log) {
+    final span = hi / lo;
+    final digits = span <= 100
+        ? const [1, 2, 3, 4, 5, 6, 7, 8, 9]
+        : const [1, 2, 5];
+    final from = (math.log(lo) / math.ln10 - slack).floor();
+    final to = (math.log(hi) / math.ln10 + slack).ceil();
+    for (var d = from; d <= to; d++) {
+      for (final m in digits) {
+        final v = m * math.pow(10, d).toDouble();
+        if (v < lo * (1 - slack) || v > hi * (1 + slack)) continue;
+        out.add(math.log(v / lo) / math.log(span));
+      }
+    }
+    return out;
+  }
+  final span = hi - lo;
+  final rough = span / 12;
+  final unit = math.pow(10, (math.log(rough) / math.ln10).floor()).toDouble();
+  final step =
+      unit * [1, 2, 5, 10].firstWhere((m) => m * unit >= rough - slack);
+  for (var n = (lo / step - slack).ceil(); n * step <= hi + step * slack; n++) {
+    out.add((n * step - lo) / span);
+  }
+  return out;
+}
+
+/// What the two ends of [p]'s track read, short: "−60" and "0", "20" and
+/// "20k".
+(String, String) paramEnds(DoubleParam p, AudioEffect e) {
+  final (lo, hi, _) = paramRange(p, e);
+  String short(double v) {
+    final a = v.abs(), k = a >= 1000;
+    var s = (k ? a / 1000 : a).toStringAsFixed(a >= 100 && !k ? 0 : 2);
+    if (s.contains('.')) s = s.replaceFirst(RegExp(r'\.?0+$'), '');
+    return '${v < 0 && s != '0' ? '−' : ''}$s${k ? 'k' : ''}';
+  }
+
+  return (short(lo), short(hi));
+}
+
+/// [p] one step up (+1) or down (−1) from its value on [e]: a hundredth of
+/// its track, a tenth of that when [fine], [times] of them at once, and
+/// never less than one unit of what the cell shows.
+double paramNudge(
+  DoubleParam p,
+  AudioEffect e,
+  int direction, {
+  bool fine = false,
+  int times = 1,
+}) {
+  final view = paramView(p, e);
+  final now = p.get(e);
+  final step = direction * times * (fine ? 0.001 : 0.01);
+  final next = paramFrom(p, e, (paramAt(p, e, now) + step).clamp(0.0, 1.0));
+  final shown = view.show(now);
+  if ((view.show(next) - shown) * direction > 0 &&
+      view.text(next) != view.text(now)) {
+    return next;
+  }
+  final (lo, hi, _) = paramRange(p, e);
+  if (direction > 0 ? shown >= hi : shown <= lo) return now;
+  // The decimals on the side it goes to.
+  final k = math.pow(10, view.digitsAt(shown + direction * 1e-9)).toDouble();
+  final unit = ((shown * k).round() + direction) / k;
+  return view.store(unit.clamp(lo, hi)).clamp(p.min, p.max);
+}
+
+/// The neutral point of [p] on [e], stored, when its values go both ways
+/// from one: its control fills from there.
+double? paramCenter(DoubleParam p, AudioEffect e) {
+  final name = '${e.filterName}.${p.name}';
+  if (name == 'extrastereo.m') return 1;
+  final view = paramView(p, e);
+  final (lo, hi, _) = paramRange(p, e);
+  if (lo >= 0 || hi <= 0) return null;
+  return view.plus || _bothWays.contains(name) ? view.store(0) : null;
+}
+
+const _bothWays = {
+  'aexciter.blend',
+  'atilt.slope',
+  'crystalizer.i',
+  'stereotools.balance_in',
+  'stereotools.balance_out',
+  'stereotools.base',
+};
+
+/// Shares of the untouched sound: compared with one another, not turned.
+const _shares = {'mix', 'dry', 'wet', 'drymix', 'original'};
+
+/// Stages whose numbers are typed, or many alike set side by side.
+const _notTurned = {
+  'biquad',
+  'surround',
+  'adenorm',
+  'arnndn',
+  'aiir',
+  'compensationdelay',
+};
+
+/// Whether [p] is a knob in a stage that has them.
+bool turnsParam(ParamSpec p) => p is DoubleParam && !_shares.contains(p.name);
+
+/// Whether the main [params] of [e] are knobs: set by ear, so most of
+/// them must move on the running filter.
+bool stageTurns(AudioEffect e, List<ParamSpec> params) {
+  if (_notTurned.contains(e.filterName)) return false;
+  final turned = params.where(turnsParam);
+  final live = turned.where((p) => isLiveOption(e, p.name)).length;
+  return live * 2 > turned.length;
 }
 
 /// The stored value of [text] typed in [p]'s shown unit; null when it is

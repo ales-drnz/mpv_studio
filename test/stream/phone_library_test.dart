@@ -61,6 +61,7 @@ void main() {
     InputMode input = InputMode.touch,
     LibrarySource? requested,
     Object? request,
+    bool stacked = false,
   }) async {
     memory = {};
     final jf = jellyfin();
@@ -78,6 +79,7 @@ void main() {
             samba: const Text('share page'),
             requested: requested,
             request: request,
+            stacked: stacked,
           ),
         ),
       ),
@@ -344,5 +346,17 @@ void main() {
     );
     expect(field.isFocused, isTrue);
     expect(field.decoration.focusedBorder, InputBorder.none);
+  });
+
+  testWidgets('a tablet has the row of sources and more covers across', (
+    tester,
+  ) async {
+    await pump(tester, size: const Size(800, 1280), stacked: true);
+    expect(find.byType(PhoneSearchBar), findsOneWidget);
+    expect(find.byType(PhoneSourceChip), findsNWidgets(5));
+    final first = tester.getRect(find.text('Field Lines'));
+    final third = tester.getRect(find.text('Nordlys'));
+    expect(third.top, first.top, reason: 'three on a row');
+    expect(tester.takeException(), isNull);
   });
 }

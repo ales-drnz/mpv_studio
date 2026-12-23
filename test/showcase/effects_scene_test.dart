@@ -14,7 +14,6 @@ import 'package:mpv_studio/features/effects/rack_catalog.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
 import 'package:mpv_studio/features/effects/rack_environment.dart';
 import 'package:mpv_studio/features/effects/saved_chains.dart';
-import 'package:mpv_studio/features/effects/widgets/loudness_panel.dart';
 import 'package:mpv_studio/shell/sections.dart';
 import 'package:mpv_studio/studio/loudness_normalizer.dart';
 
@@ -42,24 +41,7 @@ Widget effectsPage(
     pcm: player.stream.pcm,
     spectrum: player.state.settings.spectrum,
     loudness: player.stream.loudnessMeter,
-    child: SignalChainView(
-      rack: rack,
-      chains: chains,
-      signal: signal,
-      footer: ListenableBuilder(
-        listenable: Listenable.merge([rack, normalizer]),
-        builder: (context, _) => LoudnessPanel(
-          meterOn: rack.meterOn,
-          onMeterChanged: rack.setMeter,
-          readings: player.stream.loudnessMeter,
-          scan: normalizer.lastScan,
-          normalizationOn: normalizer.enabled,
-          appliedGainDb: normalizer.appliedGainDb,
-          targetLufs: normalizer.targetLufs,
-          bypassed: rack.bypass,
-        ),
-      ),
-    ),
+    child: SignalChainView(rack: rack, chains: chains, signal: signal),
   );
 }
 

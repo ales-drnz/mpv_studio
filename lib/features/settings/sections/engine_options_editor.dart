@@ -146,7 +146,7 @@ class _EngineOptionsEditorState extends State<EngineOptionsEditor> {
     final canApply = _dirty && errors.isEmpty;
     final count = engineOptionLines(_text.text);
     final mono = Tokens.numeric.copyWith(fontSize: 12);
-    final phone = SettingsBoardRows.maybeOf(context)?.phone ?? false;
+    final phone = SettingsBoardRows.of(context).phone;
     final hintStyle = Tokens.body.copyWith(
       fontSize: 12,
       fontWeight: FontWeight.w500,
@@ -185,7 +185,6 @@ class _EngineOptionsEditorState extends State<EngineOptionsEditor> {
                 color: Tokens.inset,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(color: Tokens.line),
                 ),
               ),
               child: Stack(
@@ -590,8 +589,7 @@ class EngineOptionsBoardRow extends StatelessWidget {
               },
             ),
           ),
-          if (!(SettingsBoardRows.maybeOf(context)?.phone ?? false))
-            const EngineOptionsEditor(),
+          if (!SettingsBoardRows.of(context).phone) const EngineOptionsEditor(),
         ],
       ),
     );

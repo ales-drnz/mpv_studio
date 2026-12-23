@@ -111,3 +111,17 @@ List<QueueGroup> groupsOf(
   }
   return groups;
 }
+
+/// The file name of [path], a local path or a URL.
+String mediaFileName(String path) {
+  final cut = path.lastIndexOf(RegExp(r'[/\\]'));
+  final name = cut < 0 ? path : path.substring(cut + 1);
+  if (name.isEmpty) return path;
+  try {
+    return Uri.decodeComponent(name);
+  } on ArgumentError {
+    return name;
+  } on FormatException {
+    return name;
+  }
+}

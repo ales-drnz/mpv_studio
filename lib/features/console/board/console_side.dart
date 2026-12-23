@@ -1,10 +1,9 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../shell/command_palette.dart' show KeyCap;
 import '../../../ui/glyphs.dart';
+import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/meta_line.dart';
@@ -59,31 +58,11 @@ class ConsoleSide extends StatelessWidget {
             // With larger text the tabs shrink to the panel rather than overflow it.
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 2,
-              children: [
-                _Tab(
-                  glyph: Glyphs.book,
-                  label: 'Reference',
-                  on: tab == ConsoleSideTab.reference,
-                  onTap: () => onTab(ConsoleSideTab.reference),
-                ),
-                _Tab(
-                  glyph: Glyphs.history,
-                  label: 'History',
-                  count: history,
-                  on: tab == ConsoleSideTab.history,
-                  onTap: () => onTab(ConsoleSideTab.history),
-                ),
-                _Tab(
-                  glyph: Glyphs.eye,
-                  label: 'Watches',
-                  count: watches,
-                  on: tab == ConsoleSideTab.watches,
-                  onTap: () => onTab(ConsoleSideTab.watches),
-                ),
-              ],
+            child: ConsoleTabs(
+              tab: tab,
+              onTab: (t) => onTab(t!),
+              history: history,
+              watches: watches,
             ),
           ),
         ),
@@ -91,6 +70,61 @@ class ConsoleSide extends StatelessWidget {
         Expanded(child: child),
       ],
     ),
+  );
+}
+
+/// The Console's tabs in a row, each with its count. On a phone the log is
+/// the first of them ([withLog]), picked when [tab] is null.
+class ConsoleTabs extends StatelessWidget {
+  const ConsoleTabs({
+    super.key,
+    required this.tab,
+    required this.onTab,
+    required this.history,
+    required this.watches,
+    this.withLog = false,
+  });
+
+  final ConsoleSideTab? tab;
+
+  /// Null for the log.
+  final ValueChanged<ConsoleSideTab?> onTab;
+  final int history, watches;
+  final bool withLog;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 2,
+    children: [
+      if (withLog)
+        _Tab(
+          glyph: Glyphs.console,
+          label: 'Log',
+          on: tab == null,
+          onTap: () => onTab(null),
+        ),
+      _Tab(
+        glyph: Glyphs.book,
+        label: 'Reference',
+        on: tab == ConsoleSideTab.reference,
+        onTap: () => onTab(ConsoleSideTab.reference),
+      ),
+      _Tab(
+        glyph: Glyphs.history,
+        label: 'History',
+        count: history,
+        on: tab == ConsoleSideTab.history,
+        onTap: () => onTab(ConsoleSideTab.history),
+      ),
+      _Tab(
+        glyph: Glyphs.eye,
+        label: 'Watches',
+        count: watches,
+        on: tab == ConsoleSideTab.watches,
+        onTap: () => onTab(ConsoleSideTab.watches),
+      ),
+    ],
   );
 }
 
@@ -111,7 +145,10 @@ class _Tab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shape = Tokens.shape(16);
+    // Under a finger the picked tab alone keeps its icon: the four names
+    // fit a phone's width.
+    final touch = context.layout.isTouch;
+    final shape = Tokens.shape(touch ? 20 : 16);
     final ink = on ? Tokens.onAccentContainer : Tokens.fgDim;
     return Semantics(
       button: true,
@@ -128,13 +165,13 @@ class _Tab extends StatelessWidget {
             onTap: onTap,
             customBorder: shape,
             child: Container(
-              height: 32,
-              padding: const EdgeInsets.symmetric(horizontal: 9),
+              height: touch ? 40 : 32,
+              padding: EdgeInsets.symmetric(horizontal: touch ? 12 : 9),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 spacing: 7,
                 children: [
-                  GlyphIcon(glyph, size: 16, color: ink),
+                  if (!touch || on) GlyphIcon(glyph, size: 16, color: ink),
                   Text(
                     label,
                     style: Tokens.body.copyWith(
@@ -211,13 +248,13 @@ class ReferencePane extends StatelessWidget {
     final small = Tokens.body.copyWith(fontSize: 12.5, height: 16 / 12.5);
     // The right 18 goes inside the scroll view, where its bar runs.
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 16, 0, 16),
+      padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.only(right: 18),
+              padding: const EdgeInsets.only(right: 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -242,35 +279,37 @@ class ReferencePane extends StatelessWidget {
                         : _card(i, small),
                   ),
                   const SizedBox(height: 14),
-                  Text('Keys', style: _h3),
-                  const SizedBox(height: 14),
-                  for (final (k, what) in const [
-                    ('Enter', 'Run the line'),
-                    ('Tab', 'Complete commands, properties, values'),
-                    ('↑ ↓', 'Recall earlier lines (History)'),
-                    ('Ctrl L', 'Clear the log, with Undo'),
-                    ('F3', 'Next search match'),
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 63,
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: KeyCap(k),
+                  if (!context.layout.isTouch) ...[
+                    Text('Keys', style: _h3),
+                    const SizedBox(height: 14),
+                    for (final (k, what) in const [
+                      ('Enter', 'Run the line'),
+                      ('Tab', 'Complete commands, properties, values'),
+                      ('↑ ↓', 'Recall earlier lines (History)'),
+                      ('Ctrl L', 'Clear the log, with Undo'),
+                      ('F3', 'Next search match'),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 63,
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: KeyCap(k),
+                              ),
                             ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              what,
-                              style: small.copyWith(color: Tokens.fgDim),
+                            Expanded(
+                              child: Text(
+                                what,
+                                style: small.copyWith(color: Tokens.fgDim),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
+                  ],
                   if (helpOpen) ...[
                     const SizedBox(height: 8),
                     for (final p in kConsoleHelp)
@@ -291,42 +330,47 @@ class ReferencePane extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.only(right: 18),
+            padding: const EdgeInsets.only(right: 12),
             child: Container(height: 1, color: Tokens.line),
           ),
           Padding(
-            padding: const EdgeInsets.only(right: 18),
+            padding: const EdgeInsets.only(right: 12),
             child: Semantics(
               button: true,
               expanded: helpOpen,
               label: 'Quoting, hooks, Player API routing',
               excludeSemantics: true,
               onTap: onHelp,
-              child: InkWell(
-                onTap: onHelp,
-                child: Container(
-                  height: 36,
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Row(
-                    spacing: 8,
-                    children: [
-                      GlyphIcon(Glyphs.notice, size: 16, color: Tokens.fgDim),
-                      Expanded(
-                        child: Text(
-                          'Quoting, hooks, Player API routing',
-                          style: Tokens.body.copyWith(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Tokens.fgDim,
+              child: Material(
+                type: MaterialType.transparency,
+                shape: Tokens.shape(Tokens.rXs),
+                child: InkWell(
+                  onTap: onHelp,
+                  customBorder: Tokens.shape(Tokens.rXs),
+                  child: Container(
+                    height: context.layout.isTouch ? 48 : 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        GlyphIcon(Glyphs.notice, size: 16, color: Tokens.fgDim),
+                        Expanded(
+                          child: Text(
+                            'Quoting, hooks, Player API routing',
+                            style: Tokens.body.copyWith(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: Tokens.fgDim,
+                            ),
                           ),
                         ),
-                      ),
-                      GlyphIcon(
-                        helpOpen ? Glyphs.chevronUp : Glyphs.chevronDown,
-                        size: 16,
-                        color: Tokens.fgDim,
-                      ),
-                    ],
+                        GlyphIcon(
+                          helpOpen ? Glyphs.chevronUp : Glyphs.chevronDown,
+                          size: 16,
+                          color: Tokens.fgDim,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -415,21 +459,26 @@ class ReferencePane extends StatelessWidget {
           label: 'Open ${i.link} in Settings',
           excludeSemantics: true,
           onTap: onLink,
-          child: InkWell(
-            onTap: onLink,
-            child: Row(
-              spacing: 8,
-              children: [
-                GlyphIcon(Glyphs.settings, size: 16, color: Tokens.fg),
-                Text(
-                  i.link!,
-                  style: Tokens.body.copyWith(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
+          child: Material(
+            type: MaterialType.transparency,
+            shape: Tokens.shape(Tokens.rXs),
+            child: InkWell(
+              onTap: onLink,
+              customBorder: Tokens.shape(Tokens.rXs),
+              child: Row(
+                spacing: 8,
+                children: [
+                  GlyphIcon(Glyphs.settings, size: 16, color: Tokens.fg),
+                  Text(
+                    i.link!,
+                    style: Tokens.body.copyWith(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-                GlyphIcon(Glyphs.chevronRight, size: 16, color: Tokens.fg),
-              ],
+                  GlyphIcon(Glyphs.chevronRight, size: 16, color: Tokens.fg),
+                ],
+              ),
             ),
           ),
         ),
@@ -458,7 +507,7 @@ class HistoryItem {
 
 /// The History tab: a filter, the lines pinned, then the lines run, the
 /// newest first, each with how it went. A click puts it in the field;
-/// Run and the pin show on hover.
+/// Run and the pin show on hover, and always under touch.
 class HistoryPane extends StatelessWidget {
   const HistoryPane({
     super.key,
@@ -556,7 +605,7 @@ class _FilterField extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = Tokens.body.copyWith(fontSize: 13);
     return Container(
-      height: 36,
+      height: context.layout.isTouch ? 44 : 36,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: ShapeDecoration(
         color: Tokens.surface3,
@@ -622,8 +671,10 @@ class _HistoryRowState extends State<_HistoryRow> {
               '${i.at.minute.toString().padLeft(2, '0')}:'
               '${i.at.second.toString().padLeft(2, '0')}';
     final small = Tokens.body.copyWith(fontSize: 12, color: Tokens.fgDim);
+    final touch = context.layout.isTouch;
+    final acts = _hover || touch;
     Widget trailing;
-    if (_hover) {
+    if (acts) {
       trailing = Row(
         mainAxisSize: MainAxisSize.min,
         spacing: 4,
@@ -697,7 +748,7 @@ class _HistoryRowState extends State<_HistoryRow> {
                         ),
                         Expanded(
                           child: MetaLine(
-                            [if (_hover) ?time, i.summary],
+                            [if (acts) ?time, i.summary],
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: small,
@@ -728,33 +779,36 @@ class _SmallButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: Tokens.tonal,
-    shape: Tokens.pill,
-    child: InkWell(
-      onTap: onTap,
-      customBorder: Tokens.pill,
-      child: Container(
-        height: 26,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 2,
-          children: [
-            Text(
-              label,
-              style: Tokens.body.copyWith(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: Tokens.onTonal,
+  Widget build(BuildContext context) {
+    final touch = context.layout.isTouch;
+    return Material(
+      color: Tokens.tonal,
+      shape: Tokens.pill,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: Tokens.pill,
+        child: Container(
+          height: touch ? 40 : 26,
+          padding: EdgeInsets.symmetric(horizontal: touch ? 12 : 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 2,
+            children: [
+              Text(
+                label,
+                style: Tokens.body.copyWith(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Tokens.onTonal,
+                ),
               ),
-            ),
-            GlyphIcon(glyph, size: 14, color: Tokens.onTonal),
-          ],
+              GlyphIcon(glyph, size: 14, color: Tokens.onTonal),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _SmallIcon extends StatelessWidget {
@@ -780,11 +834,11 @@ class _SmallIcon extends StatelessWidget {
         onTap: onTap,
         customBorder: const CircleBorder(),
         child: SizedBox.square(
-          dimension: 26,
+          dimension: context.layout.isTouch ? 40 : 26,
           child: Center(
             child: GlyphIcon(
               glyph,
-              size: 14,
+              size: context.layout.isTouch ? 18 : 14,
               color: on ? Tokens.fg : Tokens.fgDim,
             ),
           ),
@@ -827,7 +881,8 @@ class WatchesPane extends StatefulWidget {
   final List<WatchItem> items;
   final ValueChanged<String> onAdd;
 
-  /// A right-click on a watch, at a global position.
+  /// A right-click on a watch, or a tap under touch, at a global
+  /// position.
   final void Function(String name, Offset at) onMenu;
 
   @override
@@ -860,6 +915,7 @@ class _WatchesPaneState extends State<WatchesPane> {
 
   @override
   Widget build(BuildContext context) {
+    final touch = context.layout.isTouch;
     return CallbackShortcuts(
       // Not while the name is typed: a W in it is a letter.
       bindings: {
@@ -874,14 +930,17 @@ class _WatchesPaneState extends State<WatchesPane> {
               child: GestureDetector(
                 onSecondaryTapUp: (d) =>
                     widget.onMenu(w.name, d.globalPosition),
+                onTapUp: touch
+                    ? (d) => widget.onMenu(w.name, d.globalPosition)
+                    : null,
                 onLongPressStart: (d) =>
                     widget.onMenu(w.name, d.globalPosition),
                 child: Semantics(
                   label: '${w.name}, ${w.value}',
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
+                    padding: EdgeInsets.symmetric(
                       horizontal: 12,
-                      vertical: 9,
+                      vertical: touch ? 14 : 9,
                     ),
                     decoration: ShapeDecoration(
                       color: Tokens.surface,
@@ -945,7 +1004,7 @@ class _WatchesPaneState extends State<WatchesPane> {
             ),
           if (_adding)
             Container(
-              height: 40,
+              height: touch ? 48 : 40,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: ShapeDecoration(
                 color: Tokens.surface2,
@@ -989,13 +1048,14 @@ class _WatchesPaneState extends State<WatchesPane> {
               label: 'Watch a property',
               excludeSemantics: true,
               onTap: _start,
-              child: InkWell(
-                onTap: _start,
-                customBorder: Tokens.shape(Tokens.rSm),
-                child: CustomPaint(
-                  painter: _DashedPainter(Tokens.line2),
+              child: Material(
+                color: Tokens.inset,
+                shape: Tokens.shape(Tokens.rSm),
+                child: InkWell(
+                  onTap: _start,
+                  customBorder: Tokens.shape(Tokens.rSm),
                   child: Container(
-                    height: 40,
+                    height: touch ? 48 : 40,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Row(
                       spacing: 8,
@@ -1010,7 +1070,7 @@ class _WatchesPaneState extends State<WatchesPane> {
                             ),
                           ),
                         ),
-                        const KeyCap('W'),
+                        if (!touch) const KeyCap('W'),
                       ],
                     ),
                   ),
@@ -1020,7 +1080,9 @@ class _WatchesPaneState extends State<WatchesPane> {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
             child: Text(
-              'Right-click a value to copy or set it.',
+              touch
+                  ? 'Tap a value to copy or set it.'
+                  : 'Right-click a value to copy or set it.',
               style: Tokens.body.copyWith(
                 fontSize: 12,
                 height: 1.5,
@@ -1058,35 +1120,6 @@ class _BarPainter extends CustomPainter {
   @override
   bool shouldRepaint(_BarPainter old) =>
       old.fraction != fraction || old.track != track || old.fill != fill;
-}
-
-/// The dashed outline of "Watch a property…".
-class _DashedPainter extends CustomPainter {
-  const _DashedPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = (Offset.zero & size).deflate(0.75);
-    final path = Path()
-      ..addRRect(RRect.fromRectAndRadius(rect, const Radius.circular(12)));
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-    for (final metric in path.computeMetrics()) {
-      for (var d = 0.0; d < metric.length; d += 9) {
-        canvas.drawPath(
-          metric.extractPath(d, math.min(d + 5, metric.length)),
-          paint,
-        );
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedPainter old) => old.color != color;
 }
 
 /// [text] with its arrows drawn: Roboto Mono has no →.

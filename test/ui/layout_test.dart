@@ -16,7 +16,6 @@ void main() {
     expect(WidthClass.of(840), WidthClass.expanded);
     expect(WidthClass.of(1200), WidthClass.large);
     expect(WidthClass.of(2560), WidthClass.xlarge);
-    expect(WidthClass.large.atLeast(WidthClass.expanded), isTrue);
     expect(WidthClass.medium.below(WidthClass.expanded), isTrue);
     expect(HeightClass.of(412), HeightClass.short);
     expect(HeightClass.of(700), HeightClass.regular);
@@ -34,9 +33,6 @@ void main() {
     );
     expect(at(360, 780, InputMode.touch).minTap, 48);
     expect(at(1440, 900, InputMode.pointer).minTap, 40);
-    expect(at(1440, 900, InputMode.pointer).prefersFullPages, isFalse);
-    expect(at(1440, 900, InputMode.touch).prefersFullPages, isTrue);
-    expect(at(500, 900, InputMode.pointer).prefersFullPages, isTrue);
   });
 
   test('grid columns follow the width', () {

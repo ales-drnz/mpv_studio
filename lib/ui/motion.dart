@@ -76,24 +76,3 @@ class StudioSprings {
     );
   }
 }
-
-/// How tightly lists, tables and toolbars pack their rows.
-///
-/// [compact] only applies with a pointer: on touch it reads as
-/// [standard], so every target stays at least 48 high.
-enum StudioDensity {
-  comfortable,
-  standard,
-  compact;
-
-  /// The height of a single line row (a queue row, a settings row, a log
-  /// line group) at this density.
-  double rowHeight({required bool touch}) => switch (_effective(touch)) {
-    StudioDensity.comfortable => 56,
-    StudioDensity.standard => 48,
-    StudioDensity.compact => 36,
-  };
-
-  StudioDensity _effective(bool touch) =>
-      touch && this == StudioDensity.compact ? StudioDensity.standard : this;
-}

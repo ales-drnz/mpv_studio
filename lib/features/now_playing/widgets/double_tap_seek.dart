@@ -1,3 +1,4 @@
+import '../../../ui/studio_icon.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -107,7 +108,7 @@ class _Badge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
+          StudioIcon(
             forward ? Icons.fast_forward_rounded : Icons.fast_rewind_rounded,
             size: 18,
             color: Tokens.fg,

@@ -1,6 +1,8 @@
+import '../../../ui/studio_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../../ui/glyphs.dart';
 import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/tonal_cover.dart';
@@ -14,12 +16,11 @@ import '../../../ui/widgets/meta_line.dart';
 
 /// The icon of each source.
 extension MediaOriginIcon on MediaOrigin {
-  IconData get icon => switch (this) {
-    MediaOrigin.file => Icons.audio_file_outlined,
-    MediaOrigin.http => Icons.public_rounded,
-    MediaOrigin.smb => Icons.lan_outlined,
-    MediaOrigin.jellyfin => Icons.dns_outlined,
-    MediaOrigin.plex => Icons.storage_rounded,
+  Glyph get glyph => switch (this) {
+    MediaOrigin.file => Glyphs.audioFile,
+    MediaOrigin.http => Glyphs.globe,
+    MediaOrigin.smb => Glyphs.folder,
+    MediaOrigin.jellyfin || MediaOrigin.plex => Glyphs.server,
   };
 }
 
@@ -46,7 +47,21 @@ class QueueTile extends StatefulWidget {
     required this.onRemove,
     required this.onMore,
     this.gap = Tokens.s4,
+    this.format,
+    this.picking = false,
+    this.movable = true,
   });
+
+  /// The entry's format after its source (a phone, which has no column
+  /// for it).
+  final String? format;
+
+  /// Entries are being picked: a tap picks, a box says which are.
+  final bool picking;
+
+  /// Whether the handle shows: not while the list is filtered or picked
+  /// from.
+  final bool movable;
 
   /// The entry's position in the queue, shown on the row.
   final int index;
@@ -109,14 +124,12 @@ class _QueueTileState extends State<QueueTile> {
     // the semantic red would not read on the ring grey in dark.
     final on = current ? Tokens.onAccentContainer : null;
     final Widget lead;
-    if (_failed) {
-      lead = Icon(
-        Icons.error_outline_rounded,
-        size: 20,
-        color: on ?? Tokens.red,
-      );
+    if (widget.picking) {
+      lead = _PickBox(widget.selected);
+    } else if (_failed) {
+      lead = GlyphIcon(Glyphs.warn, size: 18, color: on ?? Tokens.red);
     } else if (current) {
-      lead = Icon(Icons.graphic_eq_rounded, size: 20, color: on);
+      lead = GlyphIcon(Glyphs.eq, size: 18, color: on);
     } else {
       lead = Text(
         '${widget.index + 1}',
@@ -152,7 +165,7 @@ class _QueueTileState extends State<QueueTile> {
         const SizedBox(height: Tokens.s4),
         Row(
           children: [
-            Icon(info.origin.icon, size: 14, color: on ?? Tokens.fgFaint),
+            GlyphIcon(info.origin.glyph, size: 14, color: on ?? Tokens.fgFaint),
             const SizedBox(width: Tokens.s4),
             if (widget.outcome != null) ...[
               OutcomeBadge(widget.outcome!, onContainer: current),
@@ -162,7 +175,7 @@ class _QueueTileState extends State<QueueTile> {
             // details: the row keeps its usual subtitle.
             Flexible(
               child: MetaLine.text(
-                info.subtitle,
+                [info.subtitle, ?widget.format].join(metaSeparator),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Tokens.caption.copyWith(color: on),
@@ -276,6 +289,7 @@ class _QueueTileState extends State<QueueTile> {
               // hover fills the row edge to edge in every state and takes
               // its rounded corners. A tap on the handle does nothing.
               child: Semantics(
+                container: true,
                 button: true,
                 selected: widget.selected,
                 label: _semanticLabel,
@@ -283,7 +297,7 @@ class _QueueTileState extends State<QueueTile> {
                 // gestures) are hidden from the reader; the long press menu
                 // also holds the hover buttons.
                 onTap: widget.onTap,
-                onTapHint: touch ? 'play' : 'select',
+                onTapHint: touch && !widget.picking ? 'play' : 'select',
                 onLongPress: () => widget.onMore(null),
                 onLongPressHint: 'show actions',
                 child: GestureDetector(
@@ -299,9 +313,15 @@ class _QueueTileState extends State<QueueTile> {
                       child: Row(
                         children: [
                           Expanded(child: ExcludeSemantics(child: content)),
-                          ExcludeSemantics(
-                            child: GestureDetector(onTap: () {}, child: handle),
-                          ),
+                          if (widget.movable)
+                            ExcludeSemantics(
+                              child: GestureDetector(
+                                onTap: () {},
+                                child: handle,
+                              ),
+                            )
+                          else
+                            const SizedBox(width: Tokens.s12),
                         ],
                       ),
                     ),
@@ -316,6 +336,32 @@ class _QueueTileState extends State<QueueTile> {
   }
 }
 
+/// Whether an entry is picked: a filled box with a check, or an empty one.
+class _PickBox extends StatelessWidget {
+  const _PickBox(this.on);
+
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 22,
+    height: 22,
+    alignment: Alignment.center,
+    decoration: ShapeDecoration(
+      color: on ? Tokens.accent : Tokens.surface4,
+      shape: Tokens.shape(6),
+    ),
+    child: on
+        ? GlyphIcon(
+            Glyphs.check,
+            size: 16,
+            strokeWidth: 3,
+            color: Tokens.onAccent,
+          )
+        : null,
+  );
+}
+
 class _Handle extends StatelessWidget {
   const _Handle({required this.size, this.color});
 
@@ -326,10 +372,8 @@ class _Handle extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
     width: size,
     height: size,
-    child: Icon(
-      Icons.drag_indicator_rounded,
-      size: 20,
-      color: color ?? Tokens.fgFaint,
+    child: Center(
+      child: GlyphIcon(Glyphs.drag, size: 20, color: color ?? Tokens.fgFaint),
     ),
   );
 }
@@ -472,7 +516,7 @@ class _ThumbPlaceholder extends StatelessWidget {
       : ColoredBox(
           color: Tokens.surface3,
           child: Center(
-            child: Icon(
+            child: StudioIcon(
               Icons.music_note_rounded,
               size: (size * 0.45).clamp(16.0, 32.0),
               color: Tokens.fgFaint,

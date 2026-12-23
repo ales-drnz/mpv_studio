@@ -10,7 +10,6 @@ import '../setting_anchor.dart';
 import '../setting_values.dart';
 import '../settings_catalog.dart';
 import '../settings_scope.dart';
-import '../../../ui/tokens.dart';
 import 'anchored_rows.dart';
 import 'pickers.dart';
 
@@ -78,15 +77,7 @@ class ConnectionSection extends StatelessWidget {
             ],
           ),
         ),
-        if (web)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: Tokens.s16),
-            child: Text(
-              'In a browser, TLS, proxies and cookies are the browser\'s.',
-              style: Tokens.label,
-            ),
-          )
-        else ...[
+        if (!web) ...[
           Live<bool>(
             stream: p.stream.tlsVerify,
             initial: p.state.settings.tlsVerify,
@@ -103,7 +94,7 @@ class ConnectionSection extends StatelessWidget {
               SettingsCatalog.tlsCaFile,
               path: settings.tlsCaFile,
               unset: 'Only the built-in certificates are trusted.',
-              placeholder: 'Built-in certificates only',
+              placeholder: 'Built-in only',
               phoneEmpty: 'None',
               pick: pickCertificateFile,
               onChanged: (path) {
@@ -206,6 +197,10 @@ class ConnectionSection extends StatelessWidget {
             ),
           ),
         ),
+        if (web)
+          const SettingsNote(
+            'In a browser, TLS, proxies and cookies are the browser\'s.',
+          ),
       ],
     );
   }

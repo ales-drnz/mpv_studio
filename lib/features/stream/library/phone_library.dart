@@ -138,7 +138,7 @@ class PhoneServerPill extends StatelessWidget {
   );
 }
 
-/// A source in the row of sources: 36 high in its 12 corner, outlined,
+/// A source in the row of sources: 36 high in its 12 corner, tonal,
 /// the accent while open; its glyph, or a dot when it asks for attention
 /// (amber to sign in, red offline).
 class PhoneSourceChip extends StatelessWidget {
@@ -161,11 +161,8 @@ class PhoneSourceChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = on ? Tokens.onAccent : Tokens.fgDim;
-    final shape = Tokens.shape(
-      Tokens.rSm,
-      side: BorderSide(color: on ? Tokens.accent : Tokens.line2),
-    );
+    final fg = on ? Tokens.onAccent : Tokens.onTonal;
+    final shape = Tokens.shape(Tokens.rSm);
     return Semantics(
       button: true,
       selected: on,
@@ -175,7 +172,7 @@ class PhoneSourceChip extends StatelessWidget {
       child: FocusRing(
         shape: Tokens.shape(Tokens.rSm),
         child: Material(
-          color: on ? Tokens.accent : Colors.transparent,
+          color: on ? Tokens.accent : Tokens.tonal,
           shape: shape,
           child: InkWell(
             onTap: onTap,

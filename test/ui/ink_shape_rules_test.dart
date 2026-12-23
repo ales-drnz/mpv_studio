@@ -316,7 +316,10 @@ void main() {
       final h = await SettingsHarness.create();
       await pumpStudio(
         tester,
-        h.wrap(const Scaffold(body: SettingsPage())),
+        TransportPresence(
+          barShown: true,
+          child: h.wrap(const Scaffold(body: SettingsPage())),
+        ),
         size: const Size(1440, 900),
         palette: palette,
       );
@@ -325,6 +328,8 @@ void main() {
       await tester.enterText(find.byType(TextField).first, 'proxy');
       await tester.pump(const Duration(seconds: 1));
       expectInkFollowsShapes(tester);
+      // The debounced save finishes.
+      await tester.pump(const Duration(seconds: 9));
     });
 
     testWidgets('$theme a row menu', (tester) async {
@@ -378,9 +383,9 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     });
 
-    testWidgets('$theme the add stage dialog', (tester) async {
+    testWidgets('$theme the stage browser', (tester) async {
       await pumpRack(tester, FakeEngine(const []), palette: palette);
-      await tester.tap(find.text('Add stage').first);
+      await tester.tap(find.bySemanticsLabel('Add stage').first);
       await tester.pumpAndSettle();
       expectInkFollowsShapes(tester);
     });

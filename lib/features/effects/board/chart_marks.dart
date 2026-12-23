@@ -74,32 +74,36 @@ void paintDashes(
   }
 }
 
-/// Dashes along the whole of the line through [points], evenly spaced
-/// round its corners.
-void paintDashedLine(
+/// The lines of a frequency axis over [plot], as on log paper: one for
+/// each digit of each decade, the tens the strongest and 2 and 5 next.
+void paintLogGrid(
   Canvas canvas,
-  List<Offset> points,
-  Paint p,
-  double on,
-  double off,
-) {
-  // Dash k runs from k periods along the line: counted, never stepped by
-  // a remainder that rounding could leave at nothing.
-  final period = on + off;
-  if (!(period > 0)) return;
-  var from = 0.0;
-  for (var i = 1; i < points.length; i++) {
-    final a = points[i - 1], d = points[i] - a;
-    final len = d.distance;
-    if (!len.isFinite || len == 0) continue;
-    final u = d / len, to = from + len;
-    final last = (to / period).floor();
-    for (var k = (from / period).floor(); k <= last; k++) {
-      final x = math.max(k * period, from);
-      final y = math.min(k * period + on, to);
-      if (y > x) canvas.drawLine(a + u * (x - from), a + u * (y - from), p);
+  Rect plot, {
+  required double low,
+  required double high,
+  required double Function(double hz) x,
+  required Palette palette,
+}) {
+  final line = palette.line;
+  for (var decade = 10.0; decade <= high; decade *= 10) {
+    for (var m = 1; m < 10; m++) {
+      final f = decade * m;
+      if (f < low || f > high) continue;
+      final strength = switch (m) {
+        1 => 1.8,
+        2 || 5 => 1.0,
+        _ => 0.5,
+      };
+      final at = x(f);
+      if (at < plot.left - 0.5 || at > plot.right + 0.5) continue;
+      canvas.drawLine(
+        Offset(at, plot.top),
+        Offset(at, plot.bottom),
+        Paint()
+          ..color = line.withValues(alpha: math.min(1, line.a * strength))
+          ..strokeWidth = 1,
+      );
     }
-    from = to;
   }
 }
 
@@ -131,14 +135,7 @@ void paintReading(
     Rect.fromLTWH(x, y, w, 22),
     const Radius.circular(6),
   );
-  canvas
-    ..drawRRect(r, Paint()..color = palette.surface2)
-    ..drawRRect(
-      r.deflate(0.5),
-      Paint()
-        ..color = palette.line2
-        ..style = PaintingStyle.stroke,
-    );
+  canvas.drawRRect(r, Paint()..color = palette.popover);
   var tx = x + 4.5;
   for (final (i, s) in parts.indexed) {
     if (i > 0) {

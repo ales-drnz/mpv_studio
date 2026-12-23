@@ -1,3 +1,4 @@
+import '../../../ui/studio_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../../../ui/glyphs.dart';
@@ -144,7 +145,7 @@ class _HttpOptionsPanelState extends State<HttpOptionsPanel> {
                       alignment: Alignment.centerLeft,
                       child: TextButton.icon(
                         onPressed: _addRow,
-                        icon: const Icon(Icons.add_rounded, size: 20),
+                        icon: const StudioIcon(Icons.add_rounded, size: 20),
                         label: const Text('Add header'),
                       ),
                     ),

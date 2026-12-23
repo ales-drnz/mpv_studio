@@ -26,6 +26,8 @@ class Tokens {
   static Color get bg => Palette.active.bg;
   static Color get surface => Palette.active.surface;
   static Color get surface2 => Palette.active.surface2;
+  static Color get popover => Palette.active.popover;
+  static Color get selected => Palette.active.selected;
   static Color get surface3 => Palette.active.surface3;
   static Color get surface4 => Palette.active.surface4;
 
@@ -190,6 +192,10 @@ class Tokens {
   /// the scrollable's own padding, so the content keeps its place and the
   /// bar runs in the margin that was already there.
   static const double scrollGutter = 12;
+
+  /// The space between the fills of two rows of a table: a lit row and
+  /// the selected one beside it stay two shapes.
+  static const double rowGap = 4;
 
   /// The thickness of a scroll bar's thumb (the theme's `ScrollbarTheme`).
   static const double scrollThumb = 6;

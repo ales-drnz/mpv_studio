@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../shell/command_palette.dart' show KeyCap;
 import '../../../ui/glyphs.dart';
+import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/meta_line.dart';
@@ -54,10 +55,15 @@ class BoardCommandField extends StatelessWidget {
         final text = controller.text;
         final atEnd = controller.selection.baseOffset == text.length;
         return Container(
-          height: 44,
-          padding: const EdgeInsets.only(left: kPromptInset, right: 6),
+          height: context.layout.isTouch ? 48 : 44,
+          // The ring of the focus takes 2 of it: nothing moves with it.
+          padding: focus.hasFocus
+              ? const EdgeInsets.only(left: kPromptInset - 2, right: 4)
+              : const EdgeInsets.only(left: kPromptInset, right: 6),
           decoration: ShapeDecoration(
-            color: Tokens.surface2,
+            color: focus.hasFocus || !Tokens.palette.isDark
+                ? Tokens.surface2
+                : Tokens.surface3,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
               side: focus.hasFocus
@@ -66,10 +72,7 @@ class BoardCommandField extends StatelessWidget {
                       width: 2,
                       strokeAlign: BorderSide.strokeAlignInside,
                     )
-                  : BorderSide(
-                      color: Tokens.line2,
-                      strokeAlign: BorderSide.strokeAlignInside,
-                    ),
+                  : BorderSide.none,
             ),
           ),
           child: Row(
@@ -88,7 +91,11 @@ class BoardCommandField extends StatelessWidget {
                 child: Stack(
                   alignment: Alignment.centerLeft,
                   children: [
-                    if (ghost.isNotEmpty && atEnd && focus.hasFocus)
+                    // An empty line has its hint there.
+                    if (text.isNotEmpty &&
+                        ghost.isNotEmpty &&
+                        atEnd &&
+                        focus.hasFocus)
                       ExcludeSemantics(
                         child: Text.rich(
                           TextSpan(
@@ -176,7 +183,7 @@ class _RunButton extends StatelessWidget {
               onTap: onTap,
               customBorder: shape,
               child: Container(
-                height: 32,
+                height: context.layout.isTouch ? 36 : 32,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -233,7 +240,12 @@ class SignatureLine extends StatelessWidget {
       child: SizedBox(
         height: 16,
         child: c == null
-            ? null
+            ? Text(
+                'Tab completes, Up recalls earlier lines',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style,
+              )
             : Text.rich(
                 TextSpan(
                   style: style,
@@ -281,6 +293,8 @@ typedef PropertyGist = ({String type, String value});
 
 /// The completion as the board's card, at the caret: a kind mark, the
 /// name with what is typed in bold, the type and the value now, then the
+/// keys. Under touch it takes the width it is given, its rows are a
+/// finger tall, with what a command does under its name, and it has no
 /// keys.
 class CompletionCard extends StatefulWidget {
   const CompletionCard({
@@ -301,6 +315,9 @@ class CompletionCard extends StatefulWidget {
   static const double width = 420;
   static const double rowHeight = 32;
 
+  /// A row under a finger.
+  static const double touchRowHeight = 52;
+
   @override
   State<CompletionCard> createState() => _CompletionCardState();
 }
@@ -316,9 +333,14 @@ class _CompletionCardState extends State<CompletionCard> {
     }
   }
 
+  double get _rowHeight => context.layout.isTouch
+      ? CompletionCard.touchRowHeight *
+            MediaQuery.textScalerOf(context).scale(1).clamp(1, 2)
+      : CompletionCard.rowHeight;
+
   void _keepVisible() {
-    if (!_scroll.hasClients) return;
-    const h = CompletionCard.rowHeight;
+    if (!mounted || !_scroll.hasClients) return;
+    final h = _rowHeight;
     final top = widget.selected * h;
     final view = _scroll.position.viewportDimension;
     if (top < _scroll.offset) {
@@ -346,45 +368,53 @@ class _CompletionCardState extends State<CompletionCard> {
     // The card's right 6 is the list's: past eight rows it scrolls, and
     // its rows keep the scroll bar's gutter.
     final scrolls = n > shown;
+    final touch = context.layout.isTouch;
+    final h = _rowHeight;
+    final list = ListView.builder(
+      controller: _scroll,
+      padding: EdgeInsets.only(right: scrolls ? Tokens.scrollGutter : 6),
+      itemExtent: h,
+      itemCount: n,
+      itemBuilder: (context, i) => _Row(
+        suggestion: widget.suggestions[i],
+        selected: i == widget.selected,
+        typed: widget.typed,
+        gist: widget.gist(widget.suggestions[i].label),
+        onTap: () => widget.onTap(i),
+      ),
+    );
+    if (touch) {
+      return Container(
+        constraints: BoxConstraints(maxHeight: shown * h + 12),
+        padding: const EdgeInsets.fromLTRB(6, 6, 0, 6),
+        decoration: ShapeDecoration(
+          color: Tokens.popover,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+        child: list,
+      );
+    }
     return Container(
       width: CompletionCard.width,
       padding: const EdgeInsets.fromLTRB(6, 6, 0, 6),
       decoration: ShapeDecoration(
-        color: Tokens.surface2,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: Tokens.line2),
-        ),
+        color: Tokens.popover,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            height: shown * CompletionCard.rowHeight,
-            child: ListView.builder(
-              controller: _scroll,
-              padding: EdgeInsets.only(
-                right: scrolls ? Tokens.scrollGutter : 6,
-              ),
-              itemExtent: CompletionCard.rowHeight,
-              itemCount: n,
-              itemBuilder: (context, i) => _Row(
-                suggestion: widget.suggestions[i],
-                selected: i == widget.selected,
-                typed: widget.typed,
-                gist: widget.gist(widget.suggestions[i].label),
-                onTap: () => widget.onTap(i),
-              ),
-            ),
-          ),
+          SizedBox(height: shown * h, child: list),
           const SizedBox(height: 4),
           Padding(
             padding: const EdgeInsets.only(right: 6),
             child: Container(height: 1, color: Tokens.line),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 6, 16, 2),
+            padding: const EdgeInsets.fromLTRB(10, 10, 16, 10),
             child: DefaultTextStyle(
               style: faint,
               child: Row(
@@ -440,11 +470,34 @@ class _Row extends StatelessWidget {
     SuggestionKind.value => 'V',
   };
 
+  /// [name] over a line saying what it is.
+  Widget _named(String under, Widget name) => under.isEmpty
+      ? name
+      : Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 2,
+          children: [
+            name,
+            Text(
+              under,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Tokens.body.copyWith(
+                fontSize: 12,
+                height: 16 / 12,
+                color: Tokens.fgDim,
+              ),
+            ),
+          ],
+        );
+
   @override
   Widget build(BuildContext context) {
+    final touch = context.layout.isTouch;
     final mono = Tokens.numeric.copyWith(
-      fontSize: 12.5,
-      height: 16 / 12.5,
+      fontSize: touch ? 13.5 : 12.5,
+      height: touch ? 18 / 13.5 : 16 / 12.5,
       fontWeight: FontWeight.w400,
       color: Tokens.fg,
     );
@@ -458,6 +511,7 @@ class _Row extends StatelessWidget {
       SuggestionKind.property => gist?.type ?? '',
       SuggestionKind.value => '',
     };
+    final under = suggestion.description ?? type;
     final value = suggestion.kind == SuggestionKind.property
         ? gist?.value ?? ''
         : '';
@@ -487,12 +541,9 @@ class _Row extends StatelessWidget {
                       height: 18,
                       alignment: Alignment.center,
                       decoration: ShapeDecoration(
+                        color: Tokens.tonal,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(5),
-                          side: BorderSide(
-                            color: Tokens.line2,
-                            strokeAlign: BorderSide.strokeAlignInside,
-                          ),
                         ),
                       ),
                       child: Text(
@@ -509,53 +560,58 @@ class _Row extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text.rich(
-                    at < 0
-                        ? TextSpan(text: label)
-                        : TextSpan(
-                            children: [
-                              TextSpan(text: label.substring(0, at)),
-                              TextSpan(
-                                text: label.substring(at, at + typed.length),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
+                  child: _named(
+                    touch ? under : '',
+                    Text.rich(
+                      at < 0
+                          ? TextSpan(text: label)
+                          : TextSpan(
+                              children: [
+                                TextSpan(text: label.substring(0, at)),
+                                TextSpan(
+                                  text: label.substring(at, at + typed.length),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                              ),
-                              TextSpan(
-                                text: label.substring(at + typed.length),
-                              ),
-                            ],
-                          ),
-                    style: mono,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                SizedBox(
-                  width: 96,
-                  child: Text(
-                    type,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Tokens.body.copyWith(
-                      fontSize: 12,
-                      height: 16 / 12,
-                      color: Tokens.fgFaint,
+                                TextSpan(
+                                  text: label.substring(at + typed.length),
+                                ),
+                              ],
+                            ),
+                      style: mono,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
-                SizedBox(
-                  width: 88,
-                  child: Text(
-                    value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.end,
-                    style: mono.copyWith(color: Tokens.fgDim),
+                if (!touch)
+                  SizedBox(
+                    width: 96,
+                    child: Text(
+                      type,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Tokens.body.copyWith(
+                        fontSize: 12,
+                        height: 16 / 12,
+                        color: Tokens.fgFaint,
+                      ),
+                    ),
                   ),
-                ),
+                if (!touch) const SizedBox(width: 8),
+                if (!touch || value.isNotEmpty)
+                  SizedBox(
+                    width: 88,
+                    child: Text(
+                      value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: mono.copyWith(color: Tokens.fgDim),
+                    ),
+                  ),
               ],
             ),
           ),

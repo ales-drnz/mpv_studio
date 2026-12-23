@@ -3,10 +3,10 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
-import 'package:mpv_studio/features/engine/engine_page.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/palette.dart';
 
+import '../support/engine_harness.dart';
 import '../support/fake_player.dart';
 import '../support/layout_harness.dart';
 
@@ -103,8 +103,8 @@ FakePlayer _playing() =>
         samplePeak: 0.8,
       );
 
-/// The Engine page at every size of the responsive contract: dark
-/// everywhere, light on a phone, a laptop and a desktop window.
+/// Engine's column where the board does not fit: phones both ways, a
+/// tablet and a small window. The board has its own scenes.
 void main() {
   setUpAll(loadStudioFonts);
 
@@ -117,13 +117,7 @@ void main() {
     final input = inputFor(s);
     await pumpStudio(
       tester,
-      Scaffold(
-        // No sampling during the test: the charts stay as first drawn.
-        body: EnginePanel(
-          player: _playing(),
-          interval: const Duration(hours: 1),
-        ),
-      ),
+      Scaffold(body: engineBoardOn(_playing())),
       size: s.size,
       input: input,
       palette: palette,
@@ -133,7 +127,7 @@ void main() {
     expectNoOverflow(tester, reason: s.name);
   }
 
-  for (final s in studioSizes) {
+  for (final s in studioSizes.where((s) => s.size.width <= 1024)) {
     testWidgets('dark engine at $s', (tester) async {
       await pumpEngine(tester, s, Palette.dark);
       await expectLater(
@@ -143,7 +137,7 @@ void main() {
     }, skip: skipGoldens);
   }
 
-  for (final name in ['360x780', '1024x700', '1920x1080']) {
+  for (final name in ['360x780', '800x1280']) {
     testWidgets('light engine at $name', (tester) async {
       await pumpEngine(tester, studioSize(name), Palette.light);
       await expectLater(

@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/ui/widgets/meta_line.dart';
 import 'package:mpv_studio/features/settings/settings_catalog.dart';
+import 'package:mpv_studio/features/settings/sections/connection_section.dart';
 import 'package:mpv_studio/features/settings/sections/session_parts.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
 import 'package:mpv_studio/shell/status_notes.dart';
@@ -13,6 +14,7 @@ import 'package:mpv_studio/ui/glyphs.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/tokens.dart';
 import 'package:mpv_studio/ui/widgets/controls/board_rows.dart';
+import 'package:mpv_studio/ui/widgets/section_body.dart';
 
 import '../support/layout_harness.dart';
 import 'studio_fakes.dart';
@@ -145,14 +147,16 @@ void main() {
   ) async {
     await pump(tester, size: const Size(1920, 1080));
     await page(tester, SettingsSections.session);
-    // The page's card: 880 at most, under the heading that names it.
+    // The page's card, under the heading that names it.
     final section = tester
         .getRect(
           find
               .ancestor(
                 of: find.text('Shown controls'),
                 matching: find.byWidgetPredicate(
-                  (w) => w is ConstrainedBox && w.constraints.maxWidth == 880,
+                  (w) =>
+                      w is ConstrainedBox &&
+                      w.constraints.maxWidth == kSettingsCard,
                 ),
               )
               .first,
@@ -169,6 +173,62 @@ void main() {
     );
     expect(play.left, section.left - 8);
     expect(play.right, section.right + 8);
+    await end(tester);
+  });
+
+  Rect card(WidgetTester tester, String section) => tester.getRect(
+    find.byWidgetPredicate((w) => w is SettingsGroup && w.label == section),
+  );
+
+  testWidgets('a wide panel shows the whole group in two columns', (
+    tester,
+  ) async {
+    await pump(tester, size: const Size(1920, 1080));
+    await tester.tap(find.bySemanticsLabel(RegExp('^Playback')).first);
+    await tester.pump(const Duration(milliseconds: 400));
+    final first = card(tester, SettingsSections.playback);
+    final track = card(tester, SettingsSections.volume);
+    expect(track.left, first.right + kSettingsGap);
+    expect(track.top, first.top);
+    expect(first.width, moreOrLessEquals(track.width, epsilon: 0.1));
+    // 24 from the panel's edge, as on the left.
+    expect(track.right, 1920 - 24);
+    await end(tester);
+  });
+
+  testWidgets('the outline brings a card of the wide panel into view', (
+    tester,
+  ) async {
+    await pump(tester, size: const Size(1920, 620));
+    await tester.tap(find.bySemanticsLabel(RegExp('^Network')).first);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(card(tester, SettingsSections.demuxer).top, greaterThan(620));
+    for (final s in [SettingsSections.demuxer, SettingsSections.connection]) {
+      await page(tester, s);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(card(tester, s).top, inInclusiveRange(0, 200), reason: s);
+    }
+    await end(tester);
+  });
+
+  testWidgets('a note stands at the edge of the rows\' names', (tester) async {
+    final h = await SettingsHarness.create(live: true);
+    await pumpStudio(
+      tester,
+      Scaffold(
+        body: h.wrap(
+          settingsRows(
+            const SingleChildScrollView(child: ConnectionSection(web: true)),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      tester.getRect(find.textContaining('In a browser')).left,
+      tester.getRect(find.text('Network timeout')).left,
+    );
     await end(tester);
   });
 

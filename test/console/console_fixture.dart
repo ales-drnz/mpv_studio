@@ -18,8 +18,11 @@ QueueFakePlayer consolePlayer() {
   return player;
 }
 
+/// The time of every line, so an image of the log is the same each run.
+DateTime consoleTime() => DateTime(2026, 12, 23, 18, 42, 7, 250);
+
 ConsoleLog consoleLog(QueueFakePlayer player) {
-  final log = ConsoleLog()..attach(player);
+  final log = ConsoleLog(clock: consoleTime)..attach(player);
   addTearDown(log.dispose);
   const lines = [
     (
@@ -59,6 +62,7 @@ Future<void> pumpConsole(
         log: log,
         level: level,
         onLevel: onLevel,
+        clock: consoleTime,
       ),
     ),
     size: size,

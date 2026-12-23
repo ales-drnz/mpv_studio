@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
@@ -15,10 +16,12 @@ import '../../ui/glyphs.dart';
 import '../../ui/layout/layout.dart';
 import '../../ui/theme_host.dart';
 import '../../ui/tokens.dart';
+import '../../ui/widgets/section_body.dart';
 import '../../ui/widgets/meta_line.dart';
 import '../../ui/undo.dart';
 import '../../ui/widgets/controls/board_rows.dart';
 import '../../ui/widgets/controls/phone_rows.dart';
+import '../../ui/widgets/card_columns.dart';
 import '../../ui/widgets/empty_state.dart';
 import '../../ui/widgets/focus_ring.dart';
 import 'licenses_panel.dart';
@@ -400,11 +403,61 @@ class _SettingsBoardState extends State<SettingsBoard> {
     widget.onGroup(group);
   }
 
-  /// Shows [section]'s page, in place of the licenses if they are open.
+  /// Shows [section]'s page, in place of the licenses if they are open;
+  /// where the whole group shows, its card.
   void _goTo(String section) {
     _closeLicenses();
     _setPage(section);
+    if (!_columns) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final card = _keys[section]?.currentContext?.findRenderObject();
+      if (!mounted || card == null || !_scroll.hasClients) return;
+      final view = RenderAbstractViewport.of(card);
+      final at = _scroll.position;
+      final top = view.getOffsetToReveal(card, 0).offset;
+      final foot = view.getOffsetToReveal(card, 1).offset;
+      // Whole in view already: nothing moves.
+      if (at.pixels <= top && at.pixels >= foot) return;
+      final to = top.clamp(at.minScrollExtent, at.maxScrollExtent).toDouble();
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _scroll.jumpTo(to);
+      } else {
+        _scroll.animateTo(
+          to,
+          duration: Tokens.motionMedium,
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
   }
+
+  /// The panel has room for two columns of cards: the group shows whole.
+  bool _columns = false;
+
+  static bool _fitsColumns(double panel) =>
+      panel - 48 >= 2 * kSettingsColumn + kSettingsGap;
+
+  /// The sections of the group in two columns that end about level. Tab
+  /// goes through them in the outline's order.
+  Widget _twoColumns() => FocusTraversalGroup(
+    policy: OrderedTraversalPolicy(),
+    child: CardColumns(
+      gap: kSettingsGap,
+      children: [
+        for (final (i, p) in settingsPages(widget.group).indexed)
+          FocusTraversalOrder(
+            order: NumericFocusOrder(i.toDouble()),
+            child: FocusTraversalGroup(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: p.cards,
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 
   /// Enter in the search: the first row the results show opens on its
   /// section's page, the keyboard on its control.
@@ -428,6 +481,25 @@ class _SettingsBoardState extends State<SettingsBoard> {
     final page = widget.phone ? null : _shownPage;
     final current = _licenses ? SettingsSections.about : page;
     final pending = _pending;
+    return LayoutBuilder(
+      builder: (context, c) {
+        // The outline and its line take 265.
+        _columns =
+            !widget.phone &&
+            !_filtering &&
+            _fitsColumns(c.maxWidth - 265) &&
+            _pagesOf(widget.group).length > 1;
+        return _board(sections, page, current, pending);
+      },
+    );
+  }
+
+  Widget _board(
+    List<String> sections,
+    String? page,
+    String? current,
+    List<String> pending,
+  ) {
     return UndoShortcuts(
       stack: _history,
       child: SettingsBoardRows(
@@ -443,6 +515,9 @@ class _SettingsBoardState extends State<SettingsBoard> {
         phone: widget.phone,
         sectionLabel: widget.phone ? _phoneLabel : null,
         isFirstSection: (s) =>
+            !_columns &&
+            // The results name each section, the first one too.
+            (widget.phone || !_filtering) &&
             s == (page == null || _filtering ? sections.firstOrNull : page),
         sectionKey: _key,
         defaultText: (id) {
@@ -813,24 +888,26 @@ class _SettingsBoardState extends State<SettingsBoard> {
                       widget.group.title,
                       style: Tokens.heading.copyWith(fontSize: 18),
                     ),
-                    GlyphIcon(
-                      Glyphs.chevronRight,
-                      size: 16,
-                      color: Tokens.fgFaint,
-                    ),
-                    Flexible(
-                      child: Text(
-                        page,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: Tokens.body.copyWith(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: Tokens.fgDim,
+                    if (!_columns)
+                      GlyphIcon(
+                        Glyphs.chevronRight,
+                        size: 16,
+                        color: Tokens.fgFaint,
+                      ),
+                    if (!_columns)
+                      Flexible(
+                        child: Text(
+                          page,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: Tokens.body.copyWith(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: Tokens.fgDim,
+                          ),
                         ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -879,7 +956,13 @@ class _SettingsBoardState extends State<SettingsBoard> {
                     // would show the empty panel for a moment between
                     // two pages.
                     child: KeyedSubtree(
-                      key: ValueKey(_filtering ? null : page),
+                      key: ValueKey(
+                        _filtering
+                            ? null
+                            : _columns
+                            ? widget.group
+                            : page,
+                      ),
                       child: FocusTraversalGroup(
                         child: SingleChildScrollView(
                           controller: _scroll,
@@ -887,14 +970,18 @@ class _SettingsBoardState extends State<SettingsBoard> {
                           // edge, from the line above them too.
                           padding: EdgeInsets.fromLTRB(
                             24,
-                            Tokens.s24 - _cardInset,
+                            // The first headings have 20 of their own.
+                            _columns ? 4 : Tokens.s24 - _cardInset,
                             24,
                             pending.isEmpty ? PageEnd.of(context) : 104,
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: body,
-                          ),
+                          child: _columns
+                              ? _twoColumns()
+                              : Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: body,
+                                ),
                         ),
                       ),
                     ),
@@ -923,7 +1010,7 @@ class _SettingsBoardState extends State<SettingsBoard> {
             child: Align(
               alignment: Alignment.centerLeft,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 880),
+                constraints: const BoxConstraints(maxWidth: kSettingsCard),
                 child: _RestartBar(
                   names: names,
                   onReview: () => setState(() {
@@ -1051,7 +1138,7 @@ class _SearchField extends StatelessWidget {
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,
                   contentPadding: EdgeInsets.zero,
-                  hintText: 'Search $count settings',
+                  hintText: 'Search settings',
                   hintStyle: style.copyWith(color: Tokens.fgFaint),
                 ),
               ),
@@ -1060,7 +1147,13 @@ class _SearchField extends StatelessWidget {
           ListenableBuilder(
             listenable: controller,
             builder: (context, _) => controller.text.isEmpty
-                ? ExcludeSemantics(child: KeyCap(apple ? 'Cmd F' : 'Ctrl F'))
+                ? Padding(
+                    // As far from the side as from the top and the foot.
+                    padding: const EdgeInsets.only(right: 3),
+                    child: ExcludeSemantics(
+                      child: KeyCap(apple ? 'Cmd F' : 'Ctrl F'),
+                    ),
+                  )
                 : _IconButton(
                     glyph: Glyphs.close,
                     tooltip: 'Clear the search',
@@ -1092,14 +1185,8 @@ class _FilterChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(Tokens.rXs),
-      side: on
-          ? BorderSide.none
-          : BorderSide(
-              color: Tokens.line2,
-              strokeAlign: BorderSide.strokeAlignInside,
-            ),
     );
-    final fg = on ? Tokens.onAccentContainer : Tokens.fgDim;
+    final fg = on ? Tokens.onAccentContainer : Tokens.onTonal;
     return Semantics(
       container: true,
       button: true,
@@ -1110,7 +1197,7 @@ class _FilterChip extends StatelessWidget {
       child: FocusRing(
         shape: shape,
         child: Material(
-          color: on ? Tokens.accentContainer : Colors.transparent,
+          color: on ? Tokens.accentContainer : Tokens.tonal,
           shape: shape,
           child: InkWell(
             onTap: onTap,
@@ -1294,22 +1381,11 @@ class _OpenGroupState extends State<_OpenGroup> {
       // Nothing at the top and sides: the header and its icon stay where
       // they are as the group opens, the sections hang under them.
       padding: const EdgeInsets.only(bottom: 4),
-      // Lit, the frame steps up a tone and its line brightens: a
+      // Lit, the frame steps up a tone: a
       // section's own hover (a pill inside it) stays apart.
       decoration: ShapeDecoration(
-        color: Tokens.fg.withValues(alpha: _hot ? 0.08 : 0.04),
+        color: Tokens.fg.withValues(alpha: _hot ? 0.10 : 0.06),
         shape: shape,
-      ),
-      // The line over the box, not around its rows: a border in the
-      // decoration pads the rows by its width, and they would move by a
-      // pixel as the group opens.
-      foregroundDecoration: ShapeDecoration(
-        shape: shape.copyWith(
-          side: BorderSide(
-            color: _hot ? Tokens.line2 : Tokens.line,
-            strokeAlign: BorderSide.strokeAlignInside,
-          ),
-        ),
       ),
       child: column,
     );
@@ -1333,8 +1409,8 @@ class _SectionItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final shape = Tokens.shape(10);
     // 4 in from the open group's frame, as the frame is from its rows'
-    // ends below: the fill never meets the frame. The bar and the label
-    // keep their places in the outline (30 and 42 from its edge).
+    // ends below: the fill never meets the frame. The label is 42
+    // from the outline's edge.
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: _sectionInset),
       child: Semantics(
@@ -1354,52 +1430,32 @@ class _SectionItem extends StatelessWidget {
               customBorder: shape,
               child: SizedBox(
                 height: 32,
-                child: Stack(
-                  children: [
-                    if (current)
-                      Positioned(
-                        left: 30 - _sectionInset,
-                        top: 9,
-                        bottom: 9,
-                        width: 3,
-                        child: DecoratedBox(
-                          decoration: ShapeDecoration(
-                            color: Tokens.accent,
-                            shape: Tokens.shape(1.5),
+                child: Padding(
+                  padding: const EdgeInsets.only(
+                    left: 42 - _sectionInset,
+                    right: 12 - _sectionInset,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Tokens.body.copyWith(
+                            fontSize: 13,
+                            // One weight, the current one too: a
+                            // bolder face would widen the label as
+                            // it is picked; colour and wash
+                            // say it.
+                            fontWeight: FontWeight.w500,
+                            color: current ? Tokens.fg : Tokens.fgFaint,
                           ),
                         ),
                       ),
-                    // The label centred in the row, on the bar's middle.
-                    Positioned.fill(
-                      child: Padding(
-                        padding: const EdgeInsets.only(
-                          left: 42 - _sectionInset,
-                          right: 12 - _sectionInset,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Tokens.body.copyWith(
-                                  fontSize: 13,
-                                  // One weight, the current one too: a
-                                  // bolder face would widen the label as
-                                  // it is picked; colour, wash and bar
-                                  // say it.
-                                  fontWeight: FontWeight.w500,
-                                  color: current ? Tokens.fg : Tokens.fgFaint,
-                                ),
-                              ),
-                            ),
-                            if (changed) const _AmberDot(6),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
+                      if (changed) const _AmberDot(6),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1429,12 +1485,11 @@ class _RestartBar extends StatelessWidget {
       liveRegion: true,
       child: Container(
         height: 60,
-        padding: const EdgeInsets.only(left: 12, right: 10),
+        padding: const EdgeInsets.only(left: 12, right: 14),
         decoration: ShapeDecoration(
           color: Tokens.surface3,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: Tokens.line2),
           ),
         ),
         child: Row(

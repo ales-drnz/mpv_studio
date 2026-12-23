@@ -273,7 +273,7 @@ const _hlsChoices = <BoardChoice<HlsBitrate>>[
 ];
 
 /// Prefetch, force seeking (read when the player is created) and the HLS
-/// variant, with the live prefetch state.
+/// variant.
 class StreamingSection extends StatelessWidget {
   const StreamingSection({super.key});
 
@@ -282,77 +282,58 @@ class StreamingSection extends StatelessWidget {
     final scope = SettingsScope.of(context);
     final p = scope.player;
     final settings = scope.settings;
-    final board = boardRows(context);
     final hls = Live<HlsBitrate>(
       stream: p.stream.hlsBitrate,
       initial: p.state.settings.hlsBitrate,
-      builder: (context, v) => board
-          ? SettingAnchor(
-              entry: SettingsCatalog.hlsVariant,
-              child: SettingTile(
-                title: SettingsCatalog.hlsVariant.title,
-                description: SettingsCatalog.hlsVariant.description,
-                phoneValue: switch (v) {
-                  HlsBitrate.no => 'Off',
-                  HlsBitrate.min => 'Lowest',
-                  _ => 'Highest',
-                },
-                phoneMenu: true,
-                phoneBody: PhoneChoices<HlsBitrate>(
-                  choices: _hlsChoices,
-                  value: v,
-                  onPick: (b) => scope.run(() => p.setHlsBitrate(b)),
-                ),
-                trailing: BoardDropdown<HlsBitrate>(
-                  label: SettingsCatalog.hlsVariant.title,
-                  value: v,
-                  heading: 'Pick a rendition by bitrate',
-                  choices: const [
-                    (
-                      value: HlsBitrate.no,
-                      label: 'Off',
-                      detail: 'The stream decides',
-                      raw: 'no',
-                    ),
-                    (
-                      value: HlsBitrate.min,
-                      label: 'Lowest bitrate',
-                      detail: 'Saves data on metered networks',
-                      raw: 'min',
-                    ),
-                    (
-                      value: HlsBitrate.max,
-                      label: 'Highest bitrate',
-                      detail: 'Best quality the server offers',
-                      raw: 'max',
-                    ),
-                  ],
-                  onPick: (b) => scope.run(() => p.setHlsBitrate(b)),
-                ),
+      builder: (context, v) => SettingAnchor(
+        entry: SettingsCatalog.hlsVariant,
+        child: SettingTile(
+          title: SettingsCatalog.hlsVariant.title,
+          description: SettingsCatalog.hlsVariant.description,
+          phoneValue: switch (v) {
+            HlsBitrate.no => 'Off',
+            HlsBitrate.min => 'Lowest',
+            _ => 'Highest',
+          },
+          phoneMenu: true,
+          phoneBody: PhoneChoices<HlsBitrate>(
+            choices: _hlsChoices,
+            value: v,
+            onPick: (b) => scope.run(() => p.setHlsBitrate(b)),
+          ),
+          trailing: BoardDropdown<HlsBitrate>(
+            label: SettingsCatalog.hlsVariant.title,
+            value: v,
+            heading: 'Pick a rendition by bitrate',
+            choices: const [
+              (
+                value: HlsBitrate.no,
+                label: 'Off',
+                detail: 'The stream decides',
+                raw: 'no',
               ),
-            )
-          : anchoredSegments(
-              scope,
-              SettingsCatalog.hlsVariant,
-              selected: v,
-              set: p.setHlsBitrate,
-              options: const [
-                SegmentOption(
-                  HlsBitrate.no,
-                  'Off',
-                  tooltip: 'Do not pick by bitrate',
-                ),
-                SegmentOption(HlsBitrate.min, 'Lowest'),
-                SegmentOption(HlsBitrate.max, 'Highest'),
-              ],
-            ),
+              (
+                value: HlsBitrate.min,
+                label: 'Lowest bitrate',
+                detail: 'Saves data on metered networks',
+                raw: 'min',
+              ),
+              (
+                value: HlsBitrate.max,
+                label: 'Highest bitrate',
+                detail: 'Best quality the server offers',
+                raw: 'max',
+              ),
+            ],
+            onPick: (b) => scope.run(() => p.setHlsBitrate(b)),
+          ),
+        ),
+      ),
     );
     return SettingsGroup(
       label: SettingsSections.streaming,
       children: [
-        // On the board the variant leads, and the live prefetch state is
-        // the Engine's to show.
-        if (board) hls,
+        hls,
         Live<bool>(
           stream: p.stream.prefetchPlaylist,
           initial: p.state.settings.prefetchPlaylist,
@@ -363,13 +344,6 @@ class StreamingSection extends StatelessWidget {
             set: p.setPrefetchPlaylist,
           ),
         ),
-        if (!board)
-          Live<PrefetchState>(
-            stream: p.stream.prefetchState,
-            initial: PrefetchState.idle,
-            builder: (context, v) =>
-                InfoRow(label: 'Prefetch state', value: v.name),
-          ),
         ListenableBuilder(
           listenable: settings.changes,
           builder: (context, _) => SettingAnchor(
@@ -382,7 +356,6 @@ class StreamingSection extends StatelessWidget {
             ),
           ),
         ),
-        if (!board) hls,
       ],
     );
   }

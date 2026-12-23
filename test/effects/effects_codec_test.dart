@@ -114,7 +114,6 @@ void main() {
         'linear': true,
       },
     };
-    expect(EffectsCodec.isLegacy(legacy), isTrue);
     final fx = EffectsCodec.decode(jsonDecode(jsonEncode(legacy)));
     expect(fx, [
       const SuperequalizerEffect(params: {'4b': 1.5}),
@@ -124,7 +123,6 @@ void main() {
     // Written back in the current format.
     final again = EffectsCodec.encode(fx);
     expect(again['version'], EffectsCodec.version);
-    expect(EffectsCodec.isLegacy(again), isFalse);
     expect(roundTrip(fx), fx);
   });
 }

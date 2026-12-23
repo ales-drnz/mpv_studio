@@ -428,11 +428,17 @@ class _PlotPainter extends CustomPainter {
       sans: true,
       color: palette.fgFaint,
     );
+    // In the corner, or in the middle where a curve starts from there.
+    final (from, to) = p.x;
+    final high = p.y.$1 + (p.y.$2 - p.y.$1) * 0.85;
+    final taken = p.lines.any(
+      (f) => [0.0, 0.05, 0.1].any((t) => f(from + (to - from) * t) > high),
+    );
     paintMark(
       canvas,
       p.yUnit,
-      Offset(geo.left + 6, geo.top + 12),
-      align: TextAlign.left,
+      Offset(taken ? (geo.left + geo.right) / 2 : geo.left + 6, geo.top + 12),
+      align: taken ? TextAlign.center : TextAlign.left,
       size: 10.5,
       sans: true,
       color: palette.fgFaint,

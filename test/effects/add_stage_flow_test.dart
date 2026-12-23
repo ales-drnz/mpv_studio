@@ -11,12 +11,9 @@ void main() {
   ) async {
     final engine = FakeEngine();
     await pumpRack(tester, engine);
-    await tester.tap(find.byKey(const ValueKey('rack-add')));
+    await tester.tap(find.bySemanticsLabel('Add stage'));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('add-stage-search')),
-      'chorus',
-    );
+    await tester.enterText(find.byType(TextField), 'chorus');
     await tester.pumpAndSettle();
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
@@ -27,7 +24,7 @@ void main() {
     final engine = FakeEngine([const AevalEffect(exprs: '', enabled: false)]);
     final rack = await pumpRack(tester, engine);
     await tester.tap(
-      find.byKey(ValueKey('stage-header-${rack.chain.stages.single.id}')),
+      find.byKey(ValueKey('stage-${rack.chain.stages.single.id}')),
     );
     await tester.pumpAndSettle();
     expect(find.text('Off until exprs is filled in.'), findsOneWidget);
