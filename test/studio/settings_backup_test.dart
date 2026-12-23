@@ -82,4 +82,28 @@ void main() {
       containsPair('audioNullUntimed', true),
     );
   });
+
+  test('the old network defaults follow the new ones, a choice stays', () {
+    const old = {
+      'schema': 3,
+      'networkTimeoutSecs': 60,
+      'demuxerMaxBytes': 150 << 20,
+      'demuxerMaxBackBytes': 50 << 20,
+      'demuxerReadaheadMs': 1000,
+    };
+    expect(migrateSettings(old).keys, ['schema']);
+    final chosen = migrateSettings({
+      ...old,
+      'networkTimeoutSecs': 30,
+      'demuxerMaxBytes': 300 << 20,
+    });
+    expect(chosen['networkTimeoutSecs'], 30);
+    expect(chosen['demuxerMaxBytes'], 300 << 20);
+    expect(chosen['demuxerMaxBackBytes'], 50 << 20);
+    // Chosen since: 60 s is a choice now.
+    expect(
+      migrateSettings({...old, 'schema': 4}),
+      containsPair('networkTimeoutSecs', 60),
+    );
+  });
 }

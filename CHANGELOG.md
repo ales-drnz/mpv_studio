@@ -1,3 +1,40 @@
+## [0.5.5] - 23-12-2026
+
+**Added**
+- When the connection drops, the track stays where it stopped and goes on from there once the server is back.
+- While a track waits for the network, Now Playing says why, when the next attempt is due, and lets you try at once.
+- Settings, Connection: how long to try again after a lost connection, or not at all.
+- The level meter shows the average level (RMS) and the sample peak on one bar, so the distance between them can be seen.
+- On desktop, figures beside the level meter give the highest peak, the highest true peak and the RMS of each channel.
+- The keys 0 to 9 go to the start and to each tenth of the track.
+- Settings, Output: 36 channel layouts instead of 7, and the sample rates 176.4, 352.8 and 384 kHz.
+- Settings, Audio track: the codec and the decoder in use, and which tracks are the default or an audio description.
+- On Linux, the media controls of the desktop show the icon of MPV Studio.
+
+**Changed**
+- The highest peaks stay until the next track or a click, instead of falling after a moment.
+- The scale of the level meter has a tick for each dB down to -10, and a mark at -3.
+- The loudness boxes give the full name of each reading.
+- The reading of the spectrum stands still while its values change.
+- The progress of the waveform scan stands beside the controls, no longer over the waveform.
+- On tablets, the level meter has the scale and the tones of the desktop one.
+- The network timeout is 15 seconds instead of 60, unless you had chosen another.
+- On phones and on the web, the cache holds 64 MiB ahead and 16 MiB behind, unless you had chosen another size.
+- Samba connections are checked when the app comes back to the foreground, and rest in the background.
+- Updated mpv_audio_kit to 0.9.2, dart_smb2 to 0.7.2, dart_jellyfin to 0.5.1 and dart_plex to 0.4.2.
+
+**Fixed**
+- The waveform of a radio shows and keeps growing when Now Playing opens after the radio started.
+- A radio shows LIVE on every player bar and on the waveform, not the length of its cache.
+- The zoom of a radio's waveform stays where it was set.
+- The playhead of the waveform stands still while the playback waits for data.
+- The clip light turns on only when a sample reaches full scale, not just below it.
+- The ReplayGain of Opus files shows in the track's details.
+- The channel layout called 4.0 is now called Quad, which is what it sets.
+- Times past an hour read in hours on the waveform.
+- Times past ten hours are no longer cut in the bottom bar.
+- The volume in the bottom bar stays on one line.
+
 ## [0.5.4] - 22-12-2026
 
 ### All platforms

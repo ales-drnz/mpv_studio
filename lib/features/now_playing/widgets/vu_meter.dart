@@ -2,16 +2,16 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../../audio/level_follower.dart';
+import '../../../audio/channel_meter.dart';
 import '../../../ui/chart_text.dart';
+import '../../../ui/meter_scale.dart';
 import '../../../ui/tokens.dart';
-import 'board_meters.dart' show StereoLevels, levelInWords;
+import 'board_meters.dart'
+    show BoardPpm, StereoLevels, levelFigure, levelInWords;
 
-/// A stereo peak meter fed by `player.stream.pcm`. Two bars (left and
-/// right) with pro PPM ballistics (fast attack, slow release, a latched
-/// peak-hold marker) and flat green, amber and red zones. The ballistics
-/// live in [LevelFollower]; this widget pushes frame peaks, ticks and
-/// paints.
+/// The stereo level meter of the windows with no meter card, fed by
+/// `player.stream.pcm`: two bars on the scale and in the tones of
+/// [BoardPpm], and the highest peak since the track began.
 /// It only ticks while there is something to show: frames arriving or bars
 /// still falling. Subscribing arms the PCM tap (shared with the spectrum);
 /// it disarms on unmount.
@@ -28,23 +28,23 @@ class VuMeter extends StatefulWidget {
 
 class _VuMeterState extends State<VuMeter>
     with SingleTickerProviderStateMixin, StereoLevels {
-  static const double _minDb = StereoLevels.minDb;
-  static const double _maxDb = 0;
-
   @override
   String get spoken =>
       'left ${levelInWords(left.db)}, right ${levelInWords(right.db)}, '
-      'peak ${levelInWords(math.max(left.holdDb, right.holdDb))}';
+      'highest peak ${levelInWords(_top)}';
+
+  double get _top => math.max(
+    leftMeter.maxPeakDb ?? StereoLevels.minDb,
+    rightMeter.maxPeakDb ?? StereoLevels.minDb,
+  );
 
   @override
   Widget build(BuildContext context) {
     final painter = _VuPainter(
       axis: widget.axis,
-      left: left,
-      right: right,
+      left: leftMeter,
+      right: rightMeter,
       moved: moved,
-      minDb: _minDb,
-      maxDb: _maxDb,
       palette: Tokens.palette,
       scaler: chartTextScaler(context),
     );
@@ -66,20 +66,12 @@ class _VuMeterState extends State<VuMeter>
 
 class _VuPainter extends CustomPainter {
   final Axis axis;
-  final LevelFollower left, right;
-  final double minDb, maxDb;
-
-  double get dbL => left.db.clamp(minDb, maxDb);
-  double get dbR => right.db.clamp(minDb, maxDb);
-  double get holdL => left.holdDb.clamp(minDb, maxDb);
-  double get holdR => right.holdDb.clamp(minDb, maxDb);
+  final ChannelMeter left, right;
   final Palette palette;
   final TextScaler scaler;
-  static const double _amberDb = -18;
-  static const double _redDb = -6;
 
   /// The scale marks between the bars, in dB.
-  static const List<double> _marks = [-20, -6, 0];
+  static const List<double> _marks = [-20, -10, -6, 0];
 
   /// The width kept for the peak readout of the horizontal meter.
   static const double _readoutW = 32;
@@ -89,19 +81,11 @@ class _VuPainter extends CustomPainter {
     required this.left,
     required this.right,
     required Listenable moved,
-    required this.minDb,
-    required this.maxDb,
     required this.palette,
     required this.scaler,
   }) : super(repaint: moved);
 
-  double _t(double db) => ((db - minDb) / (maxDb - minDb)).clamp(0.0, 1.0);
-
-  Color _holdColor(double db) => db >= _redDb
-      ? palette.red
-      : db >= _amberDb
-      ? palette.amber
-      : palette.green;
+  double _t(double db) => 1 - ppmShareFromTop(db);
 
   /// The bar's pill and its empty track (the inactive track tone, which
   /// reads on the stage and on cards in both themes).
@@ -114,72 +98,49 @@ class _VuPainter extends CustomPainter {
     return rrect;
   }
 
-  void _barH(Canvas canvas, Rect r, double db, double hold) {
-    final rrect = _track(canvas, r);
+  /// One bar, rising to the right or to the top: the RMS in full, the
+  /// sample peak over it in a lighter tone and the held peak as a line.
+  void _bar(Canvas canvas, Rect r, ChannelMeter m) {
+    final across = axis == Axis.horizontal;
     canvas.save();
-    canvas.clipRRect(rrect);
-    final litW = _t(db) * r.width;
-    final amberX = _t(_amberDb) * r.width;
-    final redX = _t(_redDb) * r.width;
-    void seg(double x0, double x1, Color c) {
-      final a = x0.clamp(0.0, litW);
-      final b = x1.clamp(0.0, litW);
-      if (b > a) {
-        canvas.drawRect(
-          Rect.fromLTRB(r.left + a, r.top, r.left + b, r.bottom),
-          Paint()..color = c,
-        );
-      }
+    canvas.clipRRect(_track(canvas, r));
+    Rect part(double from, double to) => across
+        ? Rect.fromLTRB(
+            r.left + from * r.width,
+            r.top,
+            r.left + to * r.width,
+            r.bottom,
+          )
+        : Rect.fromLTRB(
+            r.left,
+            r.bottom - to * r.height,
+            r.right,
+            r.bottom - from * r.height,
+          );
+    final hot = _t(kMeterHot);
+    void rise(double db, Color low, Color high) {
+      if (db <= StereoLevels.minDb) return;
+      final to = _t(db);
+      canvas.drawRect(part(0, math.min(to, hot)), Paint()..color = low);
+      if (to > hot) canvas.drawRect(part(hot, to), Paint()..color = high);
     }
 
-    seg(0, amberX, palette.green);
-    seg(amberX, redX, palette.amber);
-    seg(redX, r.width, palette.red);
-    canvas.restore();
-    if (hold > minDb) {
-      final hx = r.left + _t(hold) * r.width;
-      canvas.drawLine(
-        Offset(hx, r.top),
-        Offset(hx, r.bottom),
-        Paint()
-          ..color = _holdColor(hold)
-          ..strokeWidth = 1.5,
+    rise(
+      m.peak.db,
+      palette.fg.withValues(alpha: 0.38),
+      palette.amber.withValues(alpha: 0.55),
+    );
+    rise(m.rmsDb, palette.fg, palette.amber);
+    final hold = m.peak.holdDb;
+    if (hold > StereoLevels.minDb) {
+      final at = _t(hold);
+      final thick = 1.5 / (across ? r.width : r.height);
+      canvas.drawRect(
+        part(math.max(0, at - thick), at),
+        Paint()..color = hold > kMeterHot ? palette.amber : palette.fg,
       );
     }
-  }
-
-  void _barV(Canvas canvas, Rect r, double db, double hold) {
-    final rrect = _track(canvas, r);
-    canvas.save();
-    canvas.clipRRect(rrect);
-    final litTopY = r.bottom - _t(db) * r.height;
-    final amberY = r.bottom - _t(_amberDb) * r.height;
-    final redY = r.bottom - _t(_redDb) * r.height;
-    void seg(double yTop, double yBottom, Color c) {
-      final a = math.max(yTop, litTopY);
-      final b = yBottom;
-      if (b > a) {
-        canvas.drawRect(
-          Rect.fromLTRB(r.left, a, r.right, b),
-          Paint()..color = c,
-        );
-      }
-    }
-
-    seg(amberY, r.bottom, palette.green);
-    seg(redY, amberY, palette.amber);
-    seg(r.top, redY, palette.red);
     canvas.restore();
-    if (hold > minDb) {
-      final hy = r.bottom - _t(hold) * r.height;
-      canvas.drawLine(
-        Offset(r.left, hy),
-        Offset(r.right, hy),
-        Paint()
-          ..color = _holdColor(hold)
-          ..strokeWidth = 1.5,
-      );
-    }
   }
 
   @override
@@ -207,8 +168,8 @@ class _VuPainter extends CustomPainter {
           scaler: scaler,
         );
       }
-      _barH(canvas, lRect, dbL, holdL);
-      _barH(canvas, rRect, dbR, holdR);
+      _bar(canvas, lRect, left);
+      _bar(canvas, rRect, right);
       // The scale: marks through the gap between the bars.
       for (final db in _marks) {
         final x = barLeft + _t(db) * barW;
@@ -218,13 +179,13 @@ class _VuPainter extends CustomPainter {
           mark,
         );
       }
-      // The held peak in dB, red at full scale (clipping).
-      final peak = math.max(holdL, holdR);
+      // The highest peak in dB, red once a sample reached full scale.
+      final peaks = [?left.maxPeakDb, ?right.maxPeakDb];
       paintChartLabel(
         canvas,
-        peak <= minDb ? '-inf' : peak.round().toString(),
+        peaks.isEmpty ? '−∞' : levelFigure(peaks.reduce(math.max)),
         Offset(w, h / 2 - labelH / 2),
-        peak >= -0.1 ? palette.red : palette.fgDim,
+        left.clipped || right.clipped ? palette.red : palette.fgDim,
         scaler: scaler,
         end: true,
       );
@@ -235,8 +196,8 @@ class _VuPainter extends CustomPainter {
       final left = (w - totalW) / 2;
       final lRect = Rect.fromLTWH(left, 0, barW, barsH);
       final rRect = Rect.fromLTWH(left + barW + gap, 0, barW, barsH);
-      _barV(canvas, lRect, dbL, holdL);
-      _barV(canvas, rRect, dbR, holdR);
+      _bar(canvas, lRect, this.left);
+      _bar(canvas, rRect, right);
       for (final db in _marks) {
         final y = barsH - _t(db) * barsH;
         canvas.drawLine(

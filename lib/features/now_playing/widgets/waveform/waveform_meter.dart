@@ -23,6 +23,11 @@ import 'waveform_menu.dart';
 import 'waveform_painter.dart';
 import 'waveform_pan.dart';
 import 'waveform_viewport.dart';
+import '../../../../util/track_length.dart';
+
+/// To the percent, as a scan's progress is shown.
+double? _percent(double? f) =>
+    f == null ? null : (f.clamp(0.0, 1.0) * 100).round() / 100;
 
 /// Drives a [WaveformMeter] from outside it (the waveform card's
 /// toolbar): zoom in, out and to the whole track, and the zoom factor to
@@ -50,6 +55,12 @@ class WaveformController extends ChangeNotifier {
     notifyListeners();
   }
 
+  ({double? fraction})? _scan;
+
+  /// The scan that draws the waveform, while it runs, and how far it is
+  /// when that is known.
+  ({double? fraction})? get scan => _scan;
+
   bool _canZoomIn = false;
   bool _canZoomOut = false;
 
@@ -70,12 +81,18 @@ class WaveformController extends ChangeNotifier {
     final f = whole.isFinite && shown.isFinite && shown > 0
         ? whole / shown
         : 1.0;
+    final wave = view.wave;
+    final scan = wave?.decoding == true
+        ? (fraction: _percent(wave!.decodeFraction))
+        : null;
     if (f == _factor &&
+        scan == _scan &&
         view.canZoomIn == _canZoomIn &&
         view.canZoomOut == _canZoomOut) {
       return;
     }
     _factor = f;
+    _scan = scan;
     _canZoomIn = view.canZoomIn;
     _canZoomOut = view.canZoomOut;
     notifyListeners();
@@ -175,7 +192,7 @@ class _WaveformMeterState extends State<WaveformMeter>
   /// it is slower, wakes up once a step and leaves the screen alone.
   void _pace() {
     _slow?.cancel();
-    if (!_playWhenReady) {
+    if (!_playWhenReady || _stalled) {
       if (_ticker?.isActive ?? false) _ticker!.stop();
       return;
     }
@@ -205,6 +222,10 @@ class _WaveformMeterState extends State<WaveformMeter>
   Duration _anchor = Duration.zero;
   double _rate = 1;
   bool _playWhenReady = false;
+
+  /// The playback waits for data (an empty cache, a lost connection): the
+  /// playhead stands still with it.
+  bool _stalled = false;
   bool _seekable = false;
 
   /// The whole track at first; the zoom pill narrows it.
@@ -239,7 +260,7 @@ class _WaveformMeterState extends State<WaveformMeter>
     _rate = s.settings.rate;
     _playWhenReady = s.playback.playWhenReady;
     _seekable = s.playback.seekable;
-    _view = _view.withSource(duration: s.playback.duration);
+    _view = _view.withSource(duration: _player.length);
     _abA = s.playback.abLoopA;
     _abB = s.playback.abLoopB;
     _chapters = s.file.chapters;
@@ -256,12 +277,11 @@ class _WaveformMeterState extends State<WaveformMeter>
 
     listen(_player.stream.position, (p) {
       _anchor = p;
-      _sw
-        ..reset()
-        ..start();
+      _sw.reset();
+      if (!_stalled) _sw.start();
       _advance();
     });
-    listen(_player.stream.duration, (d) {
+    listen(_player.lengthChanges, (d) {
       update(() => _view = _view.withSource(duration: d));
     });
     // A seek or a new track: the position just jumped to an exact value.
@@ -292,12 +312,23 @@ class _WaveformMeterState extends State<WaveformMeter>
       _player.stream.currentChapter,
       (v) => update(() => _currentChapter = v),
     );
+    listen(_player.stream.playbackState, (state) {
+      final stalled =
+          state == MpvPlaybackState.buffering ||
+          state == MpvPlaybackState.loading;
+      if (stalled == _stalled) return;
+      _stalled = stalled;
+      _anchor = _player.state.playback.position;
+      _sw.reset();
+      stalled ? _sw.stop() : _sw.start();
+      _pace();
+      update(() {});
+    });
     listen(_player.stream.playWhenReady, (v) {
       _playWhenReady = v;
       if (v) {
-        _sw
-          ..reset()
-          ..start();
+        _sw.reset();
+        if (!_stalled) _sw.start();
         _pace();
       } else {
         _anchor = _livePos();
@@ -534,21 +565,7 @@ class _WaveformMeterState extends State<WaveformMeter>
           ),
           if (widget.lane case final lane?)
             Padding(padding: const EdgeInsets.only(top: 6), child: lane),
-          Expanded(
-            child: Stack(
-              children: [
-                Positioned.fill(child: _envelopeCanvas(context, touch)),
-                Positioned(
-                  top: Tokens.s8,
-                  left: Tokens.s8,
-                  child: WaveformScanIndicator(
-                    visible: _view.wave?.decoding == true,
-                    fraction: _view.wave?.decodeFraction,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          Expanded(child: _envelopeCanvas(context, touch)),
           // Scrolled back on a live stream: the way back to the newest
           // audio, beside the scrollbar.
           if (_view.canScroll || (_view.live && !_view.followsLive))
@@ -643,21 +660,7 @@ class _WaveformMeterState extends State<WaveformMeter>
           ? _boardBody(context, touch, scrollBar)
           : Column(
               children: [
-                Expanded(
-                  child: Stack(
-                    children: [
-                      Positioned.fill(child: _envelopeCanvas(context, touch)),
-                      Positioned(
-                        top: WaveformMeter.rulerHeight + Tokens.s8,
-                        left: Tokens.s8,
-                        child: WaveformScanIndicator(
-                          visible: _view.wave?.decoding == true,
-                          fraction: _view.wave?.decodeFraction,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                Expanded(child: _envelopeCanvas(context, touch)),
                 // A meter too narrow for both keeps the scrollbar; Ctrl with
                 // the wheel and the trackpad's pinch still zoom. Scrolled back on
                 // a live stream it keeps the way to the live end, as an icon.
@@ -689,6 +692,12 @@ class _WaveformMeterState extends State<WaveformMeter>
                                 icon: Icons.fast_forward_rounded,
                                 tooltip: 'Follow the live end',
                                 onTap: _goLive,
+                              ),
+                            ],
+                            if (_view.wave?.decoding == true) ...[
+                              const SizedBox(width: Tokens.s8),
+                              WaveformScanIndicator(
+                                fraction: _percent(_view.wave?.decodeFraction),
                               ),
                             ],
                             if (widget.ownZoom) ...[

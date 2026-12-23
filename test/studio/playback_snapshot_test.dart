@@ -91,6 +91,29 @@ void main() {
     expect(player.calls.sublist(1), ['seek 26000']);
   });
 
+  test('an entry the network holds still comes back at its position', () async {
+    final player = StudioFakePlayer();
+    final done = _atB.restore(player);
+    await pumpEventQueue();
+    player
+      ..emit(
+        (s) => s.copyWith(
+          wait: const NetworkWait(
+            phase: NetworkWaitPhase.waiting,
+            cause: NetworkCause.network,
+          ),
+        ),
+      )
+      ..ended.add(
+        const MpvFileEndedEvent(reason: MpvEndFileReason.error, error: -13),
+      );
+    await pumpEventQueue();
+    _loaded(player);
+    player.opened.add(null);
+    await done;
+    expect(player.calls.sublist(1), ['seek 42000', 'play']);
+  });
+
   test('an entry that failed and moved on keeps its position', () async {
     final player = StudioFakePlayer();
     final done = _atB.restore(player);

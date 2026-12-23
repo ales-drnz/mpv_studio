@@ -135,6 +135,7 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
       // The cache ahead moves with the playhead and with what comes in,
       // many times a second; what the bar says of it, far less.
       ..add(s.demuxerCacheState.listen(cache))
+      ..add(s.networkWait.listen(cache))
       ..add(s.position.listen(cache));
   }
 
@@ -146,8 +147,12 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
   }
 
   /// The cache ahead of the playhead, in seconds, when the stream is
-  /// cached from the network; null otherwise.
+  /// cached from the network, or where a lost connection stands; null
+  /// otherwise.
   String? _cacheAhead(PlayerState state) {
+    final wait = state.network.wait;
+    if (wait.phase == NetworkWaitPhase.givenUp) return 'connection lost';
+    if (wait.phase != NetworkWaitPhase.none) return 'reconnecting';
     final cache = state.network.demuxerCacheState;
     if (cache.rawInputRate == null) return null;
     final at = state.playback.position;

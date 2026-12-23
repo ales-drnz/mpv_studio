@@ -4,6 +4,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/empty_state.dart';
 import '../../../util/media_labels.dart';
+import '../../../util/network_wait.dart';
 import '../../../util/reactive.dart';
 import '../playback_scope.dart';
 import '../transport_actions.dart';
@@ -112,7 +113,57 @@ class FailedTrackBanner extends StatelessWidget {
   }
 }
 
-/// The banners over the player: a track that failed, a silent output.
+/// A banner while the current track is held by the network: why, when the
+/// next attempt is due, and a way to try now. Red once the player gave up.
+/// Nothing while the cache still plays.
+class NetworkWaitBanner extends StatelessWidget {
+  const NetworkWaitBanner({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = PlaybackScope.of(context);
+    final player = scope.player;
+    return NetworkWaitBuilder(
+      player: player,
+      builder: (context, wait) {
+        if (!wait.holds) return const SizedBox.shrink();
+        final gaveUp = wait.phase == NetworkWaitPhase.givenUp;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: Tokens.s12),
+          child: _Banner(
+            icon: gaveUp ? Icons.error_outline_rounded : Icons.wifi_off_rounded,
+            color: gaveUp ? Tokens.red : Tokens.amber,
+            // Read once, not at each second of the countdown.
+            spoken: networkCauseText(wait.cause),
+            message: networkWaitText(
+              wait,
+              DateTime.now(),
+              paused: !player.state.playback.playWhenReady,
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => scope.guard(player.retry),
+                child: const Text('Try now'),
+              ),
+              TextButton(
+                onPressed: () => skipTrack(
+                  player,
+                  scope.guard,
+                  forward: true,
+                  notify: feedbackFor(context),
+                ),
+                child: const Text('Next'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The banners over the player: a track that failed or waits for the
+/// network, a silent output.
 class PlaybackBanners extends StatelessWidget {
   const PlaybackBanners({super.key});
 
@@ -120,7 +171,12 @@ class PlaybackBanners extends StatelessWidget {
   Widget build(BuildContext context) => const Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [FailedTrackBanner(), MutedOutputBanner(), SoundGestureBanner()],
+    children: [
+      FailedTrackBanner(),
+      NetworkWaitBanner(),
+      MutedOutputBanner(),
+      SoundGestureBanner(),
+    ],
   );
 }
 
@@ -212,11 +268,15 @@ class _Banner extends StatelessWidget {
     required this.color,
     required this.message,
     required this.actions,
+    this.spoken,
   });
 
   final IconData icon;
   final Color color;
   final String message;
+
+  /// What a screen reader says for [message], when it keeps changing.
+  final String? spoken;
   final List<Widget> actions;
 
   @override
@@ -249,6 +309,7 @@ class _Banner extends StatelessWidget {
                 Flexible(
                   child: Text(
                     message,
+                    semanticsLabel: spoken,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     // The body colour: the tone's own on its wash sits

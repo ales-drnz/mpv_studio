@@ -202,6 +202,18 @@ const kPropertyDocs = <String, PropertyDoc>{
     unit: 's',
     setting: 'networkTimeout',
   ),
+  'network-hold': PropertyDoc(
+    'Keeps a track where it stopped when the network fails, instead of '
+    'ending it.',
+    setting: 'networkRecovery',
+  ),
+  'network-held': PropertyDoc(
+    'Whether the track is held where it stopped until the network is back.',
+  ),
+  'demuxer-read-error': PropertyDoc(
+    'Whether the reading of the track stopped on an error.',
+  ),
+  'demuxer-read-cause': PropertyDoc('What stopped the reading of the track.'),
   'tls-verify': PropertyDoc(
     'Checks the certificates of HTTPS servers.',
     setting: 'tlsVerify',

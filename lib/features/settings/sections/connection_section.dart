@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../ui/widgets/controls.dart';
 import '../../../ui/widgets/section_body.dart';
@@ -13,7 +14,7 @@ import '../../../ui/tokens.dart';
 import 'anchored_rows.dart';
 import 'pickers.dart';
 
-/// How the engine talks to servers: timeout, TLS, proxy, cookies and the
+/// How the engine talks to servers: timeout, reconnection, TLS, proxy, cookies and the
 /// user agent. All apply from the next stream that opens.
 class ConnectionSection extends StatelessWidget {
   const ConnectionSection({super.key, this.web = kIsWeb});
@@ -22,6 +23,14 @@ class ConnectionSection extends StatelessWidget {
   /// proxies and cookies are the browser's and the engine's settings for
   /// them have no effect.
   final bool web;
+
+  static const _recoveries = [
+    NetworkRecovery.off,
+    NetworkRecovery(giveUpAfter: Duration(minutes: 1)),
+    NetworkRecovery(),
+    NetworkRecovery(giveUpAfter: Duration(minutes: 30)),
+    NetworkRecovery(giveUpAfter: null),
+  ];
 
   /// mpv's built-in user agent, restored when the field is emptied.
   static const engineUserAgent = 'libmpv';
@@ -50,9 +59,23 @@ class ConnectionSection extends StatelessWidget {
             value: v.inSeconds.toDouble(),
             min: 5,
             max: 120,
-            resetTo: 60,
+            resetTo: const PlayerSettings().networkTimeout.inSeconds.toDouble(),
             format: (x) => '${x.round()} s',
             set: (x) => p.setNetworkTimeout(Duration(seconds: x.round())),
+          ),
+        ),
+        Live<NetworkRecovery>(
+          stream: p.stream.networkRecovery,
+          initial: p.state.settings.networkRecovery,
+          builder: (context, v) => anchoredSegments<NetworkRecovery>(
+            scope,
+            SettingsCatalog.networkRecovery,
+            selected: v,
+            set: p.setNetworkRecovery,
+            options: [
+              for (final r in _recoveries)
+                SegmentOption(r, networkRecoveryLabel(r)),
+            ],
           ),
         ),
         if (web)

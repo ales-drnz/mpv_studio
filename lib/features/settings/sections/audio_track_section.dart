@@ -41,10 +41,16 @@ class AudioTrackSection extends StatelessWidget {
 
   static String _label(MpvTrack t) {
     final lang = t.lang != null ? ' [${t.lang}]' : '';
-    final ext = t.external ? ', external' : '';
+    final notes = [
+      if (t.defaultTrack) 'default',
+      if (t.visualImpaired) 'audio description',
+      if (t.hearingImpaired) 'for the hard of hearing',
+      if (t.dependent) 'needs the main track',
+      if (t.external) 'external',
+    ].map((n) => ', $n').join();
     return t.title?.isNotEmpty == true
-        ? '${t.id}: ${t.title}$lang$ext'
-        : '${t.id}$lang$ext';
+        ? '${t.id}: ${t.title}$lang$notes'
+        : '${t.id}$lang$notes';
   }
 
   @override
@@ -92,6 +98,12 @@ class AudioTrackSection extends StatelessWidget {
                           '${current.lang != null ? ' (${current.lang})' : ''}'
                           '${current.external ? ', external file' : ''}',
               ),
+              if (current?.codecDesc ?? current?.codec case final codec?
+                  when codec.isNotEmpty)
+                InfoRow(label: 'Codec', value: codec),
+              if (current?.decoderDesc ?? current?.decoder case final decoder?
+                  when decoder.isNotEmpty)
+                InfoRow(label: 'Decoder', value: decoder),
               if (current?.codecProfile case final profile?)
                 InfoRow(label: 'Codec profile', value: profile),
               SettingAnchor(

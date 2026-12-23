@@ -21,6 +21,8 @@ import 'engine_session.dart';
 import 'engine_snapshot.dart';
 import 'widgets/status_view.dart';
 import '../../ui/widgets/meta_line.dart';
+import '../../util/network_wait.dart';
+import '../../util/track_length.dart';
 
 /// Where a link of the Engine board leads.
 enum EngineLink { library, effects, console }
@@ -1450,6 +1452,12 @@ class _BuffersCard extends StatelessWidget {
                     : Tokens.noValue,
               ),
               readout('Speed', EngineFormat.rate(s.network.cacheSpeed)),
+              if (s.network.wait.phase != NetworkWaitPhase.none)
+                readout(
+                  'Network',
+                  networkWaitBrief(s.network.wait, DateTime.now()),
+                  color: Tokens.amber,
+                ),
               readout('Cache limit', limit),
               readout(
                 'Prefetch',
@@ -1905,7 +1913,7 @@ class _AnalysisCard extends StatelessWidget {
     final sp = ready && scan!.samplePeak != null
         ? amplitudeToDb(scan.samplePeak!)
         : null;
-    final dur = f.state.playback.duration;
+    final dur = f.state.length;
     final pos = f.state.playback.position;
     return _Card(
       child: Column(

@@ -31,8 +31,8 @@ class _WavySeekState extends State<WavySeek> {
       color: Tokens.fgDim,
     );
     return Live<Duration>(
-      stream: _player.stream.duration,
-      initial: _player.state.playback.duration,
+      stream: _player.lengthChanges,
+      initial: _player.length,
       builder: (context, total) => LivePosition(
         player: _player,
         builder: (context, position) => Live<bool>(
@@ -124,7 +124,7 @@ class _WavySeekState extends State<WavySeek> {
                       ),
                       Text(
                         ms <= 0
-                            ? ''
+                            ? (position > Duration.zero ? 'LIVE' : '')
                             : markEstimated(
                                 '−${formatDuration(total - shown)}',
                                 _player.state.playback.durationEstimated,

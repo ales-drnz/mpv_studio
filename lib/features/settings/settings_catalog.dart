@@ -734,6 +734,14 @@ abstract final class SettingsCatalog {
     'Give up on a stalled connection after this',
     keywords: ['seconds', 'stall'],
   );
+  static const networkRecovery = SettingEntry(
+    'networkRecovery',
+    SettingsSections.connection,
+    'Reconnect after a lost connection',
+    'The track stays where it stopped, and the player tries again for this '
+        'long',
+    keywords: ['network', 'retry', 'recovery', 'offline', 'drop', 'give up'],
+  );
   static const tlsVerify = SettingEntry(
     'tlsVerify',
     SettingsSections.connection,
@@ -1097,6 +1105,7 @@ abstract final class SettingsCatalog {
     resamplerWindow,
     resamplerBeta,
     networkTimeout,
+    networkRecovery,
     tlsVerify,
     tlsCaFile,
     httpProxy,

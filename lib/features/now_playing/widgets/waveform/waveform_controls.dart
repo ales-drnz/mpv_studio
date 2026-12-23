@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../../ui/tokens.dart';
+import '../../../../ui/widgets/info_pill.dart';
 import '../../../../ui/widgets/round_icon_button.dart';
 
 /// The zoom pill (out and in) over the waveform meter: two bare round
@@ -46,81 +47,52 @@ class WaveformZoomControls extends StatelessWidget {
   }
 }
 
-/// The progress of the audio scan (the waveform decode, which the loudness
-/// scan rides) as a chip over the meter: determinate when the fraction is
-/// known, indeterminate otherwise. Fades out when no scan runs; the percent
-/// has a fixed width so the chip never jitters.
+/// The scan that draws the waveform (the loudness scan rides on it), while
+/// it runs: a pill with a ring that fills and the percent, beside the
+/// controls and never over the waveform.
 class WaveformScanIndicator extends StatelessWidget {
-  const WaveformScanIndicator({
-    super.key,
-    required this.visible,
-    this.fraction,
-  });
+  const WaveformScanIndicator({super.key, this.fraction});
 
-  final bool visible;
+  /// How far it is, 0 to 1; null while that is not known.
   final double? fraction;
 
   @override
   Widget build(BuildContext context) {
-    final f = visible ? fraction : 0.0;
-    final bar = f == null
-        ? LinearProgressIndicator(
-            minHeight: 4,
-            color: Tokens.accent,
-            backgroundColor: Tokens.surface4,
-          )
-        : TweenAnimationBuilder<double>(
-            tween: Tween(end: f.clamp(0.0, 1.0)),
-            duration: Tokens.motion(context, Tokens.motionLong),
-            curve: Curves.easeOut,
-            builder: (_, v, _) => LinearProgressIndicator(
-              value: v,
-              minHeight: 4,
-              color: Tokens.accent,
-              backgroundColor: Tokens.surface4,
-            ),
-          );
-    return IgnorePointer(
-      ignoring: !visible,
-      child: AnimatedOpacity(
-        opacity: visible ? 1 : 0,
-        duration: Tokens.motion(context, Tokens.motionMedium),
-        curve: Curves.easeOut,
-        child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: Tokens.s12,
-            vertical: Tokens.s4,
-          ),
-          decoration: ShapeDecoration(
-            color: Tokens.surface3,
-            shape: Tokens.pill,
-          ),
+    final f = fraction;
+    return Semantics(
+      label: 'Scanning the audio',
+      value: f == null ? null : '${(f * 100).round()}%',
+      excludeSemantics: true,
+      child: Tooltip(
+        message: 'Reading the track for its waveform and loudness',
+        child: InfoPill(
           child: Row(
             mainAxisSize: MainAxisSize.min,
+            spacing: 6,
             children: [
-              Text('Scanning audio', style: Tokens.caption),
-              const SizedBox(width: Tokens.s8),
-              SizedBox(
-                width: 60,
-                child: ClipPath(
-                  clipper: const ShapeBorderClipper(shape: StadiumBorder()),
-                  child: visible ? bar : null,
+              SizedBox.square(
+                dimension: 12,
+                child: CircularProgressIndicator(
+                  value: f,
+                  strokeWidth: 2,
+                  color: Tokens.fg,
+                  backgroundColor: Tokens.trackOff,
                 ),
               ),
-              if (f != null) ...[
-                const SizedBox(width: Tokens.s8),
+              Text('Scanning', style: InfoPill.words),
+              // As wide at 7% as at 100%.
+              if (f != null)
                 SizedBox(
-                  width: 38,
+                  width: 30,
                   child: Text(
                     '${(f * 100).round()}%',
-                    style: Tokens.numeric,
                     textAlign: TextAlign.right,
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.visible,
+                    style: InfoPill.figures,
                   ),
                 ),
-              ],
             ],
           ),
         ),

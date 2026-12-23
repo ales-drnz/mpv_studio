@@ -6,13 +6,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../../audio/channel_meter.dart';
 import '../../../audio/level_follower.dart';
-import '../../../audio/pcm_analysis.dart';
+import '../../../audio/pcm_joiner.dart';
 import '../../../audio/spectrum.dart';
 import '../../../ui/glyphs.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/meter_scale.dart';
 import '../../../ui/widgets/focus_ring.dart';
+import '../../../ui/widgets/info_pill.dart';
 import '../../../ui/widgets/studio_popover.dart';
 import '../../../util/reactive.dart';
 import '../../effects/rack_catalog.dart' show isMeterStage;
@@ -28,19 +30,19 @@ import '../../../ui/widgets/meta_line.dart';
 String _minus(double v, {int digits = 1}) =>
     '${v < 0 ? '−' : ''}${v.abs().toStringAsFixed(digits)}';
 
-/// The level followers of a stereo meter, fed by `player.stream.pcm`;
-/// moving only while there is something to show, and only while its page
-/// shows. Painters repaint on [moved]; the widget builds again only when
-/// what it says in words changes ([spoken]).
+/// The two channels of a level meter, fed by `player.stream.pcm`; moving
+/// only while there is something to show, and only while its page shows.
+/// Painters repaint on [moved]; the widget builds again only when what it
+/// says in words changes ([spoken]).
 mixin StereoLevels<T extends StatefulWidget>
     on State<T>, SingleTickerProviderStateMixin<T> {
   static const double minDb = -60;
 
-  final left = LevelFollower(minDb: minDb);
-  final right = LevelFollower(minDb: minDb);
+  final leftMeter = ChannelMeter(minDb: minDb);
+  final rightMeter = ChannelMeter(minDb: minDb);
 
-  /// A sample reached full scale on that side since the last reset.
-  bool clipL = false, clipR = false;
+  LevelFollower get left => leftMeter.peak;
+  LevelFollower get right => rightMeter.peak;
 
   final moved = MeterMoved();
 
@@ -48,7 +50,21 @@ mixin StereoLevels<T extends StatefulWidget>
   Object get spoken;
   Object? _said;
 
+  /// Two frames in a row overlap: each sample is measured once.
+  final _joiner = PcmJoiner();
+
   StreamSubscription<PcmFrame>? _sub;
+  StreamSubscription<String>? _tracks;
+  StreamSubscription<void>? _starts;
+
+  /// The highest levels are those of one track. The engine names the next
+  /// one while the end of this one is still on its way out, a quarter of a
+  /// second when no pause parts them: they count from when the next one is
+  /// heard, its position past 0, and [_joint] after that, as the step from
+  /// one track to the other is a peak of neither.
+  bool _newTrack = false, _started = false;
+  static const Duration _joint = Duration(milliseconds: 50);
+  Duration? _heardAt;
   Ticker? _ticker;
   Timer? _quiet;
   Duration _last = Duration.zero, _at = Duration.zero, _clock = Duration.zero;
@@ -62,27 +78,64 @@ mixin StereoLevels<T extends StatefulWidget>
         : null;
     if (player != _player) {
       _sub?.cancel();
+      _tracks?.cancel();
       _player = player;
       _sub = player?.stream.pcm.listen(_onFrame);
+      _starts?.cancel();
+      _newTrack = _started = false;
+      _tracks = player?.stream.path.distinct().listen((_) {
+        _newTrack = true;
+        _started = false;
+        _heardAt = null;
+        clearMax();
+      });
+      _starts = player?.stream.seekCompleted.listen((_) => _started = true);
       if (player == null) {
         // Out of sight: the levels of now mean nothing when it is back.
         _quiet?.cancel();
         _ticker?.stop();
-        left.reset();
-        right.reset();
+        leftMeter.reset();
+        rightMeter.reset();
       }
     }
+  }
+
+  /// Forgets the highest levels and the clip lights.
+  void clearMax() {
+    leftMeter.resetMax();
+    rightMeter.resetMax();
+    moved.now();
+    if (mounted) setState(() => _said = spoken);
   }
 
   /// The meter moves as the sound comes, some 30 times a second: more
   /// would redraw the page for steps under a pixel. Once it stops coming
   /// the ticker brings the bars down.
   void _onFrame(PcmFrame f) {
-    final peaks = channelPeaks(f);
-    left.push(peaks.left);
-    right.push(peaks.right);
-    if (peaks.left >= 0.999) clipL = true;
-    if (peaks.right >= 0.999) clipR = true;
+    if (f.channels < 1) return;
+    final from = _joiner.firstNew(f);
+    if (_newTrack) {
+      leftMeter.resetMax();
+      rightMeter.resetMax();
+      final at = _player?.state.playback.position ?? Duration.zero;
+      if (_started && at > Duration.zero) _heardAt ??= f.timestamp;
+      final heard = _heardAt;
+      _newTrack = heard == null || f.timestamp - heard < _joint;
+    }
+    leftMeter.add(
+      f.samples,
+      channels: f.channels,
+      channel: 0,
+      sampleRate: f.sampleRate,
+      from: from,
+    );
+    rightMeter.add(
+      f.samples,
+      channels: f.channels,
+      channel: f.channels > 1 ? 1 : 0,
+      sampleRate: f.sampleRate,
+      from: from,
+    );
     if (_ticker?.isActive ?? false) _ticker!.stop();
     final passed = (f.timestamp - _at).inMicroseconds / 1e6;
     _at = f.timestamp;
@@ -96,16 +149,14 @@ mixin StereoLevels<T extends StatefulWidget>
     });
   }
 
-  bool get _resting =>
-      left.db <= minDb &&
-      right.db <= minDb &&
-      left.holdDb <= minDb &&
-      right.holdDb <= minDb;
+  bool get _resting => leftMeter.resting && rightMeter.resting;
 
   void _onTick(Duration elapsed) {
     final dt = (elapsed - _last).inMicroseconds / 1e6;
     _last = elapsed;
     if (dt <= 0) return;
+    leftMeter.silence(dt);
+    rightMeter.silence(dt);
     _move(dt);
     if (_resting) _ticker!.stop();
   }
@@ -123,6 +174,8 @@ mixin StereoLevels<T extends StatefulWidget>
   void dispose() {
     _quiet?.cancel();
     _sub?.cancel();
+    _tracks?.cancel();
+    _starts?.cancel();
     _ticker?.dispose();
     moved.dispose();
     super.dispose();
@@ -162,6 +215,15 @@ class _MiniPpmState extends State<MiniPpm>
     ),
   );
 }
+
+/// A level in figures, to a tenth, with its sign over full scale.
+String levelFigure(double? db) => db == null
+    ? '−∞'
+    : db >= 0.05
+    ? '+${db.toStringAsFixed(1)}'
+    : db > -0.05
+    ? '0.0'
+    : _minus(db);
 
 /// A level for screen readers, in 6 dB steps so the value does not change
 /// on every frame.
@@ -209,55 +271,85 @@ class MeterHead extends StatelessWidget {
   final List<Widget> trailing;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 28,
+  Widget build(BuildContext context) {
+    final name = MetaLine.text(
+      title,
+      overflow: TextOverflow.clip,
+      style: Tokens.label.copyWith(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: Tokens.fgDim,
+      ),
+    );
+    return SizedBox(
+      height: 28,
+      child: trailing.isEmpty
+          // On its own it scales down to its column in a large text.
+          ? Align(
+              alignment: Alignment.centerLeft,
+              widthFactor: 1,
+              child: FittedBox(fit: BoxFit.scaleDown, child: name),
+            )
+          : Row(spacing: 8, children: [name, ...trailing]),
+    );
+  }
+}
+
+/// Values read off a meter, in a pill: one cell each, of a fixed width, so
+/// that it stands still while they change.
+class MeterReadout extends StatelessWidget {
+  const MeterReadout(this.text, {super.key});
+
+  /// The values, parted by [metaSeparator].
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => InfoPill(
     child: Row(
-      spacing: 8,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        MetaLine.text(
-          title,
-          overflow: TextOverflow.clip,
-          style: Tokens.label.copyWith(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: Tokens.fgDim,
+        for (final (i, value) in text.split(metaSeparator).indexed) ...[
+          if (i > 0)
+            Container(
+              width: 1,
+              height: 10,
+              margin: const EdgeInsets.symmetric(horizontal: 8),
+              color: Tokens.lineRef,
+            ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 56),
+            child: Text(
+              value,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              softWrap: false,
+              style: InfoPill.figures,
+            ),
           ),
-        ),
-        ...trailing,
+        ],
       ],
     ),
   );
 }
 
-/// A value read off a meter: mono 11.5 in a small boxed chip.
-class MeterReadout extends StatelessWidget {
-  const MeterReadout(this.text, {super.key});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-    decoration: ShapeDecoration(
-      color: Tokens.surface2,
-      shape: Tokens.shape(6, side: BorderSide(color: Tokens.line2)),
-    ),
-    child: MetaLine.text(
-      text,
-      overflow: TextOverflow.clip,
-      style: Tokens.numeric.copyWith(fontSize: 11.5, color: Tokens.fg),
-    ),
-  );
-}
-
-/// The stereo PPM of the meter card: the dB scale, then per channel the
-/// clip light (red once a sample reached full scale, cleared by a click),
-/// the 14 wide bar (amber above −6 dB, the held peak as a line), the held
-/// peak in dB and the channel's letter.
+/// The stereo level meter of the meter card: the dB scale, then per
+/// channel the clip light and the bar, which is the RMS in full with the
+/// sample peak over it in a lighter tone and the held peak as a line.
+/// Beside the bars, or under them where the room is [narrow], the highest
+/// peak since the track began, or since a click.
 class BoardPpm extends StatefulWidget {
-  const BoardPpm({super.key});
+  const BoardPpm({super.key, this.narrow = true});
 
-  static const List<int> marks = [0, -6, -10, -20, -30, -40, -60];
+  /// Only the highest sample peak, under the bars, in 90 of width; else a
+  /// table of the peak, the true peak and the RMS, in [wideWidth].
+  final bool narrow;
+
+  static const double wideWidth = 230;
+
+  /// The letter under each bar, and the room over it.
+  static const double _letter = 14, _gap = 4;
+
+  static const List<int> marks = [0, -3, -6, -10, -20, -30, -40, -60];
 
   @override
   State<BoardPpm> createState() => _BoardPpmState();
@@ -265,126 +357,322 @@ class BoardPpm extends StatefulWidget {
 
 class _BoardPpmState extends State<BoardPpm>
     with SingleTickerProviderStateMixin, StereoLevels {
-  void _reset() => setState(() => clipL = clipR = false);
+  /// The RMS in figures: a new one four times a second can be read, thirty
+  /// cannot.
+  (double, double) _rms = (StereoLevels.minDb, StereoLevels.minDb);
+  Duration _rmsAt = Duration.zero;
 
   @override
-  Object get spoken => (_value, _held(left), _held(right), clipL, clipR);
+  Object get spoken {
+    if ((_clock - _rmsAt).inMilliseconds >= 250 || _resting) {
+      _rmsAt = _clock;
+      _rms = (leftMeter.rmsDb, rightMeter.rmsDb);
+    }
+    return [
+      _value,
+      for (final m in [leftMeter, rightMeter]) ...[
+        levelFigure(m.maxPeakDb),
+        if (!widget.narrow) levelFigure(m.maxTruePeakDb),
+      ],
+      if (!widget.narrow) ...[_figure(_rms.$1), _figure(_rms.$2)],
+    ].join(' ');
+  }
 
-  String _held(LevelFollower f) =>
-      f.holdDb <= StereoLevels.minDb ? '−∞' : _minus(f.holdDb);
+  static String _figure(double rms) =>
+      levelFigure(rms <= StereoLevels.minDb ? null : rms);
 
-  String get _value =>
-      'left ${levelInWords(left.db)}, right ${levelInWords(right.db)}, '
-      'peak ${levelInWords(math.max(left.holdDb, right.holdDb))}'
-      '${clipL || clipR ? ', clipped' : ''}';
+  String get _value {
+    final clip = leftMeter.clipped || rightMeter.clipped;
+    double top(double? a, double? b) =>
+        math.max(a ?? StereoLevels.minDb, b ?? StereoLevels.minDb);
+    return 'left ${levelInWords(left.db)}, right ${levelInWords(right.db)}, '
+        'highest peak '
+        '${levelInWords(top(leftMeter.maxPeakDb, rightMeter.maxPeakDb))}'
+        '${clip ? ', clipped' : ''}';
+  }
 
   @override
   Widget build(BuildContext context) {
     final small = Tokens.numeric.copyWith(fontSize: 10, color: Tokens.fgDim);
-    Widget channel(String name, LevelFollower f, bool clip) {
-      return SizedBox(
-        width: 30,
-        child: Column(
-          spacing: 4,
-          children: [
-            Container(
-              width: 14,
-              height: 6,
-              decoration: ShapeDecoration(
-                color: clip ? Tokens.red : Tokens.surface4,
-                shape: Tokens.shape(2),
+    final letter = small.copyWith(color: Tokens.fgFaint);
+    Color lit(bool over) => over
+        ? Tokens.red
+        : widget.narrow
+        ? Tokens.fgDim
+        : Tokens.fg;
+
+    Widget bar(ChannelMeter m) => Column(
+      spacing: 3,
+      children: [
+        Container(
+          width: 14,
+          height: 4,
+          decoration: ShapeDecoration(
+            color: m.clipped ? Tokens.red : Tokens.surface4,
+            shape: Tokens.shape(1.5),
+          ),
+        ),
+        Expanded(
+          child: SizedBox(
+            width: 14,
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: _PpmBarPainter(m, Tokens.palette, moved),
               ),
             ),
-            Expanded(
-              child: SizedBox(
-                width: 14,
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    painter: _PpmBarPainter(f, Tokens.palette, moved),
-                  ),
+          ),
+        ),
+      ],
+    );
+
+    Widget channel(String name, ChannelMeter m) => SizedBox(
+      width: widget.narrow ? 30 : 14,
+      child: Column(
+        spacing: BoardPpm._gap,
+        children: [
+          Expanded(child: bar(m)),
+          // One line however wide: −10.0 and lower is wider than the
+          // column, and scales down instead of wrapping.
+          if (widget.narrow)
+            SizedBox(
+              height: BoardPpm._letter,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  levelFigure(m.maxPeakDb),
+                  style: small.copyWith(color: lit(m.clipped)),
+                  maxLines: 1,
                 ),
               ),
             ),
-            // One line however wide: −10.0 and lower is wider than the
-            // column, and scales down instead of wrapping.
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(_held(f), style: small, maxLines: 1),
+          SizedBox(
+            height: BoardPpm._letter,
+            child: Center(child: Text(name, style: letter)),
+          ),
+        ],
+      ),
+    );
+
+    final bars = Row(
+      spacing: widget.narrow ? 2 : 4,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // The scale runs beside the bars: under the clip light, over what
+        // stands at their foot.
+        Padding(
+          padding: EdgeInsets.only(
+            top: 7,
+            bottom:
+                (BoardPpm._letter + BoardPpm._gap) * (widget.narrow ? 2 : 1),
+          ),
+          child: SizedBox(
+            width: 26,
+            child: CustomPaint(
+              painter: _PpmScalePainter(Tokens.fgFaint, Tokens.lineRef),
             ),
-            Text(name, style: small.copyWith(color: Tokens.fgFaint)),
-          ],
+          ),
         ),
-      );
-    }
+        channel('L', leftMeter),
+        channel('R', rightMeter),
+      ],
+    );
 
     return Semantics(
       label: 'Output level',
       value: _value,
-      hint: clipL || clipR ? 'Clear the clip lights' : null,
-      onTap: clipL || clipR ? _reset : null,
+      hint: 'Clear the highest levels',
+      onTap: clearMax,
       excludeSemantics: true,
       child: GestureDetector(
-        onTap: _reset,
-        child: Row(
-          spacing: 2,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // The scale runs beside the bars: under the clip light, over
-            // the readouts.
-            Padding(
-              padding: const EdgeInsets.only(top: 10, bottom: 36),
-              child: SizedBox(
-                width: 26,
-                child: CustomPaint(painter: _PpmScalePainter(Tokens.fgFaint)),
+        behavior: HitTestBehavior.opaque,
+        onTap: clearMax,
+        child: widget.narrow
+            ? bars
+            : Row(
+                spacing: 20,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  bars,
+                  Expanded(
+                    child: _LevelTable(
+                      rows: [
+                        (
+                          'Peak',
+                          Tokens.fg.withValues(alpha: peakTone),
+                          [
+                            for (final m in [leftMeter, rightMeter])
+                              (levelFigure(m.maxPeakDb), lit(m.clipped)),
+                          ],
+                        ),
+                        (
+                          'True peak',
+                          null,
+                          [
+                            for (final m in [leftMeter, rightMeter])
+                              (
+                                levelFigure(m.maxTruePeakDb),
+                                lit((m.maxTruePeakDb ?? -1) > 0),
+                              ),
+                          ],
+                        ),
+                        (
+                          'RMS',
+                          Tokens.fg,
+                          [
+                            for (final db in [_rms.$1, _rms.$2])
+                              (_figure(db), Tokens.fg),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ),
-            channel('L', left, clipL),
-            channel('R', right, clipR),
-          ],
-        ),
       ),
     );
   }
+}
+
+/// How strong the sample peak is on a bar, under the RMS in full.
+const double peakTone = 0.38;
+
+/// The figures beside the bars: a row for each reading, with the tone it
+/// has on the bar, and a column for each channel. They stand on the middle
+/// of the bars; a short card sets the rows closer.
+class _LevelTable extends StatelessWidget {
+  const _LevelTable({required this.rows});
+
+  final List<(String, Color?, List<(String, Color)>)> rows;
+
+  static const double _column = 38;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: BoardPpm._letter + BoardPpm._gap),
+    child: LayoutBuilder(
+      builder: (context, c) {
+        final height = (c.maxHeight / (rows.length + 1)).clamp(12.0, 24.0);
+        final figure = Tokens.numeric.copyWith(fontSize: 11.5, height: 1);
+        Widget cell(String text, Color color) => SizedBox(
+          width: _column,
+          child: Text(
+            text,
+            textAlign: TextAlign.right,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.visible,
+            style: figure.copyWith(color: color),
+          ),
+        );
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SizedBox(
+              height: height,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                spacing: 6,
+                children: [
+                  for (final name in const ['L', 'R'])
+                    SizedBox(
+                      width: _column,
+                      child: Text(
+                        name,
+                        textAlign: TextAlign.center,
+                        style: figure.copyWith(
+                          fontSize: 10,
+                          color: Tokens.fgFaint,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            for (final (name, tone, cells) in rows)
+              SizedBox(
+                height: height,
+                child: Row(
+                  spacing: 6,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: ShapeDecoration(
+                        color: tone,
+                        shape: Tokens.shape(1.5),
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        name,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.visible,
+                        style: Tokens.label.copyWith(
+                          fontSize: 11.5,
+                          height: 1,
+                          color: Tokens.fgDim,
+                        ),
+                      ),
+                    ),
+                    for (final (text, color) in cells) cell(text, color),
+                  ],
+                ),
+              ),
+          ],
+        );
+      },
+    ),
+  );
 }
 
 class _PpmBarPainter extends CustomPainter {
   _PpmBarPainter(this.level, this.palette, Listenable moved)
     : super(repaint: moved);
 
-  final LevelFollower level;
+  final ChannelMeter level;
   final Palette palette;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final db = level.db, hold = level.holdDb;
     final h = size.height;
     final rr = RRect.fromRectAndRadius(
       Offset.zero & size,
-      const Radius.circular(3),
+      const Radius.circular(2),
     );
     canvas.drawRRect(rr, Paint()..color = palette.surface3);
     canvas.save();
     canvas.clipRRect(rr);
     double y(double d) => ppmShareFromTop(d) * h;
-    if (db > StereoLevels.minDb) {
+    final hot = y(kMeterHot);
+    void rise(double db, Color low, Color high) {
+      if (db <= StereoLevels.minDb) return;
       final top = y(db);
-      final hot = y(-6);
       canvas.drawRect(
         Rect.fromLTRB(0, math.max(top, hot), size.width, h),
-        Paint()..color = palette.fg,
+        Paint()..color = low,
       );
       if (top < hot) {
         canvas.drawRect(
           Rect.fromLTRB(0, top, size.width, hot),
-          Paint()..color = palette.amber,
+          Paint()..color = high,
         );
       }
     }
-    if (hold > StereoLevels.minDb) {
-      final hy = y(hold);
+
+    // The peak in a lighter tone, and the RMS in full over it.
+    final peak = level.peak;
+    rise(
+      peak.db,
+      palette.fg.withValues(alpha: peakTone),
+      palette.amber.withValues(alpha: 0.55),
+    );
+    rise(level.rmsDb, palette.fg, palette.amber);
+    if (peak.holdDb > StereoLevels.minDb) {
+      // Its top edge on the level; whole at full scale.
       canvas.drawRect(
-        Rect.fromLTWH(0, hy - 2, size.width, 2),
-        Paint()..color = palette.fg,
+        Rect.fromLTWH(0, math.min(y(peak.holdDb), h - 1.5), size.width, 1.5),
+        Paint()..color = peak.holdDb > kMeterHot ? palette.amber : palette.fg,
       );
     }
     canvas.restore();
@@ -420,10 +708,24 @@ List<int> ppmScaleMarks(double height, double labelHeight) {
   return kept;
 }
 
-class _PpmScalePainter extends CustomPainter {
-  _PpmScalePainter(this.color);
+/// The levels between [ppmScaleMarks] that get a short tick: each dB down
+/// to −10 and every 5 below, where a scale [height] high sets them at
+/// least 3 apart.
+@visibleForTesting
+List<int> ppmScaleTicks(double height) {
+  double y(int d) => ppmShareFromTop(d.toDouble()) * height;
+  return [
+    if (y(-1) - y(0) >= 3)
+      for (var d = -1; d > -10; d--) d,
+    if (y(-25) - y(-20) >= 3)
+      for (var d = -15; d > -60; d -= 5) d,
+  ];
+}
 
-  final Color color;
+class _PpmScalePainter extends CustomPainter {
+  _PpmScalePainter(this.color, this.tick);
+
+  final Color color, tick;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -434,16 +736,25 @@ class _PpmScalePainter extends CustomPainter {
       ),
       textDirection: TextDirection.ltr,
     )..layout();
+    double y(int d) => ppmShareFromTop(d.toDouble()) * size.height;
+    void mark(int d, double length, Color c) => canvas.drawRect(
+      Rect.fromLTWH(
+        size.width - length,
+        (y(d) - 0.5).clamp(0, size.height - 1),
+        length,
+        1,
+      ),
+      Paint()..color = c,
+    );
     final probe = painter(0);
-    for (final d in ppmScaleMarks(size.height, probe.height)) {
+    final marks = ppmScaleMarks(size.height, probe.height);
+    for (final d in ppmScaleTicks(size.height)) {
+      if (!marks.contains(d)) mark(d, 2, tick);
+    }
+    for (final d in marks) {
+      mark(d, 4, color);
       final tp = painter(d);
-      tp.paint(
-        canvas,
-        Offset(
-          size.width - tp.width,
-          ppmShareFromTop(d.toDouble()) * size.height - tp.height / 2,
-        ),
-      );
+      tp.paint(canvas, Offset(size.width - 6 - tp.width, y(d) - tp.height / 2));
       tp.dispose();
     }
     probe.dispose();
@@ -453,7 +764,8 @@ class _PpmScalePainter extends CustomPainter {
   bool shouldRebuildSemantics(_PpmScalePainter oldDelegate) => false;
 
   @override
-  bool shouldRepaint(_PpmScalePainter old) => old.color != color;
+  bool shouldRepaint(_PpmScalePainter old) =>
+      old.color != color || old.tick != tick;
 }
 
 /// The loudness of the meter card: momentary, short-term and integrated
@@ -464,7 +776,7 @@ class BoardLoudness extends StatelessWidget {
   const BoardLoudness({super.key, this.dense = false, this.across = false});
 
   /// A short card's boxes: the label and the reading on one line, so the
-  /// three still show without scrolling.
+  /// three still show without scrolling. The unit is in the heading.
   final bool dense;
 
   /// The boxes side by side, for the phone.
@@ -497,13 +809,23 @@ class BoardLoudness extends StatelessWidget {
                 if (!metered && scope.onAddMeter != null)
                   _AddMeter(onTap: scope.onAddMeter!, dense: dense)
                 else ...[
-                  _LufsBox('Momentary', l?.momentary, dense: dense),
-                  _LufsBox('Short-term', l?.shortTerm, dense: dense),
+                  _LufsBox(
+                    'Momentary',
+                    l?.momentary,
+                    dense: dense,
+                    unit: across,
+                  ),
+                  _LufsBox(
+                    'Short-term',
+                    l?.shortTerm,
+                    dense: dense,
+                    unit: across,
+                  ),
                 ],
                 _LufsBox(
                   whole ? 'Whole file' : 'Integrated',
                   l?.integrated ?? scan?.integrated,
-                  short: whole ? 'File' : 'I',
+                  unit: across,
                   dense: dense,
                 ),
               ];
@@ -554,12 +876,12 @@ class _AddMeter extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: Align(
-                  alignment: Alignment.centerLeft,
                   widthFactor: 1,
                   heightFactor: 1,
                   child: Text(
-                    dense ? 'Live meter' : 'Turn on live meter',
+                    'Turn on live meter',
                     maxLines: 2,
+                    textAlign: TextAlign.center,
                     style: Tokens.label.copyWith(
                       fontSize: 11.5,
                       height: 1.25,
@@ -578,30 +900,35 @@ class _AddMeter extends StatelessWidget {
 }
 
 class _LufsBox extends StatelessWidget {
-  const _LufsBox(this.label, this.value, {this.dense = false, this.short});
+  const _LufsBox(
+    this.label,
+    this.value, {
+    this.dense = false,
+    this.unit = false,
+  });
+
+  /// Whether it says LUFS itself, with no heading over it that does.
+  final bool unit;
 
   final String label;
   final double? value;
   final bool dense;
 
-  /// What a dense box calls it; its first letter when null.
-  final String? short;
-
   @override
   Widget build(BuildContext context) {
     final v = value;
-    // A dense box names the reading as EBU R 128 does, M, S and I,
-    // beside it: the full name does not fit the line with the value.
     final name = Semantics(
       label: label,
       excludeSemantics: true,
       child: Text(
-        dense ? short ?? label.substring(0, 1) : label,
+        label,
         maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.fade,
         style: Tokens.label.copyWith(
           fontSize: 11,
           fontWeight: FontWeight.w600,
-          color: Tokens.fgFaint,
+          color: dense ? Tokens.fgDim : Tokens.fgFaint,
         ),
       ),
     );
@@ -609,18 +936,19 @@ class _LufsBox extends StatelessWidget {
       TextSpan(
         children: [
           TextSpan(text: v == null || !v.isFinite ? Tokens.noValue : _minus(v)),
-          TextSpan(
-            text: ' LUFS',
-            style: Tokens.numeric.copyWith(
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-              color: Tokens.fgDim,
+          if (unit)
+            TextSpan(
+              text: ' LUFS',
+              style: Tokens.numeric.copyWith(
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+                color: Tokens.fgDim,
+              ),
             ),
-          ),
         ],
       ),
       style: Tokens.numeric.copyWith(
-        fontSize: dense ? 15 : 17,
+        fontSize: dense ? 14 : 17,
         fontWeight: FontWeight.w500,
         letterSpacing: -0.3,
         color: Tokens.fg,
@@ -723,17 +1051,27 @@ class _BoardSpectrumState extends State<BoardSpectrum> {
                       // A phone's column: the short name, then no reading.
                       narrow ? 'Spectrum' : 'Output spectrum',
                       trailing: [
-                        if (reading != null && c.maxWidth >= 250)
-                          // Too quick to be read out.
-                          ExcludeSemantics(
-                            child: MeterReadout(
-                              '${_hz(reading.$1)}$metaSeparator'
-                              '${_minus(reading.$2)} dB',
-                            ),
-                          ),
-                        // Right-aligned in the room left, the first to give
-                        // way in a narrow window.
-                        if (narrow) const Spacer() else label,
+                        // Given less room than it takes, the reading
+                        // scales down.
+                        Expanded(
+                          child: reading == null || c.maxWidth < 250
+                              ? const SizedBox()
+                              : Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    // Too quick to be read out.
+                                    child: ExcludeSemantics(
+                                      child: MeterReadout(
+                                        '${_hz(reading.$1)}$metaSeparator'
+                                        '${_minus(reading.$2)} dB',
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                        ),
+                        // The settings in words where they fit whole.
+                        if (c.maxWidth >= 560) label,
                         settings,
                       ],
                     );

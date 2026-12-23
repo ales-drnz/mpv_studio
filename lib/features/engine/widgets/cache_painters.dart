@@ -7,6 +7,7 @@ import '../../../ui/chart_text.dart';
 import '../../../ui/tokens.dart';
 import '../engine_format.dart';
 import '../engine_snapshot.dart';
+import '../../../util/track_length.dart';
 
 /// Where the cache sits on the time axis, in seconds.
 class CacheGeometry {
@@ -48,7 +49,7 @@ class CacheGeometry {
     for (final r in ranges) {
       if (pos >= r.$1 - 0.25 && pos <= r.$2 + 0.25) current = r;
     }
-    final duration = secondsOf(s.playback.duration);
+    final duration = secondsOf(s.length);
     double start, end;
     if (duration > 0) {
       start = 0;

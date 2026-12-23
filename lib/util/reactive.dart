@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import 'track_length.dart';
+
 /// Drop-in for a [State] that needs to listen to one or more streams for
 /// the lifetime of the widget. Removes the `didChangeDependencies` guard +
 /// per-field `StreamSubscription` + `dispose` bookkeeping that was
@@ -144,7 +146,7 @@ class _LivePositionState extends State<LivePosition> {
   static Stream<Duration> _of(PlayerApi player) =>
       player.stream.position.distinct((a, b) {
         if (a.inSeconds != b.inSeconds) return false;
-        final length = player.state.playback.duration.inMicroseconds;
+        final length = player.length.inMicroseconds;
         return length <= 0 ||
             (a - b).inMicroseconds.abs() * LivePosition.steps < length;
       });

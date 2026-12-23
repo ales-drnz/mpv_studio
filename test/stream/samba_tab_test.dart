@@ -66,6 +66,27 @@ void main() {
     expect(secrets.values, isEmpty);
   });
 
+  testWidgets('the connections rest in the background, and wake after', (
+    tester,
+  ) async {
+    final share = await pumpSaved(tester);
+    void go(List<AppLifecycleState> states) =>
+        states.forEach(tester.binding.handleAppLifecycleStateChanged);
+    go([
+      AppLifecycleState.resumed,
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]);
+    expect(share.lifecycle, ['rest']);
+    go([
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]);
+    expect(share.lifecycle, ['rest', 'wake']);
+  });
+
   testWidgets('a folder that loads late does not replace a newer one', (
     tester,
   ) async {

@@ -117,6 +117,7 @@ void main() {
 
   final samples = <String, Object>{
     'networkTimeout': const Duration(seconds: 30),
+    'networkRecovery': const NetworkRecovery(giveUpAfter: null),
     'tlsVerify': false,
     'httpProxy': 'http://proxy:8080',
     'hlsVariant': HlsBitrate.min,
@@ -136,6 +137,31 @@ void main() {
       expect(value.modified(s), isFalse);
     });
   }
+
+  test('the read-ahead resets to what the player started with', () async {
+    // A phone's, smaller than mpv's own.
+    const phone = DemuxerSettings(maxBytes: 64 << 20, maxBackBytes: 16 << 20);
+    final player = StudioFakePlayer(
+      initial: const PlayerState(settings: PlayerSettings(demuxer: phone)),
+    );
+    final settings = await loadSettings();
+    await settings.applyTo(player);
+    expect(settings.engineDemuxer, phone);
+  });
+
+  test('the reconnection limits are stored and read back', () async {
+    for (final r in const [
+      NetworkRecovery.off,
+      NetworkRecovery(giveUpAfter: Duration(minutes: 1)),
+      NetworkRecovery(),
+      NetworkRecovery(giveUpAfter: null),
+    ]) {
+      final secs = r.enabled ? r.giveUpAfter?.inSeconds ?? -1 : 0;
+      final s = await loadSettings({'networkRecoverySecs': secs});
+      expect(s.networkRecovery, r);
+    }
+    expect((await loadSettings()).networkRecovery, const NetworkRecovery());
+  });
 
   test('the comparison', () async {
     final s = await _freshScope();

@@ -5,10 +5,10 @@ packages:
     dependency: transitive
     description:
       name: archive
-      sha256: "2fda90592c0afd219c5e285618a98da835cd10df38372666093d25dfe457a2d0"
+      sha256: "57670d6054bd89d25a1ad52c56ffb8e126e2bef28302e0d36c9a1368a7e74cce"
       url: "https://pub.dev"
     source: hosted
-    version: "4.7.1"
+    version: "4.8.0"
   args:
     dependency: transitive
     description:
@@ -117,26 +117,26 @@ packages:
     dependency: "direct main"
     description:
       name: dart_jellyfin
-      sha256: a6459eddfe8540c764c1a40ab241ec411a4eef464a6ac53c6d77acf38549e911
+      sha256: f598b3034e521ddb5dc9f992afe7ff4f26cccb812e05f588d5f2edb505ec06fd
       url: "https://pub.dev"
     source: hosted
-    version: "0.5.0"
+    version: "0.5.1"
   dart_plex:
     dependency: "direct main"
     description:
       name: dart_plex
-      sha256: "310f7062599ab41082cef2c9dcffbc76be77f2f2d3ad6aed36990dd5c01faed4"
+      sha256: d284ddec90d734613cdc7c725721677139851cc74012f2590e5a4f3e231e8a17
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.0"
+    version: "0.4.2"
   dart_smb2:
     dependency: "direct main"
     description:
       name: dart_smb2
-      sha256: "7d91da78ef86cd7648fd8ef337b3eec26233b7302c6f02a2d7abef5483102d13"
+      sha256: "4dfe7e695346231e84dafda3c57d68d389c611f961a0e88749000f9f3925c898"
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.1"
+    version: "0.7.2"
   dbus:
     dependency: transitive
     description:
@@ -408,10 +408,10 @@ packages:
     dependency: transitive
     description:
       name: image
-      sha256: bc13f61f0f5cb77936e78ae5dae3800f442718dac5d2bc4654f03c239230ed0c
+      sha256: c67d4eaad33702d3f0a9fb4becd90bc770ef2b9ffd10410a73335d8ce00b0b05
       url: "https://pub.dev"
     source: hosted
-    version: "4.13.1"
+    version: "4.14.0"
   infinite_scroll_pagination:
     dependency: "direct main"
     description:
@@ -536,10 +536,10 @@ packages:
     dependency: "direct main"
     description:
       name: mpv_audio_kit
-      sha256: "80d5c87ceb3a556725bbb834fbbd7a4938ee3d4f94e4896e8920dd6cc2082f3e"
+      sha256: "178b0d24fd2b82415117cd63353c981ea83ff9f011109e89e49b135bf79787bd"
       url: "https://pub.dev"
     source: hosted
-    version: "0.8.4"
+    version: "0.9.2"
   objective_c:
     dependency: transitive
     description:

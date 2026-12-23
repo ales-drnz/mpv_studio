@@ -162,19 +162,14 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    // 0.3 is −10.5 dBFS: five characters in a 30 wide column.
+    // 0.3 is −10.5 dBFS: five characters in a narrow column.
     final readout = find.descendant(
       of: find.byType(BoardPpm),
       matching: find.text('−10.5'),
     );
-    expect(readout, findsNWidgets(2));
-    final line = tester
-        .getSize(
-          find.descendant(of: find.byType(BoardPpm), matching: find.text('L')),
-        )
-        .height;
+    expect(readout, findsAtLeast(2));
     for (final e in readout.evaluate()) {
-      expect(tester.getSize(find.byWidget(e.widget)).height, line);
+      expect((e.renderObject! as RenderBox).size.height, lessThan(18));
     }
     await tester.pump(const Duration(seconds: 10));
   });

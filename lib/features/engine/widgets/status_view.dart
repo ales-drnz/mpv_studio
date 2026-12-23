@@ -7,6 +7,7 @@ import '../../../ui/widgets/controls.dart';
 import '../engine_format.dart';
 import '../engine_snapshot.dart';
 import 'engine_parts.dart';
+import '../../../util/track_length.dart';
 
 /// The headline: `playbackState`, then what the app asked for next to
 /// what the engine does, where the track stands, what was opened, and the
@@ -136,7 +137,7 @@ class StatusView extends StatelessWidget {
             children: [
               Readout(
                 'Position',
-                s.playback.duration > Duration.zero
+                s.length > Duration.zero
                     ? '${EngineFormat.clock(s.playback.position)}, '
                           '${s.playback.percentPos.round()}%'
                     : EngineFormat.clock(s.playback.position),
@@ -147,7 +148,7 @@ class StatusView extends StatelessWidget {
               ),
             ],
           ),
-          if (s.playback.duration > Duration.zero) ...[
+          if (s.length > Duration.zero) ...[
             const SizedBox(height: Tokens.s8),
             ThinBar(
               key: const ValueKey('engine-position-bar'),

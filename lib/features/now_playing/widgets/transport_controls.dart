@@ -297,7 +297,10 @@ class PlayPauseButton extends StatelessWidget {
 enum PlaybackWait {
   loading('Loading'),
   buffering('Buffering'),
-  seeking('Seeking');
+  seeking('Seeking'),
+
+  /// Held by a network error, until the player reads the entry again.
+  network('Waiting for the network');
 
   const PlaybackWait(this.label);
 
@@ -306,8 +309,9 @@ enum PlaybackWait {
 }
 
 /// Rebuilds [builder] with what [player] is waiting on: the track loading
-/// or buffering (`playbackState`) or a seek in flight (`seeking`), or null
-/// when it is not waiting.
+/// or buffering (`playbackState`), the network after an error
+/// (`networkWait`) or a seek in flight (`seeking`), or null when it is not
+/// waiting.
 class PlaybackBusy extends StatelessWidget {
   const PlaybackBusy({super.key, required this.player, required this.builder});
 
@@ -322,11 +326,17 @@ class PlaybackBusy extends StatelessWidget {
       builder: (context, phase) => Live<bool>(
         stream: player.stream.seeking,
         initial: player.state.playback.seeking,
-        builder: (context, seeking) => builder(context, switch (phase) {
-          MpvPlaybackState.loading => PlaybackWait.loading,
-          MpvPlaybackState.buffering => PlaybackWait.buffering,
-          _ => seeking ? PlaybackWait.seeking : null,
-        }),
+        builder: (context, seeking) => Live<NetworkWait>(
+          stream: player.stream.networkWait,
+          initial: player.state.network.wait,
+          builder: (context, wait) => builder(context, switch (phase) {
+            _ when wait.phase == NetworkWaitPhase.waiting =>
+              PlaybackWait.network,
+            MpvPlaybackState.loading => PlaybackWait.loading,
+            MpvPlaybackState.buffering => PlaybackWait.buffering,
+            _ => seeking ? PlaybackWait.seeking : null,
+          }),
+        ),
       ),
     );
   }

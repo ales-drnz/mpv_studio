@@ -87,6 +87,7 @@ const kRowOptions = {
   'forceSeeking': 'force-seekable',
   'hlsVariant': 'hls-bitrate',
   'networkTimeout': 'network-timeout',
+  'networkRecovery': 'network-hold',
   'tlsVerify': 'tls-verify',
   'httpProxy': 'http-proxy',
   'cookies': 'cookies',

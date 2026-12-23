@@ -149,7 +149,7 @@ class DemuxerSection extends StatelessWidget {
                 value: d.maxBytes / _mib,
                 min: 1,
                 max: 2048,
-                resetTo: 150,
+                resetTo: settings.engineDemuxer.maxBytes / _mib,
                 format: (x) => '${x.round()} MiB',
                 set: (x) =>
                     p.setDemuxer(d.copyWith(maxBytes: (x * _mib).round())),
@@ -162,7 +162,7 @@ class DemuxerSection extends StatelessWidget {
                 value: d.readahead.inMilliseconds / 1000,
                 min: 0,
                 max: 600,
-                resetTo: 1,
+                resetTo: settings.engineDemuxer.readahead.inMilliseconds / 1000,
                 format: (x) => '${x.round()} s',
                 set: (x) => p.setDemuxer(
                   d.copyWith(
@@ -176,7 +176,7 @@ class DemuxerSection extends StatelessWidget {
                 value: d.maxBackBytes / _mib,
                 min: 0,
                 max: 1024,
-                resetTo: 50,
+                resetTo: settings.engineDemuxer.maxBackBytes / _mib,
                 format: (x) => '${x.round()} MiB',
                 set: (x) =>
                     p.setDemuxer(d.copyWith(maxBackBytes: (x * _mib).round())),

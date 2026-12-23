@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../util/media_labels.dart';
+import '../util/network_wait.dart';
 import '../util/redact.dart';
 
 /// Runs a player call for a control: [PlaybackIssues.guard] in the app,
@@ -43,7 +44,8 @@ class PlaybackNotice {
 /// Turns the engine's errors into what the app shows:
 ///
 /// * a [PlaybackNotice] for a track that stopped on an error
-///   ([EndFileError]) and for a player call that threw ([guard]);
+///   ([EndFileError]), for one the network kept from playing until the
+///   player gave up ([NetworkError]) and for a player call that threw ([guard]);
 /// * a count of mpv error lines ([LogError]) not yet seen in the Console,
 ///   for the badge on its navigation entry;
 /// * the queue entries that failed to play ([failed]), for the Playback
@@ -63,7 +65,9 @@ class PlaybackIssues {
     Stream<Duration>? duration,
     Stream<bool>? completed,
     this.retry,
-  }) {
+    this.retryNetwork,
+    NetworkWait Function()? networkWait,
+  }) : _networkWait = networkWait {
     _subs = [
       playlist.listen(_onPlaylist),
       endFile.listen(_onEndFile),
@@ -104,6 +108,8 @@ class PlaybackIssues {
     loaded: player.stream.seekCompleted,
     duration: player.stream.duration,
     completed: player.stream.completed,
+    networkWait: () => player.state.network.wait,
+    retryNetwork: player.retry,
     retry: (media) async {
       final at = player.state.playback.playlist.items.indexOf(media);
       if (at >= 0) {
@@ -165,6 +171,12 @@ class PlaybackIssues {
   /// Plays [Media] again (a live stream that stopped).
   final Future<void> Function(Media media)? retry;
 
+  /// Tries the entry that waits for the network again.
+  final Future<void> Function()? retryNetwork;
+
+  /// Where the player's network recovery stands.
+  final NetworkWait Function()? _networkWait;
+
   /// The length of the entry mpv is on: zero for a live stream.
   Duration _length = Duration.zero;
 
@@ -198,6 +210,10 @@ class PlaybackIssues {
       return;
     }
     if (event.reason != MpvEndFileReason.error) return;
+    // An attempt that failed on the network: the entry waits, and the
+    // player tries it again.
+    final wait = _networkWait?.call() ?? NetworkWait.none;
+    if (wait.phase != NetworkWaitPhase.none) return;
     _lastFailed = entry;
     if (entry != null && !_failed.value.contains(entry)) {
       _failed.value = {..._failed.value, entry};
@@ -218,6 +234,21 @@ class PlaybackIssues {
         'The live stream "${titleOf(entry)}" stopped.',
         actionLabel: again == null ? null : 'Play again',
         onAction: again == null ? null : () => again(entry),
+      ),
+    );
+  }
+
+  /// The player stopped trying to reach an entry: it stays the current
+  /// one, paused.
+  void _gaveUp(NetworkError error) {
+    final entry = error.media ?? _current;
+    final again = retryNetwork;
+    _add(
+      PlaybackNotice(
+        '${entry == null ? 'The track' : '"${titleOf(entry)}"'} stopped. '
+        '${networkCauseText(error.cause)}.',
+        actionLabel: again == null ? null : 'Try again',
+        onAction: again == null ? null : () => guard(again),
       ),
     );
   }
@@ -246,6 +277,9 @@ class PlaybackIssues {
             ),
           ),
         );
+      // The page shows the wait as it goes; only its end is news.
+      case NetworkError(:final givenUp):
+        if (givenUp) _gaveUp(error);
       case LogError():
         if (!_consoleVisible) _unseenLogErrors.value++;
     }

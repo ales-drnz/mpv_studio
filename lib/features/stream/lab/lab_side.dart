@@ -14,6 +14,7 @@ import '../signed_url_resolver.dart';
 import '../stream_actions.dart';
 import 'lab_parts.dart';
 import '../../../ui/widgets/meta_line.dart';
+import '../../../util/network_wait.dart';
 
 /// The tabs of the Lab's side panel.
 enum LabSideTab { probe, chapters, recent }
@@ -66,6 +67,7 @@ class _LabSideState extends State<LabSide> {
       s.metadata.listen(again),
       s.tracks.listen(again),
       s.demuxerCacheState.listen(again),
+      s.networkWait.listen(again),
       s.chapters.listen(again),
       s.currentChapter.listen(again),
       s.audioBitrate.listen((v) {
@@ -298,6 +300,8 @@ class _LabSideState extends State<LabSide> {
             children: [
               LabFacts([
                 ('Via network', net.demuxerViaNetwork ? 'yes' : 'no'),
+                if (net.wait.phase != NetworkWaitPhase.none)
+                  ('Connection', networkWaitBrief(net.wait, DateTime.now())),
                 (
                   'Cache ahead',
                   ahead > 0

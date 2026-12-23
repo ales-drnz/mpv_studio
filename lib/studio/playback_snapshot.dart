@@ -94,7 +94,13 @@ class PlaybackSnapshot {
 
     subs
       ..add(player.stream.seekCompleted.listen((_) => finish(true)))
-      ..add(player.stream.endFile.listen((_) => finish(false)));
+      // An entry the network holds did not end: the player tries again.
+      ..add(
+        player.stream.endFile.listen((_) {
+          final wait = player.state.network.wait;
+          if (wait.phase == NetworkWaitPhase.none) finish(false);
+        }),
+      );
     return done.future.timeout(
       openTimeout,
       onTimeout: () {

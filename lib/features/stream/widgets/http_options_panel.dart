@@ -183,8 +183,8 @@ class _HttpOptionsPanelState extends State<HttpOptionsPanel> {
               SwitchRow(
                 label: 'Fail fast',
                 subtitle:
-                    'Gives up at once on an unreachable server instead of '
-                    'retrying.',
+                    'Gives up at once on an unreachable server. Only with '
+                    'Reconnect after a lost connection off in Settings.',
                 value: _failFast,
                 onChanged: (v) {
                   setState(() => _failFast = v);
@@ -220,32 +220,51 @@ class _HttpOptionsPanelState extends State<HttpOptionsPanel> {
     ],
   );
 
-  Widget _boardSwitch(String name, bool value, ValueChanged<bool> onChanged) {
+  Widget _boardSwitch(
+    String name,
+    bool value,
+    ValueChanged<bool> onChanged, {
+    String? hint,
+  }) {
     final shape = Tokens.shape(8);
     return _boardRow(
       name,
-      Align(
-        alignment: Alignment.centerLeft,
-        child: Semantics(
-          toggled: value,
-          label: name,
-          excludeSemantics: true,
-          onTap: () => onChanged(!value),
-          child: FocusRing(
-            child: Material(
-              type: MaterialType.transparency,
-              shape: shape,
-              child: InkWell(
-                onTap: () => onChanged(!value),
-                customBorder: shape,
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: BoardSwitch(value: value),
+      Row(
+        children: [
+          Semantics(
+            toggled: value,
+            label: name,
+            excludeSemantics: true,
+            onTap: () => onChanged(!value),
+            child: FocusRing(
+              child: Material(
+                type: MaterialType.transparency,
+                shape: shape,
+                child: InkWell(
+                  onTap: () => onChanged(!value),
+                  customBorder: shape,
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: BoardSwitch(value: value),
+                  ),
                 ),
               ),
             ),
           ),
-        ),
+          if (hint != null) ...[
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                hint,
+                maxLines: 2,
+                style: Tokens.body.copyWith(
+                  fontSize: 12,
+                  color: Tokens.fgFaint,
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -334,7 +353,7 @@ class _HttpOptionsPanelState extends State<HttpOptionsPanel> {
         _boardSwitch('Fail fast', _failFast, (v) {
           setState(() => _failFast = v);
           _emit();
-        }),
+        }, hint: 'Only with reconnection off in Settings, Connection'),
       ],
     );
   }

@@ -130,6 +130,10 @@ class AppSettings {
     pauseInitial: cachePauseInitial,
   );
 
+  /// The read-ahead the player started with, before the stored settings:
+  /// smaller on phones and in a browser. What a reset goes back to.
+  DemuxerSettings engineDemuxer = const DemuxerSettings();
+
   /// The demuxer read-ahead settings; null until the user changed one, so
   /// mpv keeps its own defaults.
   DemuxerSettings? get demuxerSettings {
@@ -145,7 +149,21 @@ class AppSettings {
   }
 
   // ---- Network ----------------------------------------------------------
-  int get networkTimeoutSecs => _int('networkTimeoutSecs', 60);
+  int get networkTimeoutSecs => _int(
+    'networkTimeoutSecs',
+    const PlayerSettings().networkTimeout.inSeconds,
+  );
+
+  /// How the player tries a lost connection again, stored as the seconds
+  /// before it gives up: 0 for never trying, -1 for never giving up.
+  NetworkRecovery get networkRecovery => switch (_int(
+    'networkRecoverySecs',
+    const NetworkRecovery().giveUpAfter!.inSeconds,
+  )) {
+    0 => NetworkRecovery.off,
+    < 0 => const NetworkRecovery(giveUpAfter: null),
+    final secs => NetworkRecovery(giveUpAfter: Duration(seconds: secs)),
+  };
   bool get tlsVerify => _bool('tlsVerify', true);
 
   /// A CA bundle to verify TLS servers against; empty for the system one.
@@ -431,6 +449,8 @@ class AppSettings {
     rewindInterval: Duration(seconds: rewindSecs ?? sessionRewindSecs),
     supportedPlaybackRates: const [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0],
     appName: 'MPV Studio',
+    // Where a Linux desktop finds the icon beside the media controls.
+    desktopEntry: 'studio.mpv.mpv_studio',
   );
 
   /// The session to publish on launch, or `null` when disabled.

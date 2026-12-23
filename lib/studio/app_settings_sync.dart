@@ -79,6 +79,7 @@ extension AppSettingsSync on AppSettings {
       }
     }
 
+    engineDemuxer = p.state.settings.demuxer;
     ControlSteps.now.value = controlSteps;
     QueueController.wholeFolder = queueFolder;
     // The ceiling first, so a volume above 100 is accepted.
@@ -146,6 +147,10 @@ extension AppSettingsSync on AppSettings {
     await step(
       'Network timeout',
       () => p.setNetworkTimeout(Duration(seconds: networkTimeoutSecs)),
+    );
+    await step(
+      'Reconnect after a lost connection',
+      () => p.setNetworkRecovery(networkRecovery),
     );
     await step('Verify TLS certificates', () => p.setTlsVerify(tlsVerify));
     if (tlsCaFile.isNotEmpty) {
@@ -243,6 +248,12 @@ extension AppSettingsSync on AppSettings {
         }),
       ),
       s.networkTimeout.listen((v) => _snap('networkTimeoutSecs', v.inSeconds)),
+      s.networkRecovery.listen(
+        (v) => _snap(
+          'networkRecoverySecs',
+          v.enabled ? v.giveUpAfter?.inSeconds ?? -1 : 0,
+        ),
+      ),
       s.tlsVerify.listen((v) => _snap('tlsVerify', v)),
       s.httpProxy.listen((v) => _snap('httpProxy', v)),
       s.cookies.listen((v) => _snap('cookies', v)),

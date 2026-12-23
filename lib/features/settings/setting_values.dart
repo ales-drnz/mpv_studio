@@ -109,14 +109,14 @@ SettingValue _cache<T>(
 
 SettingValue _demuxer<T>(
   T Function(DemuxerSettings d) read,
-  T fallback,
   DemuxerSettings Function(DemuxerSettings d, T v) change, {
-  String Function(T v)? format,
-}) => _player<T>(
-  (p) => read(p.demuxer),
-  fallback,
-  (p, v) => p.setDemuxer(change(p.state.settings.demuxer, v)),
-  format: format,
+  required String Function(T v) format,
+}) => SettingValue(
+  read: (s) => read(s.player.state.settings.demuxer),
+  fallback: (s) => read(s.settings.engineDemuxer),
+  write: (s, v) =>
+      s.player.setDemuxer(change(s.player.state.settings.demuxer, v as T)),
+  format: (v) => format(v as T),
 );
 
 SettingValue _replayGain<T>(
@@ -235,6 +235,16 @@ const _defaultSessionActions = <MediaAction>[
 
 // The engine's own defaults, for the values the launch does not seed.
 const _kit = PlayerSettings();
+
+/// How long the player tries to reach a server again, in words.
+String networkRecoveryLabel(NetworkRecovery r) => switch (r) {
+  NetworkRecovery(enabled: false) => 'Off',
+  NetworkRecovery(giveUpAfter: null) => 'No limit',
+  NetworkRecovery(:final giveUpAfter?) =>
+    giveUpAfter.inSeconds % 60 == 0
+        ? '${giveUpAfter.inMinutes} min'
+        : '${giveUpAfter.inSeconds} s',
+};
 const _mib = 1024 * 1024;
 
 String _x(double v) => '${v.toStringAsFixed(2)}x';
@@ -724,19 +734,16 @@ final Map<String, SettingValue> kSettingValues = {
   // Not seeded until the user changes one: the engine's defaults.
   'readaheadMemory': _demuxer<int>(
     (d) => d.maxBytes,
-    _kit.demuxer.maxBytes,
     (d, v) => d.copyWith(maxBytes: v),
     format: _mibs,
   ),
   'readaheadTime': _demuxer<Duration>(
     (d) => d.readahead,
-    _kit.demuxer.readahead,
     (d, v) => d.copyWith(readahead: v),
     format: (v) => '${(v.inMilliseconds / 1000).round()} s',
   ),
   'seekback': _demuxer<int>(
     (d) => d.maxBackBytes,
-    _kit.demuxer.maxBackBytes,
     (d, v) => d.copyWith(maxBackBytes: v),
     format: _mibs,
   ),
@@ -777,9 +784,15 @@ final Map<String, SettingValue> kSettingValues = {
   // ---- Network: connection ------------------------------------------------
   'networkTimeout': _player<Duration>(
     (p) => p.networkTimeout,
-    const Duration(seconds: 60),
+    _kit.networkTimeout,
     (p, v) => p.setNetworkTimeout(v),
     format: (v) => '${v.inSeconds} s',
+  ),
+  'networkRecovery': _player<NetworkRecovery>(
+    (p) => p.networkRecovery,
+    _kit.networkRecovery,
+    (p, v) => p.setNetworkRecovery(v),
+    format: networkRecoveryLabel,
   ),
   'tlsVerify': _player<bool>(
     (p) => p.tlsVerify,

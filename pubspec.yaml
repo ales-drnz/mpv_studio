@@ -13,22 +13,22 @@ dependencies:
 
   # mpv_audio_kit
   #mpv_audio_kit: {path: ../mpv_audio_kit}
-  mpv_audio_kit: ^0.8.4
+  mpv_audio_kit: ^0.9.2
 
   # The transform behind the spectrum.
   fftea: ^1.5.0
 
   # dart_jellyfin
   #dart_jellyfin: {path: ../../Tools/dart_jellyfin}
-  dart_jellyfin: ^0.5.0
+  dart_jellyfin: ^0.5.1
 
   # dart_plex
   #dart_plex: {path: ../../Tools/dart_plex}
-  dart_plex: ^0.4.0
+  dart_plex: ^0.4.2
 
   # dart_smb2
   #dart_smb2: {path: ../../Tools/dart_smb2}
-  dart_smb2: ^0.6.1
+  dart_smb2: ^0.7.2
 
   # Other dependencies
   file_selector: ^1.1.0

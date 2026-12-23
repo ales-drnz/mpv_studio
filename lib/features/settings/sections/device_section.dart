@@ -16,12 +16,41 @@ class DeviceSection extends StatelessWidget {
 
   static const _channels = <(Channels, String)>[
     (Channels.auto, 'Automatic'),
+    (Channels.autoSafe, 'Automatic, stereo unless the device says more'),
     (Channels.mono, 'Mono'),
     (Channels.stereo, 'Stereo'),
     (Channels.twoOne, '2.1'),
-    (Channels.quad, '4.0'),
+    (Channels.threeZero, '3.0'),
+    (Channels.threeZeroBack, '3.0, back centre'),
+    (Channels.threeOne, '3.1'),
+    (Channels.threeOneBack, '3.1, back centre'),
+    (Channels.quad, 'Quad'),
+    (Channels.quadSide, 'Quad, side'),
+    (Channels.fourZero, '4.0'),
+    (Channels.fourOne, '4.1'),
+    (Channels.fiveZero, '5.0'),
+    (Channels.fiveZeroSide, '5.0, side'),
     (Channels.fiveOne, '5.1'),
+    (Channels.fiveOneSide, '5.1, side'),
+    (Channels.sixZero, '6.0'),
+    (Channels.sixZeroFront, '6.0, front'),
+    (Channels.hexagonal, 'Hexagonal'),
+    (Channels.sixOne, '6.1'),
+    (Channels.sixOneBack, '6.1, back'),
+    (Channels.sixOneTop, '6.1, top'),
+    (Channels.sixOneFront, '6.1, front'),
+    (Channels.sevenZero, '7.0'),
+    (Channels.sevenZeroFront, '7.0, front'),
+    (Channels.sevenZeroRear, '7.0, rear'),
     (Channels.sevenOne, '7.1'),
+    (Channels.sevenOneWide, '7.1, wide'),
+    (Channels.sevenOneWideSide, '7.1, wide and side'),
+    (Channels.sevenOneTop, '7.1, top'),
+    (Channels.sevenOneRear, '7.1, rear'),
+    (Channels.octagonal, 'Octagonal'),
+    (Channels.cube, 'Cube'),
+    (Channels.hexadecagonal, 'Hexadecagonal'),
+    (Channels.surround222, '22.2'),
   ];
 
   // The curated list leaves out the planar variants; the engine reporting
@@ -35,7 +64,17 @@ class DeviceSection extends StatelessWidget {
     (Format.float64, '64-bit float'),
   ];
 
-  static const _sampleRates = <int>[0, 44100, 48000, 88200, 96000, 192000];
+  static const _sampleRates = <int>[
+    0,
+    44100,
+    48000,
+    88200,
+    96000,
+    176400,
+    192000,
+    352800,
+    384000,
+  ];
 
   static String _rate(int hz) =>
       hz == 0 ? 'Automatic' : '${(hz / 1000).toStringAsFixed(1)} kHz';

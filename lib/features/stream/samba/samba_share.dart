@@ -43,6 +43,14 @@ abstract class SambaShare {
   /// The entries of [path] (relative to the share root, '' for the root).
   Future<List<SambaEntry>> list(String path);
 
+  /// Stops the checks of the idle connections, for an app that goes to the
+  /// background.
+  void rest();
+
+  /// Checks the connections and restores the dead ones, for an app back in
+  /// the foreground.
+  Future<void> wake();
+
   Future<void> disconnect();
 }
 
@@ -97,6 +105,12 @@ class _Smb2Share implements SambaShare {
       if (e.name != '.' && e.name != '..' && (e.isDirectory || e.isFile))
         SambaEntry(name: e.name, isDirectory: e.isDirectory, size: e.size),
   ];
+
+  @override
+  void rest() => _pool.pauseChecks();
+
+  @override
+  Future<void> wake() async => _pool.checkConnections();
 
   @override
   Future<void> disconnect() => _pool.disconnect();

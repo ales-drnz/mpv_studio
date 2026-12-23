@@ -324,10 +324,10 @@ void main() {
     await h.player.setNetworkTimeout(const Duration(seconds: 30));
     await tester.pump(const Duration(milliseconds: 400));
     expect(dot('Network timeout'), findsOneWidget);
-    expect(notes.note?.message, 'Network timeout 60 → 30 s');
+    expect(notes.note?.message, 'Network timeout 15 → 30 s');
     await tester.tap(find.bySemanticsLabel(RegExp('^Undo')).first);
     await tester.pump(const Duration(milliseconds: 400));
-    expect(h.player.state.settings.networkTimeout, const Duration(seconds: 60));
+    expect(h.player.state.settings.networkTimeout, const Duration(seconds: 15));
     expect(dot('Network timeout'), findsNothing);
     await end(tester);
   });
@@ -359,9 +359,9 @@ void main() {
     );
     await network(tester);
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.bySemanticsLabel('Reset to default: 60 s'));
+    await tester.tap(find.bySemanticsLabel('Reset to default: 15 s'));
     await tester.pump(const Duration(milliseconds: 400));
-    expect(h.player.state.settings.networkTimeout, const Duration(seconds: 60));
+    expect(h.player.state.settings.networkTimeout, const Duration(seconds: 15));
     await end(tester);
   });
 
@@ -528,12 +528,12 @@ void main() {
     (h.player as LiveStudioPlayer).lag = const Duration(milliseconds: 700);
     await h.player.setNetworkTimeout(const Duration(seconds: 30));
     await tester.pump(const Duration(seconds: 1));
-    expect(notes.note?.message, 'Network timeout 60 → 30 s');
+    expect(notes.note?.message, 'Network timeout 15 → 30 s');
     await tester.tap(find.bySemanticsLabel(RegExp('^Undo')).first);
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 250));
     }
-    expect(h.player.state.settings.networkTimeout, const Duration(seconds: 60));
+    expect(h.player.state.settings.networkTimeout, const Duration(seconds: 15));
     // Neither a note nor a new entry: the redo is still there.
     expect(notes.note, isNull);
     expect(find.bySemanticsLabel(RegExp('^Redo: ')), findsOneWidget);

@@ -81,7 +81,8 @@ void main() {
       );
     await pumpPlayback(tester, player, size: studioSize('1440x900'));
     await tester.pump();
-    expect(find.text('LIVE'), findsOneWidget);
+    // On the waveform and at the end of the seek line.
+    expect(find.text('LIVE'), findsNWidgets(2));
     expect(find.text('-:--'), findsNothing);
   });
 
@@ -174,6 +175,52 @@ void main() {
     expect(find.text('-:--'), findsOneWidget);
     player.emit((s) => s.copyWith(position: const Duration(seconds: 3)));
     await tester.pump();
-    expect(find.text('LIVE'), findsOneWidget);
+    // On the waveform and at the end of the seek line.
+    expect(find.text('LIVE'), findsNWidgets(2));
+  });
+
+  // An Ogg radio starts at its server's clock, and mpv's duration of it is
+  // the end of the cache: it grows for as long as it plays.
+  PlaybackFake oggRadio() => playingTrack()
+    ..waveform = live(63000, 120)
+    ..emit(
+      (s) => s.copyWith(
+        duration: const Duration(seconds: 63150),
+        durationEstimated: true,
+        demuxerViaNetwork: true,
+        seekable: false,
+        position: const Duration(seconds: 63110),
+        chapters: const [],
+        currentChapter: null,
+      ),
+    );
+
+  testWidgets('a radio hours into its clock is LIVE, with no length', (
+    tester,
+  ) async {
+    await pumpPlayback(tester, oggRadio(), size: studioSize('1440x900'));
+    await tester.pump();
+    expect(find.text('LIVE'), findsNWidgets(2));
+    expect(find.textContaining('17:31:50.000'), findsOneWidget);
+    expect(find.textContaining('17:32:30'), findsNothing);
+    expect(find.textContaining('~'), findsNothing);
+  });
+
+  testWidgets('a zoom holds while the cache of a radio grows', (tester) async {
+    final player = oggRadio();
+    await pumpPlayback(tester, player, size: studioSize('1440x900'));
+    await tester.pump();
+    double seen() => tester
+        .widget<WaveformScrollBar>(find.byType(WaveformScrollBar))
+        .visibleSecs;
+    final before = seen();
+    await tester.tap(find.byTooltip('Zoom in').first);
+    await tester.pump();
+    final zoomed = seen();
+    expect(zoomed, lessThan(before));
+    player.emit((s) => s.copyWith(duration: const Duration(seconds: 63160)));
+    await tester.pump();
+    await tester.pump();
+    expect(seen(), zoomed);
   });
 }

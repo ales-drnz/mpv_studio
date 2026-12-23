@@ -131,6 +131,9 @@ class FakePlayer implements PlayerApi {
   }
 
   @override
+  Future<void> retry() async => calls.add('retry');
+
+  @override
   Future<void> setAudioEffects(List<AudioEffect> effects) async {
     calls.add('setAudioEffects ${effects.length}');
     emit((s) => s.copyWith(audioEffects: List.unmodifiable(effects)));
@@ -233,9 +236,32 @@ class FakePlayerStream implements PlayerStream {
   Stream<Duration> get prefetchCacheDuration =>
       _p.watch((p) => p.prefetchCacheDuration);
   @override
+  Stream<bool> get durationEstimated => _s((s) => s.playback.durationEstimated);
+  @override
+  Stream<bool> get seekable => _s((s) => s.playback.seekable);
+  @override
+  Stream<bool> get demuxerViaNetwork => _s((s) => s.network.demuxerViaNetwork);
+  @override
+  Stream<NetworkWait> get networkWait => _s((s) => s.network.wait);
+  @override
+  Stream<NetworkRecovery> get networkRecovery =>
+      _s((s) => s.settings.networkRecovery);
+  @override
+  Stream<MpvTrack?> get currentAudioTrack =>
+      _s((s) => s.file.currentAudioTrack);
+  @override
+  Stream<int> get fileSize => _s((s) => s.file.fileSize);
+  @override
+  Stream<String> get fileFormat => _s((s) => s.file.fileFormat);
+  @override
   Stream<WaveformData?> get waveform => _p.watch((p) => p.waveform);
   @override
   Stream<LoudnessScan?> get loudnessScan => _p.watch((p) => p.loudnessScan);
+
+  @override
+  Stream<String> get path => _s((s) => s.file.path);
+  @override
+  Stream<void> get seekCompleted => const Stream.empty();
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>

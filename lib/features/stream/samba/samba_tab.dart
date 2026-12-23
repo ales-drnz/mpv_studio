@@ -79,14 +79,31 @@ class _SambaTabState extends State<SambaTab> {
   Object? _listError;
   bool _listing = false;
 
+  /// The connections rest with the app in the background, and are checked
+  /// before the next folder is asked for.
+  late final AppLifecycleListener _lifecycle;
+
+  Future<void> _wake() async {
+    try {
+      await _connection?.wake();
+    } on Object catch (e) {
+      StudioLog.write('Samba: check failed: $e', level: LogLevel.warn);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(
+      onHide: () => _connection?.rest(),
+      onShow: _wake,
+    );
     _restore();
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     for (final c in [_host, _share, _user, _pass, _domain]) {
       c.dispose();
     }

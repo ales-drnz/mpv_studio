@@ -20,6 +20,7 @@ import '../util/duration_format.dart';
 import '../util/reactive.dart';
 import 'inspector_dock.dart';
 import 'shell_frame.dart';
+import '../util/track_length.dart';
 
 /// The transport bar of a wide window, as the design board draws it: 72
 /// high on the chrome, the same on every section.
@@ -525,8 +526,8 @@ class _SeekRowState extends State<_SeekRow> {
   Widget build(BuildContext context) {
     final time = Tokens.numeric.copyWith(fontSize: 11.5, color: Tokens.fgDim);
     return Live<Duration>(
-      stream: _player.stream.duration,
-      initial: _player.state.playback.duration,
+      stream: _player.lengthChanges,
+      initial: _player.length,
       builder: (context, total) => LivePosition(
         player: _player,
         builder: (context, position) => Live<List<Chapter>>(
@@ -545,12 +546,17 @@ class _SeekRowState extends State<_SeekRow> {
                 final played = _drag ?? share(position);
                 final shown = _drag == null ? position : total * played;
                 final left = total - shown;
+                // An Ogg radio starts at its server's clock: hundreds of
+                // hours, at times.
+                final timeWidth = math.max(total.inHours, shown.inHours) >= 10
+                    ? 66.0
+                    : 52.0;
                 return SizedBox(
                   height: 18,
                   child: Row(
                     children: [
                       SizedBox(
-                        width: 52,
+                        width: timeWidth,
                         child: Text(
                           widget.empty ? '-:--' : formatDuration(shown),
                           textAlign: TextAlign.end,
@@ -614,12 +620,12 @@ class _SeekRowState extends State<_SeekRow> {
                       ),
                       const SizedBox(width: 10),
                       SizedBox(
-                        width: 52,
+                        width: timeWidth,
                         child: Text(
                           widget.empty
                               ? '-:--'
                               : ms <= 0
-                              ? ''
+                              ? (position > Duration.zero ? 'LIVE' : '')
                               : '−${formatDuration(left)}',
                           style: time,
                         ),
@@ -1057,6 +1063,9 @@ class _Volume extends StatelessWidget {
                 width: 54,
                 child: Text(
                   db(vol, muted: muted),
+                  // At the default volume a hair wider than its box.
+                  softWrap: false,
+                  overflow: TextOverflow.visible,
                   style: Tokens.numeric.copyWith(
                     fontSize: 11.5,
                     color: Tokens.fgDim,

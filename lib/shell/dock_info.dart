@@ -77,6 +77,7 @@ class DockInfoState extends State<DockInfo> {
       ..add(s.audioDevice.listen(rebuild))
       ..add(s.audioBitrate.listen(rebuild))
       ..add(s.metadata.listen(rebuild))
+      ..add(s.currentAudioTrack.listen(rebuild))
       ..add(s.playlist.listen(rebuild))
       ..add(s.loudnessScan.listen((v) => setState(() => _scan = v)));
   }
@@ -143,6 +144,13 @@ class DockInfoState extends State<DockInfo> {
     return words.isEmpty ? Tokens.noValue : words.join(' ');
   }
 
+  /// The number a tag starts with ("-7.2 dB").
+  static double? _number(String? tag) => tag == null
+      ? null
+      : double.tryParse(
+          RegExp(r'[-+]?\d+(\.\d+)?').firstMatch(tag)?.group(0) ?? '',
+        );
+
   /// The cards as they stand, for the panel and for Copy.
   List<InfoCard> cards() {
     final st = widget.player.state;
@@ -153,16 +161,22 @@ class DockInfoState extends State<DockInfo> {
     final kbps = st.file.audioBitrate;
     final scan = _scan;
     final rg = [
-      for (final (k, name) in [
-        ('replaygain_track_gain', 'track'),
-        ('replaygain_album_gain', 'album'),
+      // The gain the engine applies, which it also reads where there is no
+      // such tag (Opus has its own); the tag until it says.
+      for (final (gain, k, name) in [
+        (
+          st.file.currentAudioTrack?.replayGainTrackGain,
+          'replaygain_track_gain',
+          'track',
+        ),
+        (
+          st.file.currentAudioTrack?.replayGainAlbumGain,
+          'replaygain_album_gain',
+          'album',
+        ),
       ])
-        if (tagOf(tags, k) case final v?)
-          if (double.tryParse(
-                RegExp(r'[-+]?\d+(\.\d+)?').firstMatch(v)?.group(0) ?? '',
-              )
-              case final g?)
-            '$name ${_minus(g, 1)} dB',
+        if (gain ?? _number(tagOf(tags, k)) case final g?)
+          '$name ${_minus(g, 1)} dB',
     ];
     final peak = scan?.truePeak;
     final media = st.playback.playlist.current;

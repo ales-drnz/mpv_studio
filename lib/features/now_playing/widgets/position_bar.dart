@@ -15,6 +15,7 @@ import '../../../util/reactive.dart';
 import '../playback_scope.dart';
 import '../transport_actions.dart';
 import 'transport_controls.dart';
+import '../../../util/track_length.dart';
 
 /// The line under the waveform: the elapsed time, the A-B loop chip, what
 /// the player waits on (loading, buffering, seeking) and the length.
@@ -53,8 +54,8 @@ class PositionBar extends StatelessWidget {
         ),
         const Expanded(child: Center(child: AbLoopChip())),
         Live<Duration>(
-          stream: player.stream.duration,
-          initial: player.state.playback.duration,
+          stream: player.lengthChanges,
+          initial: player.length,
           // No length but playing on: a live stream says so.
           builder: (context, d) => d > Duration.zero
               ? Text(
@@ -425,8 +426,8 @@ class ChapterLane extends StatelessWidget {
       builder: (context, chapters) {
         if (chapters.isEmpty) return const SizedBox.shrink();
         return Live<Duration>(
-          stream: player.stream.duration,
-          initial: player.state.playback.duration,
+          stream: player.lengthChanges,
+          initial: player.length,
           builder: (context, duration) => Live<int?>(
             stream: player.stream.currentChapter,
             initial: player.state.playback.currentChapter,

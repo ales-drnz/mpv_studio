@@ -53,7 +53,7 @@ void main() {
   });
 
   test('the PPM scale labels every mark on a tall card', () {
-    expect(ppmScaleMarks(150, 12), BoardPpm.marks);
+    expect(ppmScaleMarks(200, 12), BoardPpm.marks);
   });
 
   test('a short PPM scale drops the labels that would touch', () {

@@ -7,6 +7,7 @@ import '../../util/duration_format.dart';
 import '../../util/media_import.dart';
 import '../../util/media_labels.dart';
 import '../../ui/widgets/meta_line.dart';
+import '../../util/track_length.dart';
 
 /// What the engine reported about a queue entry once it loaded.
 @immutable
@@ -194,7 +195,9 @@ class QueueDetails {
     Stream<Object?> bitrate = const Stream.empty(),
     Stream<MpvFileEndedEvent> endFile = const Stream.empty(),
     Stream<PlayerError> errors = const Stream.empty(),
-  }) : _snapshot = snapshot {
+    bool Function()? waitsForNetwork,
+  }) : _snapshot = snapshot,
+       _waitsForNetwork = waitsForNetwork {
     _subs = [
       playlist.listen(_onPlaylist),
       loaded.listen((_) => _onLoaded()),
@@ -212,22 +215,27 @@ class QueueDetails {
     changes: [
       player.stream.metadata,
       player.stream.mediaTitle,
-      player.stream.duration,
+      player.lengthChanges,
       player.stream.audioParams,
     ],
     bitrate: player.stream.audioBitrate,
     snapshot: () => (
       metadata: player.state.file.metadata,
       mediaTitle: player.state.file.mediaTitle,
-      duration: player.state.playback.duration,
+      duration: player.length,
       audio: player.state.file.audioParams,
       bitrate: player.state.file.audioBitrate,
     ),
     endFile: player.stream.endFile,
     errors: player.stream.error,
+    waitsForNetwork: () =>
+        player.state.network.wait.phase != NetworkWaitPhase.none,
   );
 
   final LoadedSnapshot Function() _snapshot;
+
+  /// Whether the player holds the current entry for the network.
+  final bool Function()? _waitsForNetwork;
   late final List<StreamSubscription<Object?>> _subs;
 
   /// The details known so far, by entry.
@@ -298,6 +306,11 @@ class QueueDetails {
   }
 
   void _onEndFile(MpvFileEndedEvent event) {
+    // One attempt of many: the entry waits for the network, not failed.
+    if (event.reason == MpvEndFileReason.error &&
+        (_waitsForNetwork?.call() ?? false)) {
+      return;
+    }
     final EntryEnd end;
     final Media? entry;
     // A dropped connection ends a stream with a plain eof: the read error

@@ -25,7 +25,7 @@ class PhoneMeters extends StatelessWidget {
                   const Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      MeterHead('Peak'),
+                      MeterHead('Peak${metaSeparator}dBFS'),
                       Expanded(child: BoardPpm()),
                     ],
                   ),

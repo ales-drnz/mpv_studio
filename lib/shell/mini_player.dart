@@ -20,6 +20,7 @@ import '../ui/widgets/focus_ring.dart';
 import '../ui/widgets/round_icon_button.dart';
 import '../util/duration_format.dart';
 import '../util/reactive.dart';
+import '../util/track_length.dart';
 
 /// The persistent mini-player shown on every section but Now Playing: cover,
 /// title and artist, play and pause bound to `playWhenReady`, previous and
@@ -394,8 +395,8 @@ class _TimedProgress extends StatelessWidget {
         stream: player.stream.playlist,
         initial: player.state.playback.playlist,
         builder: (context, pl) => Live<Duration>(
-          stream: player.stream.duration,
-          initial: player.state.playback.duration,
+          stream: player.lengthChanges,
+          initial: player.length,
           builder: (context, d) => LivePosition(
             player: player,
             builder: (context, p) {
@@ -404,6 +405,8 @@ class _TimedProgress extends StatelessWidget {
               final at = none ? '-:--' : formatDuration(p);
               final length = none
                   ? '-:--'
+                  : d <= Duration.zero
+                  ? (p > Duration.zero ? 'LIVE' : '-:--')
                   : markEstimated(
                       formatDuration(d),
                       player.state.playback.durationEstimated,
@@ -517,8 +520,8 @@ class _RailMini extends StatelessWidget {
           ),
         ),
         Live<Duration>(
-          stream: player.stream.duration,
-          initial: player.state.playback.duration,
+          stream: player.lengthChanges,
+          initial: player.length,
           builder: (context, duration) => LivePosition(
             player: player,
             builder: (context, position) {
@@ -574,8 +577,8 @@ class MiniProgressBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final touch = context.layout.isTouch;
     return Live<Duration>(
-      stream: player.stream.duration,
-      initial: player.state.playback.duration,
+      stream: player.lengthChanges,
+      initial: player.length,
       builder: (context, duration) => LivePosition(
         player: player,
         builder: (context, position) {
@@ -986,8 +989,8 @@ class _ThinProgress extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
     child: Live<Duration>(
-      stream: player.stream.duration,
-      initial: player.state.playback.duration,
+      stream: player.lengthChanges,
+      initial: player.length,
       builder: (context, duration) => LivePosition(
         player: player,
         builder: (context, position) {

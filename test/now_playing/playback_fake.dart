@@ -24,6 +24,9 @@ class PlaybackFake extends FakePlayer {
   /// What the pcm stream hands over, or nothing.
   Stream<PcmFrame> Function()? pcmSource;
 
+  /// The end of each seek and the start of each track.
+  Stream<void> Function()? restartSource;
+
   /// The live loudness reading, or none.
   Loudness? loudness;
 
@@ -233,7 +236,8 @@ class PlaybackFakeStream extends FakePlayerStream {
   @override
   Stream<bool> get eofReached => _s((s) => s.playback.eofReached);
   @override
-  Stream<void> get seekCompleted => const Stream.empty();
+  Stream<void> get seekCompleted =>
+      _fake.restartSource?.call() ?? const Stream.empty();
   @override
   Stream<PcmFrame> get pcm => _fake.pcmSource?.call() ?? const Stream.empty();
   @override

@@ -9,6 +9,7 @@ import '../features/effects/rack_controller.dart';
 import '../studio/control_steps.dart';
 import '../studio/playback_issues.dart';
 import '../ui/tokens.dart';
+import '../util/track_length.dart';
 
 /// Desktop keyboard shortcuts for playback, active anywhere in the app;
 /// [playbackShortcutList] lists them and [showShortcutHelp] shows that
@@ -85,6 +86,7 @@ List<(String, String)> get playbackShortcutList => [
     'Left, Right',
     'Seek ${PlaybackShortcuts.seekStep.inSeconds} s back or forward (hold to repeat)',
   ),
+  ('0 to 9', 'Go to the start, then to each tenth of the track'),
   ('U', 'Undo the last seek'),
   ('Up, Down', 'Volume up or down'),
   ('M', 'Mute or unmute'),
@@ -355,6 +357,13 @@ KeyEventResult handlePlaybackKey(
     }
     return KeyEventResult.handled;
   }
+  final tenth = _digit(event);
+  if (tenth != null) {
+    if (event is! KeyRepeatEvent && player.length > Duration.zero) {
+      guard(() => player.seekToPercent(tenth * 10));
+    }
+    return KeyEventResult.handled;
+  }
   final action = _pressActions[key];
   if (action == null) return KeyEventResult.ignored;
   // The app's Shortcuts map Space to ActivateIntent above this handler,
@@ -365,6 +374,14 @@ KeyEventResult handlePlaybackKey(
   // The other keys act once per press, not on auto-repeat.
   if (event is! KeyRepeatEvent) action(player, guard, notify);
   return KeyEventResult.handled;
+}
+
+/// The digit [event] types, from the number row or the keypad, or null.
+int? _digit(KeyEvent event) {
+  final c = event.character ?? event.logicalKey.keyLabel;
+  final digit = c.isEmpty ? '' : c[c.length - 1];
+  final keypad = c.length > 1 && c.startsWith('Numpad ');
+  return c.length == 1 || keypad ? int.tryParse(digit) : null;
 }
 
 typedef _Action =

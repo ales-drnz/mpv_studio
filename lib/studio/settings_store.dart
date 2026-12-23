@@ -149,7 +149,10 @@ const schemaKey = 'schema';
 ///    0.2 user as past the welcome screen.
 /// 3: MPV Studio 0.5.4: forgets the untimed null output. Its switch was
 ///    called "Fallback to null output", so nobody chose what it did.
-const settingsSchema = 3;
+/// 4: MPV Studio 0.5.5: a network timeout of 60 s, the default until then,
+///    follows the new one: the player now tries again after it. So does
+///    a read-ahead of 150 and 50 MiB, now smaller on phones and the web.
+const settingsSchema = 4;
 
 /// Upgrades [data] from whichever schema wrote it to [settingsSchema],
 /// keeping every value an older version stored.
@@ -166,6 +169,18 @@ Map<String, Object?> migrateSettings(Map<String, Object?> data) {
     if (out.isNotEmpty) out['onboarded'] = true;
   }
   if (from < 3) out.remove('audioNullUntimed');
+  if (from < 4 && out['networkTimeoutSecs'] == 60) {
+    out.remove('networkTimeoutSecs');
+  }
+  if (from < 4 &&
+      out['demuxerMaxBytes'] == 150 << 20 &&
+      out['demuxerMaxBackBytes'] == 50 << 20 &&
+      out['demuxerReadaheadMs'] == 1000) {
+    out
+      ..remove('demuxerMaxBytes')
+      ..remove('demuxerMaxBackBytes')
+      ..remove('demuxerReadaheadMs');
+  }
   out[schemaKey] = settingsSchema;
   return out;
 }

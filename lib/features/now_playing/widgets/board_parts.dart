@@ -18,9 +18,11 @@ import '../track_identity.dart';
 import '../transport_actions.dart';
 import 'cover_art.dart';
 import 'board_meters.dart';
+import 'waveform/waveform_controls.dart';
 import 'waveform/waveform_board_painter.dart';
 import 'waveform/waveform_meter.dart';
 import '../../../ui/widgets/meta_line.dart';
+import '../../../util/track_length.dart';
 
 /// The wide Now Playing of the design board, in three blocks on the
 /// stage: the hero (cover, title, byline, technical chips, the view
@@ -563,6 +565,12 @@ class WaveformCard extends StatelessWidget {
                     onTap: onChapters,
                   ),
                   const Spacer(),
+                  // The time under the pointer takes its place.
+                  if (controller.scan case final scan?
+                      when controller.hover == null) ...[
+                    WaveformScanIndicator(fraction: scan.fraction),
+                    const SizedBox(width: 8),
+                  ],
                   if (controller.hover case final at?) ...[
                     Text.rich(
                       TextSpan(
@@ -579,8 +587,8 @@ class WaveformCard extends StatelessWidget {
                     stream: player.stream.position,
                     initial: player.state.playback.position,
                     builder: (context, pos) => Live<Duration>(
-                      stream: player.stream.duration,
-                      initial: player.state.playback.duration,
+                      stream: player.lengthChanges,
+                      initial: player.length,
                       // No length but playing on: a live stream says so.
                       builder: (context, dur) =>
                           dur <= Duration.zero && pos <= Duration.zero
@@ -836,45 +844,62 @@ class MeterCard extends StatelessWidget {
       color: Tokens.surface,
       shape: Tokens.shape(Tokens.rLg),
     ),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 16,
-      children: [
-        const Expanded(child: BoardSpectrum()),
-        Container(width: 1, color: Tokens.line),
-        const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            MeterHead('Sample peak${metaSeparator}dBFS'),
-            Expanded(child: BoardPpm()),
-          ],
-        ),
-        SizedBox(
-          width: 116 + Tokens.scrollGutter,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Padding(
-                padding: EdgeInsets.only(right: Tokens.scrollGutter),
-                child: MeterHead('Loudness'),
+    child: LayoutBuilder(
+      builder: (context, card) => Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: [
+          const Expanded(child: BoardSpectrum()),
+          Container(width: 1, color: Tokens.line),
+          // The figures beside the bars where the spectrum keeps its room.
+          if (card.maxWidth >= 720)
+            const SizedBox(
+              width: BoardPpm.wideWidth,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  MeterHead('Level${metaSeparator}dBFS'),
+                  Expanded(child: BoardPpm(narrow: false)),
+                ],
               ),
-              // A short card sets each box on one line, so the three
-              // still show; shorter still, the boxes scroll rather than
-              // clip, the card's right 12 left to the bar.
-              Flexible(
-                child: LayoutBuilder(
-                  builder: (context, c) => SingleChildScrollView(
-                    padding: const EdgeInsets.only(right: Tokens.scrollGutter),
-                    child: BoardLoudness(
-                      dense: c.maxHeight < BoardLoudness.fullHeight,
+            )
+          else
+            const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                MeterHead('Level${metaSeparator}dBFS'),
+                Expanded(child: BoardPpm()),
+              ],
+            ),
+          SizedBox(
+            width: 132 + Tokens.scrollGutter,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(right: Tokens.scrollGutter),
+                  child: MeterHead('Loudness${metaSeparator}LUFS'),
+                ),
+                // A short card sets each box on one line, so the three
+                // still show; shorter still, the boxes scroll rather than
+                // clip, the card's right 12 left to the bar.
+                Flexible(
+                  child: LayoutBuilder(
+                    builder: (context, c) => SingleChildScrollView(
+                      padding: const EdgeInsets.only(
+                        right: Tokens.scrollGutter,
+                      ),
+                      child: BoardLoudness(
+                        dense: c.maxHeight < BoardLoudness.fullHeight,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     ),
   );
 }

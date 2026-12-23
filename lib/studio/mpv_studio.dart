@@ -136,6 +136,13 @@ class MpvStudio {
       )..restore();
       undo.add(normalizer.dispose);
 
+      // The waveform is on from here, like the scan it shares its decode
+      // with. Turned on while a radio plays, the engine would lay it out
+      // on what the radio had cached by then: a waveform that stops after
+      // a few seconds or, on an Ogg radio, one column out of hours.
+      final waveform = engine.player.stream.waveform.listen((_) {});
+      undo.add(waveform.cancel);
+
       // The rack's bypass holds persistence while it plays the muted copy,
       // so a quit mid-comparison keeps the real chain on disk.
       final rack = RackController.forSettings(engine.player, settings);

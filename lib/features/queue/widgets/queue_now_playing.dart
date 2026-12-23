@@ -8,6 +8,7 @@ import '../../../util/duration_format.dart';
 import '../../../util/reactive.dart';
 import '../../now_playing/widgets/cover_art.dart';
 import '../queue_details.dart';
+import '../../../util/track_length.dart';
 
 /// The third column of a wide Queue: the entry that plays, with its cover
 /// and where it stands, and the next ones, which a tap plays.
@@ -106,8 +107,8 @@ class _Progress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Live<Duration>(
-    stream: player.stream.duration,
-    initial: player.state.playback.duration,
+    stream: player.lengthChanges,
+    initial: player.length,
     builder: (context, duration) => LivePosition(
       player: player,
       builder: (context, position) {

@@ -11,9 +11,12 @@ import 'package:mpv_studio/features/now_playing/playback_scope.dart';
 import 'package:mpv_studio/features/now_playing/widgets/board_meters.dart';
 import 'package:mpv_studio/features/now_playing/widgets/spectrum_levels.dart';
 
+import '../support/layout_harness.dart';
 import 'playback_fake.dart';
 
 void main() {
+  setUpAll(loadStudioFonts);
+
   final source = SpectrumLevels.debugSource;
   setUp(() => SpectrumLevels.debugSource = null);
   tearDown(() => SpectrumLevels.debugSource = source);
@@ -100,6 +103,42 @@ void main() {
     expect(pcm.hasListener, isTrue);
     unawaited(pcm.close());
   });
+
+  // A large text, and a card with little room: the heading gives way.
+  for (final width in [250.0, 318.0, 470.0, 600.0]) {
+    testWidgets('the spectrum heading fits $width with large text', (
+      tester,
+    ) async {
+      final pcm = StreamController<PcmFrame>.broadcast();
+      final player = playingTrack()..pcmSource = () => pcm.stream;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+            child: Material(
+              child: Align(
+                child: PlaybackScope(
+                  player: player,
+                  child: SizedBox(
+                    width: width,
+                    height: 200,
+                    child: const BoardSpectrum(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      for (var i = 0; i < 5; i++) {
+        pcm.add(frame(i));
+        await tester.pump(const Duration(milliseconds: 33));
+      }
+      expect(find.byType(MeterReadout), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      unawaited(pcm.close());
+    });
+  }
 
   testWidgets('the level meters stop asking for frames after the sound', (
     tester,

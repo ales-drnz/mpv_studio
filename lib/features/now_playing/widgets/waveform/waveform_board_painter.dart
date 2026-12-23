@@ -323,10 +323,9 @@ class BoardRulerPainter extends CustomPainter {
       !listEquals(old.cached, cached);
 }
 
-/// [d] as m:ss.mmm.
+/// [d] as m:ss.mmm, or h:mm:ss.mmm from an hour on.
 String formatDurationMs(Duration d) {
-  final m = d.inMinutes;
-  final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+  if (d.isNegative) d = Duration.zero;
   final ms = d.inMilliseconds.remainder(1000).toString().padLeft(3, '0');
-  return '$m:$s.$ms';
+  return '${formatDuration(d)}.$ms';
 }

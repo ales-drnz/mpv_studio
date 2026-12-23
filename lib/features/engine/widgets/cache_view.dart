@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart' show NetworkWaitPhase;
 
 import '../../../ui/chart_text.dart';
 import '../../../ui/tokens.dart';
+import '../../../util/network_wait.dart';
 import '../engine_format.dart';
 import '../engine_snapshot.dart';
 import 'cache_painters.dart';
@@ -33,7 +35,12 @@ class CacheView extends StatelessWidget {
       caption: local
           ? 'Local source: the demuxer reads the file directly.'
           : 'What the demuxer holds around the playhead.',
-      trailing: s.network.pausedForCache
+      trailing: s.network.wait.phase != NetworkWaitPhase.none
+          ? PhasePill(
+              networkWaitBrief(s.network.wait, DateTime.now()),
+              color: Tokens.amber,
+            )
+          : s.network.pausedForCache
           ? PhasePill('Paused for cache', color: Tokens.amber)
           : PhasePill(
               s.network.demuxerViaNetwork ? 'Network' : 'Local',

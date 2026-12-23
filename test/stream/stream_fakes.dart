@@ -385,6 +385,15 @@ class FakeShare implements SambaShare {
   final Map<String, List<SambaEntry>> tree;
   bool disconnected = false;
 
+  /// The [rest] and [wake] calls, in order.
+  final List<String> lifecycle = [];
+
+  @override
+  void rest() => lifecycle.add('rest');
+
+  @override
+  Future<void> wake() async => lifecycle.add('wake');
+
   /// Thrown by [disconnect]; null closes cleanly.
   Object? disconnectError;
 
