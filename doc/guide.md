@@ -18,10 +18,12 @@ The cover and the title are at the top, with the format, the rate, the channels 
 
 - **Waveform**: this is the seekbar. You can zoom it, set an A-B loop with a number of repeats, and see the chapters above it. A track from the network fills in as it is decoded.
 - **Spectrum**: a precise curve in real time, for all the channels or for one.
-- **PPM**: the peak meter of the two channels, with held peaks and clip lights.
+- **Level**: the average level (RMS) and the sample peak of the two channels on one bar, with clip lights. On desktop, figures beside it give the highest peak, the highest true peak and the RMS. The highest levels stay until the next track or a click.
 - **Loudness**: momentary, short-term and integrated, live.
 
-Speed and pitch are in the transport bar, with presets from 0.5x to 2x.
+Speed and pitch are in the transport bar, with presets from 0.5x to 2x. The keys 0 to 9 go to the start and to each tenth of the track.
+
+When the connection drops, the track keeps its place and goes on from there once the server is back. A line at the top says why it waits and when the next attempt is due, and **Try now** does not wait for it. Settings, under Network, choose for how long the app tries again.
 
 ---
 
@@ -133,8 +135,8 @@ await player.open(Media('page:track-42', extras: {
 | **General** | Theme, the session and resume |
 | **Playback** | Playback, volume, audio tracks, the steps of the controls, files and languages |
 | **Loudness** | Normalization, ReplayGain and downmix |
-| **Output** | Device, driver, passthrough, the resampler and the state of the output |
-| **Network** | Connection, streaming, cache, demuxer and the quality of each media server |
+| **Output** | Device, driver, channel layout, sample rate, passthrough, the resampler and the state of the output |
+| **Network** | Connection, what to do when it drops, streaming, cache, demuxer and the quality of each media server |
 | **Visuals** | The visualizers and cover art |
 | **Advanced** | Logging, raw engine options, restart, reset, backup and about |
 
