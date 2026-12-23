@@ -1,279 +1,144 @@
-# MPV Studio
+<picture><img src="imgs/figures/banner.svg" width="100%" alt="MPV Studio. Audio player for every screen, built on mpv_audio_kit."></picture>
 
-#### Cross-platform audio player built on mpv_audio_kit.
+<p>
+<a href="https://github.com/ales-drnz/mpv_studio/releases/latest"><picture><img src="imgs/figures/badge_release.svg" width="114" alt="release 0.5.4"></picture></a>
+<a href="https://flutter.dev"><picture><img src="imgs/figures/badge_engine.svg" width="104" alt="Flutter 3.47"></picture></a>
+<a href="LICENSE"><picture><img src="imgs/figures/badge_license.svg" width="120" alt="BSD-3-Clause"></picture></a>
+<a href="https://github.com/ales-drnz/mpv_studio"><picture><img src="imgs/figures/badge_stars.svg" width="64" alt="Star"></picture></a>
+<a href="https://discord.gg/g2Qf4Mq9MP"><picture><img src="imgs/figures/badge_discord.svg" width="86" alt="Discord"></picture></a>
+<a href="https://www.patreon.com/cw/ales_drnz"><picture><img src="imgs/figures/badge_patreon.svg" width="86" alt="Patreon"></picture></a>
+<a href="https://www.buymeacoffee.com/ales.drnz"><picture><img src="imgs/figures/badge_coffee.svg" width="136" alt="Buy Me a Coffee"></picture></a>
+</p>
 
-[![](https://img.shields.io/badge/built%20with-mpv__audio__kit-orange.svg?style=for-the-badge)](https://pub.dev/packages/mpv_audio_kit)
-[![](https://img.shields.io/badge/Flutter-3.47+-blue.svg?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
-[![](https://img.shields.io/github/stars/ales-drnz/mpv_studio?style=for-the-badge&logo=github&logoColor=white)](https://github.com/ales-drnz/mpv_studio)
-[![](https://img.shields.io/discord/1485588004029333516?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/g2Qf4Mq9MP)
-[![](https://img.shields.io/badge/Patreon-F96854?style=for-the-badge&logo=patreon&logoColor=white)](https://www.patreon.com/cw/ales_drnz)
-[![](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://www.buymeacoffee.com/ales.drnz)
+An audio player for your own music, wherever it is: on a media server, on a network share or on the device. It is also the reference app of [mpv_audio_kit](https://pub.dev/packages/mpv_audio_kit), so everything the engine can do has a place in it.
 
-<table>
-<tr>
-<td valign="middle" width="90"><img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/assets/mpv_studio.png" width="70" alt="logo"></td>
-<td valign="middle"><b>MPV Studio</b> is the reference app for the <a href="https://pub.dev/packages/mpv_audio_kit"><code>mpv_audio_kit</code></a> engine: an audio player with an effects rack, live visualizers, Jellyfin, Plex and Samba streaming, an engine inspector and an mpv console. It fits any window, from a phone to an ultrawide desktop, in dark or light.</td>
-</tr>
-</table>
+<p><a href="https://ales-drnz.github.io/mpv_studio/"><picture><img src="imgs/figures/link_try_it.svg" width="212" alt="Try it in your browser"></picture></a><a href="https://github.com/ales-drnz/mpv_studio/releases/latest"><picture><img src="imgs/figures/link_download.svg" width="136" alt="Download"></picture></a><a href="doc/guide.md"><picture><img src="imgs/figures/link_guide.svg" width="107" alt="Guide"></picture></a><a href="CHANGELOG.md"><picture><img src="imgs/figures/link_changelog.svg" width="140" alt="Changelog"></picture></a></p>
 
-**[Try it in your browser](https://ales-drnz.github.io/mpv_studio/)**: the full app, with libmpv running as WebAssembly. Best in Chrome or Edge.
+<a href="https://ales-drnz.github.io/mpv_studio/"><picture><img src="imgs/figures/playback.webp" width="100%" alt="Now Playing on a desktop: the cover, the waveform with its chapters, the spectrum, the meters and what plays next"></picture></a>
 
 ---
 
-## Platforms
+## Features
 
-| Platform  | Minimum | Architectures |
+<table>
+<tr>
+<td width="50%" valign="top">
+<h3><picture><img src="imgs/figures/icon_1.svg" width="28" align="absmiddle" alt=""></picture> One library</h3>
+<p><picture><img src="imgs/figures/feature_1.svg" width="100%" alt="The sources of the Library: Jellyfin, Plex, a Samba share, a URL and local files. On the right the albums of the chosen server, filtered to lossless, each with its format"></picture></p>
+<p>Jellyfin, Plex and Samba side by side, with your local files and any URL. Filter by lossless, hi-res, genre or year.</p>
+</td>
+<td width="50%" valign="top">
+<h3><picture><img src="imgs/figures/icon_2.svg" width="28" align="absmiddle" alt=""></picture> See the sound</h3>
+<p><picture><img src="imgs/figures/feature_2.svg" width="100%" alt="The page of the track, with example values: a waveform with its chapters as a lane over it and an A-B loop around the chorus, the output spectrum from 20 Hz to 20 kHz, and the loudness: momentary, short-term and of the whole file"></picture></p>
+<p>The waveform is the seekbar, with chapters and an A-B loop. Spectrum, peak meter and loudness follow the track live.</p>
+</td>
+</tr>
+<tr></tr>
+<tr>
+<td width="50%" valign="top">
+<h3><picture><img src="imgs/figures/icon_3.svg" width="28" align="absmiddle" alt=""></picture> An effects rack</h3>
+<p><picture><img src="imgs/figures/feature_3.svg" width="100%" alt="A chain of effects: the input, bass, compressor, treble and the output, with the compressor chosen. Beside it its computed transfer curve, from minus 60 to 0 dB, with a threshold of minus 18 dB, a ratio of 4 to 1 and a soft knee"></picture></p>
+<p>Build a chain while the music plays: equalizer, compressor, crossfeed, convolution and the rest of the FFmpeg catalogue.</p>
+</td>
+<td width="50%" valign="top">
+<h3><picture><img src="imgs/figures/icon_4.svg" width="28" align="absmiddle" alt=""></picture> Know what you hear</h3>
+<p><picture><img src="imgs/figures/feature_4.svg" width="100%" alt="The six steps of the signal path, from the source to the output, each with its format and a verdict. Here the volume changes the gain and the output runs at 48 kHz, so the verdict is: not bit-perfect, gain, resampling"></picture></p>
+<p>The Engine page follows the signal from the file to the driver, and says which step alters it.</p>
+</td>
+</tr>
+<tr></tr>
+<tr>
+<td width="50%" valign="top">
+<h3><picture><img src="imgs/figures/icon_5.svg" width="28" align="absmiddle" alt=""></picture> The mpv console</h3>
+<p><picture><img src="imgs/figures/feature_5.svg" width="100%" alt="The console: the log line of the audio output, then get volume and its answer, set volume 70, seek 30, and a command being typed that Tab completes to cycle mute"></picture></p>
+<p>Type any mpv command, with autocomplete, a reference for each one and the live log of the engine.</p>
+</td>
+<td width="50%" valign="top">
+<h3><picture><img src="imgs/figures/icon_6.svg" width="28" align="absmiddle" alt=""></picture> Fits any window</h3>
+<p><picture><img src="imgs/figures/feature_6.svg" width="100%" alt="Three windows at one scale: a phone with tabs and a mini-player, a tablet with a navigation rail, a desktop with a sidebar, a side panel and the transport bar. Ctrl K opens the commands, Ctrl 1 to 8 the sections, the question mark the list of keys"></picture></p>
+<p>From a phone to an ultrawide screen, dark or light, with a command palette and a shortcut for nearly everything.</p>
+</td>
+</tr>
+</table>
+
+---
+
+## Install
+
+Every build is on the [releases page](https://github.com/ales-drnz/mpv_studio/releases/latest).
+
+| Platform&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | Minimum&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | Download |
 | :--- | :--- | :--- |
-| **Android** | 7.0 (SDK 24) | arm64-v8a, armeabi-v7a, x86_64 |
-| **iOS** | 15.6 | arm64, x86_64 |
-| **macOS** | 12.0 | arm64, x86_64 |
-| **Windows**| 10 | arm64, x86_64 |
-| **Linux** | glibc 2.31 (Ubuntu 20.04, Debian 11) | aarch64, x86_64 |
-| **Web** | Chrome or Edge 137 (WebAssembly) | wasm32 |
+| <picture><img src="imgs/figures/os_android.svg" width="20" align="absmiddle" alt=""></picture>&nbsp;Android | 7.0 (SDK 24) | One `.apk` for `arm64-v8a`, `armeabi-v7a` and `x86_64` |
+| <picture><img src="imgs/figures/os_apple.svg" width="20" align="absmiddle" alt=""></picture>&nbsp;iOS | 15.6 | An unsigned `.ipa`, to install with AltStore or Sideloadly |
+| <picture><img src="imgs/figures/os_apple.svg" width="20" align="absmiddle" alt=""></picture>&nbsp;macOS | 12.0 | One app for Apple silicon and Intel, in a `.tar.gz` |
+| <picture><img src="imgs/figures/os_windows.svg" width="20" align="absmiddle" alt=""></picture>&nbsp;Windows | 10 | A `.zip` for `x64` or `arm64`, to unpack and run |
+| <picture><img src="imgs/figures/os_linux.svg" width="20" align="absmiddle" alt=""></picture>&nbsp;Linux | glibc 2.31 | A `.tar.gz` for `x64` or `arm64`, to unpack and run |
+| <picture><img src="imgs/figures/os_web.svg" width="20" align="absmiddle" alt=""></picture>&nbsp;Web | Chrome or Edge 137 | Nothing: [open it](https://ales-drnz.github.io/mpv_studio/) |
 
-In the browser a few things are not available:
+The Windows and macOS builds are not signed, so the system may ask before it opens them the first time.
 
-- **Samba**: a web page cannot open an SMB connection.
-- **`http://` addresses**: the HTTPS page blocks them as mixed content (only the machine itself is allowed: `localhost`, `127.0.0.1`, `::1`). Use the server's `https://` address.
-- **Add folder**: pick or drop the files instead.
+In the browser there is no Samba, no folder picker and no server on plain `http://`. The [guide](doc/guide.md#in-the-browser) says why.
 
 ---
 
-## Contents
+## A look inside
 
-- [Guide](#guide)
-  - [1. Now Playing](#1-now-playing)
-  - [2. Library](#2-library)
-  - [3. Queue](#3-queue)
-  - [4. Effects](#4-effects)
-  - [5. Engine](#5-engine)
-  - [6. Settings](#6-settings)
-  - [7. Console](#7-console)
-  - [8. Lab](#8-lab)
-  - [9. Desktop and mobile](#9-desktop-and-mobile)
-  - [10. Building from source](#10-building-from-source)
-- [License](#license)
-- [Project background](#project-background)
+### <picture><img src="imgs/figures/title_library_music.svg" width="28" align="absmiddle" alt=""></picture> Library
 
----
+<picture><img src="imgs/figures/stream.webp" width="100%" alt="The Library: the albums of a Jellyfin server as a grid, with the filter for lossless on"></picture>
 
-## Guide
+Each server keeps its own search, order and quality, and knows what you played. On a Samba share you browse the folders.
 
-The sidebar groups the sections under **Listen** (Now Playing, Library, Queue), **Process** (Effects) and **Tools** (Engine, Console, Lab), with Settings at its foot; Ctrl+1 to Ctrl+8 open them in that order. On wide windows the transport bar runs along the whole window, the status bar under it shows the signal path from the decoded format to the audio driver, and a side panel (Ctrl+I) keeps Up next, the track info and the chapters in view. Ctrl+K opens the command palette: the sections, every command with its key, the server's albums and tracks, the settings by name, and mpv commands after `>`.
+### <picture><img src="imgs/figures/title_tune.svg" width="28" align="absmiddle" alt=""></picture> Effects
 
-### 1. Now Playing
+<picture><img src="imgs/figures/effects.webp" width="100%" alt="The Effects page: a signal chain on the left, the editor of the chosen stage in the middle, the meters on the right"></picture>
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/playback.gif" width="100%">
-</p>
+Drag a node over the live spectrum, compare two versions of a chain, undo any change. Save the chains you like by name.
 
-The cover, the title and the technical chips (format, rate, channels, loudness, how the track is delivered) across the top, then:
+### <picture><img src="imgs/figures/title_memory.svg" width="28" align="absmiddle" alt=""></picture> Engine
 
-- **Waveform**: the seekbar, with zoom, follow, an A-B loop with a repeat count, and the chapters as a lane over it. It fills in as a network track decodes.
-- **Spectrum**: a precise real-time curve, for all channels or one, with its FFT settings.
-- **PPM**: the stereo peak meter with held peaks and clip lights.
-- **Loudness**: momentary, short-term and integrated, live.
+<picture><img src="imgs/figures/engine.webp" width="100%" alt="The Engine page: output rate, buffer and CPU, the signal path with its verdict, the cache over time and the analysis of the track"></picture>
 
-Speed and pitch, with presets from 0.5x to 2x, and the volume sit in the transport bar.
+What the engine is doing now: the format at each step, the cache and the network on one time axis, the loudness of the file.
 
----
-
-### 2. Library
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/stream.gif" width="100%">
-</p>
-
-A column of sources, Jellyfin, Plex and Samba, each with its state, its views and their counts: Songs, Albums, Artists, Playlists, Favourites and Recently added.
-
-- Albums as a grid or as rows, with the format each one is in, and quick filters: Lossless, Hi-res, Favourites, Genre and Year.
-- Search, order and quality are kept per server. Playback is reported back to the server.
-- **Samba**: browse a share. The password is kept in the system keychain.
-- **Open URL** (Ctrl+U) plays any address.
-
----
-
-### 3. Queue
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/queue.gif" width="100%">
-</p>
-
-A table of what plays next, grouped by where it came from, with the format the engine read for each entry and whether it played, was skipped or failed (and why).
-
-- Several entries at once (Ctrl or Shift click, Ctrl+A): Play next, Move, Save as playlist, Remove.
-- Find in queue (Ctrl+F), drag to reorder, Remove duplicates and Shuffle once, each with its undo.
-
----
-
-### 4. Effects
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/effects.gif" width="100%">
-</p>
-
-A signal chain you edit while the music plays: a wire of live tiles, each with its meters, and an inspector for the stage picked.
-
-- Quick editors for the 18-band equalizer, compressor, bass, treble, sub boost, stereo width, crossfeed, clarity and loudness; beyond those, the whole lavfi catalog, convolution with a bundled or your own impulse response, headphones that place stereo, 5.1 or 7.1 speakers around your head, and raw lavfi stages, from a browser with search, categories and what each filter does.
-- An EQ node to drag over the live spectrum, the compressor's transfer curve, presets and A/B.
-- Every change undoes and redoes (Ctrl+Z, Ctrl+Shift+Z). Chains are saved by name; a global bypass compares the chain on and off.
-
----
-
-### 5. Engine
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/engine.gif" width="100%">
-</p>
-
-What the engine is doing right now:
-
-- the state, the library builds and the uptime, with Freeze (F) and Copy diagnostics
-- output rate, buffer, buffer ahead, underruns and CPU
-- the signal path, with its verdict (bit-perfect or what alters it) and a link from each step to its setting
-- cache, prefetch and network on one time axis
-- the waveform and loudness scans
-
----
-
-### 6. Settings
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/settings.gif" width="100%">
-</p>
-
-| Group | What it holds |
-| :--- | :--- |
-| **General** | Theme, the session and resume |
-| **Playback** | Playback, volume, audio tracks, the steps of the controls, files and languages |
-| **Loudness** | Normalization, ReplayGain and downmix |
-| **Output** | Device, driver, passthrough, the resampler and the output's state |
-| **Network** | Connection, streaming, cache, demuxer and the quality of each media server |
-| **Visuals** | The visualizers and cover art |
-| **Advanced** | Logging, raw engine options, restart, reset, backup and about |
-
-A search finds any setting; Modified and Needs restart filter the list, and every change undoes and redoes. The raw engine options are an editor that checks each line as it is typed. Settings read only at startup apply with **Restart player**, which keeps the queue and the position.
-
-**Open source licenses**, under Advanced, opens as a page inside Settings: the license texts of every Dart package and, from libmpv-r20 on, those of the bundled libmpv, which `mpv_audio_kit` registers: mpv, FFmpeg and the libraries they link, each under its own license. libmpv as built by [libmpv-scripts](https://github.com/ales-drnz/libmpv-scripts) is LGPL, version 3 or later; the `README.txt` of its release's `licenses.zip` names the sources it was built from. The app also bundles libsmb2 (LGPL, version 2.1 or later) through `dart_smb2` on Android, iOS, macOS, Windows and Linux: the page lists it under libsmb2, with where the source of that build is and the texts of its COPYING and of the LGPL 2.1, and lists under OpenSSL the license (Apache 2.0) of the libcrypto linked into it.
-
----
-
-### 7. Console
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/console.gif" width="100%">
-</p>
-
-An mpv command console with the live engine log since launch.
-
-- The log as a table of time, level, module and message, with counts per level, a module filter and a search with case and regular expressions that finds without filtering.
-- A command line with a catalog, autocomplete and mpv's own quoting rules; a side panel with the reference for the command being typed, the history with pins, and watches of live values.
-- Commands that change what plays keep the app's controls in step. Credentials in URLs never show in the log.
-
----
-
-### 8. Lab
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/lab.gif" width="100%">
-</p>
-
-A workbench for the engine's network side, in three tools:
-
-- **Streams**: reference streams in every common codec, grouped by what they test, with filters (Live, HLS, Lossless, Chapters). One URL field plays any address with its own user agent, headers and chunk size (`Media.httpHeaders`, `Media.httpChunkSize`). The side panel probes the stream playing: demuxer, codec, formats, live bitrate, cache, the ICY title and the headers sent.
-- **Resolver**: `setSourceResolver` renewing signed links that expire. Turn on the expiry and the first link fails, so the retry (`isRetry`) fetches a fresh one; every call shows in a table.
-- **Live PCM**: a signal generated in Dart and played as raw PCM.
-
-Any resolver plugs in the same way, for example one that finds the audio behind a web page:
-
-```dart
-final cache = <String, String>{};
-
-await player.setSourceResolver((request) async {
-  final page = request.media.extras?['pageUrl'] as String?;
-  if (page == null) return null; // not ours: keep the URL
-  if (!request.isRetry && cache[page] != null) return cache[page];
-  final direct = await myExtractor.audioUrlFor(page); // your extractor
-  return cache[page] = direct;
-});
-
-await player.open(Media('page:track-42', extras: {
-  'pageUrl': 'https://media.example/watch/track-42',
-  'title': 'My track',
-}));
-```
-
----
-
-### 9. Desktop and mobile
+### <picture><img src="imgs/figures/icon_6.svg" width="28" align="absmiddle" alt=""></picture> On a phone
 
 <table>
 <tr>
-<td width="25%"><img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/mobile-playback.gif" width="100%" alt="Now Playing on a phone"></td>
-<td width="25%"><img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/mobile-stream.gif" width="100%" alt="Library on a phone"></td>
-<td width="25%"><img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/mobile-queue.gif" width="100%" alt="Queue on a phone"></td>
-<td width="25%"><img src="https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/mobile-effects.gif" width="100%" alt="Effects on a phone"></td>
+<td width="25%"><picture><img src="imgs/figures/mobile-playback.webp" width="100%" alt="Now Playing on a phone"></picture></td>
+<td width="25%"><picture><img src="imgs/figures/mobile-stream.webp" width="100%" alt="The Library on a phone"></picture></td>
+<td width="25%"><picture><img src="imgs/figures/mobile-queue.webp" width="100%" alt="The Queue on a phone"></picture></td>
+<td width="25%"><picture><img src="imgs/figures/mobile-effects.webp" width="100%" alt="The Effects on a phone"></picture></td>
 </tr>
 </table>
 
-| Window | Layout |
-| :--- | :--- |
-| **Phone** | Tabs for Library, Queue, Effects and More; Now Playing full screen from the mini-player; the Android back button |
-| **Tablet, phone in landscape** | A navigation rail |
-| **Desktop** | A collapsible sidebar, the transport and status bars, the side panel, right-click menus and keyboard shortcuts (press **?** or **F1** for the list) |
-
-The theme is dark, light or follows the system. On first launch Now Playing (on a phone, the Library) shows how to start, until something is queued.
+The same app, with tabs at the bottom and Now Playing full screen.
 
 ---
 
-### 10. Building from source
+## Documentation
 
-#### 10.1 Requirements
+- [Guide](doc/guide.md): every section of the app, one by one
+- [Building from source](doc/building.md): requirements, commands and the web build
+- [CHANGELOG](CHANGELOG.md)
 
-- **Flutter** 3.47 or newer (3.47.4 or newer for iOS).
-- The toolchain for your target: Xcode for Apple, the Android SDK and NDK, or the desktop build tools for Linux and Windows.
-- **Linux**: `libsecret-1-dev` to build. At runtime, ALSA, plus PipeWire or PulseAudio when installed. To save the Samba password you need a secret service such as GNOME Keyring or KWallet; without one it is kept for the session only.
+---
 
-#### 10.2 Run
+## Built with
 
-```bash
-flutter pub get
-flutter run -d macos        # or windows, linux, <android-device>, <ios-device>
-```
+<picture><img src="imgs/figures/ecosystem.svg" width="100%" alt="dart_jellyfin and dart_plex talk to the media servers, dart_smb2 to the Samba share and mpv_audio_kit plays the sound. MPV Studio puts them in one app for Android, iOS, macOS, Windows, Linux and the web"></picture>
 
-Build a release with `flutter build <platform>`.
-
-For the browser:
-
-```bash
-flutter run -d chrome --wasm --cross-origin-isolation
-flutter build web --wasm --no-web-resources-cdn
-```
-
-The page must be cross-origin isolated. Where the server cannot send the COOP and COEP headers, as on GitHub Pages, `web/coi-serviceworker.js` adds them.
-
-While the app depends on `mpv_audio_kit` by path, get the library's web files by running `scripts/update_libmpv.sh <release>` (for example `scripts/update_libmpv.sh r20`) in its checkout.
-
-#### 10.3 Continuous integration
-
-GitHub Actions analyzes the code on the oldest supported Flutter and on the current stable, checks formatting, runs the widget and golden tests, and builds the Linux app, an Android APK and the web app, checking with `tool/web_smoke.sh` that the web app boots in Chromium, on every push to main and every pull request. Pushes to main also build Windows, macOS and iOS. That workflow publishes nothing: each run keeps its Linux, Android, Windows and macOS builds as artifacts for a week. A separate workflow, `pages.yml`, makes the same web build and publishes it on GitHub Pages.
+[mpv_audio_kit](https://pub.dev/packages/mpv_audio_kit), [dart_jellyfin](https://pub.dev/packages/dart_jellyfin), [dart_plex](https://pub.dev/packages/dart_plex) and [dart_smb2](https://pub.dev/packages/dart_smb2) are on pub.dev, and work on their own in any app. The source of MPV Studio shows them at work.
 
 ---
 
 ## License
 
-The code of MPV Studio is BSD-3-Clause ([LICENSE](LICENSE)). The app bundles libmpv through `mpv_audio_kit` (LGPL, version 3 or later, from libmpv-r20 on) and libsmb2 through `dart_smb2` (LGPL, version 2.1 or later, with OpenSSL's libcrypto, Apache 2.0, inside it), each under its own license.
+BSD-3-Clause ([LICENSE](LICENSE)). The app bundles libmpv (LGPL, version 3 or later), libsmb2 (LGPL, version 2.1 or later) and other works under their own licenses. The [guide](doc/guide.md#licenses) lists them, and so does the app under Settings, Advanced, Open source licenses.
 
-`web/coi-serviceworker.js` is coi-serviceworker v0.1.7 by Guido Zuidhof and contributors, under the MIT license (see [web/coi-serviceworker.LICENSE](web/coi-serviceworker.LICENSE)).
+Jellyfin, Plex and Samba are trademarks of their respective owners. MPV Studio is not affiliated with them.
 
-`assets/models/general.rnnn` and `speech.rnnn` are the `mp` and `sh` models of [rnnoise-models](https://github.com/GregorR/rnnoise-models) by Gregor Richards, whose README says they are not subject to copyright.
+If you like the app, you can support the work on [Patreon](https://www.patreon.com/cw/ales_drnz) or [Buy Me a Coffee](https://www.buymeacoffee.com/ales.drnz).
 
----
-
-## Project background
-
-The app was implemented through the use of Claude Code.
-
----
-
-*Developed by Alessandro Di Ronza*
+<p><a href="https://ales-drnz.com"><picture><img src="imgs/figures/foot_author.svg" width="50%" alt="Alessandro Di Ronza"></picture></a><a href="https://claude.com/claude-code"><picture><img src="imgs/figures/foot_claude.svg" width="50%" alt="Made with Claude"></picture></a></p>
