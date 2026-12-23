@@ -38,7 +38,9 @@ void main() {
         of: find.byType(StudioMark),
         matching: find.byType(CustomPaint),
       );
-      expect(mark, paints..circle(color: disc));
+      // At its real size: Impeller on OpenGL ES draws a circle of 256 or
+      // more as a square, even when the canvas scales it down.
+      expect(mark, paints..circle(x: 16, y: 16, radius: 16, color: disc));
     });
   }
 

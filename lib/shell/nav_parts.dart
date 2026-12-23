@@ -1,9 +1,10 @@
-import '../ui/studio_icon.dart';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
 import '../ui/layout/layout.dart';
+import '../ui/studio_icon.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets/round_icon_button.dart';
 import '../ui/widgets/focus_ring.dart';
@@ -321,15 +322,19 @@ class StudioMark extends StatelessWidget {
   Widget build(BuildContext context) => ExcludeSemantics(
     child: CustomPaint(
       size: Size.square(size),
-      painter: _MarkPainter(Theme.of(context).brightness),
+      painter: _MarkPainter(
+        Theme.of(context).brightness,
+        MediaQuery.devicePixelRatioOf(context),
+      ),
     ),
   );
 }
 
 class _MarkPainter extends CustomPainter {
-  const _MarkPainter(this.brightness);
+  const _MarkPainter(this.brightness, this.pixelRatio);
 
   final Brightness brightness;
+  final double pixelRatio;
 
   /// The logo's grid, the one of the layers of ios/Runner/AppIcon.icon.
   static const _grid = 1024.0;
@@ -372,23 +377,43 @@ class _MarkPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / _grid);
     final (disc, play) = switch (brightness) {
       Brightness.dark => (Palette.logoGraphite, Palette.logoWhite),
       Brightness.light => (Palette.logoWhite, Palette.logoGraphite),
     };
-    final ink = Paint();
+    // At its real size: Impeller on OpenGL ES draws a circle of 256 or more
+    // as a square, even when the canvas scales it down.
     canvas.drawCircle(
-      const Offset(_grid / 2, _grid / 2),
-      _grid / 2,
-      ink..color = disc,
+      size.center(Offset.zero),
+      size.width / 2,
+      Paint()..color = disc,
     );
-    canvas.drawPath(_ring, ink..color = Palette.logoRing);
-    canvas.drawPath(_play, ink..color = play);
+
+    // Impeller smooths the edge of a path in few steps, which shows on the
+    // long sides of the triangle: drawn at twice the pixels and halved, the
+    // marks come out as clean as the icon's.
+    final scale = pixelRatio * 2;
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder)
+      ..scale(size.width * scale / _grid)
+      ..drawPath(_ring, Paint()..color = Palette.logoRing)
+      ..drawPath(_play, Paint()..color = play);
+    final picture = recorder.endRecording();
+    final side = (size.width * scale).ceil();
+    final marks = picture.toImageSync(side, side);
+    canvas.drawImageRect(
+      marks,
+      Offset.zero & Size.square(side.toDouble()),
+      Offset.zero & Size.square(side / scale),
+      Paint()..filterQuality = FilterQuality.low,
+    );
+    marks.dispose();
+    picture.dispose();
   }
 
   @override
-  bool shouldRepaint(_MarkPainter old) => old.brightness != brightness;
+  bool shouldRepaint(_MarkPainter old) =>
+      old.brightness != brightness || old.pixelRatio != pixelRatio;
 }
 
 /// The rounded panel the section body sits in on the rail and sidebar
