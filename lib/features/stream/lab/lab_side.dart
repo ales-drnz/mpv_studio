@@ -1,21 +1,19 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:go_router/go_router.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
-import '../../../shell/sections.dart';
 import '../../../ui/glyphs.dart';
 import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/focus_ring.dart';
-import '../http_options.dart' show formatChunkSize;
+import '../../../util/duration_format.dart';
 import '../signed_url_resolver.dart';
 import '../stream_actions.dart';
 import 'lab_parts.dart';
-import '../../../ui/widgets/meta_line.dart';
-import '../../../util/network_wait.dart';
+import 'lab_probe.dart';
+import 'lab_recent.dart';
+import 'probe_readings.dart';
 
 /// The tabs of the Lab's side panel.
 enum LabSideTab { probe, chapters, recent }
@@ -52,9 +50,7 @@ class LabSide extends StatefulWidget {
 class _LabSideState extends State<LabSide> {
   final _subs = <StreamSubscription<dynamic>>[];
 
-  /// The bitrates read since the current entry began, oldest first.
-  final _rates = <double>[];
-  String? _ratesFor;
+  final _rates = BitrateHistory();
 
   PlayerApi get _player => widget.actions.player;
 
@@ -78,7 +74,9 @@ class _LabSideState extends State<LabSide> {
       s.currentChapter.listen(again),
       s.audioBitrate.listen((v) {
         if (!mounted) return;
-        setState(() => _rate(v));
+        setState(
+          () => _rates.add(_player.state.playback.playlist.current?.uri, v),
+        );
       }),
     ]);
     widget.recent.addListener(_recentChanged);
@@ -86,17 +84,6 @@ class _LabSideState extends State<LabSide> {
 
   void _recentChanged() {
     if (mounted) setState(() {});
-  }
-
-  void _rate(double? v) {
-    final uri = _player.state.playback.playlist.current?.uri;
-    if (uri != _ratesFor) {
-      _rates.clear();
-      _ratesFor = uri;
-    }
-    if (v == null || v <= 0) return;
-    _rates.add(v);
-    if (_rates.length > 60) _rates.removeAt(0);
   }
 
   @override
@@ -182,232 +169,19 @@ class _LabSideState extends State<LabSide> {
     ),
   );
 
-  Widget _h3(String text) => Padding(
-    padding: const EdgeInsets.only(top: 2),
-    child: Text(text, style: labHeading),
-  );
-
-  // ---- Probe -------------------------------------------------------------
-
   Widget _probe(PlayerState state) {
     final media = state.playback.playlist.current;
     if (media == null) {
       return _quiet('Play a stream to see what the engine reads of it.');
     }
-    _rate(null);
-    final f = state.file;
-    final net = state.network;
-    final url = SignedUrlResolver.unwrap(media.uri) ?? media.uri;
-    final title =
-        (media.extras?['title'] as String?) ??
-        (f.mediaTitle.isNotEmpty ? f.mediaTitle : url);
-    final track = f.currentAudioTrack;
-    final icy = f.metadata.keys.any((k) => k.startsWith('icy-'));
-    final ahead = state.settings.demuxer.readahead.inMilliseconds / 1000;
-    final cached = net.bufferDuration.inMilliseconds / 1000;
-    final onAir = f.metadata['icy-title'];
-    final sent = <(String, String)>[
-      for (final h in (media.httpHeaders ?? const {}).entries) (h.key, h.value),
-      if (media.httpChunkSize != null)
-        ('Chunk size', formatChunkSize(media.httpChunkSize!)),
-      if (media.streamLavfOptions?['reconnect_streamed'] == '1')
-        ('Reconnect', 'on'),
-      if (media.streamLavfOptions?['reconnect_on_network_error'] == '0')
-        ('Fail fast', 'on'),
-    ];
-    return ListView(
+    return LabProbe(
+      media: media,
+      state: state,
+      rates: _rates.of(media.uri),
+      actions: widget.actions,
       padding: _pad(const EdgeInsets.all(12)),
-      children: [
-        LabCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Tokens.body.copyWith(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      url.replaceFirst(RegExp('^https?://'), ''),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Tokens.numeric.copyWith(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w400,
-                        color: Tokens.fgDim,
-                      ),
-                    ),
-                  ),
-                  LabIconButton(
-                    glyph: Glyphs.copy,
-                    tooltip: 'Copy URL',
-                    size: context.layout.isTouch ? 40 : 28,
-                    onTap: () async {
-                      await Clipboard.setData(ClipboardData(text: url));
-                      widget.actions.toast?.call('URL copied');
-                    },
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        _h3('What the engine reads'),
-        const SizedBox(height: 10),
-        LabCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              LabFacts([
-                (
-                  'Demuxer',
-                  [
-                    if (f.currentDemuxer.isNotEmpty) f.currentDemuxer,
-                    if (icy) 'ICY',
-                  ].join(metaSeparator).ifEmpty('—'),
-                ),
-                ('Codec', _codec(track, f.audioParams)),
-                (
-                  'Decoded',
-                  _decoded(f.audioParams, state.output.audioOutParams),
-                ),
-                (
-                  'Bitrate',
-                  f.audioBitrate == null || f.audioBitrate! <= 0
-                      ? '—'
-                      : '${(f.audioBitrate! / 1000).toStringAsFixed(1)} kbps',
-                ),
-              ]),
-              if (_rates.length > 1) ...[
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 34,
-                  child: CustomPaint(
-                    painter: _Spark(
-                      List.of(_rates),
-                      Tokens.fgDim,
-                      Tokens.surface3,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        _h3('Network'),
-        const SizedBox(height: 10),
-        LabCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              LabFacts([
-                ('Via network', net.demuxerViaNetwork ? 'yes' : 'no'),
-                if (net.wait.phase != NetworkWaitPhase.none)
-                  ('Connection', networkWaitBrief(net.wait, DateTime.now())),
-                (
-                  'Cache ahead',
-                  ahead > 0
-                      ? '${cached.toStringAsFixed(1)} s of ${_secs(ahead)} s'
-                      : '${cached.toStringAsFixed(1)} s',
-                ),
-              ]),
-              if (ahead > 0) ...[
-                const SizedBox(height: 6),
-                LabBar(cached / ahead),
-              ],
-              const SizedBox(height: 8),
-              LabFacts([
-                ('Speed', _speed(net.cacheSpeed)),
-                ('Buffering', '${net.cacheBufferingState} %'),
-                if (onAir != null && onAir.isNotEmpty) ('Now on air', onAir),
-              ]),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        _h3('Sent with it'),
-        const SizedBox(height: 10),
-        LabCard(
-          child: sent.isEmpty
-              ? Text(
-                  'The defaults only: no header, no option of its own',
-                  style: Tokens.body.copyWith(
-                    fontSize: 12.5,
-                    color: Tokens.fgFaint,
-                  ),
-                )
-              : LabFacts(sent),
-        ),
-        const SizedBox(height: 14),
-        _Link(
-          glyph: Glyphs.engine,
-          label: 'Signal path in Engine',
-          onTap: () => GoRouter.maybeOf(context)?.go(Section.engine.path),
-        ),
-        _Link(
-          glyph: Glyphs.console,
-          label: 'Its log in Console',
-          onTap: () => GoRouter.maybeOf(context)?.go(Section.console.path),
-        ),
-      ],
     );
   }
-
-  static String _secs(double s) =>
-      s == s.roundToDouble() ? '${s.round()}' : s.toStringAsFixed(1);
-
-  static String _speed(double bytes) => bytes <= 0
-      ? '—'
-      : bytes >= 1 << 20
-      ? '${(bytes / (1 << 20)).toStringAsFixed(1)} MB/s'
-      : '${(bytes / 1024).round()} KB/s';
-
-  static String _codec(MpvTrack? t, AudioParams p) {
-    final name = t?.codec ?? p.codecName ?? p.codec;
-    if (name == null || name.isEmpty) return '—';
-    final rate = t?.sampleRate ?? p.sampleRate;
-    final ch = t?.channelCount ?? p.channelCount;
-    return [
-      if (t?.codecProfile != null && t!.codecProfile!.isNotEmpty)
-        '$name (${t.codecProfile})'
-      else
-        name,
-      if (rate != null && rate > 0) _khz(rate),
-      if (ch != null && ch > 0) '${ch}ch',
-    ].join(' ');
-  }
-
-  static String _decoded(AudioParams inp, AudioParams out) {
-    final a = inp.format;
-    final b = out.format;
-    if (a == null || a == Format.auto) return '—';
-    final rate = out.sampleRate;
-    return [
-      a.mpvValue,
-      if (b != null && b != Format.auto) ...[
-        '→',
-        b.mpvValue,
-        if (rate != null && rate > 0) _khz(rate),
-      ],
-    ].join(' ');
-  }
-
-  static String _khz(int hz) {
-    final k = hz / 1000;
-    return '${k == k.roundToDouble() ? k.round() : k.toStringAsFixed(1)} kHz';
-  }
-
-  // ---- Chapters ----------------------------------------------------------
 
   Widget _chapters(PlayerState state) {
     final chapters = state.file.chapters;
@@ -431,8 +205,6 @@ class _LabSideState extends State<LabSide> {
       ],
     );
   }
-
-  // ---- Recent ------------------------------------------------------------
 
   Widget _recent() {
     final entries = widget.recent.entries;
@@ -459,17 +231,6 @@ class _LabSideState extends State<LabSide> {
   }
 }
 
-extension on String {
-  String ifEmpty(String other) => isEmpty ? other : this;
-}
-
-String _time(Duration d) {
-  final h = d.inHours;
-  final m = d.inMinutes.remainder(60).toString().padLeft(h > 0 ? 2 : 1, '0');
-  final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-  return h > 0 ? '$h:$m:$s' : '$m:$s';
-}
-
 class _ChapterRow extends StatelessWidget {
   const _ChapterRow({
     required this.index,
@@ -491,7 +252,7 @@ class _ChapterRow extends StatelessWidget {
     return Semantics(
       button: true,
       selected: current,
-      label: '$title, ${_time(at)}',
+      label: '$title, ${formatDuration(at)}',
       excludeSemantics: true,
       onTap: onTap,
       child: FocusRing(
@@ -525,7 +286,7 @@ class _ChapterRow extends StatelessWidget {
                       ),
                     ),
                   ),
-                  Text(_time(at), style: labMono),
+                  Text(formatDuration(at), style: labMono),
                 ],
               ),
             ),
@@ -587,96 +348,4 @@ class _RecentRow extends StatelessWidget {
       ),
     );
   }
-}
-
-class _Link extends StatelessWidget {
-  const _Link({required this.glyph, required this.label, required this.onTap});
-
-  final Glyph glyph;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final shape = Tokens.shape(8);
-    return Semantics(
-      link: true,
-      label: label,
-      excludeSemantics: true,
-      onTap: onTap,
-      child: FocusRing(
-        child: Material(
-          type: MaterialType.transparency,
-          shape: shape,
-          child: InkWell(
-            onTap: onTap,
-            customBorder: shape,
-            child: Container(
-              height: context.layout.isTouch ? 48 : 32,
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Row(
-                spacing: 8,
-                children: [
-                  GlyphIcon(glyph, size: 16, color: Tokens.fg),
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: Tokens.body.copyWith(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  GlyphIcon(Glyphs.chevronRight, size: 16, color: Tokens.fgDim),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The bitrate's line over the last readings, filled under it.
-class _Spark extends CustomPainter {
-  _Spark(this.values, this.line, this.fill);
-
-  final List<double> values;
-  final Color line, fill;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    var lo = values.reduce((a, b) => a < b ? a : b);
-    var hi = values.reduce((a, b) => a > b ? a : b);
-    if (hi - lo < hi * 0.1) {
-      final mid = (hi + lo) / 2;
-      lo = mid * 0.9;
-      hi = mid * 1.1;
-    }
-    final path = Path();
-    for (final (i, v) in values.indexed) {
-      final x = size.width * i / (values.length - 1);
-      final y = size.height - 2 - (size.height - 4) * (v - lo) / (hi - lo);
-      i == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
-    }
-    final area = Path.from(path)
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-    canvas.drawPath(area, Paint()..color = fill);
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = line
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_Spark old) =>
-      old.values.length != values.length ||
-      old.line != line ||
-      (values.isNotEmpty && old.values.last != values.last);
 }

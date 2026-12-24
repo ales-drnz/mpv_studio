@@ -8,7 +8,7 @@ import '../../ui/widgets/studio_snack.dart';
 import '../onboarding/onboarding.dart';
 import 'favorites_controller.dart';
 import 'lab/lab_board.dart';
-import 'lab/lab_parts.dart' show LabRecent;
+import 'lab/lab_recent.dart';
 import 'library/library_board.dart';
 import 'library/library_source.dart';
 import 'media_server.dart';
