@@ -622,4 +622,61 @@ void main() {
     expect(box.right, 860 - 12);
     await end(tester);
   });
+
+  testWidgets('a command and its answer show without credentials', (
+    tester,
+  ) async {
+    await pump(tester);
+    player.rawProperties['path'] = 'smb2://me:secret@nas/a.flac';
+    await tester.enterText(
+      find.byType(TextField).last,
+      'loadfile smb2://me:secret@nas/b.flac',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pump();
+    await tester.enterText(find.byType(TextField).last, 'get path');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('nas/a.flac', findRichText: true), findsWidgets);
+    expect(find.textContaining('nas/b.flac', findRichText: true), findsWidgets);
+    expect(find.textContaining('secret', findRichText: true), findsNothing);
+  });
+
+  testWidgets('the Reference still opens its setting after a run', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.enterText(find.byType(TextField).last, 'set volume 60');
+    await tester.pumpAndSettle();
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(RegExp(r'^Open .* in Settings$')));
+    expect(opened, hasLength(1));
+  });
+
+  testWidgets('the Watches open with none left', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Watches'));
+    await tester.pumpAndSettle();
+    for (final name in const [
+      'time-pos',
+      'audio-params',
+      'demuxer-cache-duration',
+      'cache-buffering-state',
+      'volume',
+    ]) {
+      await tester.tap(
+        find.bySemanticsLabel(RegExp('^$name, ')),
+        buttons: kSecondaryButton,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Stop watching'));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Watches'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 }
