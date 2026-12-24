@@ -33,6 +33,7 @@ import 'naming_field.dart';
 import 'phone_stage_page.dart';
 import 'rack_column.dart';
 import 'stage_browser.dart';
+import 'stage_preset_button.dart';
 
 export 'board_signal.dart';
 

@@ -7,8 +7,9 @@ import '../../../ui/widgets/meta_line.dart';
 import '../rack_catalog.dart';
 import '../rack_chain.dart';
 import '../rack_edits.dart' show placeText;
+import 'ab_switch.dart';
 import 'fx_parts.dart';
-import 'inspector.dart';
+import 'stage_preset_button.dart';
 
 /// A stage on the phone, on a page of its own: the header and the preset
 /// row stay, the stages' inspectors swipe under them.
