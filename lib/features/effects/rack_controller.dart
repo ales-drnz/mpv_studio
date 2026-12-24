@@ -104,6 +104,9 @@ class RackController extends ChangeNotifier {
   bool _bypass = false;
   String? _error;
 
+  /// How often the chain was replaced whole.
+  int _replaced = 0;
+
   /// The open stages, oldest first (a set literal keeps insertion order).
   final Set<int> _expanded = {};
 
@@ -234,17 +237,19 @@ class RackController extends ChangeNotifier {
   /// Null when the chain is in place already, else the wait for its files.
   Future<void>? replaceAll(List<AudioEffect> effects) {
     _expanded.clear();
+    final turn = ++_replaced;
     if (!impulseFilesMissing(effects)) {
       _set(RackChain.of(effects));
       return null;
     }
     return restoreImpulseFiles(effects, onGone: _gone).then((back) {
-      if (!_disposed) _set(RackChain.of(back));
+      // A chain put in place meanwhile is the newer one.
+      if (!_disposed && turn == _replaced) _set(RackChain.of(back));
     });
   }
 
   void _gone(String path) => reportError(
-    'The response ${path.split(RegExp(r'[/\\]')).last} is gone: '
+    'The file ${path.split(RegExp(r'[/\\]')).last} is gone: '
     'its stage is off.',
   );
 

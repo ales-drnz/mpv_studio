@@ -11,8 +11,9 @@
 - With nothing to measure, the loudness in Effects and the figures of Engine show a small dash in line with their unit.
 
 **Fixed**
-- The Console no longer shows the password of an address in its log, its watched values, its reference and its history.
+- The Console no longer shows the password of an address, or what an Authorization or Cookie header carries, in its log, its watched values, its reference and its history.
 - The presets of the noise reduction load their model, which also comes back after a restart.
+- The Tab key no longer goes to a section that is not on screen.
 - After an undo, Redo stays available when the file of an effect is gone.
 - The Lossless and Hi-res filters no longer use the album formats of the account that was signed in before.
 - On a Samba share, Retry reads the folder that failed, and the arrow goes back up from it.

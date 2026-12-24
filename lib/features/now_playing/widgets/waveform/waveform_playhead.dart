@@ -35,10 +35,8 @@ class WaveformPlayhead {
 
   /// Where it is now, in a track of [length] (zero for a live stream).
   Duration at(Duration length) {
-    if (!_playing || !_sw.isRunning) return _anchor;
-    final micros =
-        _anchor.inMicroseconds + (_sw.elapsedMicroseconds * rate).round();
-    final d = Duration(microseconds: micros);
+    final ran = _playing && _sw.isRunning ? _sw.elapsedMicroseconds : 0;
+    final d = _anchor + Duration(microseconds: (ran * rate).round());
     if (d < Duration.zero) return Duration.zero;
     return length > Duration.zero && d > length ? length : d;
   }

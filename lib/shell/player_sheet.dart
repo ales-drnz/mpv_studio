@@ -185,9 +185,11 @@ class _SectionStackState extends State<SectionStack> {
               ),
             ),
           ),
-        Offstage(
+        Visibility(
           key: const ValueKey('player'),
-          offstage: !player,
+          visible: player,
+          maintainState: true,
+          maintainAnimation: true,
           child: FadeSwitch(
             of: sheet == null && _onPlayer,
             child: LayoutBuilder(

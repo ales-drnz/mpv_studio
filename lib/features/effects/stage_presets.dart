@@ -48,21 +48,31 @@ Future<void> applyPreset(
   rack.edit(id, d.setEnabled(e, true));
 }
 
-/// Sets stage [id] to [next], the setting of a preset. A bundled model it
+/// Applies a preset to stage [id]: whether it did. A bundled model it
 /// plays is copied out first; one that cannot be is reported on the rack
 /// and leaves the stage as it was.
-Future<void> setStage(RackController rack, int id, AudioEffect next) async {
-  if (next is ArnndnEffect) {
-    if (modelAssetOf(next.model) case final asset?) {
+Future<bool> setStage(
+  RackController rack,
+  int id,
+  AudioEffect Function(AudioEffect) apply,
+) async {
+  final stage = rack.chain.stage(id);
+  if (stage == null) return false;
+  if (apply(stage.effect) case ArnndnEffect(:final model)) {
+    if (modelAssetOf(model) case final asset?) {
       try {
         await materializeModel(asset);
       } on Object catch (e) {
         rack.reportError('The model could not be prepared: $e');
-        return;
+        return false;
       }
     }
   }
-  rack.edit(id, next);
+  // As it is now: it can have changed while the model was copied.
+  final now = rack.chain.stage(id)?.effect;
+  if (now == null) return false;
+  rack.edit(id, apply(now));
+  return true;
 }
 
 /// Switches stage [id] on or off. A filter with an empty mandatory option

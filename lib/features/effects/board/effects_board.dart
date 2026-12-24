@@ -377,9 +377,9 @@ class _EffectsBoardState extends State<EffectsBoard> {
   void _power(int id) =>
       powerStage(rack, id, !(rack.chain.stage(id)?.effect.enabled ?? true));
 
-  void _takePreset(RackStage s, StagePreset p) {
-    _memory.tookPreset(s.id, p.name);
-    setStage(rack, s.id, p.apply(s.effect));
+  Future<void> _takePreset(RackStage s, StagePreset p) async {
+    if (!await setStage(rack, s.id, p.apply) || !mounted) return;
+    setState(() => _memory.tookPreset(s.id, p.name));
   }
 
   /// A or B for stage [id]: the other setting plays, and this one waits.

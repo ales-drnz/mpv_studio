@@ -59,6 +59,25 @@ void main() {
       );
     });
 
+    test('what an Authorization or Cookie header carries', () {
+      expect(
+        redactSecrets('set http-header-fields "Authorization: Bearer abc"'),
+        'set http-header-fields "Authorization: Bearer $redactedValue"',
+      );
+      expect(
+        redactSecrets('authorization: Basic YTpi, X-A: 1'),
+        'authorization: Basic $redactedValue, X-A: 1',
+      );
+      expect(
+        redactSecrets('"Cookie: sid=abc; user=me"'),
+        '"Cookie: $redactedValue"',
+      );
+      expect(
+        redactSecrets('Authorization: MediaBrowser Client="A", Token="x"'),
+        'Authorization: MediaBrowser Client="A", Token=$redactedValue',
+      );
+    });
+
     test('credentials too, and leaves other names alone', () {
       expect(
         redactSecrets('smb2://u:p@nas/a.flac?PlaySessionToken=1&mytoken=2'),

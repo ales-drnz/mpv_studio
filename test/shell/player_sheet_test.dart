@@ -156,13 +156,16 @@ void main() {
 
   testWidgets('a section behind another knows it is hidden', (tester) async {
     final shows = <Section, bool>{};
-    final field = FocusNode();
+    final field = FocusNode(), player = FocusNode();
     addTearDown(field.dispose);
+    addTearDown(player.dispose);
     Widget page(Section s) => Builder(
       builder: (context) {
         shows[s] = Visibility.of(context);
         return s == Section.effects
             ? Focus(focusNode: field, child: const SizedBox())
+            : s == Section.nowPlaying
+            ? Focus(focusNode: player, child: const SizedBox())
             : const SizedBox();
       },
     );
@@ -193,5 +196,10 @@ void main() {
     await show(Section.nowPlaying);
     expect(shows[Section.console], isFalse);
     expect(shows[Section.nowPlaying], isTrue);
+    player.requestFocus();
+    await tester.pump();
+    expect(player.hasFocus, isTrue);
+    await show(Section.queue);
+    expect(player.hasFocus, isFalse);
   });
 }

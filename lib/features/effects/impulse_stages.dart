@@ -274,7 +274,7 @@ bool impulseFilesMissing(
   return chain.any(
     (e) =>
         responsesOf(e).any((r) => !there(r.path)) ||
-        e is ArnndnEffect && modelAssetOf(e.model) != null && !there(e.model),
+        e is ArnndnEffect && modelMissing(e.model, there),
   );
 }
 
@@ -319,10 +319,10 @@ Future<List<AudioEffect>> restoreImpulseFiles(
           gone == null ? h.copyWith(hrirs: hrirs) : h.copyWith(enabled: false),
         );
       case ArnndnEffect(:final model):
-        final asset = modelAssetOf(model);
-        if (asset != null && !there(model)) {
+        if (modelMissing(model, there)) {
           try {
-            out.add(e.copyWith(model: await materializeModel(asset)));
+            final copy = await materializeModel(modelAssetOf(model)!);
+            out.add(e.copyWith(model: copy));
           } on Object {
             onGone?.call(model);
             out.add(e.copyWith(enabled: false));

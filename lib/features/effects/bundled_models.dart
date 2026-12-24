@@ -15,10 +15,21 @@ String modelCopy(String asset) => kIsWeb
     : '${Directory.systemTemp.path}/mpv_studio_models/${asset.split('/').last}';
 
 /// The bundled model that [path] is a copy of, null for another file. An
-/// update can move the temp folder (iOS), so the folder's own name counts.
+/// update can move the temp folder (iOS), so the folder's own name counts;
+/// 0.5.7 and before could save the asset itself, which mpv cannot open.
 String? modelAssetOf(String path) => _assets
-    .where((a) => path.endsWith('/mpv_studio_models/${a.split('/').last}'))
+    .where(
+      (a) =>
+          path == a || path.endsWith('/mpv_studio_models/${a.split('/').last}'),
+    )
     .firstOrNull;
+
+/// Whether [path] is a bundled model that has to be copied out (again)
+/// before mpv can open it; [exists] looks for a file.
+bool modelMissing(String path, bool Function(String path) exists) {
+  final asset = modelAssetOf(path);
+  return asset != null && (path == asset || !exists(path));
+}
 
 /// Copies the bundled model [asset] to a file mpv can open.
 Future<String> materializeModel(String asset) async {

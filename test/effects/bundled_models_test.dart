@@ -29,7 +29,7 @@ void main() {
     final general = stagePresetsOf(stage.effect).first;
     expect(general.name, 'General');
 
-    await setStage(rack, stage.id, general.apply(stage.effect));
+    expect(await setStage(rack, stage.id, general.apply), isTrue);
     final set = rack.chain.effects.single as ArnndnEffect;
     expect(set.model, copy.path);
     expect(copy.existsSync(), isTrue);
@@ -51,6 +51,16 @@ void main() {
     ];
     expect(impulseFilesMissing(chain), isTrue);
     expect(await restoreImpulseFiles(chain), [ArnndnEffect(model: copy.path)]);
+  });
+
+  test('the asset an older version set becomes its copy', () async {
+    const chain = [
+      ArnndnEffect(model: 'assets/models/general.rnnn', enabled: false),
+    ];
+    expect(impulseFilesMissing(chain), isTrue);
+    expect(await restoreImpulseFiles(chain), [
+      ArnndnEffect(model: copy.path, enabled: false),
+    ]);
   });
 
   test("the user's own model is left to them", () {

@@ -108,11 +108,18 @@ class _ConsoleViewState extends State<ConsoleView> {
 
   void _refresh() => setState(() {});
 
+  /// Runs the line asked for from another section, once this one is on
+  /// screen: a hidden section cannot take the focus.
   void _takeRequest() {
-    final line = ConsoleRequest.pending.value;
-    if (line == null) return;
-    ConsoleRequest.pending.value = null;
-    _console.run(line);
+    if (ConsoleRequest.pending.value == null) return;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        final line = ConsoleRequest.pending.value;
+        if (!mounted || line == null) return;
+        ConsoleRequest.pending.value = null;
+        _console.run(line);
+      })
+      ..ensureVisualUpdate();
   }
 
   @override

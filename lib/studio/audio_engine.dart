@@ -57,7 +57,7 @@ Future<AudioEngine> startAudioEngine(AppSettings settings) async {
       failures.add(
         SettingFailure(
           'Effects chain',
-          'the response $path is gone: its stage is off',
+          'the file $path is gone: its stage is off',
         ),
       );
     }

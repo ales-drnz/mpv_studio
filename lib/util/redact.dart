@@ -31,6 +31,17 @@ final _secretValue = RegExp(
   caseSensitive: false,
 );
 
+/// The header that signs a request, after its scheme if it says one
+/// (`Authorization: Bearer abc`); MediaBrowser's has named fields, of
+/// which only the token is a secret.
+final _authorization = RegExp(
+  r'''(authorization\s*[:=]\s*(?:(?:basic|bearer|digest|token)\s+)?)(?!(?:mediabrowser|emby)\s)[^\s,;"']+''',
+  caseSensitive: false,
+);
+
+/// A cookie header, to the end of its line or quotes.
+final _cookie = RegExp(r'''(cookie\s*:\s*)[^"'\r\n]+''', caseSensitive: false);
+
 /// The mask a secret's value is replaced with.
 const redactedValue = 'REDACTED';
 
@@ -38,6 +49,10 @@ const redactedValue = 'REDACTED';
 /// [sensitiveParameters] value masked as [redactedValue]
 /// (`...&ApiKey=abc` becomes `...&ApiKey=REDACTED`). The Console, the
 /// app's own log lines and the debug output all go through here.
-String redactSecrets(String text) => withoutCredentials(
-  text,
-).replaceAllMapped(_secretValue, (m) => '${m[1]}${m[2]}${m[3]}$redactedValue');
+String redactSecrets(String text) => withoutCredentials(text)
+    .replaceAllMapped(
+      _secretValue,
+      (m) => '${m[1]}${m[2]}${m[3]}$redactedValue',
+    )
+    .replaceAllMapped(_authorization, (m) => '${m[1]}$redactedValue')
+    .replaceAllMapped(_cookie, (m) => '${m[1]}$redactedValue');

@@ -41,4 +41,13 @@ void main() {
     head.setPlaying(true);
     expect(head.at(length), drawn);
   });
+
+  test('a pause at the very end stays within the track', () {
+    final clock = _Clock();
+    final head = WaveformPlayhead(clock)
+      ..begin(position: length, rate: 1, playing: true);
+    clock.time = const Duration(milliseconds: 180);
+    head.setPlaying(false);
+    expect(head.at(length), length);
+  });
 }
