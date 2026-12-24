@@ -1,9 +1,7 @@
-import 'dart:io';
-
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../generated/filter_catalog.dart';
+import 'bundled_models.dart';
 import 'rack_catalog.dart';
 import 'rack_controller.dart';
 
@@ -21,19 +19,6 @@ List<String> missingOptions(AudioEffect e) => [
 bool stageReady(AudioEffect e) =>
     e is RawAudioEffect ? e.entry.trim().isNotEmpty : missingOptions(e).isEmpty;
 
-/// Copies a bundled asset (a noise model) to a temp file mpv can open.
-Future<String> materializeAsset(String assetPath) async {
-  final data = await rootBundle.load(assetPath);
-  final dir = Directory('${Directory.systemTemp.path}/mpv_studio_models');
-  await dir.create(recursive: true);
-  final file = File('${dir.path}/${assetPath.split('/').last}');
-  await file.writeAsBytes(
-    data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-    flush: true,
-  );
-  return file.path;
-}
-
 /// Applies [preset] to stage [id] and switches it on. A bundled model that
 /// cannot be copied out is reported on the rack and leaves the stage as
 /// it was.
@@ -47,7 +32,7 @@ Future<void> applyPreset(
   final fp = d.fileParam;
   if (d.fileBacked && fp != null && values[fp] != null) {
     try {
-      values = {fp: await materializeAsset(values[fp]!)};
+      values = {fp: await materializeModel(values[fp]!)};
     } on Object catch (e) {
       rack.reportError('The model ${preset.name} could not be prepared: $e');
       return;
@@ -61,6 +46,23 @@ Future<void> applyPreset(
     if (v != null) e = p.set(e, v);
   }
   rack.edit(id, d.setEnabled(e, true));
+}
+
+/// Sets stage [id] to [next], the setting of a preset. A bundled model it
+/// plays is copied out first; one that cannot be is reported on the rack
+/// and leaves the stage as it was.
+Future<void> setStage(RackController rack, int id, AudioEffect next) async {
+  if (next is ArnndnEffect) {
+    if (modelAssetOf(next.model) case final asset?) {
+      try {
+        await materializeModel(asset);
+      } on Object catch (e) {
+        rack.reportError('The model could not be prepared: $e');
+        return;
+      }
+    }
+  }
+  rack.edit(id, next);
 }
 
 /// Switches stage [id] on or off. A filter with an empty mandatory option

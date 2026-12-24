@@ -8,6 +8,7 @@ import '../../../ui/glyphs.dart';
 import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/focus_ring.dart';
+import '../bundled_models.dart';
 import '../rack_catalog.dart';
 import 'fx_parts.dart';
 
@@ -44,7 +45,10 @@ List<StagePreset> stagePresetsOf(AudioEffect e) {
           var e = from;
           for (final s in d!.params.whereType<StringParam>()) {
             final v = p.values[s.name];
-            if (v != null) e = s.set(e, v);
+            if (v == null) continue;
+            // mpv opens the copy of a bundled model, not the asset.
+            final file = d.fileBacked && s.name == d.fileParam;
+            e = s.set(e, file ? modelCopy(v) : v);
           }
           return e;
         },

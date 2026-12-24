@@ -379,7 +379,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
 
   void _takePreset(RackStage s, StagePreset p) {
     _memory.tookPreset(s.id, p.name);
-    rack.edit(s.id, p.apply(s.effect));
+    setStage(rack, s.id, p.apply(s.effect));
   }
 
   /// A or B for stage [id]: the other setting plays, and this one waits.
