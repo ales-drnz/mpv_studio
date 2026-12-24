@@ -12,25 +12,29 @@ import '../../ui/glyphs.dart';
 import '../../ui/layout/layout.dart';
 import '../../ui/tokens.dart';
 import '../../ui/widgets/studio_popover.dart';
-import '../../ui/widgets/escape_closes.dart';
 import '../../ui/widgets/studio_snack.dart';
 import '../../util/home_folder.dart';
 import '../../util/media_import.dart';
 import '../../util/media_labels.dart';
 import '../../util/reactive.dart';
-import '../../util/save_text.dart';
 import '../effects/board/fx_parts.dart' show FxIconButton;
+import 'entry_ref.dart';
 import 'queue_controller.dart';
-import 'queue_snapshot.dart';
 import 'queue_details.dart';
+import 'queue_edits.dart';
 import 'queue_groups.dart';
+import 'queue_totals.dart';
 import 'widgets/queue_board.dart';
-import 'widgets/queue_table.dart';
 import 'widgets/queue_empty.dart';
 import 'widgets/queue_entry_info.dart';
+import 'widgets/queue_entry_page.dart';
 import 'widgets/queue_header.dart';
 import 'widgets/queue_list.dart';
+import 'widgets/queue_menus.dart';
 import 'widgets/queue_phone.dart';
+import 'widgets/queue_table.dart';
+
+export 'widgets/queue_entry_page.dart';
 
 /// The live playback queue, a view onto `player.stream.playlist`, for the
 /// app's player.
@@ -77,15 +81,14 @@ class QueueView extends StatefulWidget {
 
 class _QueueViewState extends State<QueueView> {
   late QueueController _queue = _controller();
+  late final _edits = QueueEdits(
+    queue: _queue,
+    details: widget.details,
+    say: _say,
+    namesQueue: () => _boardShape,
+  )..addListener(_onSelected);
 
-  /// The selected entry (pointer layouts), shown in the detail pane. Kept
-  /// by identity, so it follows the entry through moves, removals above
-  /// it and changes made elsewhere (the Console, a shuffle).
-  EntryRef? _selected;
-
-  void _select(List<Media> items, int? index) => setState(
-    () => _selected = index == null ? null : EntryRef(items[index], index),
-  );
+  void _onSelected() => setState(() {});
 
   QueueController _controller() => QueueController(
     player: widget.player,
@@ -102,12 +105,14 @@ class _QueueViewState extends State<QueueView> {
     super.didUpdateWidget(old);
     if (old.player != widget.player) {
       _queue.dispose();
-      _queue = _controller();
+      _edits.queue = _queue = _controller();
     }
+    _edits.details = widget.details;
   }
 
   @override
   void dispose() {
+    _edits.dispose();
     _queue.dispose();
     _find.dispose();
     _findFocus.dispose();
@@ -143,65 +148,12 @@ class _QueueViewState extends State<QueueView> {
     });
   }
 
-  String _tracks(int n) => n == 1 ? '1 track' : '$n tracks';
-
-  Future<void> _bulk(QueueBulk action, List<int> picked) async {
-    switch (action) {
-      case QueueBulk.playNext || QueueBulk.toTop || QueueBulk.toBottom:
-        final moved = await _queue.moveMany(picked, switch (action) {
-          QueueBulk.toTop => QueueMoveTarget.top,
-          QueueBulk.toBottom => QueueMoveTarget.bottom,
-          _ => QueueMoveTarget.afterCurrent,
-        });
-        if (moved == null || !mounted) return;
-        final (n, undo) = moved;
-        _say(switch (action) {
-          QueueBulk.toTop => 'Moved ${_tracks(n)} to the top',
-          QueueBulk.toBottom => 'Moved ${_tracks(n)} to the bottom',
-          _ => 'Moved ${_tracks(n)} after the playing one',
-        }, onUndo: undo);
-      case QueueBulk.savePlaylist:
-        final items = widget.player.state.playback.playlist.items;
-        final saved = await _queue.saveAsPlaylist([
-          for (final i in picked)
-            if (i < items.length) items[i],
-        ]);
-        if (saved && mounted) {
-          _say(
-            savesToFile
-                ? 'Saved ${_tracks(picked.length)} as a playlist'
-                : 'Copied ${_tracks(picked.length)} as a playlist',
-          );
-        }
-      case QueueBulk.remove:
-        break;
-    }
-  }
-
-  Future<void> _more(QueueMore action) async {
-    switch (action) {
-      case QueueMore.removeFailed:
-        final outcomes = widget.details.outcomes.value;
-        final (n, undo) = await _queue.removeWhere(
-          (_, m) => outcomes[m]?.end == EntryEnd.failed,
-        );
-        if (n > 0 && mounted) {
-          _say('Removed ${_tracks(n)} that failed', onUndo: undo);
-        }
-      case QueueMore.removeDuplicates:
-        final (n, undo) = await _queue.removeDuplicates();
-        if (!mounted) return;
-        _say(
-          n == 0 ? 'No duplicates' : 'Removed ${_tracks(n)} twice in the queue',
-          onUndo: n == 0 ? null : undo,
-        );
-      case QueueMore.shuffleOnce:
-        final undo = await _queue.shuffleOnce();
-        if (undo != null && mounted) _say('Shuffled the queue', onUndo: undo);
-      case QueueMore.clear:
-        await _clear();
-    }
-  }
+  Future<void> _more(QueueMore action) => switch (action) {
+    QueueMore.removeFailed => _edits.removeFailed(),
+    QueueMore.removeDuplicates => _edits.removeDuplicates(),
+    QueueMore.shuffleOnce => _edits.shuffleOnce(),
+    QueueMore.clear => _edits.clear(),
+  };
 
   Future<void> _add(QueueAddWay way) async {
     switch (way) {
@@ -212,7 +164,7 @@ class _QueueViewState extends State<QueueView> {
       case QueueAddWay.url:
         _addUrl.open();
       case QueueAddWay.playlist:
-        await _loadPlaylist();
+        await _edits.loadPlaylist();
     }
   }
 
@@ -264,7 +216,7 @@ class _QueueViewState extends State<QueueView> {
           builder: (context, _) {
             final details = widget.details.details.value;
             final outcomes = widget.details.outcomes.value;
-            final total = _length(items, details).$1;
+            final total = lengthOf(items, details).$1;
             final path = widget.player.state.file.playlistPath;
             final groups = groupsOf(
               items,
@@ -287,16 +239,7 @@ class _QueueViewState extends State<QueueView> {
                 ),
                 Expanded(
                   child: items.isEmpty
-                      ? QueueEmpty(
-                          onAddFiles: _queue.addFiles,
-                          onAddFolder: _queue.addFolder,
-                          onLoadPlaylist: _loadPlaylist,
-                          onBrowseStreams: GoRouter.maybeOf(context) == null
-                              ? null
-                              : () => GoRouter.of(
-                                  context,
-                                ).go(Section.stream.path),
-                        )
+                      ? _empty()
                       : QueueList(
                           table: true,
                           // 12 in, the right 12 for the scroll bar.
@@ -308,12 +251,12 @@ class _QueueViewState extends State<QueueView> {
                           details: details,
                           outcomes: outcomes,
                           controller: _queue,
-                          selected: _selected?.resolve(items),
-                          onSelect: (i) => _select(items, i),
+                          selected: _edits.selectedIn(items),
+                          onSelect: (i) => _edits.select(items, i),
                           onAction: (a, i) => _onAction(a, i, split: true),
-                          onRemove: _removeAt,
+                          onRemove: _edits.removeAt,
                           onPicked: _onPicked,
-                          onBulk: _bulk,
+                          onBulk: _edits.bulk,
                         ),
                 ),
               ],
@@ -332,38 +275,24 @@ class _QueueViewState extends State<QueueView> {
     final playlist = g.source == QueueSource.playlist;
     return QueueGroupHeader(
       group: g,
-      total: _length(items.sublist(g.start, g.end), details).$1,
-      onPrevious: playlist
-          ? () => _otherPlaylist(
-              _queue.previousPlaylist,
-              'This is the first playlist',
-            )
-          : null,
-      onNext: playlist
-          ? () =>
-                _otherPlaylist(_queue.nextPlaylist, 'This is the last playlist')
-          : null,
+      total: lengthOf(items.sublist(g.start, g.end), details).$1,
+      onPrevious: playlist ? _edits.previousPlaylist : null,
+      onNext: playlist ? _edits.nextPlaylist : null,
       onMenu: (at) => _groupMenu(g, at),
     );
   }
 
-  /// Goes to another playlist, or says there is [none] that way.
-  Future<void> _otherPlaylist(Future<bool?> Function() go, String none) async {
-    if (await go() == false && mounted) _say(none);
-  }
-
-  /// How long [items] play, and how many have no known length.
-  (Duration, int) _length(
-    Iterable<Media> items,
-    Map<Media, LoadedDetails> details,
-  ) {
-    var known = Duration.zero;
-    var unknown = 0;
-    for (final m in items) {
-      final d = QueueRowInfo.of(m, details[m]).duration;
-      d == null ? unknown++ : known += d;
-    }
-    return (known, unknown);
+  /// The ways to fill an empty queue.
+  Widget _empty() {
+    final router = GoRouter.maybeOf(context);
+    return QueueEmpty(
+      onAddFiles: _queue.addFiles,
+      onAddFolder: _queue.addFolder,
+      onLoadPlaylist: _edits.loadPlaylist,
+      onBrowseStreams: router == null
+          ? null
+          : () => router.go(Section.stream.path),
+    );
   }
 
   Future<void> _openAddMenu(Rect at) async {
@@ -391,7 +320,6 @@ class _QueueViewState extends State<QueueView> {
   Widget _column(BuildContext context, Playlist playlist) {
     final items = playlist.items;
     final tap = context.layout.minTap;
-    final router = GoRouter.maybeOf(context);
     return UrlEntry(
       onAdd: _queue.addUrl,
       child: ListenableBuilder(
@@ -405,7 +333,7 @@ class _QueueViewState extends State<QueueView> {
         builder: (context, _) {
           final details = widget.details.details.value;
           final outcomes = widget.details.outcomes.value;
-          final (known, unknown) = _length(items, details);
+          final (known, unknown) = lengthOf(items, details);
           final busy = _queue.adding.value > 0 || _queue.looking.value;
           final finding = _finding && items.isNotEmpty;
           return PageFrame(
@@ -467,14 +395,7 @@ class _QueueViewState extends State<QueueView> {
                     ),
                   ),
             body: items.isEmpty
-                ? QueueEmpty(
-                    onAddFiles: _queue.addFiles,
-                    onAddFolder: _queue.addFolder,
-                    onLoadPlaylist: _loadPlaylist,
-                    onBrowseStreams: router == null
-                        ? null
-                        : () => router.go(Section.stream.path),
-                  )
+                ? _empty()
                 : QueueList(
                     filter: finding ? _find.text : '',
                     groups: groupsOf(
@@ -487,11 +408,11 @@ class _QueueViewState extends State<QueueView> {
                     details: details,
                     outcomes: outcomes,
                     controller: _queue,
-                    selected: _selected?.resolve(items),
-                    onSelect: (i) => _select(items, i),
+                    selected: _edits.selectedIn(items),
+                    onSelect: (i) => _edits.select(items, i),
                     onAction: (a, i) => _onAction(a, i, split: false),
-                    onRemove: _removeAt,
-                    onBulk: _bulk,
+                    onRemove: _edits.removeAt,
+                    onBulk: _edits.bulk,
                   ),
           );
         },
@@ -500,58 +421,15 @@ class _QueueViewState extends State<QueueView> {
   }
 
   Future<void> _groupMenu(QueueGroup g, Rect at) async {
-    final picked = await showStudioMenu<int>(
-      context,
-      position: at,
-      title: g.title,
-      items: [
-        StudioMenuItem(
-          value: 0,
-          label: savesToFile ? 'Save as playlist' : 'Copy as playlist',
-          icon: Icons.playlist_add_rounded,
-        ),
-        const StudioMenuItem(
-          value: 1,
-          label: 'Remove these',
-          icon: Icons.close_rounded,
-          destructive: true,
-        ),
-      ],
-    );
-    if (picked == 0) {
-      await _bulk(QueueBulk.savePlaylist, [
-        for (var i = g.start; i < g.end; i++) i,
-      ]);
-    } else if (picked == 1) {
-      final (n, undo) = await _queue.removeWhere(
-        (i, _) => i >= g.start && i < g.end,
-      );
-      if (n > 0 && mounted) _say('Removed ${_tracks(n)}', onUndo: undo);
+    final picked = await showQueueGroupMenu(context, g, at);
+    switch (picked) {
+      case QueueGroupAction.savePlaylist:
+        await _edits.saveGroup(g);
+      case QueueGroupAction.remove:
+        await _edits.removeGroup(g);
+      case null:
+        break;
     }
-  }
-
-  /// Empties the queue at once, with an undo instead of a question.
-  Future<void> _clear() async {
-    final before = await _queue.clear();
-    if (!mounted) return;
-    setState(() => _selected = null);
-    if (before != null) _offerUndo('Queue cleared', before);
-  }
-
-  Future<void> _loadPlaylist() async {
-    final before = await _queue.loadPlaylist();
-    if (mounted && before != null) _offerUndo('Queue replaced', before);
-  }
-
-  void _offerUndo(String message, QueueSnapshot before) {
-    _say(
-      message,
-      onUndo: () async {
-        if (!await _queue.putBack(before) && mounted) {
-          _say(QueueSnapshot.changedMessage);
-        }
-      },
-    );
   }
 
   void _toast(String message) {
@@ -560,14 +438,14 @@ class _QueueViewState extends State<QueueView> {
 
   Future<void> _copy(Media media) async {
     await Clipboard.setData(ClipboardData(text: shareableLocation(media)));
-    _toast('Location copied');
+    if (mounted) _toast('Location copied');
   }
 
   Future<void> _showInfo(int index, {required bool split}) async {
     final items = widget.player.state.playback.playlist.items;
     if (index >= items.length) return;
     if (split) {
-      _select(items, index);
+      _edits.select(items, index);
       return;
     }
     // A page of its own, not a sheet; it follows the entry while the
@@ -627,58 +505,8 @@ class _QueueViewState extends State<QueueView> {
         // The list picks it itself.
         break;
       case QueueAction.remove:
-        await _removeAt(index);
+        await _edits.removeAt(index);
     }
-  }
-
-  /// Bumped by each removal toast, so only the latest one forgets the
-  /// removals when it goes.
-  int _undoToast = 0;
-
-  /// Removes the entry at [index] with an undo that also brings back the
-  /// ones removed just before. Returns whether it went.
-  Future<bool> _removeAt(int index) {
-    // One at a time: each removal reads the queue the last one left.
-    final done = _removing.then((_) => _removeNow(index));
-    _removing = done.then((_) {}, onError: (_) {});
-    return done;
-  }
-
-  Future<void> _removing = Future.value();
-
-  Future<bool> _removeNow(int index) async {
-    final items = widget.player.state.playback.playlist.items;
-    if (index < 0 || index >= items.length) return false;
-    final title = QueueRowInfo.of(
-      items[index],
-      widget.details.details.value[items[index]],
-    ).title;
-    // Removing the selected entry hands the selection to the entry after
-    // it, else the one before.
-    final selectedAt = _selected?.resolve(items);
-    final neighbour = index + 1 < items.length ? index + 1 : index - 1;
-    final count = await _queue.removeForUndo(index);
-    if (count == null) return false;
-    if (!mounted) return true;
-    if (selectedAt == index) {
-      setState(
-        () => _selected = neighbour < 0
-            ? null
-            : EntryRef(items[neighbour], neighbour),
-      );
-    }
-    final toast = ++_undoToast;
-    final board = _boardShape;
-    _say(
-      count == 1
-          ? 'Removed "$title"${board ? ' from the queue' : ''}'
-          : 'Removed $count tracks${board ? ' from the queue' : ''}',
-      onUndo: _queue.undoRemovals,
-      onGone: () {
-        if (toast == _undoToast) _queue.forgetRemovals();
-      },
-    );
-    return true;
   }
 
   Widget _info(Playlist pl, int index, {VoidCallback? close}) {
@@ -717,77 +545,11 @@ class _QueueViewState extends State<QueueView> {
       stream: player.stream.playlist,
       initial: player.state.playback.playlist,
       builder: (context, playlist) {
-        final items = playlist.items;
-        final selected = _selected?.resolve(items);
-        // Remember where the entry is now, for the next change.
-        if (selected != null) {
-          _selected = EntryRef(items[selected], selected);
-        }
+        // Follows the selected entry through each change, shown or not.
+        _edits.selectedIn(playlist.items);
         if (_boardShape) return _board(context, playlist);
         return _column(context, playlist);
       },
     );
   }
-}
-
-/// A queue entry known by identity, with the index it was last seen at to
-/// tell duplicates apart.
-@immutable
-class EntryRef {
-  const EntryRef(this.media, this.index);
-
-  final Media media;
-  final int index;
-
-  /// Where the entry is in [items] now: at [index] when it is still there,
-  /// else its occurrence nearest to [index]; null once it left the queue.
-  int? resolve(List<Media> items) {
-    if (index < items.length && items[index] == media) return index;
-    int? best;
-    for (var i = 0; i < items.length; i++) {
-      if (items[i] != media) continue;
-      if (best == null || (i - index).abs() < (best - index).abs()) best = i;
-    }
-    return best;
-  }
-}
-
-/// A queue entry's details on a page of its own (a phone, a touch
-/// window), with a back arrow.
-class QueueEntryPage extends StatelessWidget {
-  const QueueEntryPage({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => EscapeCloses(
-    child: Scaffold(
-      backgroundColor: Tokens.bg,
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(Tokens.s16),
-          children: [
-            Row(
-              children: [
-                FxIconButton(
-                  glyph: Glyphs.back,
-                  tooltip: 'Back',
-                  size: context.layout.minTap,
-                  onTap: () => Navigator.of(context).pop(),
-                ),
-                const SizedBox(width: Tokens.s8),
-                Semantics(
-                  header: true,
-                  namesRoute: true,
-                  child: Text('Track', style: Tokens.title),
-                ),
-              ],
-            ),
-            const SizedBox(height: Tokens.s16),
-            child,
-          ],
-        ),
-      ),
-    ),
-  );
 }

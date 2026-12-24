@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../shell/command_palette.dart' show KeyCap;
 import '../../../ui/glyphs.dart';
@@ -10,7 +9,6 @@ import '../../../ui/widgets/button_group.dart';
 import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/studio_popover.dart';
 import '../../../util/duration_format.dart';
-import '../queue_details.dart';
 import '../../../ui/widgets/meta_line.dart';
 
 /// The Queue's toolbar on a desktop, as the design board has it: 64
@@ -390,82 +388,3 @@ class _Icon extends StatelessWidget {
     ),
   );
 }
-
-/// The Add menu's items.
-enum QueueAddWay { files, folder, url, playlist }
-
-Future<QueueAddWay?> showAddMenu(
-  BuildContext context,
-  Rect at, {
-  required bool canFolder,
-}) => showStudioMenu<QueueAddWay>(
-  context,
-  position: at,
-  items: [
-    const StudioMenuItem(
-      value: QueueAddWay.files,
-      label: 'Files…',
-      icon: Icons.audio_file_outlined,
-    ),
-    StudioMenuItem(
-      value: QueueAddWay.folder,
-      label: 'Folder…',
-      icon: Icons.folder_open_outlined,
-      enabled: canFolder,
-    ),
-    const StudioMenuItem(
-      value: QueueAddWay.url,
-      label: 'URL…',
-      icon: Icons.link_rounded,
-    ),
-    const StudioMenuItem(
-      value: QueueAddWay.playlist,
-      label: 'Playlist file…',
-      icon: Icons.playlist_play_rounded,
-    ),
-  ],
-);
-
-/// The toolbar menu's items.
-enum QueueMore { removeFailed, removeDuplicates, shuffleOnce, clear }
-
-Future<QueueMore?> showQueueMoreMenu(
-  BuildContext context,
-  Rect at, {
-  required bool anyFailed,
-  required bool empty,
-}) => showStudioMenu<QueueMore>(
-  context,
-  position: at,
-  items: [
-    StudioMenuItem(
-      value: QueueMore.removeFailed,
-      label: 'Remove failed',
-      icon: Icons.error_outline_rounded,
-      enabled: anyFailed,
-    ),
-    StudioMenuItem(
-      value: QueueMore.removeDuplicates,
-      label: 'Remove duplicates',
-      icon: Icons.filter_none_rounded,
-      enabled: !empty,
-    ),
-    StudioMenuItem(
-      value: QueueMore.shuffleOnce,
-      label: 'Shuffle once',
-      icon: Icons.shuffle_rounded,
-      enabled: !empty,
-    ),
-    StudioMenuItem(
-      value: QueueMore.clear,
-      label: 'Clear',
-      icon: Icons.clear_all_rounded,
-      enabled: !empty,
-      destructive: true,
-    ),
-  ],
-);
-
-/// The failed entries of [items].
-int failedIn(List<Media> items, Map<Media, EntryOutcome> outcomes) =>
-    items.where((m) => outcomes[m]?.end == EntryEnd.failed).length;
