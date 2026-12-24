@@ -39,8 +39,8 @@ class QueueBoardToolbar extends StatelessWidget {
 
   /// Opens the Add menu (Files, Folder, URL, Playlist file) at the
   /// chevron.
-  final void Function(Offset at) onAddMenu;
-  final void Function(Offset at) onMore;
+  final void Function(Rect at) onAddMenu;
+  final void Function(Rect at) onMore;
 
   /// The popover where an address is typed, hung on the chevron.
   final StudioPopoverController addUrl;
@@ -99,7 +99,7 @@ class QueueBoardToolbar extends StatelessWidget {
                 builder: (context) => _Icon(
                   glyph: Glyphs.more,
                   tooltip: 'More',
-                  onTap: () => onMore(belowBox(context)),
+                  onTap: () => onMore(menuAnchor(context)),
                 ),
               ),
             ],
@@ -108,12 +108,6 @@ class QueueBoardToolbar extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The bottom left corner of [context]'s box, for a menu.
-Offset belowBox(BuildContext context) {
-  final box = context.findRenderObject() as RenderBox?;
-  return box?.localToGlobal(box.size.bottomLeft(Offset.zero)) ?? Offset.zero;
 }
 
 /// Find in queue: a pill as wide as [width].
@@ -202,7 +196,7 @@ class _AddSplit extends StatelessWidget {
   });
 
   final VoidCallback onAdd;
-  final void Function(Offset at) onMenu;
+  final void Function(Rect at) onMenu;
   final StudioPopoverController popover;
 
   @override
@@ -266,7 +260,7 @@ class _AddSplit extends StatelessWidget {
             builder: (context) => part(
               right,
               'More ways to add',
-              () => onMenu(belowBox(context)),
+              () => onMenu(menuAnchor(context)),
               Center(
                 widthFactor: 1,
                 child: GlyphIcon(Glyphs.chevronDown, size: 18, color: fg),
@@ -402,7 +396,7 @@ enum QueueAddWay { files, folder, url, playlist }
 
 Future<QueueAddWay?> showAddMenu(
   BuildContext context,
-  Offset at, {
+  Rect at, {
   required bool canFolder,
 }) => showStudioMenu<QueueAddWay>(
   context,
@@ -437,7 +431,7 @@ enum QueueMore { removeFailed, removeDuplicates, shuffleOnce, clear }
 
 Future<QueueMore?> showQueueMoreMenu(
   BuildContext context,
-  Offset at, {
+  Rect at, {
   required bool anyFailed,
   required bool empty,
 }) => showStudioMenu<QueueMore>(

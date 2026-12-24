@@ -1,6 +1,8 @@
 import '../../studio_icon.dart';
 import 'package:flutter/material.dart';
 
+import '../../layout/anchored_menu.dart';
+
 import '../../layout/layout.dart';
 import '../../tokens.dart';
 import '../focus_ring.dart';
@@ -207,32 +209,22 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
     final overlay =
         Overlay.of(context, rootOverlay: true).context.findRenderObject()!
             as RenderBox;
-    final rect = Rect.fromPoints(
-      box.localToGlobal(Offset(0, box.size.height), ancestor: overlay),
-      box.localToGlobal(box.size.bottomRight(Offset.zero), ancestor: overlay),
-    );
-    final width = box.size.width;
     // Taller than the window (less the menu's 8 px margins), the list
     // scrolls: then its right inset is the scroll bar's gutter.
     final scrolls =
         widget.items.length * context.layout.minTap + 2 * Tokens.s4 >
         overlay.size.height - 16 - MediaQuery.paddingOf(context).vertical;
-    return showMenu<_Pick<T>>(
-      context: context,
-      useRootNavigator: true,
-      position: RelativeRect.fromRect(rect, Offset.zero & overlay.size),
-      color: Tokens.tonal,
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      clipBehavior: Clip.antiAlias,
-      menuPadding: EdgeInsets.fromLTRB(
+    return showAnchoredMenu<_Pick<T>>(
+      context,
+      anchor: box.localToGlobal(Offset.zero, ancestor: overlay) & box.size,
+      width: box.size.width,
+      radius: Tokens.rMd,
+      padding: EdgeInsets.fromLTRB(
         Tokens.s4,
         Tokens.s4,
         scrolls ? Tokens.scrollGutter : Tokens.s4,
         Tokens.s4,
       ),
-      constraints: BoxConstraints(minWidth: width, maxWidth: width),
-      shape: Tokens.shape(Tokens.rMd),
       items: [
         for (final item in widget.items)
           PillMenuItem<_Pick<T>>(

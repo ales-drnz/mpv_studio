@@ -291,9 +291,8 @@ class _MobileShellState extends State<MobileShell>
 
     // The top and sides are inset, but not the bottom: the page runs on to
     // the screen's edge, under the pills.
-    final ground = _ground;
     return ColoredBox(
-      color: ground,
+      color: _ground,
       child: SafeArea(
         bottom: false,
         child: LayoutBuilder(
@@ -310,7 +309,6 @@ class _MobileShellState extends State<MobileShell>
                 math.max(0, c.maxWidth - 2 * Tokens.s16),
                 FloatingPill.height,
               ),
-              ground: ground,
               above: above,
               inset: keyboard > 0
                   ? 0

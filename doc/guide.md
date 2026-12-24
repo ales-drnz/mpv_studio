@@ -10,6 +10,8 @@ On a wide window, three more parts stay in view:
 
 Ctrl+K opens the command palette. It finds the sections, every command with its key, the settings, and the albums and tracks of your server. Type `>` first to run an mpv command.
 
+<picture><img src="../imgs/figures/palette.webp" width="100%" alt="The command palette: an album found and played, then the Effects page opened by name"></picture>
+
 The first time, the window has one large shape that opens your files, or takes them dropped on it. Under it you can pick a folder, connect a server or play a demo stream.
 
 ## <picture><img src="../imgs/figures/title_album.svg" width="28" align="absmiddle" alt=""></picture> Now Playing

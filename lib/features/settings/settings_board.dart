@@ -608,10 +608,9 @@ class _SettingsBoardState extends State<SettingsBoard> {
   );
 
   Future<void> _more(BuildContext button) async {
-    final box = button.findRenderObject() as RenderBox?;
     final picked = await showStudioMenu<String>(
       context,
-      position: box?.localToGlobal(box.size.bottomCenter(Offset.zero)),
+      position: menuAnchor(button),
       items: const [
         StudioMenuItem(
           value: 'reset',

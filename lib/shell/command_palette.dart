@@ -103,6 +103,9 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
   int _generation = 0;
   Timer? _debounce;
 
+  /// The sources have not all answered the query yet.
+  bool _asking = false;
+
   /// The entry whose choices show, by title.
   String? _expanded;
   List<_Row> _rows = const [];
@@ -205,6 +208,7 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
   void _search() {
     _commandGroups = _commands();
     _expanded = null;
+    _asking = widget.registry.sources.isNotEmpty;
     _rebuild(resetIndex: true);
     _debounce?.cancel();
     final generation = ++_generation;
@@ -226,6 +230,8 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
         _found[source] = group;
         _rebuild();
       }
+      _asking = false;
+      _rebuild();
     });
   }
 
@@ -390,8 +396,7 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
   }
 
   Future<void> _pickScope(BuildContext context) async {
-    final box = context.findRenderObject() as RenderBox?;
-    final at = box?.localToGlobal(box.size.bottomLeft(Offset.zero));
+    final at = menuAnchor(context);
     final picked = await showStudioMenu<PaletteScope>(
       context,
       position: at,
@@ -480,8 +485,10 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
                       child: Text(
                         q.isEmpty
                             ? 'Nothing to search yet'
+                            : _asking
+                            ? 'Searching…'
                             : 'Nothing matches “$q”',
-                        semanticsLabel: 'Nothing matches $q',
+                        semanticsLabel: _asking ? null : 'Nothing matches $q',
                         style: Tokens.body.copyWith(color: Tokens.fgDim),
                       ),
                     )

@@ -82,7 +82,11 @@ class Scene {
          touch ? PointerDeviceKind.touch : PointerDeviceKind.mouse,
          null,
          kPrimaryButton,
-       );
+       ) {
+    // Tests draw shadows as hard black shapes: the scene shows them as the
+    // app does, until [finish].
+    debugDisableShadows = false;
+  }
 
   /// Whether the pointer is a finger on a touch screen.
   final bool touch;
@@ -314,6 +318,24 @@ class Scene {
     await frame();
   }
 
+  /// Presses where the pointer is, glides through [stops] holding the
+  /// button, each in its own milliseconds, and releases at the last.
+  Future<void> dragThrough(List<(Offset, int)> stops) async {
+    await wait(120);
+    _press = 1;
+    await tester.sendEventToBinding(
+      _mouse.down(_pointerAt, timeStamp: time, buttons: kPrimaryButton),
+    );
+    await wait(60);
+    for (final (to, ms) in stops) {
+      await moveTo(to, ms: ms);
+    }
+    await wait(60);
+    await tester.sendEventToBinding(_mouse.up(timeStamp: time));
+    _press = 0;
+    await frame();
+  }
+
   /// Turns the wheel by [delta] in total, in [steps] notches spread over
   /// [ms] milliseconds (a few frames apart, like a hand on a wheel).
   Future<void> scroll(Offset delta, {int steps = 6, int ms = 600}) async {
@@ -329,8 +351,15 @@ class Scene {
   }
 
   /// Types [text] one character at a time into the focused field, with a
-  /// slightly uneven rhythm around [msPerChar].
-  Future<void> type(String text, {int msPerChar = 90}) async {
+  /// slightly uneven rhythm around [msPerChar]; [steady] keeps the same
+  /// rhythm every time, for scenes that play the same round twice.
+  Future<void> type(
+    String text, {
+    int msPerChar = 90,
+    bool steady = false,
+  }) async {
+    const beat = [1.0, 0.7, 1.3, 0.9, 1.2, 0.8, 1.4, 0.75];
+    var i = 0;
     final input = tester.testTextInput;
     var typed = input.editingState?['text'] as String? ?? '';
     for (final rune in text.runes) {
@@ -341,8 +370,26 @@ class Scene {
           selection: TextSelection.collapsed(offset: typed.length),
         ),
       );
-      final ms = msPerChar * random.range(0.6, 1.5);
+      final ms =
+          msPerChar *
+          (steady ? beat[i++ % beat.length] : random.range(0.6, 1.5));
       await wait(rune == 0x20 ? (ms * 1.4).round() : ms.round());
+    }
+  }
+
+  /// Deletes the focused field's text, a character at a time.
+  Future<void> erase({int msPerChar = 60}) async {
+    final input = tester.testTextInput;
+    var left = input.editingState?['text'] as String? ?? '';
+    while (left.isNotEmpty) {
+      left = left.substring(0, left.length - 1);
+      input.updateEditingValue(
+        TextEditingValue(
+          text: left,
+          selection: TextSelection.collapsed(offset: left.length),
+        ),
+      );
+      await wait(msPerChar);
     }
   }
 
@@ -477,6 +524,7 @@ class Scene {
   /// so the test ends clean.
   Future<void> finish() async {
     stop();
+    debugDisableShadows = true;
     if (_pointerShown && !touch) {
       await tester.sendEventToBinding(_mouse.removePointer(timeStamp: time));
     }

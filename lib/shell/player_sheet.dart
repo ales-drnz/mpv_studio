@@ -27,7 +27,6 @@ class PlayerSheet extends InheritedWidget {
     required this.progress,
     required this.drag,
     this.from = Rect.zero,
-    required this.ground,
     this.above = 0,
     this.inset = 0,
     required super.child,
@@ -40,11 +39,8 @@ class PlayerSheet extends InheritedWidget {
   /// The mini-player's pill, which Now Playing grows out of.
   final Rect from;
 
-  /// The tone of the page shown, under whatever floats over it.
-  final Color ground;
-
   /// The status bar's strip over the sections, which Now Playing fills with
-  /// its ground.
+  /// its own tone.
   final double above;
 
   /// The home indicator's strip: Now Playing scrolls under it, and ends its
@@ -59,7 +55,6 @@ class PlayerSheet extends InheritedWidget {
       old.progress != progress ||
       old.drag != drag ||
       old.from != from ||
-      old.ground != ground ||
       old.above != above ||
       old.inset != inset;
 }

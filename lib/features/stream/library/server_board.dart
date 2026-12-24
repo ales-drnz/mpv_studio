@@ -681,14 +681,9 @@ class _ServerBoardState extends State<ServerBoard> {
                     diameter: 40,
                     color: dim,
                     onTap: () async {
-                      final box = context.findRenderObject() as RenderBox?;
                       final picked = await showStudioMenu<AlbumSort>(
                         context,
-                        position:
-                            box?.localToGlobal(
-                              box.size.bottomLeft(Offset.zero),
-                            ) ??
-                            Offset.zero,
+                        position: menuAnchor(context),
                         title: 'Order',
                         items: [
                           for (final s in AlbumSort.values)
@@ -1337,9 +1332,10 @@ class _AlbumTileState extends State<AlbumTile> {
           onTap: widget.onOpen,
           child: GestureDetector(
             onTap: widget.onOpen,
-            onSecondaryTapUp: (d) => _menu(context, d.globalPosition),
+            onSecondaryTapUp: (d) =>
+                _menu(context, d.globalPosition & Size.zero),
             onLongPressStart: phone
-                ? (d) => _menu(context, d.globalPosition)
+                ? (d) => _menu(context, d.globalPosition & Size.zero)
                 : null,
             child: Stack(
               clipBehavior: Clip.none,
@@ -1401,16 +1397,7 @@ class _AlbumTileState extends State<AlbumTile> {
                                   glyphSize: 18,
                                   tooltip: 'More',
                                   onTap: () {
-                                    final box =
-                                        context.findRenderObject()
-                                            as RenderBox?;
-                                    _menu(
-                                      context,
-                                      box?.localToGlobal(
-                                            box.size.bottomLeft(Offset.zero),
-                                          ) ??
-                                          Offset.zero,
-                                    );
+                                    _menu(context, menuAnchor(context));
                                   },
                                 ),
                               ),
@@ -1455,7 +1442,7 @@ class _AlbumTileState extends State<AlbumTile> {
     );
   }
 
-  Future<void> _menu(BuildContext context, Offset at) async {
+  Future<void> _menu(BuildContext context, Rect at) async {
     final picked = await showStudioMenu<RowAction>(
       context,
       position: at,

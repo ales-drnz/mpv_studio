@@ -710,8 +710,7 @@ class LoopRegionBar extends StatelessWidget {
   static const _counts = <int?>[null, 1, 2, 3, 5, 10];
 
   Future<void> _repeat(BuildContext context, int? count) async {
-    final box = context.findRenderObject() as RenderBox?;
-    final at = box?.localToGlobal(box.size.bottomLeft(Offset.zero));
+    final at = menuAnchor(context);
     final picked = await showStudioMenu<int>(
       context,
       position: at,

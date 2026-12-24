@@ -9,7 +9,6 @@ import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/meta_line.dart';
 import '../../../ui/widgets/table_columns.dart';
-import '../../queue/widgets/queue_board.dart' show belowBox;
 import '../http_options.dart';
 import '../stream_actions.dart';
 import '../stream_catalog.dart';
@@ -578,7 +577,7 @@ class _LabStreamRowState extends State<LabStreamRow> {
     return widget.actions.run(action, [widget.media]);
   }
 
-  Future<void> _menu(Offset? at) async {
+  Future<void> _menu(Rect? at) async {
     final picked = await showStudioMenu<String>(
       context,
       position: at,
@@ -622,7 +621,7 @@ class _LabStreamRowState extends State<LabStreamRow> {
         child: InkWell(
           onTap: () => _run(RowAction.playNow),
           onLongPress: () => _menu(null),
-          onSecondaryTapUp: (d) => _menu(d.globalPosition),
+          onSecondaryTapUp: (d) => _menu(d.globalPosition & Size.zero),
           customBorder: shape,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
@@ -681,7 +680,7 @@ class _LabStreamRowState extends State<LabStreamRow> {
                     glyph: Glyphs.moreV,
                     tooltip: 'More',
                     size: 40,
-                    onTap: () => _menu(belowBox(context)),
+                    onTap: () => _menu(menuAnchor(context)),
                   ),
                 ),
               ],
@@ -785,7 +784,7 @@ class _LabStreamRowState extends State<LabStreamRow> {
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
         child: GestureDetector(
-          onSecondaryTapUp: (d) => _menu(d.globalPosition),
+          onSecondaryTapUp: (d) => _menu(d.globalPosition & Size.zero),
           child: Listener(
             onPointerDown: _down,
             child: Semantics(

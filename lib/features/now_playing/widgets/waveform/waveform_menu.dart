@@ -16,7 +16,7 @@ Future<void> showWaveformMenu(
   required PlayerApi player,
   required CallGuard guard,
   required Duration at,
-  Offset? position,
+  Rect? position,
 }) async {
   final state = player.state;
   final time = formatDuration(at);

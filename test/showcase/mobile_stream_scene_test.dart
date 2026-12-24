@@ -52,6 +52,9 @@ const _moreAlbums = [
 /// The shelf of the scene.
 const _shelf = [...showcaseAlbums, ..._moreAlbums];
 
+/// Plex holds other albums, so turning to it changes the page.
+final _plexShelf = [..._moreAlbums.reversed, ...showcaseAlbums.skip(4)];
+
 /// How each album is encoded on the server, by title: codec, rate, bits.
 const _formats = {
   'Night Ferry': ('flac', 44100, 16),
@@ -130,12 +133,11 @@ class _LibraryServer extends ShowcaseServer {
 }
 
 /// The phone Library showcase (imgs/mobile-stream.gif), on the design
-/// board's page: Jellyfin's albums in two columns with their format
-/// lines, an album already playing in the mini player. A flick down the
-/// grid and back; a search for "orch"; Plex from the source chips, its
-/// Artists and Albums views, Jellyfin again; an album's page opens over
-/// the grid and Play starts it from the top, the same album the scene
-/// began with, so the last frame runs into the first.
+/// board's page: every server on one shelf. The covers flick by and
+/// back; a source chip turns to Plex and its own albums, where one is
+/// played, then back to Jellyfin; "orch" finds an album, its page opens over the grid and Play
+/// starts it from the top, the same album the scene began with, so the
+/// last frame runs into the first.
 ///
 /// Rendered by `tool/showcase/render.sh mobile_stream`; skipped
 /// otherwise.
@@ -157,7 +159,7 @@ void main() {
     );
     addTearDown(player.close);
     final jellyfin = _LibraryServer(ServerKind.jellyfin, _shelf, 'home-server');
-    final plex = _LibraryServer(ServerKind.plex, _shelf, 'studio-mini');
+    final plex = _LibraryServer(ServerKind.plex, _plexShelf, 'studio-mini');
     final actions = StreamActions(player: player, guard: unguarded);
 
     await pumpShowcaseApp(
@@ -188,7 +190,7 @@ void main() {
 
     // Plays an album from its page and goes back to the grid: the
     // warm-up does it as the scene's end does, so they match.
-    const played = 1200;
+    const played = 900;
     Future<void> playAlbum() async {
       await scene.tapOn(find.text('Play').last);
       // As mpv does, the album starts from its top again even when it
@@ -203,12 +205,12 @@ void main() {
     await scene.wait(600);
     await scene.settleImages();
     await playAlbum();
-    await scene.wait(1200);
+    await scene.wait(2200);
     await scene.settleImages();
 
     scene.record();
     final first = player.playhead + scene.step;
-    await scene.wait(600);
+    await scene.wait(350);
 
     // A flick down the grid and back.
     final grid = tester.getRect(find.text('Night Ferry').first);
@@ -222,30 +224,34 @@ void main() {
     );
     await scene.wait(800);
 
-    // A search.
-    await scene.tapOn(find.text('Search library'));
-    await scene.wait(300);
-    await scene.type('orch');
-    await scene.wait(1200);
-    await scene.settleImages();
-
-    // Plex, then Jellyfin again.
+    // Plex and its own albums, one of them played; then Jellyfin again.
     await scene.tapOn(find.text('Plex').first);
-    await scene.wait(900);
-    await scene.settleImages();
-    await scene.tapOn(find.text('Artists').first);
-    await scene.wait(900);
-    await scene.tapOn(find.text('Albums').first);
     await scene.wait(700);
+    await scene.settleImages();
+    await scene.tapOn(find.text('Northern Grid').first);
+    await scene.wait(500);
+    await scene.settleImages();
+    await playAlbum();
+    await scene.wait(250);
     await scene.tapOn(find.text('Jellyfin').first);
     await scene.wait(700);
     await scene.settleImages();
 
-    // The album again: its page, then Play.
+    // A search, the album it finds and its page, then Play.
+    await scene.tapOn(find.text('Search library'));
+    await scene.wait(200);
+    await scene.type('orch', msPerChar: 80, steady: true);
+    await scene.wait(700);
+    await scene.settleImages();
     await scene.tapOn(find.text('Glass Orchard').first);
     await scene.wait(700);
     await scene.settleImages();
     await playAlbum();
+    await scene.wait(250);
+    await scene.tapOn(find.widgetWithText(TextField, 'orch'));
+    await scene.erase();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await scene.settleImages();
     await playUntilLoop(scene, player, first);
 
     final frames = scene.written;

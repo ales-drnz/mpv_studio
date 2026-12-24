@@ -687,7 +687,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
     notes?.show(message, onUndo: onUndo);
   }
 
-  Future<void> _rackMenu(Offset at) async {
+  Future<void> _rackMenu(Rect at) async {
     final picked = await showStudioMenu<String>(
       context,
       position: at,
@@ -744,7 +744,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
 
   void _select(int id) => rack.open(id, only: true);
 
-  Future<void> _menu(int id, Offset at) async {
+  Future<void> _menu(int id, Rect at) async {
     final picked = await showStageMenu(context, rack, id, position: at);
     if (picked != null) _act(id, picked);
   }
@@ -1345,12 +1345,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
                     size: 40,
                     iconSize: 22,
                     onTap: () {
-                      final box = context.findRenderObject() as RenderBox?;
-                      _menu(
-                        id,
-                        box?.localToGlobal(box.size.center(Offset.zero)) ??
-                            Offset.zero,
-                      );
+                      _menu(id, menuAnchor(context));
                     },
                   ),
                 ),

@@ -269,7 +269,7 @@ class _QueueListState extends State<QueueList> {
       if (_matches(i)) i,
   ];
 
-  Future<void> _openMenu(int index, Offset? position) async {
+  Future<void> _openMenu(int index, Rect? position) async {
     final picked = await showStudioMenu<QueueAction>(
       context,
       items: queueMenuItems(
@@ -578,8 +578,7 @@ class _QueueListState extends State<QueueList> {
               trailing: Glyphs.chevronDown,
               color: fg,
               onTap: () async {
-                final box = context.findRenderObject() as RenderBox?;
-                final at = box?.localToGlobal(box.size.topLeft(Offset.zero));
+                final at = menuAnchor(context);
                 final picked = await showStudioMenu<QueueBulk>(
                   context,
                   position: at,

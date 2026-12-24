@@ -5,8 +5,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/queue/queue_page.dart';
+import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/shell/sections.dart';
+import 'package:mpv_studio/ui/glyphs.dart';
 import 'package:mpv_studio/studio/playback_issues.dart';
 
 import '../../tool/showcase/showcase.dart';
@@ -15,14 +18,14 @@ import 'showcase_app.dart';
 import 'showcase_covers.dart';
 import 'showcase_library.dart';
 import 'showcase_player.dart';
+import 'showcase_servers.dart';
 
 /// The Queue showcase (imgs/queue.gif), on the design board's dense
-/// table: an album plays among four others. Ctrl+F finds the tracks of
-/// one artist and Esc lets the whole queue back; a click, a Shift click
-/// and a Ctrl click pick five tracks, and the floating toolbar moves them
-/// after the playing one; the status bar says so, with its Undo, which
-/// puts them back. A double click starts the playing track over, which
-/// brings the scene back to its first frame.
+/// table: a long queue reshaped in seconds. A track is dragged up past
+/// three others; a click and a Shift click pick a whole album, and the
+/// floating toolbar brings it under the playing track; Ctrl+Z puts it
+/// back, and the track is dragged back too. A double click starts the
+/// playing track over, which brings the scene back to its first frame.
 ///
 /// Rendered by `tool/showcase/render.sh queue`; skipped otherwise.
 void main() {
@@ -43,6 +46,10 @@ void main() {
       }
     });
     final scene = Scene(tester, outDir: showcaseOut);
+    await cacheThumbs(
+      tester,
+      await paintServerCovers(tester, ServerKind.jellyfin, shelf),
+    );
     // Most of it FLAC, a few other formats, as a real queue has.
     const formats = {'Static Bloom': 'mp3', 'Quiet Machines': 'opus'};
     final queue = [
@@ -57,6 +64,24 @@ void main() {
     ];
     final player = ShowcasePlayer.queue(queue, covers: covers, index: 2);
     addTearDown(player.close);
+    // Every row with its cover, as the Library queues them.
+    player.emit(
+      (s) => s.copyWith(
+        playlist: Playlist([
+          for (final t in queue)
+            Media(
+              t.media.uri,
+              extras: {
+                ...?t.media.extras,
+                'art': ShowcaseServer.artUrl(
+                  ServerKind.jellyfin,
+                  showcaseAlbum(t.album),
+                ),
+              },
+            ),
+        ], index: 2),
+      ),
+    );
     final details = player.details();
     addTearDown(details.dispose);
 
@@ -75,7 +100,7 @@ void main() {
     // A row of the queue table (the title also shows in the mini-player).
     Finder row(String title) => find.descendant(
       of: find.byType(ReorderableListView),
-      matching: find.text(title),
+      matching: find.text(title).first,
     );
 
     // Holds [key] down, its cap showing, while [body] runs.
@@ -107,25 +132,44 @@ void main() {
     final first = player.playhead + scene.step;
     await scene.wait(400);
 
-    // Find in queue: Ctrl+F, an artist, then Esc.
-    await holding(
-      LogicalKeyboardKey.controlLeft,
-      LogicalKeyboardKey.keyF,
-      'Ctrl F',
-      () async {},
+    // A track by its handle, up past three others.
+    List<String> titles() => [
+      for (final m in player.state.playback.playlist.items)
+        m.extras!['title']! as String,
+    ];
+    final order = titles();
+    Offset handle(String title) => Offset(
+      tester
+          .getCenter(
+            find
+                .descendant(
+                  of: find.byType(ReorderableListView),
+                  matching: find.byWidgetPredicate(
+                    (w) => w is GlyphIcon && w.glyph == Glyphs.drag,
+                  ),
+                )
+                .first,
+          )
+          .dx,
+      tester.getCenter(row(title)).dy,
     );
-    await scene.wait(250);
-    await scene.type('okafor', msPerChar: 85);
-    await scene.wait(900);
-    await scene.press(LogicalKeyboardKey.escape, label: 'Esc');
-    await scene.wait(450);
+    final low = handle('Glasshouse');
+    final high = handle('Sundial');
+    await scene.moveTo(low);
+    await scene.wait(120);
+    await scene.drag(high - const Offset(0, 14), ms: 750);
+    await scene.wait(650);
+    expect(titles().indexOf('Glasshouse'), order.indexOf('Sundial'));
 
-    // A click, a Shift click, a Ctrl click: five tracks picked.
-    await scene.moveOnto(row('Sundial'), alignment: const Alignment(-0.4, 0));
-    await scene.click();
-    await scene.wait(250);
+    // A click and a Shift click: an album picked.
     await scene.moveOnto(
-      row('Glasshouse'),
+      row('Satellite Hymn'),
+      alignment: const Alignment(-0.4, 0),
+    );
+    await scene.click();
+    await scene.wait(150);
+    await scene.moveOnto(
+      row('Neon Psalm'),
       alignment: const Alignment(-0.4, 0),
     );
     await holding(
@@ -134,31 +178,27 @@ void main() {
       'Shift',
       scene.click,
     );
-    await scene.wait(250);
-    await scene.moveOnto(
-      row('Neon Psalm'),
-      alignment: const Alignment(-0.4, 0),
-    );
+    await scene.wait(450);
+
+    // The toolbar brings it under the playing track; Ctrl+Z puts it back.
+    await scene.moveOnto(find.text('Play next').last);
+    await scene.click();
+    await scene.wait(1500);
+    expect(titles().indexOf('Satellite Hymn'), 3);
     await holding(
       LogicalKeyboardKey.controlLeft,
-      LogicalKeyboardKey.controlRight,
-      'Ctrl',
-      scene.click,
+      LogicalKeyboardKey.keyZ,
+      'Ctrl Z',
+      () async {},
     );
-    await scene.wait(500);
-
-    // The toolbar moves them after the playing track.
-    await scene.moveOnto(find.text('Move').last);
-    await scene.click();
-    await scene.wait(380);
-    await scene.moveOnto(find.text('After the playing track').last);
-    await scene.click();
-    await scene.wait(1100);
-
-    // The status bar's Undo puts them back.
-    await scene.moveOnto(find.text('Undo').last);
-    await scene.click();
     await scene.wait(900);
+
+    // The dragged track back in its place.
+    await scene.moveTo(high);
+    await scene.wait(120);
+    await scene.drag(low + const Offset(0, 14), ms: 600);
+    await scene.wait(300);
+    expect(titles(), order);
 
     // A double click starts the playing track over.
     await scene.moveOnto(row('Harbour Lights'));

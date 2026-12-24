@@ -108,7 +108,7 @@ class QueueGroupHeader extends StatelessWidget {
   final Duration total;
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
-  final void Function(Offset at)? onMenu;
+  final void Function(Rect at)? onMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -213,11 +213,7 @@ class QueueGroupHeader extends StatelessWidget {
                   glyph: Glyphs.more,
                   tooltip: 'More',
                   onTap: () {
-                    final box = context.findRenderObject() as RenderBox?;
-                    onMenu!(
-                      box?.localToGlobal(box.size.bottomLeft(Offset.zero)) ??
-                          Offset.zero,
-                    );
+                    onMenu!(menuAnchor(context));
                   },
                 ),
               ),
@@ -308,7 +304,7 @@ class QueueTableRow extends StatefulWidget {
   final bool lineAbove;
   final VoidCallback onTap;
   final VoidCallback onPlay;
-  final void Function(Offset? at) onMore;
+  final void Function(Rect? at) onMore;
 
   @override
   State<QueueTableRow> createState() => _QueueTableRowState();
@@ -465,7 +461,7 @@ class _QueueTableRowState extends State<QueueTableRow> {
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
         child: GestureDetector(
-          onSecondaryTapUp: (d) => w.onMore(d.globalPosition),
+          onSecondaryTapUp: (d) => w.onMore(d.globalPosition & Size.zero),
           child: Container(
             // Taller with larger text: the title and the artist in it.
             height: MediaQuery.textScalerOf(

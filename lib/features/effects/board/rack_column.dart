@@ -108,7 +108,7 @@ class RackColumn extends StatefulWidget {
   final ValueListenable<double?>? meterReading;
   final ValueChanged<int> onSelect;
   final ValueChanged<int> onPower;
-  final void Function(int id, Offset at) onMenu;
+  final void Function(int id, Rect at) onMenu;
 
   /// The keyboard's way on the focused stage: Alt with the up and down
   /// arrows moves it, Delete removes it.
@@ -118,7 +118,7 @@ class RackColumn extends StatefulWidget {
   final ValueChanged<int> onInsert;
   final VoidCallback onAdd;
   final void Function(int from, int to) onMove;
-  final void Function(Offset at) onRackMenu;
+  final void Function(Rect at) onRackMenu;
 
   @override
   State<RackColumn> createState() => _RackColumnState();
@@ -246,7 +246,7 @@ class _RackColumnState extends State<RackColumn> {
                           size: 28,
                           iconSize: 18,
                           color: Tokens.fgDim,
-                          onTap: () => widget.onRackMenu(_centre(context)),
+                          onTap: () => widget.onRackMenu(menuAnchor(context)),
                         ),
                       ),
                     ],
@@ -695,11 +695,6 @@ class _RackColumnState extends State<RackColumn> {
   );
 }
 
-Offset _centre(BuildContext context) {
-  final box = context.findRenderObject() as RenderBox?;
-  return box?.localToGlobal(box.size.center(Offset.zero)) ?? Offset.zero;
-}
-
 /// A node on the wire, centred 18 left of the item, on its middle.
 class _Node extends StatelessWidget {
   const _Node({required this.size, required this.child});
@@ -827,7 +822,7 @@ class _StageTile extends StatefulWidget {
   final bool selected;
   final StageLevels? levels;
   final VoidCallback onTap, onPower;
-  final void Function(Offset at) onMenu;
+  final void Function(Rect at) onMenu;
 
   @override
   State<_StageTile> createState() => _StageTileState();
@@ -936,7 +931,7 @@ class _StageTileState extends State<_StageTile> {
               size: widget.phone ? 32 : 28,
               iconSize: 18,
               color: quiet,
-              onTap: () => widget.onMenu(_centre(context)),
+              onTap: () => widget.onMenu(menuAnchor(context)),
             ),
           ),
         ],
@@ -979,7 +974,7 @@ class _StageTileState extends State<_StageTile> {
                       child: InkWell(
                         onTap: widget.onTap,
                         onSecondaryTapUp: (d) =>
-                            widget.onMenu(d.globalPosition),
+                            widget.onMenu(d.globalPosition & Size.zero),
                         customBorder: shape,
                         child: Padding(
                           padding: const EdgeInsets.only(left: 10, right: 6),
@@ -1184,7 +1179,7 @@ class _MeterTap extends StatelessWidget {
   /// The figure alone, as the phone board writes it.
   final bool short;
   final bool on;
-  final void Function(Offset at) onMenu;
+  final void Function(Rect at) onMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -1206,7 +1201,7 @@ class _MeterTap extends StatelessWidget {
       label: 'Meter tap: $figure LUFS. Drag to measure elsewhere.',
       excludeSemantics: true,
       child: GestureDetector(
-        onSecondaryTapUp: (d) => onMenu(d.globalPosition),
+        onSecondaryTapUp: (d) => onMenu(d.globalPosition & Size.zero),
         child: MouseRegion(
           cursor: SystemMouseCursors.grab,
           child: SizedBox(

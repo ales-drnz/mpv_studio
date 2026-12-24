@@ -203,6 +203,26 @@ void main() {
       expect(said.single, isNotEmpty);
     },
   );
+
+  testWidgets('while the library is asked, nothing says it has no match', (
+    tester,
+  ) async {
+    await pump(tester);
+    registry.invoke(paletteCommandId);
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'silence');
+    await tester.pump();
+    expect(find.textContaining('Nothing matches'), findsNothing);
+    expect(find.text('Searching…'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(find.text('Searching…'), findsNothing);
+    expect(find.textContaining('Silence', findRichText: true), findsWidgets);
+    await tester.enterText(find.byType(TextField), 'zzqx');
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(find.textContaining('Nothing matches'), findsOneWidget);
+  });
 }
 
 /// A server whose album tracks never arrive.

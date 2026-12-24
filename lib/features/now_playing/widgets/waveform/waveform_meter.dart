@@ -560,7 +560,7 @@ class _WaveformMeterState extends State<WaveformMeter>
     }
   }
 
-  void _openMenu(Offset global, double x) {
+  void _openMenu(Rect global, double x) {
     showWaveformMenu(
       context,
       player: _player,
@@ -620,12 +620,18 @@ class _WaveformMeterState extends State<WaveformMeter>
                     }
                   : null,
               onSecondaryTapUp: canSeek
-                  ? (d) => _openMenu(d.globalPosition, d.localPosition.dx)
+                  ? (d) => _openMenu(
+                      d.globalPosition & Size.zero,
+                      d.localPosition.dx,
+                    )
                   : null,
               onLongPressStart: canSeek
                   ? (d) {
                       if (_pinching) return;
-                      _openMenu(d.globalPosition, d.localPosition.dx);
+                      _openMenu(
+                        d.globalPosition & Size.zero,
+                        d.localPosition.dx,
+                      );
                     }
                   : null,
               onHorizontalDragStart: canSeek

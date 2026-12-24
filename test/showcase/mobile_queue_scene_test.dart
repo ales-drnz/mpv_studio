@@ -1,8 +1,6 @@
 @Tags(['showcase'])
 library;
 
-import 'dart:ui' as ui;
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,37 +20,12 @@ import 'showcase_library.dart';
 import 'showcase_player.dart';
 import 'showcase_servers.dart';
 
-/// Puts [covers] (PNG bytes by URL) in the image cache as the queue's
-/// rows ask for them, a network image resized to their 40 pixels, so
-/// they draw from the first frame and nothing reaches the network.
-Future<void> _cacheThumbs(
-  WidgetTester tester,
-  Map<String, Uint8List> covers,
-) async {
-  for (final MapEntry(key: url, value: bytes) in covers.entries) {
-    late final ui.Image image;
-    await tester.runAsync(() async {
-      final codec = await ui.instantiateImageCodec(bytes, targetWidth: 40);
-      image = (await codec.getNextFrame()).image;
-      codec.dispose();
-    });
-    final provider = ResizeImage(NetworkImage(url), width: 40);
-    final key = await provider.obtainKey(ImageConfiguration.empty);
-    PaintingBinding.instance.imageCache.putIfAbsent(
-      key,
-      () => OneFrameImageStreamCompleter(
-        SynchronousFuture(ImageInfo(image: image)),
-      ),
-    );
-  }
-}
-
 /// The phone Queue showcase (imgs/mobile-queue.gif), a queue of albums
-/// from Jellyfin and Plex with their covers: the list flicks by
-/// behind the mini-player and back; a long press opens a track's actions;
-/// a swipe removes a track and Undo brings it back; a track held by its
-/// handle moves up a place and back; a tap starts the
-/// playing track over, which is where the scene began.
+/// from Jellyfin and Plex with their covers, all by touch: a swipe
+/// removes a track and Undo brings it back; a track held by its handle
+/// moves up three places; the list flicks to the Plex album and back
+/// behind the mini player. The track goes back to its place, and a tap
+/// starts the playing one over, which is where the scene began.
 ///
 /// Rendered by `tool/showcase/render.sh mobile_queue`; skipped otherwise.
 void main() {
@@ -73,7 +46,7 @@ void main() {
       (showcaseAlbum('Static Bloom'), ServerKind.plex),
     ];
     for (final kind in [ServerKind.jellyfin, ServerKind.plex]) {
-      await _cacheThumbs(
+      await cacheThumbs(
         tester,
         await paintServerCovers(tester, kind, [
           for (final (a, k) in from)
@@ -139,28 +112,7 @@ void main() {
 
     scene.record();
     final first = player.playhead + scene.step;
-    await scene.wait(500);
-
-    // A flick down the list, behind the mini-player, and back up.
-    final list = tester.getRect(find.byType(ReorderableListView));
-    await scene.swipe(
-      list.center + const Offset(40, 160),
-      list.center + const Offset(40, -120),
-      ms: 220,
-    );
-    await scene.wait(1300);
-    await scene.swipe(
-      list.center + const Offset(40, -160),
-      list.center + const Offset(40, 160),
-      ms: 220,
-    );
-    await scene.wait(1300);
-
-    // A long press opens a track's actions; the scrim closes them.
-    await scene.longPress(tester.getCenter(row('Salt and Cedar')));
-    await scene.wait(1200);
-    await scene.tap(const Offset(206, 120));
-    await scene.wait(600);
+    await scene.wait(350);
 
     // A swipe removes a track; Undo brings it back.
     final lowtide = tester.getCenter(row('Lowtide'));
@@ -173,7 +125,7 @@ void main() {
     await scene.tapOn(find.text('Undo'));
     await scene.wait(900);
 
-    // Held by its handle, Sundial moves up past Northbound, then back.
+    // Held by its handle, Sundial moves up past three tracks.
     Offset handle(String title) => Offset(
       tester
           .getCenter(
@@ -187,19 +139,36 @@ void main() {
       tester.getCenter(row(title)).dy,
     );
     final sundial = handle('Sundial');
-    final northbound = handle('Northbound');
+    final harbour = handle('Lowtide');
     await scene.longPress(
       sundial,
       holdMs: 550,
-      then: northbound - const Offset(0, 12),
-      ms: 500,
+      then: harbour - const Offset(0, 12),
+      ms: 750,
     );
-    await scene.wait(700);
+    await scene.wait(600);
+
+    // A flick to the Plex album, behind the mini player, and back up.
+    final list = tester.getRect(find.byType(ReorderableListView));
+    await scene.swipe(
+      list.center + const Offset(40, 160),
+      list.center + const Offset(40, -120),
+      ms: 220,
+    );
+    await scene.wait(1100);
+    await scene.swipe(
+      list.center + const Offset(40, -160),
+      list.center + const Offset(40, 160),
+      ms: 220,
+    );
+    await scene.wait(1100);
+
+    // Sundial back to its place.
     await scene.longPress(
-      northbound,
+      harbour,
       holdMs: 550,
       then: sundial + const Offset(0, 12),
-      ms: 500,
+      ms: 650,
     );
     await scene.wait(600);
 

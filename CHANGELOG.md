@@ -16,7 +16,10 @@
 - The meters, the waveform and the counters use less of the processor while music plays.
 
 **Fixed**
+- The menu of a right click opens at the pointer everywhere in the window, and goes above it near the foot.
+- The menu of a button or a field lines up with it and no longer covers it near the foot of the window.
 - On phones, the end of the lists of the Library is no longer hidden under the mini-player.
+- The command palette no longer says that nothing matches while it is still searching.
 - When a server does not answer, the Library says so in plain words, with the details on request.
 - On phones, no black bar cuts the foot of Now Playing.
 

@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../queue/queue_fake.dart';
 import 'package:mpv_studio/audio/spectrum.dart';
+import 'showcase_chain.dart';
 import 'showcase_library.dart';
 import 'showcase_track.dart';
 
@@ -32,9 +34,8 @@ class ShowcasePlayer extends QueueFakePlayer {
   /// frame (enough for the level meter).
   bool pcmBlocks = false;
 
-  /// How a stage changes the sound, as (gain, brightness) of what comes
-  /// out of it, for its "after" meter.
-  final Map<AudioFilter, (double, double)> stageTone = {};
+  /// The effects at work on the blocks (see [pcmBlocks]).
+  final _chain = ShowcaseChain();
 
   Stream<PcmFrame> _tap(AudioFilter filter, int instance, TapSide side) =>
       _taps.putIfAbsent((
@@ -185,15 +186,15 @@ class ShowcasePlayer extends QueueFakePlayer {
         coverArt: entry?.cover == null
             ? null
             : CoverArt(bytes: entry!.cover!, mimeType: 'image/png'),
-        audioParams: const AudioParams(
-          format: Format.s16,
-          sampleRate: 44100,
+        audioParams: AudioParams(
+          format: entry?.format ?? Format.s16,
+          sampleRate: entry?.sampleRate ?? 44100,
           channelCount: 2,
           hrChannels: 'stereo',
           codec: 'FLAC',
         ),
         fileFormat: 'flac',
-        audioBitrate: 968000.0,
+        audioBitrate: entry?.bitrate ?? 968000.0,
         streamPath: media.uri,
         path: path,
         filename: path.split('/').last,
@@ -275,7 +276,15 @@ class ShowcasePlayer extends QueueFakePlayer {
     } else {
       _feedBlocks(t, dt);
     }
-    _loudness.add(_reading(t));
+    final read = _reading(t);
+    _loudness.add(
+      Loudness(
+        momentary: read.momentary! + _shift,
+        shortTerm: read.shortTerm! + _slowShift,
+        integrated: read.integrated,
+        range: read.range,
+      ),
+    );
   }
 
   PcmFrame _frame(Float32List samples, double t) => PcmFrame(
@@ -288,16 +297,57 @@ class ShowcasePlayer extends QueueFakePlayer {
   void _feedBlocks(double t, Duration dt) {
     final n = (dt.inMicroseconds * 48000 / 1e6).round();
     final dry = ShowcaseSong.block(t, n);
-    _pcm.add(_frame(dry, t));
-    for (final MapEntry(key: (filter, _, side), value: c) in _taps.entries) {
-      if (!c.hasListener) continue;
-      final (gain, brightness) = stageTone[filter] ?? (1.0, 1.0);
-      final samples = side == TapSide.pre || (gain == 1 && brightness == 1)
-          ? dry
-          : ShowcaseSong.block(t, n, gain: gain, brightness: brightness);
-      c.add(_frame(samples, t));
+    // Stage by stage: each one's input is what the one before gave.
+    var sound = dry;
+    final seen = <AudioFilter, int>{};
+    for (final (i, effect) in state.settings.audioEffects.indexed) {
+      final after = _chain.run(i, effect, sound);
+      final filter = effect.filter;
+      if (filter != null) {
+        final instance = seen[filter] ?? 0;
+        seen[filter] = instance + 1;
+        if (filter == AudioFilter.ebur128) _follow(dry, sound);
+        if (!effect.enabled) continue;
+        _taps[(filter, instance, TapSide.pre)]?.add(_frame(sound, t));
+        _taps[(filter, instance, TapSide.post)]?.add(_frame(after, t));
+      }
+      sound = after;
     }
+    _pcm.add(_frame(sound, t));
   }
+
+  /// What the chain does to the level at the meter stage, in dB: over
+  /// the meter's 0.4 s and 3 s.
+  double _shift = 0, _slowShift = 0;
+  final _power = <double>[1e-9, 1e-9, 1e-9, 1e-9];
+
+  void _follow(Float32List dry, Float32List sound) {
+    double power(Float32List x) {
+      var sum = 0.0;
+      for (final v in x) {
+        sum += v * v;
+      }
+      return sum / x.length;
+    }
+
+    final block = dry.length / 2 / 48000;
+    final (a, b) = (power(dry), power(sound));
+    void towards(int i, double value, double seconds) {
+      _power[i] += (value - _power[i]) * (1 - math.exp(-block / seconds));
+    }
+
+    towards(0, a, 0.4);
+    towards(1, b, 0.4);
+    towards(2, a, 3);
+    towards(3, b, 3);
+    double db(double ratio) => 10 * math.log(ratio) / math.ln10;
+    _shift = db(_power[1] / _power[0]);
+    _slowShift = db(_power[3] / _power[2]);
+  }
+
+  /// Hands the level meters [frame], for a scene that makes its own sound
+  /// (the Lab's test signals).
+  void hear(PcmFrame frame) => _pcm.add(frame);
 
   /// A live loudness reading at song time [t].
   Loudness _reading(double t) {
@@ -371,6 +421,9 @@ class ShowcasePlayer extends QueueFakePlayer {
   Future<void> sendRawCommand(List<String> args) async {
     await super.sendRawCommand(args);
     // The Console's seeks move the playhead, like mpv's.
+    if (args.length == 2 && args.first == 'playlist-play-index') {
+      await jump(int.parse(args[1]));
+    }
     if (args.length >= 2 && args.first == 'seek') {
       final secs = double.tryParse(args[1]);
       if (secs == null) return;
@@ -378,6 +431,14 @@ class ShowcasePlayer extends QueueFakePlayer {
       final absolute = args.length > 2 && args[2].startsWith('absolute');
       await seek(by, relative: !absolute);
     }
+  }
+
+  /// The Console's `set volume` moves the volume, like mpv's.
+  @override
+  Future<void> setRawProperty(String name, String value) async {
+    final v = name == 'volume' ? double.tryParse(value) : null;
+    await super.setRawProperty(name, v?.toStringAsFixed(6) ?? value);
+    if (v != null) await setVolume(v);
   }
 
   @override
@@ -460,10 +521,21 @@ class ShowcasePlayer extends QueueFakePlayer {
 /// A queue entry the showcase knows: its track and its cover (PNG bytes,
 /// or null for none).
 class ShowcaseEntry {
-  const ShowcaseEntry(this.track, {this.cover});
+  const ShowcaseEntry(
+    this.track, {
+    this.cover,
+    this.sampleRate = 44100,
+    this.format = Format.s16,
+    this.bitrate = 968000,
+  });
 
   final ShowcaseTrack track;
   final Uint8List? cover;
+
+  /// What the file is, as the player reports it.
+  final int sampleRate;
+  final Format format;
+  final double bitrate;
 }
 
 /// The streams of a [ShowcasePlayer]: the queue fake's, the ones the

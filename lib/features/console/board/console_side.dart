@@ -883,7 +883,7 @@ class WatchesPane extends StatefulWidget {
 
   /// A right-click on a watch, or a tap under touch, at a global
   /// position.
-  final void Function(String name, Offset at) onMenu;
+  final void Function(String name, Rect at) onMenu;
 
   @override
   State<WatchesPane> createState() => _WatchesPaneState();
@@ -929,12 +929,12 @@ class _WatchesPaneState extends State<WatchesPane> {
               padding: const EdgeInsets.only(bottom: 8),
               child: GestureDetector(
                 onSecondaryTapUp: (d) =>
-                    widget.onMenu(w.name, d.globalPosition),
+                    widget.onMenu(w.name, d.globalPosition & Size.zero),
                 onTapUp: touch
-                    ? (d) => widget.onMenu(w.name, d.globalPosition)
+                    ? (d) => widget.onMenu(w.name, d.globalPosition & Size.zero)
                     : null,
                 onLongPressStart: (d) =>
-                    widget.onMenu(w.name, d.globalPosition),
+                    widget.onMenu(w.name, d.globalPosition & Size.zero),
                 child: Semantics(
                   label: '${w.name}, ${w.value}',
                   child: Container(

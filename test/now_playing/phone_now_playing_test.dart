@@ -43,7 +43,6 @@ void main() {
       body: PlayerSheet(
         progress: kAlwaysCompleteAnimation,
         drag: drag ?? _Drag(),
-        ground: Tokens.surface2,
         child: CloseNowPlaying(
           onClose: onClose,
           child: NowPlayingPage(player: player),

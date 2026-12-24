@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpv_studio/features/effects/rack_catalog.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_board_painter.dart';
 
 import '../../tool/showcase/showcase.dart';
@@ -13,12 +14,11 @@ import 'showcase_covers.dart';
 import 'showcase_player.dart';
 
 /// The Now Playing showcase (imgs/playback.gif), on the design board's
-/// page with the side panel open: the song plays with its waveform,
-/// spectrum, PPM and loudness; the pointer seeks on the waveform, jumps
-/// to a chapter from the lane, zooms in, sets an A-B loop (A from the
-/// toolbar, B with the L key), looks at the side panel's Info, then
-/// clears the loop, fits the whole track and seeks so the last frame
-/// runs into the first.
+/// page: the waveform is the seek bar. A click on it seeks, a chapter
+/// jumps from its lane, four clicks close up on the playhead, and an A-B
+/// loop of three seconds is set around it, short enough to see the
+/// playhead come round. Then the loop goes, the whole track is back, and
+/// a seek runs the last frame into the first.
 ///
 /// Rendered by `tool/showcase/render.sh playback`; skipped otherwise.
 void main() {
@@ -37,12 +37,13 @@ void main() {
     final player = ShowcasePlayer.playing(at: start - warmUp, cover: cover)
       ..pcmBlocks = true;
     addTearDown(player.close);
+    // The loudness meters read from this stage.
+    player.emit((s) => s.copyWith(audioEffects: const [kMeterStage]));
     await pumpShowcaseApp(
       tester,
       player,
       scene: scene,
       size: desktopShowcaseSize,
-      dock: true,
     );
     drivePlayer(scene, player);
 
@@ -65,7 +66,7 @@ void main() {
 
     scene.record();
     final first = player.playhead + step;
-    await scene.wait(500);
+    await scene.wait(300);
 
     // Hover the waveform (the cursor's time shows), click to seek.
     await scene.moveTo(
@@ -81,36 +82,29 @@ void main() {
     // A chapter from the lane.
     await scene.moveOnto(find.textContaining('Final chorus'));
     await scene.click();
-    await scene.wait(600);
-
-    // Zoom in twice around the playhead.
-    await scene.moveOnto(find.byTooltip('Zoom in'));
-    await scene.click();
-    await scene.wait(260);
-    await scene.click();
     await scene.wait(500);
 
-    // Loop A from the toolbar at the playhead, then B from the
-    // waveform's menu well after it: a loop wide enough to see, the
-    // playback running inside it.
+    // Close up on the playhead.
+    await scene.moveOnto(find.byTooltip('Zoom in'));
+    for (var i = 0; i < 4; i++) {
+      await scene.click(settleMs: i == 0 ? 140 : 60);
+      await scene.wait(200);
+    }
+    await scene.wait(250);
+
+    // Loop A from the toolbar at the playhead, B from the waveform's
+    // menu three seconds on: the playhead comes round.
     await scene.moveOnto(find.byTooltip('Loop from here'));
     await scene.click();
-    await scene.wait(500);
     final a = player.state.playback.abLoopA!;
-    await scene.moveTo(waveAt(a + const Duration(seconds: 14), dy: -20));
+    await scene.moveTo(waveAt(a + const Duration(seconds: 3), dy: -20));
     await scene.rightClick();
-    await scene.wait(450);
+    await scene.wait(200);
     await scene.moveOnto(find.textContaining('Set loop B at'));
     await scene.click();
-    await scene.wait(1400);
-
-    // The side panel's Info, then back to Up next.
-    await scene.moveOnto(find.text('Info'));
-    await scene.click();
-    await scene.wait(1400);
-    await scene.moveOnto(find.text('Up next'));
-    await scene.click();
-    await scene.wait(300);
+    final b = player.state.playback.abLoopB!;
+    expect(b - a, greaterThan(const Duration(seconds: 2)));
+    await scene.wait(5200);
 
     // L again clears the loop; the whole track again.
     await scene.press(LogicalKeyboardKey.keyL, label: 'L');

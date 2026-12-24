@@ -202,7 +202,7 @@ class _EngineBoardState extends State<EngineBoard> {
     );
   }
 
-  Future<void> _more(Offset at) async {
+  Future<void> _more(Rect at) async {
     final picked = await showStudioMenu<String>(
       context,
       position: at,
@@ -389,7 +389,7 @@ class _EngineBoardState extends State<EngineBoard> {
               builder: (context) => FxIconButton(
                 glyph: Glyphs.moreV,
                 tooltip: 'More',
-                onTap: () => _more(_below(context)),
+                onTap: () => _more(menuAnchor(context)),
               ),
             ),
           ],

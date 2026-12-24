@@ -37,12 +37,9 @@ class AccountButton extends StatelessWidget {
             onPressed: onAction == null
                 ? null
                 : () async {
-                    final box = context.findRenderObject() as RenderBox?;
                     final picked = await showStudioMenu<bool>(
                       context,
-                      position: box?.localToGlobal(
-                        box.size.bottomLeft(Offset.zero),
-                      ),
+                      position: menuAnchor(context),
                       title: label,
                       items: [
                         StudioMenuItem(

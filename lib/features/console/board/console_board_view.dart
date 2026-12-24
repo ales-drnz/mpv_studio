@@ -691,7 +691,7 @@ extension _Board on _ConsoleViewState {
     return raw.isEmpty ? '""' : _number(raw);
   }
 
-  Future<void> _watchMenu(String name, Offset at) async {
+  Future<void> _watchMenu(String name, Rect at) async {
     final picked = await showStudioMenu<String>(
       context,
       position: at,

@@ -64,7 +64,7 @@ void main() {
             child: TextButton(
               onPressed: () => showStudioMenu<int>(
                 context,
-                position: const Offset(200, 200),
+                position: const Offset(200, 200) & Size.zero,
                 items: const [
                   StudioMenuItem(value: 1, label: 'Play next'),
                   StudioMenuItem(value: 2, label: 'Remove', destructive: true),
@@ -90,7 +90,7 @@ void main() {
             child: TextButton(
               onPressed: () => showStudioMenu<int>(
                 context,
-                position: const Offset(200, 200),
+                position: const Offset(200, 200) & Size.zero,
                 items: const [
                   StudioMenuItem(
                     value: 1,

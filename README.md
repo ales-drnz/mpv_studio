@@ -14,7 +14,7 @@ An audio player for your own music, wherever it is: on a media server, on a netw
 
 <p><a href="https://ales-drnz.github.io/mpv_studio/"><picture><img src="imgs/figures/link_try_it.svg" width="212" alt="Try it in your browser"></picture></a><a href="https://github.com/ales-drnz/mpv_studio/releases/latest"><picture><img src="imgs/figures/link_download.svg" width="136" alt="Download"></picture></a><a href="doc/guide.md"><picture><img src="imgs/figures/link_guide.svg" width="107" alt="Guide"></picture></a><a href="CHANGELOG.md"><picture><img src="imgs/figures/link_changelog.svg" width="140" alt="Changelog"></picture></a></p>
 
-<a href="https://ales-drnz.github.io/mpv_studio/"><picture><img src="imgs/figures/playback.webp" width="100%" alt="Now Playing on a desktop: the cover, the waveform with its chapters, the spectrum, the meters and what plays next"></picture></a>
+<a href="https://ales-drnz.github.io/mpv_studio/"><picture><img src="imgs/figures/playback.webp" width="100%" alt="Now Playing on a desktop: the cover, the waveform with its chapters, the spectrum and the meters"></picture></a>
 
 ---
 

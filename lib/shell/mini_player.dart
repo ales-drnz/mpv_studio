@@ -62,7 +62,7 @@ class MiniPlayer extends StatelessWidget {
   void _skip(BuildContext context, {required bool forward}) =>
       skipTrack(player, guard, forward: forward, notify: feedbackFor(context));
 
-  Future<void> _menu(BuildContext context, Offset position) async {
+  Future<void> _menu(BuildContext context, Rect position) async {
     final s = player.state;
     final picked = await showStudioMenu<_MiniAction>(
       context,
@@ -153,8 +153,8 @@ class MiniPlayer extends StatelessWidget {
     );
     final infoArea = GestureDetector(
       key: const ValueKey('mini-info'),
-      onSecondaryTapUp: (d) => _menu(context, d.globalPosition),
-      onLongPressStart: (d) => _menu(context, d.globalPosition),
+      onSecondaryTapUp: (d) => _menu(context, d.globalPosition & Size.zero),
+      onLongPressStart: (d) => _menu(context, d.globalPosition & Size.zero),
       onHorizontalDragEnd: touch
           ? (d) {
               final v = d.primaryVelocity ?? 0;

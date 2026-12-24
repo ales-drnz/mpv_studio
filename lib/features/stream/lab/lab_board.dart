@@ -57,6 +57,7 @@ class LabBoard extends StatefulWidget {
     this.urlRequest,
     this.memoryKey = 'labTab',
     this.recent,
+    this.openPcm,
     this.stacked = false,
   });
 
@@ -80,6 +81,9 @@ class LabBoard extends StatefulWidget {
 
   /// The URLs opened from the Lab; the app's when null.
   final LabRecent? recent;
+
+  /// Opens Live PCM's input; the player's when null (see [PcmTab.open]).
+  final OpenLivePcm? openPcm;
 
   static bool _none() => false;
 
@@ -176,7 +180,11 @@ class _LabBoardState extends State<LabBoard> {
       recent: _recent,
       stacked: widget.stacked,
     ),
-    LabTool.pcm => PcmTab(actions: widget.actions, stacked: widget.stacked),
+    LabTool.pcm => PcmTab(
+      actions: widget.actions,
+      open: widget.openPcm,
+      stacked: widget.stacked,
+    ),
   };
 
   /// The tools, each alive once opened; none of them ticks while [off].

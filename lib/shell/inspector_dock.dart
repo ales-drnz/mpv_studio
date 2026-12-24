@@ -124,8 +124,7 @@ class InspectorDock extends StatelessWidget {
 
   /// The Up next tab's menu.
   Future<void> _more(BuildContext context) async {
-    final box = context.findRenderObject() as RenderBox?;
-    final at = box?.localToGlobal(box.size.bottomLeft(Offset.zero));
+    final at = menuAnchor(context);
     final picked = await showStudioMenu<int>(
       context,
       position: at,

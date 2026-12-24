@@ -19,7 +19,7 @@ class QueueAddButton extends StatelessWidget {
   });
 
   final StudioPopoverController popover;
-  final ValueChanged<Offset> onMenu;
+  final ValueChanged<Rect> onMenu;
 
   @override
   Widget build(BuildContext context) => StudioPopover(
@@ -34,7 +34,7 @@ class QueueAddButton extends StatelessWidget {
         size: context.layout.minTap,
         color: Tokens.onAccent,
         fill: Tokens.accent,
-        onTap: () => onMenu(belowBox(context)),
+        onTap: () => onMenu(menuAnchor(context)),
       ),
     ),
   );

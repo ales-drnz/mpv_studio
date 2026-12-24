@@ -28,7 +28,7 @@ class _EngineColumn extends StatelessWidget {
   final double window;
   final ValueChanged<double> onWindow;
   final VoidCallback onFreeze, onCopy;
-  final ValueChanged<Offset> onMore;
+  final ValueChanged<Rect> onMore;
   final ValueChanged<String>? onSetting;
   final ValueChanged<EngineLink>? onLink;
 
@@ -62,7 +62,7 @@ class _EngineColumn extends StatelessWidget {
             glyph: Glyphs.moreV,
             tooltip: 'More',
             size: tap,
-            onTap: () => onMore(_below(context)),
+            onTap: () => onMore(menuAnchor(context)),
           ),
         ),
       ],
@@ -104,12 +104,6 @@ class _EngineColumn extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The middle of the bottom edge of [context]'s box, for a menu.
-Offset _below(BuildContext context) {
-  final box = context.findRenderObject() as RenderBox?;
-  return box?.localToGlobal(box.size.bottomCenter(Offset.zero)) ?? Offset.zero;
 }
 
 /// The signal path down the page.

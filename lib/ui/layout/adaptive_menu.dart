@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../tokens.dart';
 import '../widgets/pill_menu_item.dart';
+import 'anchored_menu.dart';
 import 'layout_scope.dart';
 import '../widgets/meta_line.dart';
 
@@ -28,17 +29,28 @@ class StudioMenuItem<T> {
   final bool destructive;
 }
 
+/// The box of [context]'s widget, in global coordinates, for a menu that
+/// opens from it.
+Rect menuAnchor(BuildContext context) {
+  final box = context.findRenderObject() as RenderBox?;
+  if (box == null || !box.hasSize || !box.attached) {
+    return MediaQuery.sizeOf(context).center(Offset.zero) & Size.zero;
+  }
+  return box.localToGlobal(Offset.zero) & box.size;
+}
+
 /// Opens a menu of [items] and returns the picked value (null when
 /// dismissed): a popup anchored where it was asked for, never a bottom
-/// sheet. [position] is the global position of the click or the long
-/// press; without one the menu opens under the widget of [context] (a
-/// "more" button, a focused row). [title] heads the menu when the opener
+/// sheet. [position] is what it opens for, in global coordinates: a button
+/// ([menuAnchor]), which the menu stays clear of, or the point of a click
+/// or a long press, with no size. Without one it opens under the widget of
+/// [context]. [title] heads the menu when the opener
 /// does not say what it is about (a long press on a row). Touch gets the
 /// full tap target per item.
 Future<T?> showStudioMenu<T>(
   BuildContext context, {
   required List<StudioMenuItem<T>> items,
-  Offset? position,
+  Rect? position,
   String? title,
 }) {
   final layout = context.layout;
@@ -48,41 +60,20 @@ Future<T?> showStudioMenu<T>(
   final overlay =
       Overlay.of(context, rootOverlay: true).context.findRenderObject()!
           as RenderBox;
-  final Rect anchor;
-  if (position != null) {
-    final at = overlay.globalToLocal(position);
-    anchor = Rect.fromLTWH(at.dx, at.dy, 0, 0);
-  } else {
-    final box = context.findRenderObject() as RenderBox?;
-    if (box != null && box.hasSize && box.attached) {
-      final topLeft = box.localToGlobal(Offset.zero, ancestor: overlay);
-      final bottomLeft = topLeft + Offset(0, box.size.height);
-      anchor = Rect.fromLTWH(bottomLeft.dx, bottomLeft.dy, 0, 0);
-    } else {
-      final centre = overlay.size.center(Offset.zero);
-      anchor = Rect.fromLTWH(centre.dx, centre.dy, 0, 0);
-    }
-  }
+  final at = position ?? menuAnchor(context);
+  final anchor = overlay.globalToLocal(at.topLeft) & at.size;
   // Taller than the window (less the menu's 8 px margins, and a line
   // for the title), the list scrolls: then its right inset is the scroll
   // bar's gutter.
   final scrolls =
       (items.length + (title == null ? 0 : 1)) * layout.minTap + 2 * Tokens.s4 >
       overlay.size.height - 16 - MediaQuery.paddingOf(context).vertical;
-  return showMenu<T>(
-    context: context,
-    useRootNavigator: true,
-    position: RelativeRect.fromRect(anchor, Offset.zero & overlay.size),
-    // The tonal step: it stands off the rows and cards under it in both
-    // themes, and its own text (onTonal) reads 8.5:1 or more.
-    color: Tokens.tonal,
-    surfaceTintColor: Colors.transparent,
-    elevation: 0,
-    shape: Tokens.shape(Tokens.rLg),
-    clipBehavior: Clip.antiAlias,
+  return showAnchoredMenu<T>(
+    context,
+    anchor: anchor,
     // The items are pills inset from the menu's edge, as the dropdown's
     // are: their hover never meets the menu's corners.
-    menuPadding: EdgeInsets.fromLTRB(
+    padding: EdgeInsets.fromLTRB(
       Tokens.s4,
       Tokens.s4,
       scrolls ? Tokens.scrollGutter : Tokens.s4,
@@ -159,7 +150,7 @@ class StudioMenuRegion<T> extends StatelessWidget {
 
   final Widget child;
 
-  Future<void> _open(BuildContext context, Offset position) async {
+  Future<void> _open(BuildContext context, Rect position) async {
     final picked = await showStudioMenu<T>(
       context,
       items: items(),
@@ -187,13 +178,13 @@ class StudioMenuRegion<T> extends StatelessWidget {
         final at = box == null || !box.hasSize
             ? Offset.zero
             : box.localToGlobal(box.size.center(Offset.zero));
-        _open(context, at);
+        _open(context, at & Size.zero);
         return KeyEventResult.handled;
       },
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onSecondaryTapUp: (d) => _open(context, d.globalPosition),
-        onLongPressStart: (d) => _open(context, d.globalPosition),
+        onSecondaryTapUp: (d) => _open(context, d.globalPosition & Size.zero),
+        onLongPressStart: (d) => _open(context, d.globalPosition & Size.zero),
         child: child,
       ),
     );

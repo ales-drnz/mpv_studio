@@ -83,7 +83,7 @@ class QueueTile extends StatefulWidget {
   final VoidCallback onRemove;
 
   /// Opens the row's menu, at the global position when there is one.
-  final void Function(Offset? position) onMore;
+  final void Function(Rect? position) onMore;
 
   /// The space under the row, before the next one; 0 for the last row,
   /// which ends at the page end.
@@ -252,10 +252,7 @@ class _QueueTileState extends State<QueueTile> {
                 color: Tokens.fgDim,
                 onContainer: current,
                 onTap: () {
-                  final box = context.findRenderObject() as RenderBox?;
-                  widget.onMore(
-                    box?.localToGlobal(box.size.bottomLeft(Offset.zero)),
-                  );
+                  widget.onMore(menuAnchor(context));
                 },
               ),
             ),
@@ -312,7 +309,8 @@ class _QueueTileState extends State<QueueTile> {
                 onLongPressHint: 'show actions',
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onSecondaryTapUp: (d) => widget.onMore(d.globalPosition),
+                  onSecondaryTapUp: (d) =>
+                      widget.onMore(d.globalPosition & Size.zero),
                   onLongPress: touch ? () => widget.onMore(null) : null,
                   child: InkWell(
                     onTap: widget.onTap,

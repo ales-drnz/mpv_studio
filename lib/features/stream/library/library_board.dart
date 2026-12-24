@@ -175,7 +175,7 @@ class _LibraryBoardState extends State<LibraryBoard> {
     }
   }
 
-  Future<void> _addSource(Offset at) async {
+  Future<void> _addSource(Rect at) async {
     final picked = await showStudioMenu<LibrarySource>(
       context,
       position: at,
@@ -347,11 +347,7 @@ class _LibraryBoardState extends State<LibraryBoard> {
             on: false,
             semantics: 'Add source',
             onTap: () {
-              final box = context.findRenderObject() as RenderBox?;
-              _addSource(
-                box?.localToGlobal(box.size.bottomLeft(Offset.zero)) ??
-                    Offset.zero,
-              );
+              _addSource(menuAnchor(context));
             },
           ),
         ),
@@ -432,13 +428,7 @@ class _LibraryBoardState extends State<LibraryBoard> {
                   Builder(
                     builder: (context) => _AddSource(
                       onTap: () {
-                        final box = context.findRenderObject() as RenderBox?;
-                        _addSource(
-                          box?.localToGlobal(
-                                box.size.bottomLeft(Offset.zero),
-                              ) ??
-                              Offset.zero,
-                        );
+                        _addSource(menuAnchor(context));
                       },
                     ),
                   ),
@@ -512,7 +502,7 @@ class _RightLinePainter extends BoxPainter {
 class _Head extends StatelessWidget {
   const _Head({required this.onAdd});
 
-  final void Function(Offset at) onAdd;
+  final void Function(Rect at) onAdd;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -544,11 +534,7 @@ class _Head extends StatelessWidget {
                 child: InkWell(
                   customBorder: const CircleBorder(),
                   onTap: () {
-                    final box = context.findRenderObject() as RenderBox?;
-                    onAdd(
-                      box?.localToGlobal(box.size.bottomLeft(Offset.zero)) ??
-                          Offset.zero,
-                    );
+                    onAdd(menuAnchor(context));
                   },
                   child: SizedBox.square(
                     dimension: 32,

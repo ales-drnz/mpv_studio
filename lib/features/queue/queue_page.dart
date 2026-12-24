@@ -366,12 +366,12 @@ class _QueueViewState extends State<QueueView> {
     return (known, unknown);
   }
 
-  Future<void> _openAddMenu(Offset at) async {
+  Future<void> _openAddMenu(Rect at) async {
     final way = await showAddMenu(context, at, canFolder: canPickFolder);
     if (way != null) await _add(way);
   }
 
-  Future<void> _openMore(Offset at) async {
+  Future<void> _openMore(Rect at) async {
     final items = widget.player.state.playback.playlist.items;
     final picked = await showQueueMoreMenu(
       context,
@@ -435,7 +435,7 @@ class _QueueViewState extends State<QueueView> {
                     glyph: Glyphs.moreV,
                     tooltip: 'More',
                     size: tap,
-                    onTap: () => _openMore(belowBox(context)),
+                    onTap: () => _openMore(menuAnchor(context)),
                   ),
                 ),
               const SizedBox(width: 4),
@@ -499,7 +499,7 @@ class _QueueViewState extends State<QueueView> {
     );
   }
 
-  Future<void> _groupMenu(QueueGroup g, Offset at) async {
+  Future<void> _groupMenu(QueueGroup g, Rect at) async {
     final picked = await showStudioMenu<int>(
       context,
       position: at,

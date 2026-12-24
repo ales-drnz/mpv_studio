@@ -76,7 +76,7 @@ Future<StageAction?> showStageMenu(
   BuildContext context,
   RackController rack,
   int id, {
-  Offset? position,
+  Rect? position,
 }) {
   final stage = rack.chain.stage(id);
   return showStudioMenu<StageAction>(

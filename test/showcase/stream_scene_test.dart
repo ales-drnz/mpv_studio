@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart' show Format;
 import 'package:mpv_studio/features/stream/favorites_controller.dart';
 import 'package:mpv_studio/features/stream/library/library_board.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
@@ -135,12 +136,11 @@ class _LibraryServer extends ShowcaseServer {
 }
 
 /// The Library showcase (imgs/stream.gif), on the design board's page:
-/// the column of sources (each server with its state, its views and
-/// their counts), Jellyfin's albums in a grid with their format badges,
-/// an album of the shelf playing. The quick filters keep the lossless
-/// albums, then the hi-res ones; one opens beside the grid and plays
-/// from the top; the artists, one artist's albums, then back to every
-/// album with the filters off, where the scene began.
+/// from a server's whole shelf to its best masters in two clicks. The
+/// lossless filter thins the covers out, the hi-res one leaves a handful;
+/// one of them opens beside the grid and plays, its cover and its 192 kHz
+/// in the transport. Then the filters go and the shelf is whole again,
+/// with the album it began with.
 ///
 /// Rendered by `tool/showcase/render.sh stream`; skipped otherwise.
 void main() {
@@ -198,6 +198,9 @@ void main() {
                 ShowcaseEntry(
                   t.streamedFrom(m.uri),
                   cover: covers[ShowcaseServer.artUrl(ServerKind.jellyfin, a)],
+                  sampleRate: _formats[a.title]!.$2,
+                  format: _formats[a.title]!.$3 > 16 ? Format.s32 : Format.s16,
+                  bitrate: _formats[a.title]!.$2 * 26.0,
                 ),
               ]);
             }
@@ -214,78 +217,63 @@ void main() {
     // detail beside it).
     Finder tile(String title) => find.text(title).first;
 
-    // [text] on the Library page, not in the mini-player.
-    Finder onPage(String text) => find
-        .descendant(of: find.byType(LibraryBoard), matching: find.text(text))
-        .first;
-
     // Home: under the sources, where nothing reacts.
     const rest = Offset(360, 690);
     await scene.showPointer(rest);
 
-    // The warm-up plays the album the scene plays, then shows the grid.
-    await tester.tap(tile('Glass Orchard'));
-    await scene.wait(400);
-    await scene.settleImages();
-    await tester.tap(find.text('Play').last);
-    await scene.wait(100);
-    knowQueue();
-    await startedOver();
-    await tester.tap(find.byTooltip('Back to albums'));
-    await scene.wait(8000);
-    await scene.settleImages();
+    // Opens [album] beside the grid, plays it and goes back.
+    Future<void> play(String album) async {
+      await scene.moveOnto(tile(album), nudge: const Offset(0, -90));
+      await scene.click();
+      await scene.wait(500);
+      await scene.settleImages();
+      await scene.moveOnto(find.text('Play').last);
+      await scene.click();
+      knowQueue();
+      await startedOver();
+    }
 
+    Future<void> filter(String name) async {
+      await scene.moveOnto(find.textContaining(name).first);
+      await scene.click();
+      await scene.settleImages();
+    }
+
+    /// The scene, from the whole shelf to the whole shelf.
+    Future<void> round() async {
+      await scene.wait(250);
+      // Lossless, then hi-res: a handful of covers left.
+      await filter('Lossless');
+      await scene.wait(900);
+      await filter('Hi-res');
+      await scene.wait(1000);
+
+      // One of them, played.
+      await play('Fjord Sessions');
+      await scene.wait(1700);
+      await scene.moveOnto(find.byTooltip('Back to albums'));
+      await scene.click();
+      await scene.wait(300);
+
+      // The whole shelf, and the album it began with.
+      await filter('Hi-res');
+      await scene.wait(250);
+      await filter('Lossless');
+      await scene.wait(350);
+      await play('Glass Orchard');
+      await scene.wait(500);
+      await scene.moveOnto(find.byTooltip('Back to albums'));
+      await scene.click();
+      await scene.moveTo(rest);
+      await scene.wait(700);
+      await scene.settleImages();
+    }
+
+    await round();
+    final from = player.playhead;
     scene.record();
-    final first = player.playhead + scene.step;
-    await scene.wait(400);
-
-    // A tile under the pointer, then the quick filters.
-    await scene.moveOnto(
-      find.text('Night Ferry').first,
-      nudge: const Offset(0, -110),
-    );
-    await scene.wait(250);
-    await scene.moveOnto(find.text('Lossless').first);
-    await scene.click();
-    await scene.wait(650);
-    await scene.moveOnto(find.textContaining('Hi-res').first);
-    await scene.click();
-    await scene.wait(750);
-
-    // An album beside the grid, played from the top.
-    await scene.moveOnto(tile('Glass Orchard'), nudge: const Offset(0, -90));
-    await scene.click();
-    await scene.wait(600);
-    await scene.settleImages();
-    await scene.moveOnto(find.text('Play').last);
-    await scene.click();
-    await startedOver();
-    await scene.wait(800);
-
-    // The artists, and one artist's albums.
-    await scene.moveOnto(find.text('Artists').first);
-    await scene.click();
-    await scene.wait(500);
-    await scene.settleImages();
-    await scene.moveOnto(onPage('Mira Okafor'));
-    await scene.click();
-    await scene.wait(900);
-    await scene.settleImages();
-
-    // Every album again, the filters off.
-    await scene.moveOnto(find.text('Albums').first);
-    await scene.click();
-    await scene.wait(500);
-    await scene.settleImages();
-    await scene.moveOnto(find.textContaining('Hi-res').first);
-    await scene.click();
-    await scene.wait(300);
-    await scene.moveOnto(find.text('Lossless').first);
-    await scene.click();
-    await scene.wait(300);
-    await scene.settleImages();
-    await scene.moveTo(rest);
-    await playUntilLoop(scene, player, first);
+    await round();
+    expect(player.playhead, from, reason: 'the loop must close');
 
     final frames = scene.written;
     await scene.finish();

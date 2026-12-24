@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
@@ -124,6 +126,34 @@ Future<Map<String, Uint8List>> paintServerCovers(
     }
   });
   return covers;
+}
+
+/// Puts [covers] (PNG bytes by URL) in the image cache as rows ask for
+/// them, network images decoded at their own [widths], so they draw from
+/// the first frame and nothing reaches the network.
+Future<void> cacheThumbs(
+  WidgetTester tester,
+  Map<String, Uint8List> covers, {
+  List<int> widths = const [28, 36, 40],
+}) async {
+  for (final MapEntry(key: url, value: bytes) in covers.entries) {
+    for (final width in widths) {
+      late final ui.Image image;
+      await tester.runAsync(() async {
+        final codec = await ui.instantiateImageCodec(bytes, targetWidth: width);
+        image = (await codec.getNextFrame()).image;
+        codec.dispose();
+      });
+      final provider = ResizeImage(NetworkImage(url), width: width);
+      final key = await provider.obtainKey(ImageConfiguration.empty);
+      PaintingBinding.instance.imageCache.putIfAbsent(
+        key,
+        () => OneFrameImageStreamCompleter(
+          SynchronousFuture(ImageInfo(image: image)),
+        ),
+      );
+    }
+  }
 }
 
 /// A resolver whose log times follow [now] and whose call times are

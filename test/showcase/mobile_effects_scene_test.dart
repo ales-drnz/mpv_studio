@@ -35,15 +35,14 @@ const List<AudioEffect> _chain = [
 ];
 
 /// The scene's length, and of the A-B loop under it.
-const Duration _loop = Duration(milliseconds: 14500);
+const Duration _loop = Duration(milliseconds: 9500);
 
 /// The phone Effects showcase (imgs/mobile-effects.gif), on the design
-/// board's page: the rack column with its live meters; the LUFS chip
-/// opens the meter bridge and closes it; the bass shelf's page, where a
-/// tap moves its node on the live curve, and a swipe to the compressor's
-/// page with its transfer curve; back on the chain the inline stage
-/// browser searches "sub" and closes; the crossfeed is switched on, and
-/// the toolbar's undo takes both edits back.
+/// board's page: the sound shaped with a thumb. On the bass shelf's page
+/// two taps put its node where they land, the live spectrum following;
+/// a swipe turns to the compressor and its transfer curve; back on the
+/// chain the crossfeed goes on. The toolbar's undo takes it all back and
+/// the bass shelf opens again, where the scene began.
 ///
 /// Under the hood an A-B loop as long as the scene replays the same
 /// stretch of the track, so the last frame runs into the first.
@@ -63,17 +62,12 @@ void main() {
       covers: {9: cover},
       // The warm-up plays the loop's last stretch, as the scene's end
       // does, so the meters on the first frame match the last's.
-      at: a + _loop - const Duration(milliseconds: 1500),
+      at: a + _loop - const Duration(milliseconds: 3000),
     )..pcmBlocks = true;
     addTearDown(player.close);
-    player
-      ..emit(
-        (s) => s.copyWith(abLoopA: a, abLoopB: a + _loop, audioEffects: _chain),
-      )
-      ..stageTone[AudioFilter.bass] = (1.15, 0.8)
-      ..stageTone[AudioFilter.acompressor] = (0.72, 0.95)
-      ..stageTone[AudioFilter.treble] = (0.97, 0.92)
-      ..stageTone[AudioFilter.ebur128] = (0.97, 0.92);
+    player.emit(
+      (s) => s.copyWith(abLoopA: a, abLoopB: a + _loop, audioEffects: _chain),
+    );
     final rack = RackController(PlayerEffectsEngine(player));
     addTearDown(rack.dispose);
     final normalizer = LoudnessNormalizer(player, await loadSettings())
@@ -100,23 +94,26 @@ void main() {
     drivePlayer(scene, player);
     await scene.settleImages();
 
-    // Starts where the loop does.
+    final undo = find.byWidgetPredicate(
+      (w) => w is Tooltip && (w.message?.startsWith('Undo') ?? false),
+    );
+
+    // An edit taken back lights the redo arrow, as the scene leaves it;
+    // then the bass shelf's page, where the loop starts.
+    rack.setEnabled(rack.chain.stages.last.id, false);
+    await scene.wait(1000);
+    await scene.tapOn(undo);
+    await scene.wait(300);
+    await scene.tapOn(find.text('Bass').first);
     while (player.playhead != a) {
       await scene.frame();
     }
     final frames = (_loop.inMicroseconds / scene.step.inMicroseconds).round();
     scene.record();
-    await scene.wait(500);
+    await scene.wait(400);
 
-    // The meter bridge under the toolbar, from the LUFS chip.
-    await scene.tapOn(find.bySemanticsLabel('Loudness meters'));
-    await scene.wait(1500);
-    await scene.tapOn(find.bySemanticsLabel('Loudness meters'));
-    await scene.wait(500);
-
-    // The bass shelf's page: a tap moves its node on the live curve.
-    await scene.tapOn(find.text('Bass').first);
-    await scene.wait(900);
+    // A tap puts the bass shelf's node where it lands; a held finger
+    // would scroll the page.
     final graph = tester.getRect(find.byType(BoardEqGraph).first);
     Offset node(double hz, double db) {
       final left = graph.left + 34, right = graph.right - 32;
@@ -128,9 +125,10 @@ void main() {
       );
     }
 
-    // A tap puts the node there; a held finger would scroll the page.
-    await scene.tap(node(80, 8.5));
-    await scene.wait(1000);
+    await scene.tap(node(260, 9.5));
+    await scene.wait(1100);
+    await scene.tap(node(420, -7));
+    await scene.wait(1100);
 
     // A swipe to the next stage, the compressor, and back to the chain.
     final pages = tester.getRect(find.byType(PageView).first);
@@ -140,28 +138,16 @@ void main() {
     await scene.tapOn(find.byTooltip('Back to the chain'));
     await scene.wait(600);
 
-    // The inline stage browser, searching.
-    await scene.tapOn(find.text('Add stage…'));
-    await scene.wait(600);
-    await scene.tapOn(find.textContaining('Search 87'));
-    await scene.wait(200);
-    await scene.type('sub');
-    await scene.wait(1300);
-    await scene.tapOn(find.byTooltip('Clear'));
-    await scene.wait(300);
-    await scene.tapOn(find.byTooltip('Close the browser'));
-    await scene.wait(600);
-
-    // The crossfeed switched on in the rack; the toolbar's undo takes
-    // both edits back, the crossfeed, then the bass shelf.
+    // The crossfeed on; the toolbar's undo takes every edit back.
     await scene.tapOn(find.byTooltip('Switch Crossfeed on'));
     await scene.wait(1000);
-    final undo = find.byWidgetPredicate(
-      (w) => w is Tooltip && (w.message?.startsWith('Undo') ?? false),
-    );
-    await scene.tapOn(undo);
-    await scene.wait(700);
-    await scene.tapOn(undo);
+    for (var i = 0; i < 6 && !listEquals(rack.chain.effects, _chain); i++) {
+      await scene.tapOn(undo);
+      await scene.wait(350);
+    }
+    expect(rack.chain.effects, _chain);
+    await scene.wait(200);
+    await scene.tapOn(find.text('Bass').first);
     await scene.wait(500);
 
     debugPrint('frames so far ${scene.written} of $frames');

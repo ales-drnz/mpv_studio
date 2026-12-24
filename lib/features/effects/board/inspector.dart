@@ -136,7 +136,7 @@ class StageInspector extends StatefulWidget {
   final VoidCallback? onStart;
   final VoidCallback onEnd;
   final VoidCallback onPower;
-  final void Function(Offset at) onMenu;
+  final void Function(Rect at) onMenu;
 
   /// The preset the stage came from, if any.
   final String? preset;
@@ -687,11 +687,7 @@ class _StageInspectorState extends State<StageInspector> {
                 tooltip: 'More for $title',
                 size: 32,
                 onTap: () {
-                  final box = context.findRenderObject() as RenderBox?;
-                  widget.onMenu(
-                    box?.localToGlobal(box.size.center(Offset.zero)) ??
-                        Offset.zero,
-                  );
+                  widget.onMenu(menuAnchor(context));
                 },
               ),
             ),
@@ -1679,11 +1675,9 @@ class _PickButton extends StatelessWidget {
         options.where((o) => o.$1 == selected).firstOrNull?.$2 ?? 'default';
     final shape = Tokens.shape(8);
     Future<void> open() async {
-      final box = context.findRenderObject() as RenderBox?;
       final picked = await showStudioMenu<Object>(
         context,
-        position:
-            box?.localToGlobal(box.size.bottomLeft(Offset.zero)) ?? Offset.zero,
+        position: menuAnchor(context),
         items: [
           for (final (v, text) in options)
             StudioMenuItem(value: v, label: text),
@@ -1770,9 +1764,7 @@ class StagePresetButton extends StatelessWidget {
     final changed = exact == null && from != null;
     final shape = Tokens.shape(Tokens.rSm);
     Future<void> open() async {
-      final box = context.findRenderObject() as RenderBox?;
-      final at =
-          box?.localToGlobal(box.size.bottomLeft(Offset.zero)) ?? Offset.zero;
+      final at = menuAnchor(context);
       final picked = await showStudioMenu<StagePreset>(
         context,
         position: at,

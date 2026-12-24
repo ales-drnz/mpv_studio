@@ -1,13 +1,13 @@
 @Tags(['showcase'])
 library;
 
-import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart' show Media, Playlist;
 import 'package:mpv_studio/features/now_playing/phone/phone_now_playing.dart';
 import 'package:mpv_studio/features/queue/queue_page.dart';
+import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/shell/mini_player.dart';
 import 'package:mpv_studio/shell/sections.dart';
 import 'package:mpv_studio/studio/playback_issues.dart';
@@ -18,15 +18,15 @@ import 'showcase_app.dart';
 import 'showcase_covers.dart';
 import 'showcase_library.dart';
 import 'showcase_player.dart';
+import 'showcase_servers.dart';
 
 /// The phone Now Playing showcase (imgs/mobile-playback.gif): from the
-/// Queue a tap on the mini player opens the full-screen page, with its
-/// cookie cover and wavy seek line; a finger scrubs the line ahead; a
-/// pause lays the wave down and morphs the button, play again; the
-/// speed panel opens under the modes, a preset and the speed track speed
-/// the song up and it goes back to normal; the track info page comes up
-/// from the menu and goes back; a tap on the line seeks so the last frame
-/// runs into the first, and the arrow closes the page to the Queue.
+/// Queue a finger draws the mini player up into the full-screen page,
+/// with its cookie cover and wavy seek line; the line is scrubbed ahead;
+/// a pause lays the wave down and morphs the button, play again; the
+/// waveform closes up on the playhead and shows the whole track again;
+/// a tap on the line seeks so the last frame runs into the first, and
+/// the arrow closes the page to the Queue.
 ///
 /// Rendered by `tool/showcase/render.sh mobile_playback`; skipped
 /// otherwise.
@@ -55,6 +55,32 @@ void main() {
       at: start,
     );
     addTearDown(player.close);
+    // Every row with its cover, as the Library queues them.
+    final shelf = [
+      showcaseAlbum('Night Ferry'),
+      showcaseAlbum('Glass Orchard'),
+    ];
+    await cacheThumbs(
+      tester,
+      await paintServerCovers(tester, ServerKind.jellyfin, shelf),
+    );
+    player.emit(
+      (s) => s.copyWith(
+        playlist: Playlist([
+          for (final t in album)
+            Media(
+              t.media.uri,
+              extras: {
+                ...?t.media.extras,
+                'art': ShowcaseServer.artUrl(
+                  ServerKind.jellyfin,
+                  showcaseAlbum(t.album),
+                ),
+              },
+            ),
+        ], index: 2),
+      ),
+    );
     final details = player.details();
     addTearDown(details.dispose);
 
@@ -73,14 +99,15 @@ void main() {
 
     scene.record();
     final first = player.playhead + step;
-    await scene.wait(700);
+    await scene.wait(300);
 
-    // The mini player opens Now Playing.
+    // A finger draws the mini player up into Now Playing.
     final mini = tester.getRect(find.byType(MiniPlayer));
-    await scene.tap(Offset(mini.left + mini.width * 0.42, mini.center.dy));
+    final grip = Offset(mini.left + mini.width * 0.42, mini.center.dy);
+    await scene.fingerDrag(grip, grip - const Offset(0, 430), ms: 650);
     await scene.wait(500);
     await scene.settleImages();
-    await scene.wait(700);
+    await scene.wait(400);
 
     // The wavy seek line: a finger scrubs it ahead.
     final seek = find.byType(WavySeek);
@@ -112,34 +139,14 @@ void main() {
     await scene.tapOn(find.bySemanticsLabel('Play').first);
     await scene.wait(700);
 
-    // The speed panel opens under the modes: a preset, the pitch, then
-    // back to normal.
-    await scene.tapOn(find.bySemanticsLabel('Speed and pitch'));
-    await scene.wait(900);
-    await scene.tapOn(find.bySemanticsLabel('1.25x'));
-    await scene.wait(700);
-    // The speed track runs on a log scale from 0.25× to 4×.
-    final speed = tester.getRect(
-      find.byWidgetPredicate((w) => w is PhoneTrack && w.label == 'Speed'),
-    );
-    Offset speedAt(double rate) => Offset(
-      speed.left + speed.width * math.log(rate / 0.25) / math.log(16),
-      speed.center.dy,
-    );
-    await scene.fingerDrag(speedAt(1.25), speedAt(1.6), ms: 600);
-    await scene.wait(900);
-    await scene.tapOn(find.bySemanticsLabel('1.0x'));
-    await scene.wait(500);
-    await scene.tapOn(find.bySemanticsLabel('Speed and pitch'));
-    await scene.wait(700);
-
-    // The track info, from the menu.
-    await scene.tapOn(find.byTooltip('More actions').first);
-    await scene.wait(600);
-    await scene.tapOn(find.text('Track info').last);
-    await scene.wait(1600);
-    await scene.tapOn(find.byTooltip('Back').last);
-    await scene.wait(600);
+    // The waveform closes up on the playhead, then the whole track.
+    for (var i = 0; i < 4; i++) {
+      await scene.tapOn(find.byTooltip('Zoom in'));
+      await scene.wait(260);
+    }
+    await scene.wait(1300);
+    await scene.tapOn(find.byTooltip('The whole track'));
+    await scene.wait(800);
 
     // A tap on the line seeks so that, after the page closes, the
     // playhead reaches the first frame's position on the frame after the

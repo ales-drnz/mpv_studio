@@ -192,10 +192,6 @@ class _OverlayPainter extends CustomPainter {
     final rect = key.alignment.inscribe(Size(w, h), area);
     final cap = RRect.fromRectAndRadius(rect, const Radius.circular(12));
     canvas.drawRRect(
-      cap.shift(const Offset(0, 3)),
-      Paint()..color = Colors.black.withValues(alpha: 0.35 * alpha),
-    );
-    canvas.drawRRect(
       cap,
       Paint()..color = const Color(0xFF2E3238).withValues(alpha: alpha),
     );

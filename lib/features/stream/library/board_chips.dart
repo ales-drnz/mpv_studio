@@ -70,16 +70,13 @@ class _TonalPill extends StatelessWidget {
   /// Null on a narrow toolbar: the glyph and the chevron alone.
   final String? label;
   final String semantics;
-  final void Function(Offset at) onTap;
+  final void Function(Rect at) onTap;
 
   @override
   Widget build(BuildContext context) {
     final fg = Tokens.onTonal;
     void tap() {
-      final box = context.findRenderObject() as RenderBox?;
-      onTap(
-        box?.localToGlobal(box.size.bottomLeft(Offset.zero)) ?? Offset.zero,
-      );
+      onTap(menuAnchor(context));
     }
 
     return Semantics(
@@ -700,7 +697,7 @@ class FilterRow extends StatelessWidget {
                       on: genre != null,
                       dropdown: true,
                       onTap: () async {
-                        final at = _below(context);
+                        final at = menuAnchor(context);
                         final List<ServerGenre> genres;
                         try {
                           genres = await server.fetchGenres();
@@ -734,7 +731,7 @@ class FilterRow extends StatelessWidget {
                       on: year != null,
                       dropdown: true,
                       onTap: () async {
-                        final at = _below(context);
+                        final at = menuAnchor(context);
                         final List<int> years;
                         try {
                           years = await server.fetchYears();
@@ -783,11 +780,6 @@ class FilterRow extends StatelessWidget {
       ),
     ),
   );
-
-  static Offset _below(BuildContext context) {
-    final box = context.findRenderObject() as RenderBox?;
-    return box?.localToGlobal(box.size.bottomLeft(Offset.zero)) ?? Offset.zero;
-  }
 }
 
 /// A quick filter: 32 high in its 8 corner, a hairline; on, washed with

@@ -25,7 +25,7 @@ import 'showcase_player.dart';
 /// A-B loop as long replays the same stretch of the track, and the cache
 /// drains and refills once a loop, so one loop later every chart, figure
 /// and meter is where it was.
-const Duration _loop = Duration(seconds: 14);
+const Duration _loop = Duration(seconds: 12);
 final double _period = _loop.inMicroseconds / 1e6;
 
 /// The chain the engine runs.
@@ -73,12 +73,12 @@ Duration _cpuUsed(double t, int cores) {
   return Duration(microseconds: (pctSecs / 100 * cores * 1e6).round());
 }
 
-/// The Engine showcase (imgs/engine.gif), on the design board's page: a
-/// track streaming from a server, the figures and the signal path live,
-/// the cache draining and refilling in bursts on the buffers chart. The
-/// diagnostics are copied; the board is frozen and let go; the last
-/// 30 s close up, back to two minutes, and a glide along the signal
-/// path from the source to the output.
+/// The Engine showcase (imgs/engine.gif), on the design board's page: the
+/// signal path of a track says why the sound is not the file's. The
+/// effects go off in the transport, the volume goes up to 100 %, and with
+/// nothing left in the way the verdict turns to "Bit-perfect"; the buffers
+/// close up on the last 30 s as the cache fills, back to two minutes; then
+/// the volume and the effects are as they were.
 ///
 /// Rendered by `tool/showcase/render.sh engine`; skipped otherwise.
 void main() {
@@ -130,9 +130,10 @@ void main() {
             readahead: Duration(seconds: 20),
           ),
           prefetchPlaylist: true,
+          audioExclusive: true,
           audioOutParams: const AudioParams(
             format: Format.float32,
-            sampleRate: 48000,
+            sampleRate: 44100,
             channelCount: 2,
             hrChannels: 'stereo',
           ),
@@ -261,7 +262,15 @@ void main() {
       drive(t, dt);
       cache();
     };
-    const rest = Offset(800, 470);
+    // On the transport's volume line, 88 px for the most the volume goes to.
+    Offset volumeAt(double percent) {
+      final r = scene.rectOf(find.bySemanticsLabel('Volume'));
+      final most = player.state.settings.volumeMax;
+      return Offset(r.left + 88 * percent / most, r.center.dy);
+    }
+
+    Finder verdict(String text) => find.textContaining(text);
+    final rest = volumeAt(80) - const Offset(150, 60);
     await scene.showPointer(rest);
 
     // The warm-up stops where the loop starts over.
@@ -272,33 +281,37 @@ void main() {
     final frames = (_loop.inMicroseconds / scene.step.inMicroseconds).round();
 
     scene.record();
-    await scene.wait(500);
+    expect(verdict('Not bit-perfect'), findsWidgets);
+    await scene.wait(450);
 
-    // The diagnostics, copied: the status bar says so.
-    await scene.moveOnto(find.text('Copy diagnostics'));
+    // The effects off: one cause less.
+    await scene.moveOnto(find.byTooltip('Bypass the effects'));
     await scene.click();
     await scene.wait(900);
 
-    // Frozen, a look, and live again.
-    await scene.moveOnto(find.text('Freeze'));
-    await scene.click();
-    await scene.wait(1900);
-    await scene.click();
-    await scene.wait(600);
+    // The volume at 100 %: nothing left in the way.
+    await scene.moveTo(volumeAt(80));
+    await scene.drag(volumeAt(100), ms: 700);
+    expect(player.state.settings.volume, 100);
+    await scene.wait(300);
+    expect(verdict('Not bit-perfect'), findsNothing);
+    expect(verdict('Bit-perfect'), findsWidgets);
+    await scene.wait(1500);
 
-    // The last 30 s up close, then two minutes again.
+    // The last 30 s of the buffers up close, then two minutes again.
     await scene.moveOnto(find.text('30 s'));
     await scene.click();
-    await scene.wait(1600);
+    await scene.wait(1300);
     await scene.moveOnto(find.text('120 s'));
     await scene.click();
-    await scene.wait(400);
+    await scene.wait(300);
 
-    // Along the signal path, from the source to the output.
-    await scene.moveOnto(find.text('Source'));
-    await scene.wait(300);
-    await scene.moveOnto(find.text('Output').last, ms: 1100);
-    await scene.wait(300);
+    // The volume and the effects as they were.
+    await scene.moveTo(volumeAt(100));
+    await scene.drag(volumeAt(80), ms: 450);
+    await scene.moveOnto(find.byTooltip('Play the effects again'));
+    await scene.click();
+    await scene.wait(150);
 
     await scene.moveTo(rest);
     expect(scene.written, lessThan(frames));

@@ -18,6 +18,7 @@ import 'package:mpv_studio/shell/playback_shortcuts.dart';
 import 'package:mpv_studio/shell/router.dart';
 import 'package:mpv_studio/shell/sections.dart';
 import 'package:mpv_studio/shell/studio_shell.dart';
+import 'package:mpv_studio/ui/commands.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/palette.dart';
 import 'package:mpv_studio/ui/theme.dart';
@@ -52,6 +53,8 @@ Future<ShowcaseApp> pumpShowcaseApp(
   Widget Function(Section section)? page,
   bool dock = false,
   Map<String, Object> memory = const {},
+  List<StudioCommand> Function(BuildContext context)? commands,
+  List<PaletteSource> Function(BuildContext context)? paletteSources,
 }) async {
   final input = size.width < 1024 ? InputMode.touch : InputMode.pointer;
   setStudioView(
@@ -72,6 +75,8 @@ Future<ShowcaseApp> pumpShowcaseApp(
       enabled: input == InputMode.pointer,
       child: StudioShell(
         navigationShell: navigationShell,
+        commands: commands,
+        paletteSources: paletteSources,
         // As the app's: the status bar on wide windows, the side panel,
         // the queue's count and the effects' dot in the sidebar.
         statusBar: (context) => StudioStatusBar(
@@ -227,7 +232,7 @@ Future<void> rewindToLoop(
   final ahead = player.playhead - first + Duration(milliseconds: tailMs + 1000);
   final presses = (ahead.inMicroseconds / stepBack.inMicroseconds).ceil();
   for (var i = 0; i < presses; i++) {
-    await scene.press(LogicalKeyboardKey.arrowLeft, label: '←', holdMs: 260);
+    await scene.press(LogicalKeyboardKey.arrowLeft, label: 'Left', holdMs: 260);
     await scene.wait(60);
   }
 }

@@ -72,14 +72,14 @@ const List<AudioEffect> _boardChain = [
 
 /// The scene's length: an A-B loop as long replays the same stretch of
 /// the song, so the meters on the last frame run into the first's.
-const Duration _loop = Duration(milliseconds: 17500);
+const Duration _loop = Duration(milliseconds: 16000);
 
 /// The Effects showcase (imgs/effects.gif), on the design board's page:
-/// the stage browser finds a stage and closes; the bass shelf's node is
-/// dragged on its live curve; the compressor's transfer curve shows the
-/// level coming in, its threshold dragged down; the bypass goes on and
-/// off; the toolbar's undo takes both edits back, the threshold on the
-/// compressor, then the gain on the bass stage, where the scene began.
+/// the sound is dragged while it plays. The bass shelf's node sweeps in
+/// an arc over the live spectrum; the compressor's threshold comes down
+/// and the level bends under it; the bypass says what they both do; a
+/// stage is found by name and goes in with Enter. Undo takes it all back,
+/// where the scene began.
 ///
 /// Rendered by `tool/showcase/render.sh effects`; skipped otherwise.
 void main() {
@@ -96,18 +96,10 @@ void main() {
       at: a,
     )..pcmBlocks = true;
     addTearDown(player.close);
-    player
-      ..emit(
-        (s) => s.copyWith(
-          audioEffects: _boardChain,
-          abLoopA: a,
-          abLoopB: a + _loop,
-        ),
-      )
-      ..stageTone[AudioFilter.bass] = (1.15, 0.8)
-      ..stageTone[AudioFilter.acompressor] = (0.72, 0.95)
-      ..stageTone[AudioFilter.treble] = (0.97, 0.92)
-      ..stageTone[AudioFilter.ebur128] = (0.97, 0.92);
+    player.emit(
+      (s) =>
+          s.copyWith(audioEffects: _boardChain, abLoopA: a, abLoopB: a + _loop),
+    );
     final rack = RackController(PlayerEffectsEngine(player));
     addTearDown(rack.dispose);
     final settings = await loadSettings();
@@ -187,7 +179,7 @@ void main() {
       );
     }
 
-    const rest = Offset(880, 560);
+    final rest = eqAt(120, 4.5) + const Offset(-60, 60);
     scene.keyAlignment = const Alignment(0.4, -0.55);
     await scene.showPointer(rest);
 
@@ -206,50 +198,55 @@ void main() {
     scene.record();
     await scene.wait(300);
 
-    // The stage browser: a search, then Esc.
-    await scene.moveOnto(find.bySemanticsLabel('Add stage'));
-    await scene.click();
-    await scene.wait(300);
-    final query = find.widgetWithText(TextField, 'Search 87 stages');
-    await scene.moveOnto(query, alignment: const Alignment(-0.5, 0));
-    await scene.click();
-    await scene.type('cross', msPerChar: 85);
-    await scene.wait(700);
-    await scene.press(LogicalKeyboardKey.escape, label: 'Esc');
-    await scene.wait(300);
-
-    // The bass shelf's node, dragged up and a little higher on its curve.
-    await scene.moveTo(eqAt(120, 4.5) + const Offset(0, -18));
+    // The bass shelf's node, swept in an arc.
     await scene.moveTo(eqAt(120, 4.5), ms: 260);
-    await scene.drag(eqAt(170, 7.5), ms: 900);
-    await scene.wait(500);
+    await scene.dragThrough([
+      (eqAt(260, 10.5), 700),
+      (eqAt(420, -7), 800),
+      (eqAt(150, 8), 700),
+    ]);
+    await scene.wait(450);
 
-    // The compressor: the input now on its curve; the threshold down.
-    await scene.moveOnto(tile('Compressor'));
+    // The compressor: the threshold down, the level bends under it.
+    // Low on its tile: at the top the wire offers to insert a stage.
+    await scene.moveOnto(tile('Compressor'), nudge: const Offset(20, 14));
     await scene.click();
-    await scene.wait(600);
+    await scene.wait(450);
     await scene.moveTo(compAt(-18, -30));
-    await scene.drag(compAt(-26, -30), ms: 800);
-    await scene.wait(500);
+    await scene.drag(compAt(-30, -30), ms: 900);
+    await scene.wait(700);
 
     // The bypass, on and off.
     await scene.moveOnto(find.byKey(const ValueKey('rack-bypass')));
     await scene.click();
-    await scene.wait(800);
+    await scene.wait(650);
     await scene.click();
-    await scene.wait(300);
+    await scene.wait(250);
 
-    // Undo: the threshold goes back; on the bass stage, its gain too.
-    final undo = find.byKey(const ValueKey('rack-undo'));
-    await scene.moveOnto(undo);
+    // A stage by its name, in with Enter.
+    await scene.moveOnto(find.bySemanticsLabel('Add stage'));
     await scene.click();
-    await scene.wait(600);
-    await scene.moveOnto(tile('Bass'));
+    await scene.wait(150);
+    await scene.moveOnto(
+      find.widgetWithText(TextField, 'Search 87 stages'),
+      alignment: const Alignment(-0.5, 0),
+    );
     await scene.click();
-    await scene.wait(400);
-    await scene.moveOnto(undo);
+    await scene.type('crossf', msPerChar: 75, steady: true);
+    await scene.wait(450);
+    final stages = rack.chain.stages.length;
+    await scene.submit();
+    expect(rack.chain.stages, hasLength(stages + 1));
+    await scene.wait(800);
+
+    // Undo takes it all back.
+    await scene.moveOnto(find.byKey(const ValueKey('rack-undo')));
+    for (var i = 0; i < 6 && !_same(rack.chain.effects); i++) {
+      await scene.click();
+      await scene.wait(180);
+    }
+    await scene.moveOnto(tile('Bass'), nudge: const Offset(20, 10));
     await scene.click();
-    await scene.wait(700);
     await scene.moveTo(rest);
     expect(scene.written, lessThan(frames));
     while (scene.written < frames) {
@@ -262,3 +259,5 @@ void main() {
     debugPrint('showcase effects: $frames frames at ${scene.fps} fps');
   });
 }
+
+bool _same(List<AudioEffect> effects) => listEquals(effects, _boardChain);
