@@ -187,11 +187,7 @@ class RackController extends ChangeNotifier {
   /// A stage added after the meter goes before it, so the meter stays the
   /// last stage unless the user moves it.
   int add(AudioEffect effect, {int? index}) {
-    var at = index;
-    if (at == null && _chain.isNotEmptyEndingWithMeter) {
-      at = _chain.length - 1;
-    }
-    final (next, id) = _chain.insert(effect, index: at);
+    final (next, id) = _chain.insert(effect, index: index ?? _chain.end);
     _expanded.add(id);
     _set(next);
     return id;
@@ -322,8 +318,6 @@ class RackController extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ---- Taps -----------------------------------------------------------
-
   // ---- Engine ---------------------------------------------------------
 
   void _set(RackChain next, {bool live = false}) {
@@ -430,9 +424,4 @@ class RackController extends ChangeNotifier {
     _sub.cancel();
     super.dispose();
   }
-}
-
-extension on RackChain {
-  bool get isNotEmptyEndingWithMeter =>
-      stages.isNotEmpty && isMeterStage(stages.last.effect);
 }

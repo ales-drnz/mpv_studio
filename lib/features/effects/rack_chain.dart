@@ -56,6 +56,30 @@ class RackChain {
     return i < 0 ? null : stages[i];
   }
 
+  /// The stages shown as numbered tiles: all but the meters.
+  List<RackStage> get shown => [
+    for (final s in stages)
+      if (!isMeterStage(s.effect)) s,
+  ];
+
+  /// Where a stage added with no place of its own goes: the end, before
+  /// a meter there, so the meter stays last unless the user moves it.
+  int get end => stages.isNotEmpty && isMeterStage(stages.last.effect)
+      ? stages.length - 1
+      : stages.length;
+
+  /// How many stages, the meters aside, come before [index].
+  int shownBefore(int index) =>
+      stages.take(index).where((s) => !isMeterStage(s.effect)).length;
+
+  /// The last stage before [index], the meters aside: the one Replace
+  /// swaps.
+  RackStage? stageBefore(int index) =>
+      stages.take(index).where((s) => !isMeterStage(s.effect)).lastOrNull;
+
+  /// The index of the first meter stage, or -1.
+  int get meterIndex => stages.indexWhere((s) => isMeterStage(s.effect));
+
   /// [effects] with the ids of this chain kept where the stages match:
   /// the same stage first, then the same filter, in order. Used when the
   /// chain changes outside the rack (a rollback, another writer).

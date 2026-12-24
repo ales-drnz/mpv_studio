@@ -106,6 +106,6 @@ void main() {
     final toolbar = tester.widget<PhoneEffectsToolbar>(
       find.byType(PhoneEffectsToolbar),
     );
-    expect(toolbar.onBypass, isNull);
+    expect(toolbar.chain.onBypass, isNull);
   });
 }

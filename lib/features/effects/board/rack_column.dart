@@ -13,13 +13,12 @@ import '../widgets/stage_actions.dart';
 import '../rack_catalog.dart';
 import '../rack_chain.dart';
 import 'board_graph.dart';
+import 'board_signal.dart';
 import 'fx_parts.dart';
 import 'stage_browser.dart';
 import 'stage_levels.dart';
 import 'stage_text.dart';
 
-/// What comes into the chain and where it goes: "FLAC 96k/24" with
-/// "2 ch" and "float" set apart, and "→ volume → PipeWire 48k".
 /// The browser docked in the rack: the slot it adds at, the stage before
 /// it, the place shown on the ghost (from 1), the browser itself.
 typedef RackBrowse = ({
@@ -30,27 +29,6 @@ typedef RackBrowse = ({
   Widget browser,
   VoidCallback onClose,
 });
-
-@immutable
-class RackPorts {
-  const RackPorts({this.input, this.inputDetail, this.output, this.rate});
-
-  final String? input, inputDetail, output;
-
-  /// The rate the filters run at, in Hz.
-  final int? rate;
-
-  @override
-  bool operator ==(Object other) =>
-      other is RackPorts &&
-      other.input == input &&
-      other.inputDetail == inputDetail &&
-      other.output == output &&
-      other.rate == rate;
-
-  @override
-  int get hashCode => Object.hash(input, inputDetail, output, rate);
-}
 
 /// The rack column of the board: "Signal chain", the wire from Input to
 /// Output with a node a stage (full when on, hollow when off), the stage

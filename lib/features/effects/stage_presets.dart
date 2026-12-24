@@ -7,16 +7,19 @@ import '../../generated/filter_catalog.dart';
 import 'rack_catalog.dart';
 import 'rack_controller.dart';
 
+/// The mandatory text options of [e] that are still blank: mpv refuses a
+/// chain with such a stage on.
+List<String> missingOptions(AudioEffect e) => [
+  for (final p
+      in descriptorOf(e.filter)?.params.whereType<StringParam>() ??
+          const <StringParam>[])
+    if (p.required && p.get(e).trim().isEmpty) p.name,
+];
+
 /// Whether every mandatory text option of [e] has a value, so the stage
 /// can be switched on without mpv refusing the chain.
-bool stageReady(AudioEffect e) {
-  final d = descriptorOf(e.filter);
-  if (d == null) return e is! RawAudioEffect || e.entry.trim().isNotEmpty;
-  return d.params
-      .whereType<StringParam>()
-      .where((p) => p.required)
-      .every((p) => p.get(e).trim().isNotEmpty);
-}
+bool stageReady(AudioEffect e) =>
+    e is RawAudioEffect ? e.entry.trim().isNotEmpty : missingOptions(e).isEmpty;
 
 /// Copies a bundled asset (a noise model) to a temp file mpv can open.
 Future<String> materializeAsset(String assetPath) async {
@@ -73,10 +76,7 @@ Future<void> powerStage(RackController rack, int id, bool on) async {
       return;
     }
     rack.open(id);
-    final missing = [
-      for (final p in d?.params.whereType<StringParam>() ?? <StringParam>[])
-        if (p.required && p.get(e).trim().isEmpty) p.name,
-    ];
+    final missing = missingOptions(e);
     rack.reportError(
       missing.isEmpty
           ? 'Write the lavfi entry before switching the stage on.'
