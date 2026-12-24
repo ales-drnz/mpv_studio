@@ -1,4 +1,7 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -206,6 +209,43 @@ void main() {
       matchesGoldenFile('goldens/welcome_half_screen_dark_315x308.png'),
     );
   }, skip: skipGoldens);
+
+  testWidgets('Open files fades under the pointer and more when pressed', (
+    tester,
+  ) async {
+    await pumpPage(tester, emptyPlayer());
+    final shape = find.ancestor(
+      of: find.text('Open files'),
+      matching: find.byType(InkWell),
+    );
+    // A corner of the shape clear of its icon and texts.
+    final spot = tester.getCenter(shape) - const Offset(110, 0);
+    Future<double> brightness() async {
+      final layer = tester.binding.renderViews.first.debugLayer! as OffsetLayer;
+      return (await tester.runAsync(() async {
+        final image = await layer.toImage(spot & const Size(1, 1));
+        final bytes = (await image.toByteData())!;
+        image.dispose();
+        return bytes.getUint8(0).toDouble();
+      }))!;
+    }
+
+    final rest = await brightness();
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(spot);
+    await tester.pumpAndSettle();
+    final hovered = await brightness();
+    await mouse.down(spot);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+    final pressed = await brightness();
+    expect(rest, 255);
+    expect(hovered, inInclusiveRange(220, 240));
+    expect(pressed, lessThan(hovered - 15));
+    await mouse.cancel();
+  });
 
   testWidgets('Server goes to the servers of the Library', (tester) async {
     var opened = 0;

@@ -1,3 +1,25 @@
+## [0.5.7] - 24-12-2026
+
+**Added**
+- On Android, files dragged from another app beside MPV Studio are added to the queue.
+- On phones, Now Playing follows the finger as it rises from the mini-player and as it closes.
+- Ctrl+U goes to the address field of the Lab from anywhere in the Library.
+
+**Changed**
+- The time ruler of the waveform has marks of three heights and finer divisions at each zoom, down to a hundredth of a second.
+- The level, the loudness and the track info look the same in Now Playing on phones and on desktop.
+- The first screen is one large button that opens files, with a folder, a server and a demo stream under it.
+- The Lab is the first source of the Library, no longer a section of its own, and Ctrl+1 to Ctrl+7 open the sections.
+- The Lab is the one place to paste a URL, in place of the separate Open URL page.
+- On phones, the mini-player and the navigation bar are two pills that float over the page.
+- Sections and pages change with a short fade.
+- The meters, the waveform and the counters use less of the processor while music plays.
+
+**Fixed**
+- On phones, the end of the lists of the Library is no longer hidden under the mini-player.
+- When a server does not answer, the Library says so in plain words, with the details on request.
+- On phones, no black bar cuts the foot of Now Playing.
+
 ## [0.5.6] - 24-12-2026
 
 **Added**

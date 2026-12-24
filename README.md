@@ -1,7 +1,7 @@
 <picture><img src="imgs/figures/banner.svg" width="100%" alt="MPV Studio. Audio player for every screen, built on mpv_audio_kit."></picture>
 
 <p>
-<a href="https://github.com/ales-drnz/mpv_studio/releases/latest"><picture><img src="imgs/figures/badge_release.svg" width="114" alt="release 0.5.6"></picture></a>
+<a href="https://github.com/ales-drnz/mpv_studio/releases/latest"><picture><img src="imgs/figures/badge_release.svg" width="114" alt="release 0.5.7"></picture></a>
 <a href="https://flutter.dev"><picture><img src="imgs/figures/badge_engine.svg" width="104" alt="Flutter 3.47"></picture></a>
 <a href="LICENSE"><picture><img src="imgs/figures/badge_license.svg" width="120" alt="BSD-3-Clause"></picture></a>
 <a href="https://github.com/ales-drnz/mpv_studio"><picture><img src="imgs/figures/badge_stars.svg" width="64" alt="Star"></picture></a>
@@ -24,7 +24,7 @@ An audio player for your own music, wherever it is: on a media server, on a netw
 <tr>
 <td width="50%" valign="top">
 <h3><picture><img src="imgs/figures/icon_1.svg" width="28" align="absmiddle" alt=""></picture> One library</h3>
-<p><picture><img src="imgs/figures/feature_1.svg" width="100%" alt="The sources of the Library: Jellyfin, Plex, a Samba share, a URL and local files. On the right the albums of the chosen server, filtered to lossless, each with its format"></picture></p>
+<p><picture><img src="imgs/figures/feature_1.svg" width="100%" alt="The sources of the Library: Jellyfin, Plex, a Samba share, the Lab for any URL, and local files. On the right the albums of the chosen server, filtered to lossless, each with its format"></picture></p>
 <p>Jellyfin, Plex and Samba side by side, with your local files and any URL. Filter by lossless, hi-res, genre or year.</p>
 </td>
 <td width="50%" valign="top">

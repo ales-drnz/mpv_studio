@@ -1,7 +1,7 @@
 name: mpv_studio
 description: "An audio player for your media servers, network shares and local files, built on mpv_audio_kit."
 publish_to: 'none'
-version: 0.5.6
+version: 0.5.7
 
 environment:
   sdk: ^3.10.0

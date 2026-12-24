@@ -1,6 +1,6 @@
 # Guide
 
-This page goes through the app one section at a time. The sidebar has them in three groups: **Listen** with Now Playing, Library and Queue, **Process** with Effects, and **Tools** with Engine, Console and Lab. Settings are at its foot. Ctrl+1 to Ctrl+8 open the sections in that order.
+This page goes through the app one section at a time. The sidebar has them in three groups: **Listen** with Now Playing, Library and Queue, **Process** with Effects, and **Tools** with Engine and Console. Settings are at its foot. Ctrl+1 to Ctrl+7 open the sections in that order.
 
 On a wide window, three more parts stay in view:
 
@@ -9,6 +9,8 @@ On a wide window, three more parts stay in view:
 - The side panel (Ctrl+I) shows what plays next, the track info and the chapters.
 
 Ctrl+K opens the command palette. It finds the sections, every command with its key, the settings, and the albums and tracks of your server. Type `>` first to run an mpv command.
+
+The first time, the window has one large shape that opens your files, or takes them dropped on it. Under it you can pick a folder, connect a server or play a demo stream.
 
 ## <picture><img src="../imgs/figures/title_album.svg" width="28" align="absmiddle" alt=""></picture> Now Playing
 
@@ -31,12 +33,43 @@ When the connection drops, the track keeps its place and goes on from there once
 
 <picture><img src="../imgs/figures/stream.webp" width="100%" alt="The Library page"></picture>
 
-The column on the left has your sources: Jellyfin, Plex and Samba. Under each server are its songs, albums, artists, playlists, favourites and what was added recently, with their counts.
+The column on the left has your sources: the Lab, then Jellyfin, Plex and Samba. Under each server are its songs, albums, artists, playlists, favourites and what was added recently, with their counts.
 
 - Albums show as a grid or as rows, each with its format. Quick filters keep only what is lossless, hi-res or a favourite, or one genre or year.
 - Each server keeps its own search, order and quality, and is told what you play.
 - **Samba** lets you browse a share by folder. The password stays in the system keychain.
-- **Open URL** (Ctrl+U) plays any address.
+- Ctrl+U goes to the address field of the Lab, which plays any URL.
+
+---
+
+## <picture><img src="../imgs/figures/title_science.svg" width="28" align="absmiddle" alt=""></picture> Lab
+
+<picture><img src="../imgs/figures/lab.webp" width="100%" alt="The Lab page"></picture>
+
+The Lab is the first source of the Library. It plays any address and is where you try the network side of the engine. It has three tools:
+
+- **Streams** has example streams in every common codec, grouped by what they test. You can play an address of your own with its user agent, headers and chunk size. The side panel shows what the engine knows of the stream: codec, formats, bitrate, cache, title and the headers sent.
+- **Resolver** shows how `setSourceResolver` renews a signed link that has expired. Turn on the expiry and the first link fails, then the second try gets a new one. A table lists every call.
+- **Live PCM** plays a signal made in Dart as raw PCM.
+
+You can use a resolver of your own in the same way. This one finds the audio behind a web page:
+
+```dart
+final cache = <String, String>{};
+
+await player.setSourceResolver((request) async {
+  final page = request.media.extras?['pageUrl'] as String?;
+  if (page == null) return null; // not ours: keep the URL
+  if (!request.isRetry && cache[page] != null) return cache[page];
+  final direct = await myExtractor.audioUrlFor(page); // your extractor
+  return cache[page] = direct;
+});
+
+await player.open(Media('page:track-42', extras: {
+  'pageUrl': 'https://media.example/watch/track-42',
+  'title': 'My track',
+}));
+```
 
 ---
 
@@ -93,37 +126,6 @@ Type any mpv command and see the live log of the engine, from the moment the app
 - The side panel has the reference of the command you are typing, the history, where you can pin commands, and the values you choose to watch.
 - A command that changes what plays keeps the controls of the app in step.
 - Credentials in a URL never show in the log.
-
----
-
-## <picture><img src="../imgs/figures/title_science.svg" width="28" align="absmiddle" alt=""></picture> Lab
-
-<picture><img src="../imgs/figures/lab.webp" width="100%" alt="The Lab page"></picture>
-
-The Lab is where you try the network side of the engine. It has three tools:
-
-- **Streams** has example streams in every common codec, grouped by what they test. You can play an address of your own with its user agent, headers and chunk size. The side panel shows what the engine knows of the stream: codec, formats, bitrate, cache, title and the headers sent.
-- **Resolver** shows how `setSourceResolver` renews a signed link that has expired. Turn on the expiry and the first link fails, then the second try gets a new one. A table lists every call.
-- **Live PCM** plays a signal made in Dart as raw PCM.
-
-You can use a resolver of your own in the same way. This one finds the audio behind a web page:
-
-```dart
-final cache = <String, String>{};
-
-await player.setSourceResolver((request) async {
-  final page = request.media.extras?['pageUrl'] as String?;
-  if (page == null) return null; // not ours: keep the URL
-  if (!request.isRetry && cache[page] != null) return cache[page];
-  final direct = await myExtractor.audioUrlFor(page); // your extractor
-  return cache[page] = direct;
-});
-
-await player.open(Media('page:track-42', extras: {
-  'pageUrl': 'https://media.example/watch/track-42',
-  'title': 'My track',
-}));
-```
 
 ---
 

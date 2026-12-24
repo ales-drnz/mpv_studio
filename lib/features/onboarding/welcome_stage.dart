@@ -140,6 +140,18 @@ class WelcomeStage extends StatelessWidget {
   }
 }
 
+/// A button's veil of its own [ink]: light under the pointer, firmer while
+/// pressed. The theme's, white, would not show on the filled shape.
+WidgetStateProperty<Color> _fade(Color ink) => WidgetStateProperty.resolveWith(
+  (states) => ink.withValues(
+    alpha: states.contains(WidgetState.pressed)
+        ? 0.2
+        : states.contains(WidgetState.hovered)
+        ? 0.1
+        : 0,
+  ),
+);
+
 /// The way in most people want: the twelve-lobed shape, filled, [size]
 /// across.
 class _OpenShape extends StatelessWidget {
@@ -173,6 +185,7 @@ class _OpenShape extends StatelessWidget {
             child: InkWell(
               onTap: onTap,
               customBorder: shape,
+              overlayColor: _fade(Tokens.onAccent),
               child: SizedBox.square(
                 dimension: size,
                 // Large text shrinks to the shape.
@@ -252,6 +265,7 @@ class _Way extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             customBorder: Tokens.pill,
+            overlayColor: _fade(Tokens.fg),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
               child: Padding(
