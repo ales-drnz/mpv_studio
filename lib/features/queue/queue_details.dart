@@ -529,10 +529,6 @@ class QueueRowInfo {
   /// Builds the row for [media] from its extras and, when it has loaded,
   /// the [loaded] details.
   factory QueueRowInfo.of(Media media, LoadedDetails? loaded) {
-    final ms = media.extras?['durationMs'];
-    final extrasDuration = ms is int && ms > 0
-        ? Duration(milliseconds: ms)
-        : null;
     return QueueRowInfo(
       title:
           loaded?.title ??
@@ -542,9 +538,17 @@ class QueueRowInfo {
       artist: loaded?.artist ?? stringExtra(media, 'artist'),
       album: loaded?.album ?? stringExtra(media, 'album'),
       origin: originOf(media),
-      duration: loaded?.duration ?? extrasDuration,
+      duration: durationOf(media, loaded),
       artUrl: stringExtra(media, 'art'),
     );
+  }
+
+  /// The length alone, for a total over a whole queue: the names cost far
+  /// more to work out.
+  static Duration? durationOf(Media media, LoadedDetails? loaded) {
+    if (loaded?.duration case final known?) return known;
+    final ms = media.extras?['durationMs'];
+    return ms is int && ms > 0 ? Duration(milliseconds: ms) : null;
   }
 
   final String title;
