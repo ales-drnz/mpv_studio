@@ -628,6 +628,25 @@ class MergedSearch<T> {
   }
 }
 
+/// The format of each album, by its id, from every track of a library:
+/// [page] reads them from [start] on, each as its album and its format, or
+/// null when the server tells neither.
+Future<Map<String, ServerFormat>> readAlbumFormats(
+  Future<LibraryPage<(String, ServerFormat)?>> Function(int start, int size)
+  page,
+) async {
+  const size = 500;
+  final byAlbum = <String, List<ServerFormat>>{};
+  for (var start = 0; ; start += size) {
+    final read = await page(start, size);
+    for (final (album, format) in read.items.nonNulls) {
+      (byAlbum[album] ??= []).add(format);
+    }
+    if (read.items.length < size || start + size >= read.total) break;
+  }
+  return {for (final e in byAlbum.entries) e.key: commonFormat(e.value)!};
+}
+
 /// Thrown by a [MediaServer] call that needs a session when there is none.
 /// The UI treats it like an expired session: back to the sign-in form.
 class NotConnectedException implements Exception {

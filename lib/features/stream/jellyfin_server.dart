@@ -420,10 +420,9 @@ class JellyfinServer extends MediaServer {
   Future<Map<String, ServerFormat>> fetchAlbumFormats() async {
     final known = _formats;
     if (known != null) return known;
-    const size = 500;
-    final byAlbum = <String, List<ServerFormat>>{};
-    for (var start = 0; ; start += size) {
-      final res = await _connected.items.list(
+    final c = _connected;
+    final formats = await readAlbumFormats((start, size) async {
+      final res = await c.items.list(
         includeItemTypes: const [JellyfinItemKind.audio],
         recursive: true,
         sortBy: const [JellyfinSortField.sortName],
@@ -433,31 +432,33 @@ class JellyfinServer extends MediaServer {
         enableImages: false,
         enableUserData: false,
       );
-      for (final it in res.items) {
-        final album = it.albumId;
-        final audio = it.mediaStreams
-            .where((m) => m.type == 'Audio')
-            .firstOrNull;
-        final codec = audio?.codec;
-        if (album == null || audio == null || codec == null) continue;
-        (byAlbum[album] ??= []).add(
-          ServerFormat(
-            codec: codec,
-            sampleRate: audio.sampleRate,
-            bitDepth: audio.bitDepth,
-            bitrateKbps: audio.bitRate == null
-                ? null
-                : (audio.bitRate! / 1000).round(),
-          ),
-        );
-      }
-      if (res.items.length < size || start + size >= res.totalRecordCount) {
-        break;
-      }
-    }
-    return _formats = {
-      for (final e in byAlbum.entries) e.key: commonFormat(e.value)!,
-    };
+      return LibraryPage([
+        for (final it in res.items) _format(it),
+      ], res.totalRecordCount);
+    });
+    // Signed out meanwhile: they are not the next account's.
+    if (identical(c, _client)) _formats = formats;
+    return formats;
+  }
+
+  static (String, ServerFormat)? _format(JellyfinItem track) {
+    final album = track.albumId;
+    final audio = track.mediaStreams
+        .where((m) => m.type == 'Audio')
+        .firstOrNull;
+    final codec = audio?.codec;
+    if (album == null || audio == null || codec == null) return null;
+    return (
+      album,
+      ServerFormat(
+        codec: codec,
+        sampleRate: audio.sampleRate,
+        bitDepth: audio.bitDepth,
+        bitrateKbps: audio.bitRate == null
+            ? null
+            : (audio.bitRate! / 1000).round(),
+      ),
+    );
   }
 
   // Albums by title, then the albums of the artists whose name matches.

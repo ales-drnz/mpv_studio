@@ -471,35 +471,39 @@ class PlexServer extends MediaServer {
   Future<Map<String, ServerFormat>> fetchAlbumFormats() async {
     final known = _formats;
     if (known != null) return known;
-    const size = 500;
-    final byAlbum = <String, List<ServerFormat>>{};
-    for (var start = 0; ; start += size) {
-      final res = await _connected.library.allByType(
-        sectionId: _section,
+    final c = _connected;
+    final section = _section;
+    final formats = await readAlbumFormats((start, size) async {
+      final res = await c.library.allByType(
+        sectionId: section,
         type: PlexMetadataType.track,
         start: start,
         size: size,
         sort: PlexSort.titleSort,
       );
-      for (final m in res.items) {
-        final album = m.parentRatingKey;
-        final media = m.media.firstOrNull;
-        final codec = media?.audioCodec;
-        if (album == null || media == null || codec == null) continue;
-        (byAlbum[album] ??= []).add(
-          ServerFormat(
-            codec: codec,
-            sampleRate: media.sampleRate,
-            bitDepth: media.bitDepth,
-            bitrateKbps: media.bitrate,
-          ),
-        );
-      }
-      if (res.items.length < size || start + size >= res.totalSize) break;
-    }
-    return _formats = {
-      for (final e in byAlbum.entries) e.key: commonFormat(e.value)!,
-    };
+      return LibraryPage([
+        for (final m in res.items) _format(m),
+      ], res.totalSize);
+    });
+    // Signed out meanwhile: they are not the next account's.
+    if (identical(c, _client)) _formats = formats;
+    return formats;
+  }
+
+  static (String, ServerFormat)? _format(PlexMetadata track) {
+    final album = track.parentRatingKey;
+    final media = track.media.firstOrNull;
+    final codec = media?.audioCodec;
+    if (album == null || media == null || codec == null) return null;
+    return (
+      album,
+      ServerFormat(
+        codec: codec,
+        sampleRate: media.sampleRate,
+        bitDepth: media.bitDepth,
+        bitrateKbps: media.bitrate,
+      ),
+    );
   }
 
   // Albums by title, then the albums of the artists whose title matches.
