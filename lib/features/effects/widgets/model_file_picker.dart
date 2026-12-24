@@ -1,9 +1,9 @@
-import '../../../ui/studio_icon.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../generated/filter_catalog.dart';
+import '../../../ui/studio_icon.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/controls.dart';
 

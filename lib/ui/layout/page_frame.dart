@@ -1,8 +1,8 @@
-import '../glyphs.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../glyphs.dart';
 import '../tokens.dart';
 import 'layout_scope.dart';
 import 'window_class.dart';

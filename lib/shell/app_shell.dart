@@ -4,30 +4,30 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
-import '../features/now_playing/transport_actions.dart';
 import '../features/now_playing/now_playing_page.dart' show NowPlayingRequests;
+import '../features/now_playing/transport_actions.dart';
 import '../features/queue/queue_controller.dart';
 import '../studio/control_steps.dart';
 import '../studio/player_scope.dart';
 import '../studio/settings_restore.dart';
 import '../ui/layout/layout.dart';
+import '../ui/widgets/meta_line.dart';
 import '../util/memory_in_use.dart';
 import '../util/reactive.dart';
 import 'desktop_shell.dart';
 import 'file_drop_host.dart';
+import 'inspector_dock.dart';
 import 'mini_player.dart';
 import 'palette_wiring.dart';
+import 'phone_more.dart';
 import 'playback_notice_host.dart';
 import 'playback_shortcuts.dart';
-import 'phone_more.dart';
 import 'sections.dart';
 import 'shell_commands.dart';
-import 'inspector_dock.dart';
-import 'status_bar.dart';
 import 'status_notes.dart';
 import 'studio_shell.dart';
+import 'studio_status_bar.dart';
 import 'ui_memory.dart';
-import '../ui/widgets/meta_line.dart';
 
 /// Root chrome of the running app: the [StudioShell] around the routed
 /// section bodies (carried by [navigationShell]), wired to the player. It

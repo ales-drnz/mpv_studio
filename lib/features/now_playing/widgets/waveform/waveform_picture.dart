@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../../ui/tokens.dart';
-import 'waveform_board_painter.dart';
+import 'board_wave_painter.dart';
 import 'waveform_envelope.dart';
 import 'waveform_ruler.dart';
 import 'waveform_viewport.dart';

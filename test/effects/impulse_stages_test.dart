@@ -3,13 +3,13 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/effects/board/stage_inspector.dart';
 import 'package:mpv_studio/features/effects/board/stage_text.dart';
 import 'package:mpv_studio/features/effects/effects_codec.dart';
 import 'package:mpv_studio/features/effects/impulse_stages.dart';
 import 'package:mpv_studio/features/effects/rack_catalog.dart';
 import 'package:mpv_studio/features/effects/runtime_params.dart';
 import 'package:mpv_studio/features/effects/widgets/impulse_editors.dart';
-import 'package:mpv_studio/features/effects/board/inspector.dart';
 import 'package:mpv_studio/ui/glyphs.dart';
 import 'package:mpv_studio/ui/widgets/controls.dart';
 

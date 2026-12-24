@@ -14,10 +14,10 @@ import 'package:mpv_studio/shell/router.dart';
 import 'package:mpv_studio/shell/sections.dart';
 import 'package:mpv_studio/shell/status_notes.dart';
 import 'package:mpv_studio/shell/studio_shell.dart';
+import 'package:mpv_studio/ui/app_theme.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/palette.dart';
-import 'package:mpv_studio/ui/theme.dart';
-import 'package:mpv_studio/ui/theme_host.dart';
+import 'package:mpv_studio/ui/studio_theme_host.dart';
 
 import 'demo_page.dart';
 import 'fake_player.dart';

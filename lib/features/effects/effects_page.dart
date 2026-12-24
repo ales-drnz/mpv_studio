@@ -2,24 +2,23 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:mpv_audio_kit/mpv_audio_kit.dart';
-
 import 'package:go_router/go_router.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../shell/sections.dart';
 import '../../studio/loudness_normalizer.dart';
 import '../../studio/player_scope.dart';
-import '../settings/setting_anchor.dart';
 import '../../ui/layout/layout.dart';
 import '../../ui/undo.dart';
 import '../../util/reactive.dart';
+import '../settings/setting_anchor.dart';
 import 'board/effects_board.dart';
+import 'chain_library.dart';
 import 'rack_controller.dart';
 import 'rack_environment.dart';
 import 'rack_history.dart';
-import 'saved_chains.dart';
 import 'stage_presets.dart';
-import 'widgets/rack_parts.dart';
+import 'widgets/rack_error_banner.dart';
 import 'widgets/stage_actions.dart';
 
 /// The Effects section: the signal chain as a rack of stages, in the

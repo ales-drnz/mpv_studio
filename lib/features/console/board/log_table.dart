@@ -8,8 +8,8 @@ import '../../../shell/ui_memory.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/empty_state.dart';
 import '../../../ui/widgets/table_columns.dart';
-import '../log_search.dart';
 import '../console_line.dart';
+import '../log_search.dart';
 import 'console_toolbar.dart';
 
 /// The columns of the log: time, module, then the message. Time and

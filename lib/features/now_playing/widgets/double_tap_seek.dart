@@ -1,9 +1,9 @@
-import '../../../ui/studio_icon.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 
 import '../../../studio/control_steps.dart';
+import '../../../ui/studio_icon.dart';
 import '../../../ui/tokens.dart';
 
 /// Double tap on the left half of [child] to go back [step], on the right

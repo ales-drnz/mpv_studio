@@ -11,9 +11,9 @@ import 'package:mpv_studio/features/queue/queue_page.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
 import 'package:mpv_studio/studio/playback_issues.dart';
 import 'package:mpv_studio/studio/studio_host.dart';
+import 'package:mpv_studio/ui/app_theme.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/palette.dart';
-import 'package:mpv_studio/ui/theme.dart';
 
 import '../queue/queue_fake.dart';
 import '../settings/studio_fakes.dart';

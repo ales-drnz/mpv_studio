@@ -6,7 +6,7 @@ import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
 import 'package:mpv_studio/features/stream/library/board_view.dart';
 import 'package:mpv_studio/features/stream/library/grouped_count.dart';
 import 'package:mpv_studio/features/stream/library/library_browse.dart';
-import 'package:mpv_studio/features/stream/library/server_state.dart';
+import 'package:mpv_studio/features/stream/library/server_library_state.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
 
 import 'stream_fakes.dart';

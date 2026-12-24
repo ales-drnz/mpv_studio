@@ -9,8 +9,8 @@ import '../../../ui/widgets/section_body.dart';
 import '../settings_catalog.dart';
 import '../settings_filter.dart';
 import '../settings_groups.dart';
+import 'no_settings.dart';
 import 'restart_bar.dart';
-import 'settings_results.dart';
 
 /// The space the first card keeps above it of its own
 /// (`SettingsGroup`'s board card): the page's top margin counts it.

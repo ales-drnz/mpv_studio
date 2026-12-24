@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
-import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_board_painter.dart';
+import 'package:mpv_studio/features/now_playing/widgets/waveform/board_wave_painter.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_meter.dart';
 import 'package:mpv_studio/shell/playback_shortcuts.dart';
 import 'package:mpv_studio/util/network_wait.dart';

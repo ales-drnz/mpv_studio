@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:dart_smb2/dart_smb2.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/stream/samba/samba_browser.dart';
 import 'package:mpv_studio/features/stream/samba/samba_folder.dart';
@@ -47,9 +49,11 @@ class _FailingShare extends FakeShare {
   bool failing = false;
 
   @override
-  Future<List<SambaEntry>> list(String path) {
+  Future<List<SambaEntry>> list(String path, Smb2CancelToken cancel) {
     tried.add(path);
-    return failing ? Future.error(Exception('denied')) : super.list(path);
+    return failing
+        ? Future.error(Exception('denied'))
+        : super.list(path, cancel);
   }
 }
 
@@ -75,8 +79,8 @@ void main() {
     SambaConnector? connector,
     List<String> shares = const [],
   }) => SambaBrowser(
-    connector: connector ?? (_) async => share,
-    lister: (_) async => shares,
+    connector: connector ?? (_, _) async => share,
+    lister: (_, _) async => shares,
     store: store ?? _Store(),
   );
 
@@ -112,7 +116,7 @@ void main() {
     final failing = on(
       FakeShare(tree),
       store: store,
-      connector: (_) async => throw Exception('host down'),
+      connector: (_, _) async => throw Exception('host down'),
     );
     addTearDown(failing.dispose);
     await failing.signIn(login);
@@ -218,12 +222,94 @@ void main() {
   test('a share that opens after dispose is closed again', () async {
     final share = FakeShare(tree);
     final opened = Completer<SambaShare>();
-    final b = on(share, connector: (_) => opened.future);
+    final b = on(share, connector: (_, _) => opened.future);
     final signing = b.signIn(login);
     b.dispose();
     opened.complete(share);
     await signing;
     expect(share.disconnected, isTrue);
+  });
+
+  test('leaving a slow folder cancels its listing', () async {
+    final share = FakeShare({...tree, 'Rock': const []});
+    final b = on(share);
+    await b.signIn(login);
+    share.gates['Jazz'] = Completer<void>();
+    unawaited(b.open('Jazz'));
+    expect(share.cancels['Jazz']!.isCancelled, isFalse);
+    await b.open('Rock');
+    expect(share.cancels['Jazz']!.isCancelled, isTrue);
+    expect(share.cancels['Rock']!.isCancelled, isFalse);
+
+    unawaited(b.open('Jazz'));
+    b.dispose();
+    expect(share.cancels['Jazz']!.isCancelled, isTrue);
+  });
+
+  test('leaving the page cancels a sign in', () async {
+    Smb2CancelToken? token;
+    final b = on(
+      FakeShare(tree),
+      connector: (_, cancel) async {
+        token = cancel;
+        await cancel.whenCancelled;
+        throw const Smb2Exception('Cancelled', type: Smb2ErrorType.cancelled);
+      },
+    );
+    final signing = b.signIn(login);
+    b.dispose();
+    await signing;
+    expect(token!.isCancelled, isTrue);
+  });
+
+  test('a share is browsed over one connection, dropped on cancel', () async {
+    final host = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(host.close);
+    final lines = <Socket>[];
+    host.listen(lines.add);
+    final cancel = Smb2CancelToken();
+    final connecting = connectSmb2(
+      SambaLogin(host: '127.0.0.1:${host.port}', share: 'Music'),
+      cancel,
+    );
+    final failed = expectLater(
+      connecting,
+      throwsA(
+        isA<Smb2Exception>().having((e) => e.isCancelled, 'cancelled', isTrue),
+      ),
+    );
+    // The host never answers: long enough for every connection to come.
+    await Future<void>.delayed(const Duration(seconds: 2));
+    expect(lines, hasLength(1));
+    cancel.cancel();
+    await failed.timeout(const Duration(seconds: 2));
+  });
+
+  test('hidden and system files are left out', () {
+    bool shown(String name, {bool folder = false, int attributes = 0}) =>
+        showsSambaEntry(
+          Smb2DirEntry(
+            name: name,
+            stat: Smb2Stat(
+              type: folder ? Smb2FileType.directory : Smb2FileType.file,
+              size: 1,
+              modified: DateTime(2026),
+              created: DateTime(2026),
+              accessed: DateTime(2026),
+              changed: DateTime(2026),
+              attributes: attributes,
+            ),
+          ),
+        );
+    expect(shown('song.flac', attributes: 0x20), isTrue);
+    expect(shown('._song.flac'), isFalse);
+    expect(shown('song.flac', attributes: 0x2), isFalse);
+    expect(shown('song.flac', attributes: 0x4), isFalse);
+    expect(shown('Jazz', folder: true), isTrue);
+    expect(shown('.Trashes', folder: true), isFalse);
+    expect(shown(r'$RECYCLE.BIN', folder: true, attributes: 0x6), isFalse);
+    // A Windows folder with an icon of its own.
+    expect(shown('Jazz', folder: true, attributes: 0x4), isTrue);
   });
 
   test('the fields trim all but the password', () {

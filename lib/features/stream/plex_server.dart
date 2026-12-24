@@ -1,28 +1,38 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:dart_plex/dart_plex.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:mpv_audio_kit/mpv_audio_kit.dart'
-    show LogLevel, SourceResolveRequest;
+    show LogLevel, Media, SourceResolveRequest;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../studio/studio_log.dart';
 import 'device_identity.dart';
 import 'media_server.dart';
 import 'plex_transcode_session_manager.dart';
+import 'server_loudness.dart';
+import 'server_token_store.dart';
 
 /// A Plex library through `dart_plex`. Every track plays through a
 /// `plex-transcode://` marker that [resolveSource] turns into the real URL
 /// right before mpv opens it (see [PlexTranscodeSessionManager]).
 class PlexServer extends MediaServer {
-  PlexServer();
+  PlexServer({ServerTokenStore? tokens})
+    : _tokens = tokens ?? ServerTokenStore.shared;
 
   /// A server already signed in through [client] on the music section
   /// [musicSectionId], for tests that answer its requests with a fake.
   @visibleForTesting
-  PlexServer.withClient(PlexClient client, String musicSectionId) {
+  PlexServer.withClient(
+    PlexClient client,
+    String musicSectionId, {
+    ServerTokenStore? tokens,
+  }) : _tokens = tokens ?? ServerTokenStore.shared {
     _attach(client, musicSectionId);
   }
+
+  final ServerTokenStore _tokens;
 
   PlexClient? _client;
   String? _musicSectionId;
@@ -43,9 +53,11 @@ class PlexServer extends MediaServer {
     // existing music profile: without this seed there is no musicProfile
     // context to extend, so Plex ignores our audioCodec and the transcode
     // never starts.
-    clientProfileExtra:
-        'add-transcode-target(type=musicProfile&context=streaming'
-        '&protocol=hls&container=mpegts&audioCodec=aac,mp3)',
+    clientProfileExtra: PlexStreamingApi.musicProfileExtra(
+      protocol: 'hls',
+      container: 'mpegts',
+      audioCodec: 'aac,mp3',
+    ),
   );
 
   // X-Plex-Platform, which Plex uses to pick the transcode client profile.
@@ -99,28 +111,40 @@ class PlexServer extends MediaServer {
     required String username,
     required String password,
   }) async {
+    // Plex may give this install the token it had: the sign out that is
+    // still on its way would end the new session.
+    await _ending;
     final base = normalizeServerBase(host, 32400);
     final client = PlexClient(credentials: _credentials);
-    // Account auth goes to plex.tv; the token then authorises the local PMS.
-    final user = await client.account.signInWithPassword(
-      username: username,
-      password: password,
-    );
-    client.setToken(user.authToken);
-    client.connect(base, accessToken: user.authToken);
-    final sections = await client.library.sections();
-    if (sections.isEmpty) {
-      throw StateError('This Plex server has no libraries.');
+    final PlexUser user;
+    final PlexLibrarySection music;
+    try {
+      // Account auth goes to plex.tv; the token then authorises the local
+      // PMS.
+      user = await client.account.signInWithPassword(
+        username: username,
+        password: password,
+      );
+      client.setToken(user.authToken);
+      client.connect(base, accessToken: user.authToken);
+      final sections = await client.library.sections();
+      if (sections.isEmpty) {
+        throw StateError('This Plex server has no libraries.');
+      }
+      music = sections.firstWhere(
+        (s) => s.type == PlexLibraryType.music,
+        orElse: () => sections.first,
+      );
+    } catch (_) {
+      client.close();
+      rethrow;
     }
-    final music = sections.firstWhere(
-      (s) => s.type == PlexLibraryType.music,
-      orElse: () => sections.first,
-    );
+    ServerLoudnessStore.shared.clear(kind);
     _attach(client, music.id);
     final p = await SharedPreferences.getInstance();
     _host = base;
     await p.setString(_kBase, base);
-    await p.setString(_kToken, user.authToken);
+    await _tokens.write(_kToken, user.authToken);
     await p.setString(_kSection, music.id);
     _userName = user.username;
     _sectionName = music.title;
@@ -132,12 +156,13 @@ class PlexServer extends MediaServer {
   Future<bool> tryRestore() async {
     final p = await SharedPreferences.getInstance();
     final base = p.getString(_kBase);
-    final token = p.getString(_kToken);
     final section = p.getString(_kSection);
     _userName = p.getString(_kUserName);
     _sectionName = p.getString(_kSectionName);
     _host = base;
-    if (base == null || token == null || section == null) return false;
+    if (base == null || section == null) return false;
+    final token = await _tokens.read(_kToken);
+    if (token == null) return false;
     final client = PlexClient(credentials: _credentials);
     client.setToken(token);
     client.connect(base, accessToken: token);
@@ -148,7 +173,7 @@ class PlexServer extends MediaServer {
   void _attach(PlexClient client, String musicSectionId) {
     _musicSectionId = musicSectionId;
     _client = client;
-    _transcodes?.dispose();
+    unawaited(_transcodes?.dispose());
     _transcodes = PlexTranscodeSessionManager(client);
   }
 
@@ -159,19 +184,47 @@ class PlexServer extends MediaServer {
 
   @override
   Future<void> logout() async {
-    dispose();
+    final client = _client, transcodes = _transcodes;
+    _transcodes = null;
     _client = null;
+    if (client != null) {
+      _ending = endSession(
+        name,
+        goodbye: () => _goodbye(client, transcodes),
+        close: client.close,
+      );
+    }
     _musicSectionId = null;
     final p = await SharedPreferences.getInstance();
     await p.remove(_kBase);
-    await p.remove(_kToken);
     await p.remove(_kSection);
     await p.remove(_kUserName);
     await p.remove(_kSectionName);
     _userName = null;
     _sectionName = null;
     _formats = null;
+    await _tokens.delete(_kToken);
   }
+
+  /// The last sign out reaching the servers: a new sign in waits for it.
+  Future<void>? _ending;
+
+  /// Stops the transcodes, then has plex.tv end the token, which
+  /// [connect] got for this install alone. An install without an id of its
+  /// own may share its token with another, and leaves it be.
+  static Future<void> _goodbye(
+    PlexClient client,
+    PlexTranscodeSessionManager? transcodes,
+  ) async {
+    await transcodes?.dispose().timeout(
+      const Duration(seconds: 2),
+      onTimeout: () {},
+    );
+    if (DeviceIdentity.hasOwnId) await client.account.signOut();
+  }
+
+  @override
+  void keepEntries(List<Media> inUse) => _transcodes?.keepEntries(inUse);
 
   /// The player's source resolver for Plex entries: turns a
   /// `plex-transcode://` marker into the URL to open, right before mpv opens
@@ -180,10 +233,9 @@ class PlexServer extends MediaServer {
   Future<String?> resolveSource(SourceResolveRequest request) async =>
       _transcodes?.resolveSource(request);
 
-  /// Stops the transcode heartbeat and forgets the sessions. Called on
-  /// logout and on app shutdown.
+  /// Stops the transcodes and their heartbeat. Called on app shutdown.
   void dispose() {
-    _transcodes?.dispose();
+    unawaited(_transcodes?.dispose());
     _transcodes = null;
   }
 
@@ -654,20 +706,20 @@ class PlexServer extends MediaServer {
     duration,
   );
 
-  // `continuing: true` mirrors Plex Web's track-transition report so the
-  // server does not reap the still-warm transcode session when the next
-  // track starts.
+  // `continuing` tells the server that another track follows, so it does
+  // not reap the still-warm transcode session when that one starts.
   @override
   Future<void> reportStopped(
     String itemId, {
     required Duration position,
     required Duration duration,
+    bool continuing = false,
   }) => _timeline(
     itemId,
     PlexPlayState.stopped,
     position,
     duration,
-    continuing: true,
+    continuing: continuing,
   );
 
   // PMS counts no play reported without the track's length, and

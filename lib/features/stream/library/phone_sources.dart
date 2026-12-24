@@ -5,7 +5,7 @@ import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import 'library_source.dart';
 import 'phone_library.dart';
-import 'server_state.dart';
+import 'server_library_state.dart';
 
 /// A phone's row of sources: the Lab, the servers (a dot when one asks to
 /// sign in or is offline), the share, Add.

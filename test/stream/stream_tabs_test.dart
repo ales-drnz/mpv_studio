@@ -527,7 +527,7 @@ void main() {
           body: SambaTab(
             actions: actionsFor(player),
             store: NoSambaLogin(),
-            connector: (login) async {
+            connector: (login, _) async {
               used = login;
               return share;
             },

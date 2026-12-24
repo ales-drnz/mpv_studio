@@ -7,17 +7,17 @@ import '../../../ui/widgets/meta_line.dart';
 import '../../../util/duration_format.dart';
 import '../media_server.dart';
 import '../stream_actions.dart';
-import '../widgets/reference_list.dart' show PlaylistBuilder;
+import '../widgets/playlist_builder.dart' show PlaylistBuilder;
 import '../widgets/stream_row.dart';
 import '../widgets/stream_states.dart';
+import 'album_detail.dart' show AlbumDetail;
 import 'album_tiles.dart';
-import 'album_views.dart' show AlbumDetail;
 import 'board_lists.dart';
 import 'board_view.dart';
 import 'filling_grid.dart';
 import 'library_browse.dart';
+import 'server_library_state.dart';
 import 'server_playback.dart';
-import 'server_state.dart';
 import 'track_rows.dart';
 
 /// What the view of a library holds, under its head: the albums as a grid

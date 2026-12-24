@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpv_studio/features/console/console_log.dart';
 import 'package:mpv_studio/features/console/board/console_side.dart';
+import 'package:mpv_studio/features/console/console_log.dart';
 
 import '../console/console_fixture.dart';
 import '../queue/queue_fake.dart';

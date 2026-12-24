@@ -7,10 +7,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/effects/board/board_eq_graph.dart';
+import 'package:mpv_studio/features/effects/board/effects_board.dart';
 import 'package:mpv_studio/features/effects/rack_catalog.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
-import 'package:mpv_studio/features/effects/board/board_graph.dart';
-import 'package:mpv_studio/features/effects/board/effects_board.dart';
 import 'package:mpv_studio/shell/sections.dart';
 import 'package:mpv_studio/studio/loudness_normalizer.dart';
 

@@ -1,7 +1,7 @@
 <picture><img src="imgs/figures/banner.svg" width="100%" alt="MPV Studio. Audio player for every screen, built on mpv_audio_kit."></picture>
 
 <p>
-<a href="https://github.com/ales-drnz/mpv_studio/releases/latest"><picture><img src="imgs/figures/badge_release.svg" width="114" alt="release 0.5.8"></picture></a>
+<a href="https://github.com/ales-drnz/mpv_studio/releases/latest"><picture><img src="imgs/figures/badge_release.svg" width="114" alt="release 0.5.9"></picture></a>
 <a href="https://flutter.dev"><picture><img src="imgs/figures/badge_engine.svg" width="104" alt="Flutter 3.47"></picture></a>
 <a href="LICENSE"><picture><img src="imgs/figures/badge_license.svg" width="120" alt="BSD-3-Clause"></picture></a>
 <a href="https://github.com/ales-drnz/mpv_studio"><picture><img src="imgs/figures/badge_stars.svg" width="64" alt="Star"></picture></a>
@@ -78,6 +78,8 @@ Every build is on the [releases page](https://github.com/ales-drnz/mpv_studio/re
 
 The Windows and macOS builds are not signed, so the system may ask before it opens them the first time.
 
+On Linux, `./install.sh` in the unpacked folder adds the app to the menu and gives its window an icon.
+
 In the browser there is no Samba, no folder picker and no server on plain `http://`. The [guide](doc/guide.md#in-the-browser) says why.
 
 ---
@@ -121,6 +123,7 @@ The same app, with tabs at the bottom and Now Playing full screen.
 
 - [Guide](doc/guide.md): every section of the app, one by one
 - [Building from source](doc/building.md): requirements, commands and the web build
+- [Privacy](PRIVACY.md) and [security](SECURITY.md): what stays on the device, and what the app connects to
 - [CHANGELOG](CHANGELOG.md)
 
 ---

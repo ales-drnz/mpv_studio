@@ -3,15 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../shell/command_palette.dart' show KeyCap;
+import '../../shell/command_palette_host.dart' show KeyCap;
 import '../../ui/glyphs.dart';
 import '../../ui/tokens.dart';
 import '../../ui/widgets/controls/board_rows.dart';
 import '../../ui/widgets/empty_state.dart';
 import '../../ui/widgets/focus_ring.dart';
 import '../../ui/widgets/studio_spinner.dart';
-import 'sections/engine_options_editor.dart' show saySetting;
 import 'licenses.dart';
+import 'sections/engine_options_editor.dart' show saySetting;
 
 export 'licenses.dart';
 

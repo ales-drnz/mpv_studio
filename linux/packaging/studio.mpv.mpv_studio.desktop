@@ -4,14 +4,14 @@ Version=1.0
 Name=MPV Studio
 GenericName=Audio Player
 Comment=Play music from media servers, network shares and local files
-# Exec is rewritten by install-linux-icon.sh to the built binary's absolute
+# Exec is rewritten by install.sh to the bundle's binary, by its absolute
 # path. Keep the bare binary name here for packaged installs where
 # `mpv_studio` lives on PATH.
 Exec=mpv_studio
 Icon=studio.mpv.mpv_studio
 Terminal=false
 Categories=AudioVideo;Audio;Player;
-Keywords=music;player;audio;mpv;jellyfin;plex;
+Keywords=music;player;audio;mpv;jellyfin;plex;samba;equalizer;
 # Wayland matches a window to this entry by its xdg-shell app_id, which the
 # GTK runner sets to APPLICATION_ID with g_set_prgname(). It must equal the
 # .desktop basename. StartupWMClass covers the X11 (WM_CLASS) path too.

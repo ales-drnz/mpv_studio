@@ -2,28 +2,28 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpv_studio/features/now_playing/widgets/board_parts.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/console/board/log_table.dart';
 import 'package:mpv_studio/features/console/console_page.dart';
 import 'package:mpv_studio/features/effects/board/effects_board.dart';
-import 'package:mpv_studio/features/effects/board/inspector.dart';
 import 'package:mpv_studio/features/effects/board/meter_bridge.dart';
 import 'package:mpv_studio/features/effects/board/rack_column.dart';
+import 'package:mpv_studio/features/effects/board/stage_inspector.dart';
 import 'package:mpv_studio/features/effects/effects_page.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
 import 'package:mpv_studio/features/effects/rack_environment.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
 import 'package:mpv_studio/features/now_playing/phone/phone_now_playing.dart';
+import 'package:mpv_studio/features/now_playing/widgets/board_parts.dart';
 import 'package:mpv_studio/features/onboarding/welcome_stage.dart';
 import 'package:mpv_studio/features/queue/queue_page.dart';
 import 'package:mpv_studio/features/settings/settings_board.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
+import 'package:mpv_studio/features/stream/library/library_board.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/features/stream/samba/samba_share.dart';
 import 'package:mpv_studio/features/stream/samba/samba_tab.dart';
 import 'package:mpv_studio/features/stream/signed_url_resolver.dart';
-import 'package:mpv_studio/features/stream/library/library_board.dart';
 import 'package:mpv_studio/features/stream/stream_page.dart';
 import 'package:mpv_studio/shell/mobile_shell.dart';
 import 'package:mpv_studio/shell/nav_parts.dart';
@@ -38,9 +38,9 @@ import '../queue/queue_fake.dart';
 import '../settings/studio_fakes.dart';
 import '../stream/stream_fakes.dart';
 import '../support/demo_page.dart';
+import '../support/engine_harness.dart';
 import '../support/fake_engine.dart';
 import '../support/fake_player.dart';
-import '../support/engine_harness.dart';
 import '../support/layout_harness.dart';
 
 /// Every page, in the shell at a desktop and a phone size, scrolled to the
@@ -464,7 +464,7 @@ void main() {
             tab: StreamTab.samba,
             samba: SambaTab(
               actions: actionsFor(player),
-              connector: (_) async => share,
+              connector: (_, _) async => share,
               store: _SavedShare(),
             ),
           ),

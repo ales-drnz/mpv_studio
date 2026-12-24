@@ -6,7 +6,7 @@ import '../ui/tokens.dart';
 import '../ui/widgets/edge_hairline.dart';
 import '../ui/widgets/key_cap.dart';
 import '../ui/widgets/meta_line.dart';
-import 'command_palette.dart';
+import 'command_palette_host.dart';
 
 /// The heading of a group of results.
 class PaletteGroupHead extends StatelessWidget {

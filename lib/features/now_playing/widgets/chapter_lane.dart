@@ -19,6 +19,10 @@ class ChapterLane extends StatelessWidget {
 
   final WaveformViewport view;
 
+  /// The blocks stay this far from the card's sides, which the waveform
+  /// under them reaches.
+  static const double inset = 12;
+
   @override
   Widget build(BuildContext context) {
     final scope = PlaybackScope.of(context);
@@ -71,7 +75,7 @@ class ChapterLane extends StatelessWidget {
     required double width,
     required Widget child,
   }) {
-    final left = math.max(0.0, from), right = math.min(width, to);
+    final left = math.max(inset, from), right = math.min(width - inset, to);
     if (right <= left) return null;
     return Positioned(
       left: left,

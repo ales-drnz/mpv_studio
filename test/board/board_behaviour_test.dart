@@ -6,23 +6,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
-import 'package:mpv_studio/features/stream/plex_transcode_session_manager.dart';
 import 'package:mpv_studio/features/now_playing/widgets/board_meters.dart';
 import 'package:mpv_studio/features/now_playing/widgets/board_parts.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_ruler.dart';
 import 'package:mpv_studio/features/stream/favorites_controller.dart';
 import 'package:mpv_studio/features/stream/media_server.dart' show ServerKind;
+import 'package:mpv_studio/features/stream/plex_transcode_session_manager.dart';
 import 'package:mpv_studio/shell/dock_info.dart';
-import 'package:mpv_studio/shell/status_bar.dart';
+import 'package:mpv_studio/shell/studio_status_bar.dart';
+import 'package:mpv_studio/ui/app_theme.dart';
 import 'package:mpv_studio/ui/palette.dart';
-import 'package:mpv_studio/ui/theme.dart';
 import 'package:mpv_studio/util/delivery.dart';
 
 import '../now_playing/playback_fake.dart';
 import '../now_playing/playback_harness.dart';
 import '../support/fake_player.dart';
-import '../support/layout_harness.dart';
 import '../support/finders.dart';
+import '../support/layout_harness.dart';
 
 /// What the design board's Now Playing does beyond drawing: following the
 /// playhead, the loop button and the repeat count, the clip lights, the

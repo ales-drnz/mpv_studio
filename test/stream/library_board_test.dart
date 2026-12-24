@@ -2,20 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/stream/favorites_controller.dart';
-import 'package:mpv_studio/features/stream/library/library_board.dart';
 import 'package:mpv_studio/features/stream/library/board_toolbar.dart';
+import 'package:mpv_studio/features/stream/library/library_board.dart';
 import 'package:mpv_studio/features/stream/library/server_cover.dart';
 import 'package:mpv_studio/features/stream/library/stream_options.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/features/stream/stream_actions.dart';
 import 'package:mpv_studio/features/stream/widgets/stream_states.dart';
 import 'package:mpv_studio/shell/ui_memory.dart';
-import 'package:mpv_studio/ui/layout/page_frame.dart' show ScrollRoom;
 import 'package:mpv_studio/studio/playback_issues.dart';
+import 'package:mpv_studio/ui/layout/page_frame.dart' show ScrollRoom;
 
+import '../support/finders.dart';
 import '../support/layout_harness.dart';
 import 'stream_fakes.dart';
-import '../support/finders.dart';
 
 /// The desktop Library of the design board: the sources column with the
 /// open server's views and counts, the order, the quick filters, the

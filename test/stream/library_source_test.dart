@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/stream/library/library_source.dart';
-import 'package:mpv_studio/features/stream/library/server_state.dart';
+import 'package:mpv_studio/features/stream/library/server_library_state.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
 
 import 'stream_fakes.dart';

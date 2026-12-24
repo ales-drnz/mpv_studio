@@ -1,9 +1,9 @@
-import '../ui/studio_icon.dart';
 import 'package:flutter/material.dart';
 
-import '../ui/layout/layout.dart';
-import '../ui/theme_host.dart';
 import '../ui/glyphs.dart';
+import '../ui/layout/layout.dart';
+import '../ui/studio_icon.dart';
+import '../ui/studio_theme_host.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets/focus_ring.dart';
 import 'playback_shortcuts.dart';

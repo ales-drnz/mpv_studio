@@ -4,14 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
-import 'package:mpv_studio/shell/command_palette.dart';
+import 'package:mpv_studio/shell/command_palette_host.dart';
 import 'package:mpv_studio/shell/palette_sources.dart';
 import 'package:mpv_studio/shell/palette_wiring.dart';
 import 'package:mpv_studio/ui/commands.dart';
 
 import '../stream/stream_fakes.dart';
-import '../support/layout_harness.dart';
 import '../support/finders.dart';
+import '../support/layout_harness.dart';
 
 /// The command palette of the design board: the commands with their
 /// keys, values and choices in place; the library, the settings and mpv

@@ -9,7 +9,7 @@ import '../../../ui/widgets/studio_popover.dart';
 import '../media_server.dart';
 import 'board_chips.dart';
 import 'grouped_count.dart';
-import 'server_state.dart';
+import 'server_library_state.dart';
 
 /// The session: a chip with the connection's dot and the server's name;
 /// its popover says who, where and how fast, with Manage and Sign out.

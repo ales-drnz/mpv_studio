@@ -117,10 +117,10 @@ packages:
     dependency: "direct main"
     description:
       name: dart_smb2
-      sha256: "86986143a754d0194c9b68d2d700eb44163c7a011fdb63adc5b5051e7794af2c"
+      sha256: d802a938f003e00dd0789f387881b307ce2ce2845a6e79820b105f275ea4c255
       url: "https://pub.dev"
     source: hosted
-    version: "0.7.4"
+    version: "0.7.6"
   dbus:
     dependency: transitive
     description:
@@ -496,10 +496,10 @@ packages:
     dependency: "direct main"
     description:
       name: mpv_audio_kit
-      sha256: "99f9c0a2938ea463dde67981798ac105849f4198c8f9a53a62c96db2f8f98c92"
+      sha256: cbbb3eb7d2974e4c6018eb8845363ad81bcc749ddb5fe86dc5a6751d891a5288
       url: "https://pub.dev"
     source: hosted
-    version: "0.9.3"
+    version: "0.9.4"
   objective_c:
     dependency: transitive
     description:

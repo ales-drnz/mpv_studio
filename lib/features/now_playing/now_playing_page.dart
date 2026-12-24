@@ -9,26 +9,26 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../../shell/mobile_shell.dart';
 import '../../shell/sections.dart';
 import '../../shell/ui_memory.dart';
-import '../onboarding/onboarding.dart';
-import '../onboarding/welcome_stage.dart';
-import '../queue/queue_controller.dart';
 import '../../studio/playback_issues.dart';
-import '../../ui/layout/layout.dart';
+import '../../studio/player_scope.dart';
 import '../../ui/glyphs.dart';
+import '../../ui/layout/layout.dart';
 import '../../ui/tokens.dart';
 import '../../util/media_import.dart';
 import '../../util/reactive.dart';
-import '../../studio/player_scope.dart';
+import '../onboarding/onboarding.dart';
+import '../onboarding/welcome_stage.dart';
+import '../queue/queue_controller.dart';
 import '../stream/favorites_controller.dart';
 import 'phone/phone_now_playing.dart';
 import 'playback_scope.dart';
 import 'transport_actions.dart';
 import 'widgets/board_hero.dart';
+import 'widgets/chapter_lane.dart';
 import 'widgets/meter_card.dart';
-import 'widgets/waveform_card.dart';
 import 'widgets/playback_states.dart';
-import 'widgets/position_bar.dart';
 import 'widgets/waveform/waveform_meter.dart';
+import 'widgets/waveform_card.dart';
 
 /// The Now Playing page: the current track's cover and title, the
 /// transport, the waveform meter with the chapters and the A-B loop, the
@@ -341,6 +341,7 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
               key: _waveformKey,
               controller: _wave,
               lane: _showChapters ? ChapterLane.new : null,
+              inset: 12,
             ),
           ),
         ),

@@ -1,4 +1,5 @@
 import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,8 +9,8 @@ import 'package:mpv_studio/features/queue/queue_details.dart';
 import 'package:mpv_studio/features/queue/queue_groups.dart';
 import 'package:mpv_studio/features/queue/queue_page.dart';
 import 'package:mpv_studio/shell/dock_info.dart';
-import 'package:mpv_studio/shell/status_bar.dart';
 import 'package:mpv_studio/shell/status_notes.dart';
+import 'package:mpv_studio/shell/studio_status_bar.dart';
 import 'package:mpv_studio/studio/playback_issues.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 

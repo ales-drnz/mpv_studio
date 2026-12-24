@@ -8,9 +8,9 @@ import 'studio/app_licenses.dart';
 import 'studio/mpv_studio.dart';
 import 'studio/startup_error_view.dart';
 import 'studio/uncaught_errors.dart';
+import 'ui/app_theme.dart';
 import 'ui/layout/layout.dart';
 import 'ui/palette.dart';
-import 'ui/theme.dart';
 import 'util/redact.dart';
 
 Future<void> main() async {

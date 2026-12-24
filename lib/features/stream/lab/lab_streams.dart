@@ -8,7 +8,7 @@ import '../http_options.dart';
 import '../stream_actions.dart';
 import '../stream_catalog.dart';
 import '../widgets/http_options_panel.dart';
-import '../widgets/reference_list.dart' show PlaylistBuilder, playingOrigin;
+import '../widgets/playlist_builder.dart' show PlaylistBuilder, playingOrigin;
 import 'lab_parts.dart';
 import 'lab_stream_row.dart';
 import 'lab_table.dart';

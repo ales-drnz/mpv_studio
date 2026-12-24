@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
-import 'package:mpv_studio/ui/tokens.dart';
 import 'package:mpv_studio/features/stream/favorites_controller.dart';
 import 'package:mpv_studio/features/stream/http_options.dart';
 import 'package:mpv_studio/features/stream/lab/lab_board.dart';
@@ -16,13 +15,14 @@ import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/features/stream/signed_url_resolver.dart';
 import 'package:mpv_studio/features/stream/stream_catalog.dart';
 import 'package:mpv_studio/features/stream/stream_page.dart';
-import 'package:mpv_studio/ui/layout/layout.dart';
-import 'package:mpv_studio/ui/widgets/table_columns.dart';
 import 'package:mpv_studio/shell/ui_memory.dart';
+import 'package:mpv_studio/ui/layout/layout.dart';
+import 'package:mpv_studio/ui/tokens.dart';
+import 'package:mpv_studio/ui/widgets/table_columns.dart';
 
+import '../support/finders.dart';
 import '../support/layout_harness.dart';
 import 'stream_fakes.dart';
-import '../support/finders.dart';
 
 /// The Lab as the design board draws it: three tools, the reference
 /// streams as a table, the probe of the stream playing.

@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpv_studio/features/stream/widgets/account_button.dart';
 import 'package:mpv_studio/features/stream/samba/samba_login_store.dart';
 import 'package:mpv_studio/features/stream/samba/samba_share.dart';
 import 'package:mpv_studio/features/stream/samba/samba_tab.dart';
+import 'package:mpv_studio/features/stream/widgets/account_button.dart';
 import 'package:mpv_studio/features/stream/widgets/stream_form.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -41,7 +41,7 @@ void main() {
       Scaffold(
         body: SambaTab(
           actions: actionsFor(StreamPlayer()),
-          connector: (_) async => share,
+          connector: (_, _) async => share,
           store: store,
         ),
       ),
@@ -115,7 +115,7 @@ void main() {
       Scaffold(
         body: SambaTab(
           actions: actionsFor(StreamPlayer()),
-          connector: (_) async => throw Exception('host down'),
+          connector: (_, _) async => throw Exception('host down'),
           store: failing,
         ),
       ),
@@ -148,11 +148,11 @@ void main() {
       Scaffold(
         body: SambaTab(
           actions: actionsFor(StreamPlayer()),
-          connector: (l) async {
+          connector: (l, _) async {
             opened.add(l.share);
             return FakeShare(tree);
           },
-          lister: (l) async => ['Films', 'Music'],
+          lister: (l, _) async => ['Films', 'Music'],
           store: SambaLoginStore(secrets: FakeSecretStore()),
         ),
       ),

@@ -1,10 +1,10 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpv_studio/features/now_playing/widgets/position_bar.dart';
-import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_controls.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
+import 'package:mpv_studio/features/now_playing/widgets/chapter_lane.dart';
+import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_controls.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 
 import '../support/layout_harness.dart';

@@ -1,7 +1,7 @@
-import '../studio_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../layout/page_frame.dart';
+import '../studio_icon.dart';
 import '../tokens.dart';
 
 /// The tone of an [EmptyState].

@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../../shell/command_palette.dart' show KeyCap;
+import '../../../shell/command_palette_host.dart' show KeyCap;
 import '../../../ui/glyphs.dart';
 import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/button_group.dart';
 import '../../../ui/widgets/focus_ring.dart';
+import '../../../ui/widgets/meta_line.dart';
 import '../../../ui/widgets/studio_popover.dart';
 import '../../../util/duration_format.dart';
-import '../../../ui/widgets/meta_line.dart';
 
 /// The Queue's toolbar on a desktop, as the design board has it: 64
 /// high, the title, the count, the length and the failures in mono, then

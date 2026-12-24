@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/settings/settings_scope.dart';
-import 'package:mpv_studio/ui/widgets/controls/board_rows.dart';
 import 'package:mpv_studio/studio/app_settings.dart';
 import 'package:mpv_studio/studio/loudness_normalizer.dart';
 import 'package:mpv_studio/studio/settings_store.dart';
+import 'package:mpv_studio/ui/widgets/controls/board_rows.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_player.dart';

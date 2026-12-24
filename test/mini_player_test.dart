@@ -5,8 +5,8 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/effects/rack_catalog.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
 import 'package:mpv_studio/shell/mini_player.dart';
+import 'package:mpv_studio/ui/app_theme.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
-import 'package:mpv_studio/ui/theme.dart';
 
 import 'now_playing/playback_fake.dart';
 import 'support/fake_player.dart';

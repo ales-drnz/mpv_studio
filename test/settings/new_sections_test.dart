@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart' show MpvAudioKit, Spdif;
 import 'package:mpv_studio/audio/resampler.dart';
 import 'package:mpv_studio/features/queue/queue_controller.dart';
 import 'package:mpv_studio/features/settings/sections/backup_section.dart';
@@ -56,6 +57,21 @@ void main() {
     );
     return (player, settings);
   }
+
+  testWidgets('on Android passthrough offers what the output takes', (
+    tester,
+  ) async {
+    PassthroughSection.debugCodecs = () async => {Spdif.ac3};
+    addTearDown(
+      () => PassthroughSection.debugCodecs = MpvAudioKit.passthroughCodecs,
+    );
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    await pump(tester, const PassthroughSection());
+    await tester.pumpAndSettle();
+    expect(find.text(Spdif.ac3.mpvValue), findsOneWidget);
+    expect(find.text(Spdif.dts.mpvValue), findsNothing);
+    debugDefaultTargetPlatformOverride = null;
+  });
 
   testWidgets('the fallback row sets the fallback, not the untimed output', (
     tester,

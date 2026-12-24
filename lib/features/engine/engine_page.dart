@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../studio/player_scope.dart';
 import '../../shell/sections.dart';
 import '../../shell/status_notes.dart';
+import '../../studio/player_scope.dart';
 import '../../ui/layout/layout.dart';
 import '../../ui/widgets/studio_snack.dart';
 import '../settings/setting_anchor.dart';

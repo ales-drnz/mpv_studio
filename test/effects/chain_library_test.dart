@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
-import 'package:mpv_studio/features/effects/saved_chains.dart';
+import 'package:mpv_studio/features/effects/chain_library.dart';
 
 import '../support/fake_engine.dart';
 import '../support/finders.dart';

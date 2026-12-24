@@ -3,11 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../../ui/widgets/studio_snack.dart';
 import '../favorites_controller.dart';
 import '../media_server.dart';
 import '../stream_actions.dart';
 import 'track_rows.dart';
-import '../../../ui/widgets/studio_snack.dart';
 
 /// Plays a server's tracks with the picked [StreamOptions]: what the song
 /// list and the album detail call when a row is tapped or its menu used.

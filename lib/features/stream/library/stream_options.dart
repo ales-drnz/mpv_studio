@@ -1,6 +1,6 @@
-import '../../../ui/studio_icon.dart';
 import 'package:flutter/material.dart';
 
+import '../../../ui/studio_icon.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/controls.dart';
 import '../../../ui/widgets/studio_popover.dart';

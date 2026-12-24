@@ -13,6 +13,14 @@ void main() {
     expect(appVersion, version!.split('+').first);
   });
 
+  test('the newest release of the Linux metainfo is this version', () {
+    final info = File(
+      'linux/packaging/studio.mpv.mpv_studio.metainfo.xml',
+    ).readAsStringSync();
+    final version = RegExp(r'<release version="([^"]+)"').firstMatch(info);
+    expect(version?.group(1), appVersion);
+  });
+
   test('kitVersion is the locked mpv_audio_kit', () {
     final lock = File('pubspec.lock').readAsStringSync();
     final at = lock.indexOf('\n  mpv_audio_kit:');

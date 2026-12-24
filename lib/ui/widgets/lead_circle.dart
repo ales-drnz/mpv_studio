@@ -1,6 +1,6 @@
-import '../studio_icon.dart';
 import 'package:flutter/material.dart';
 
+import '../studio_icon.dart';
 import '../tokens.dart';
 
 /// The icon in a circle that leads a [LeadTile] or a header (a sign-in

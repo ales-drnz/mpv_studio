@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../shell/command_palette.dart' show KeyCap;
+import '../../../shell/command_palette_host.dart' show KeyCap;
 import '../../../ui/glyphs.dart';
 import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';

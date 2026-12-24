@@ -3,7 +3,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../ui/tokens.dart';
 import '../rack_catalog.dart';
-import 'board_graph.dart';
+import 'board_eq_graph.dart';
 import 'fx_parts.dart';
 import 'stage_text.dart';
 

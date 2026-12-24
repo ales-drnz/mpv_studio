@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
-import '../features/now_playing/widgets/info_sheet.dart';
+import '../features/now_playing/widgets/track_info.dart';
 import '../ui/commands.dart';
 import '../ui/layout/layout.dart';
-import '../ui/theme_host.dart';
+import '../ui/studio_theme_host.dart';
 import '../ui/tokens.dart';
-import 'command_palette.dart';
+import 'command_palette_host.dart';
 import 'desktop_shell.dart';
 import 'inspector_dock.dart';
 import 'navigation_commands.dart';

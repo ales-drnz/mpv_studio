@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:dart_smb2/dart_smb2.dart' show Smb2CancelToken;
 import 'package:flutter/foundation.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart' show LogLevel, Media;
 
@@ -35,6 +36,15 @@ class SambaBrowser extends ChangeNotifier {
   Object? _listError;
   bool _listing = false;
   bool _disposed = false;
+
+  /// Cancels the sign in, or the folder, being waited for.
+  Smb2CancelToken? _waiting;
+
+  /// A token for the next wait, which takes the place of the one before.
+  Smb2CancelToken _wait() {
+    _waiting?.cancel();
+    return _waiting = Smb2CancelToken();
+  }
 
   /// The login of the share open, null while signed out.
   SambaLogin? get login => _login;
@@ -94,7 +104,7 @@ class SambaBrowser extends ChangeNotifier {
     List<String>? found;
     String? error;
     try {
-      found = await lister(login);
+      found = await lister(login, _wait());
       if (found.isEmpty) error = '${login.host} shares no folder.';
     } catch (e) {
       error = describeFailure(classifySambaError(e), e, signingIn: true);
@@ -112,7 +122,7 @@ class SambaBrowser extends ChangeNotifier {
       _signInError = null;
     });
     try {
-      final share = await connector(login);
+      final share = await connector(login, _wait());
       if (persist) {
         try {
           await store.save(login);
@@ -145,6 +155,7 @@ class SambaBrowser extends ChangeNotifier {
   /// Leaves the share and forgets its login.
   Future<void> disconnect() async {
     final share = _connection;
+    _waiting?.cancel();
     _set(() {
       _connection = null;
       _login = null;
@@ -181,7 +192,7 @@ class SambaBrowser extends ChangeNotifier {
       _listError = null;
     });
     try {
-      final entries = sortSambaEntries(await share.list(path));
+      final entries = sortSambaEntries(await share.list(path, _wait()));
       if (stale()) return;
       _set(() {
         _path = path;
@@ -246,6 +257,7 @@ class SambaBrowser extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _waiting?.cancel();
     _connection?.disconnect().catchError((Object e) {
       _warn('disconnect failed', e);
     });

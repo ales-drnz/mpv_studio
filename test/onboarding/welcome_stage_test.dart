@@ -9,14 +9,14 @@ import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
 import 'package:mpv_studio/features/onboarding/onboarding.dart';
 import 'package:mpv_studio/features/onboarding/welcome_stage.dart';
 import 'package:mpv_studio/shell/file_drop_host.dart';
-import 'package:mpv_studio/shell/status_bar.dart';
+import 'package:mpv_studio/shell/studio_status_bar.dart';
 import 'package:mpv_studio/shell/transport_bar.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/widgets/focus_ring.dart';
 
 import '../now_playing/playback_fake.dart';
-import '../support/layout_harness.dart';
 import '../support/finders.dart';
+import '../support/layout_harness.dart';
 
 /// The first run on a desktop, as the design board draws it: the welcome
 /// is Now Playing's empty state, goes once the queue has something, comes

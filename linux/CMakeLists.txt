@@ -136,11 +136,17 @@ endif()
 # icon. Wayland has no per-window pixmap icon, so this is the only way the
 # app icon shows there. Packagers pass -DCMAKE_INSTALL_PREFIX=/usr so these
 # land in the system's XDG paths; the bundle default carries them under
-# share/. For a local build, run linux/packaging/install-linux-icon.sh
-# instead (it installs into ~/.local/share).
+# share/, and install.sh, at the bundle's root, copies them into
+# ~/.local/share, from a release's folder or from build/ alike.
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/packaging/${APPLICATION_ID}.desktop"
   DESTINATION "${CMAKE_INSTALL_PREFIX}/share/applications"
   COMPONENT Runtime)
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/packaging/${APPLICATION_ID}.png"
   DESTINATION "${CMAKE_INSTALL_PREFIX}/share/icons/hicolor/512x512/apps"
+  COMPONENT Runtime)
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/packaging/${APPLICATION_ID}.metainfo.xml"
+  DESTINATION "${CMAKE_INSTALL_PREFIX}/share/metainfo"
+  COMPONENT Runtime)
+install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/install.sh"
+  DESTINATION "${CMAKE_INSTALL_PREFIX}"
   COMPONENT Runtime)

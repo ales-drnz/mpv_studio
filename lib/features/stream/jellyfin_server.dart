@@ -6,15 +6,22 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../studio/studio_log.dart';
 import 'device_identity.dart';
 import 'media_server.dart';
+import 'server_loudness.dart';
+import 'server_token_store.dart';
 
 /// A Jellyfin library through `dart_jellyfin`.
 class JellyfinServer extends MediaServer {
-  JellyfinServer();
+  JellyfinServer({ServerTokenStore? tokens})
+    : _tokens = tokens ?? ServerTokenStore.shared;
 
   /// A server already signed in through [client], for tests that answer
   /// its requests with a fake.
   @visibleForTesting
-  JellyfinServer.withClient(JellyfinClient client) : _client = client;
+  JellyfinServer.withClient(JellyfinClient client, {ServerTokenStore? tokens})
+    : _client = client,
+      _tokens = tokens ?? ServerTokenStore.shared;
+
+  final ServerTokenStore _tokens;
 
   JellyfinClient? _client;
 
@@ -42,7 +49,8 @@ class JellyfinServer extends MediaServer {
   // track's transcode the moment we report it stopped: without it the
   // server keeps old transcodes alive across track changes and the pile-up
   // fails the next track's first segment with a 500. Bounded so a long
-  // queue cannot grow it without limit.
+  // queue cannot grow it without limit. An item is here only while its
+  // latest URL is a transcode, which the reports also tell.
   final Map<String, String> _playSessionByItem = {};
   int _sessionSeq = 0;
   String _nextSession() =>
@@ -70,18 +78,26 @@ class JellyfinServer extends MediaServer {
     required String username,
     required String password,
   }) async {
+    await _ending;
     final base = normalizeServerBase(host, 8096);
     final client = JellyfinClient(baseUrl: base, credentials: _credentials);
-    final auth = await client.user.authenticateByName(
-      username: username,
-      password: password,
-    );
+    final JellyfinAuthResult auth;
+    try {
+      auth = await client.user.authenticateByName(
+        username: username,
+        password: password,
+      );
+    } catch (_) {
+      client.close();
+      rethrow;
+    }
+    ServerLoudnessStore.shared.clear(kind);
     client.setSession(token: auth.accessToken, userId: auth.user.id);
     _client = client;
     final p = await SharedPreferences.getInstance();
     _host = base;
     await p.setString(_kBase, base);
-    await p.setString(_kToken, auth.accessToken);
+    await _tokens.write(_kToken, auth.accessToken);
     await p.setString(_kUserId, auth.user.id);
     _userName = auth.user.name;
     await p.setString(_kUserName, auth.user.name);
@@ -91,11 +107,12 @@ class JellyfinServer extends MediaServer {
   Future<bool> tryRestore() async {
     final p = await SharedPreferences.getInstance();
     final base = p.getString(_kBase);
-    final token = p.getString(_kToken);
     final userId = p.getString(_kUserId);
     _userName = p.getString(_kUserName);
     _host = base;
-    if (base == null || token == null || userId == null) return false;
+    if (base == null || userId == null) return false;
+    final token = await _tokens.read(_kToken);
+    if (token == null) return false;
     final client = JellyfinClient(baseUrl: base, credentials: _credentials);
     client.setSession(token: token, userId: userId);
     _client = client;
@@ -109,16 +126,27 @@ class JellyfinServer extends MediaServer {
 
   @override
   Future<void> logout() async {
+    final client = _client;
     _client = null;
+    if (client != null) {
+      _ending = endSession(
+        name,
+        goodbye: client.sessions.reportSessionEnded,
+        close: client.close,
+      );
+    }
     _playSessionByItem.clear();
     final p = await SharedPreferences.getInstance();
     await p.remove(_kBase);
-    await p.remove(_kToken);
     await p.remove(_kUserId);
     await p.remove(_kUserName);
     _userName = null;
     _formats = null;
+    await _tokens.delete(_kToken);
   }
+
+  /// The last sign out reaching the server: a new sign in waits for it.
+  Future<void>? _ending;
 
   @override
   FailureKind classify(Object error) {
@@ -517,18 +545,27 @@ class JellyfinServer extends MediaServer {
     return [for (final it in res.items) _track(it)];
   }
 
-  ServerTrack _track(JellyfinItem it) => ServerTrack(
-    id: it.id,
-    title: it.name,
-    artist: it.artists.isNotEmpty
-        ? it.artists.join(', ')
-        : (it.albumArtist ?? ''),
-    album: it.album ?? '',
-    // runTimeTicks are 100 ns units: microseconds = ticks / 10.
-    duration: Duration(microseconds: (it.runTimeTicks ?? 0) ~/ 10),
-    artUrl: _imageUrl(it.id),
-    isFavorite: it.isFavorite,
-  );
+  ServerTrack _track(JellyfinItem it) {
+    if (it.normalizationGain case final gain?) {
+      ServerLoudnessStore.shared.put(
+        kind,
+        it.id,
+        ServerLoudness.fromJellyfinGain(gain),
+      );
+    }
+    return ServerTrack(
+      id: it.id,
+      title: it.name,
+      artist: it.artists.isNotEmpty
+          ? it.artists.join(', ')
+          : (it.albumArtist ?? ''),
+      album: it.album ?? '',
+      // runTimeTicks are 100 ns units: microseconds = ticks / 10.
+      duration: Duration(microseconds: (it.runTimeTicks ?? 0) ~/ 10),
+      artUrl: _imageUrl(it.id),
+      isFavorite: it.isFavorite,
+    );
+  }
 
   // Primary image. The images API omits the token, so append it: private
   // servers reject image requests otherwise. The parameter is `ApiKey`:
@@ -554,6 +591,7 @@ class JellyfinServer extends MediaServer {
   @override
   String streamUrl(ServerTrack track, StreamOptions options) {
     final c = _connected;
+    _playSessionByItem.remove(track.id);
     if (!options.transcodes) {
       return c.audio.directStreamUrl(itemId: track.id).$1;
     }
@@ -607,6 +645,7 @@ class JellyfinServer extends MediaServer {
         (c) => c.playback.start(
           itemId: itemId,
           playSessionId: _playSessionByItem[itemId],
+          method: _method(itemId),
         ),
       );
 
@@ -623,22 +662,30 @@ class JellyfinServer extends MediaServer {
       position: position,
       isPaused: paused,
       playSessionId: _playSessionByItem[itemId],
+      method: _method(itemId),
     ),
   );
 
+  JellyfinPlayMethod _method(String itemId) =>
+      _playSessionByItem.containsKey(itemId)
+      ? JellyfinPlayMethod.transcode
+      : JellyfinPlayMethod.directPlay;
+
   // Carries the track's PlaySessionId so Jellyfin reaps THIS transcode now,
-  // instead of leaving it warm to pile up against the next track's.
+  // instead of leaving it warm to pile up against the next track's. The id
+  // stays: the queue entry keeps it in its URL and may play again.
   @override
   Future<void> reportStopped(
     String itemId, {
     required Duration position,
     required Duration duration,
+    bool continuing = false,
   }) => _report(
     'reportStopped',
     (c) => c.playback.stopped(
       itemId: itemId,
       position: position,
-      playSessionId: _playSessionByItem.remove(itemId),
+      playSessionId: _playSessionByItem[itemId],
     ),
   );
 

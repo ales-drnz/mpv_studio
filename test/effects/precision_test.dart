@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
-import 'package:mpv_studio/features/effects/board/board_graph.dart';
+import 'package:mpv_studio/features/effects/board/board_eq_graph.dart';
 import 'package:mpv_studio/features/effects/board/stage_levels.dart';
 import 'package:mpv_studio/features/effects/stage_curve.dart';
 

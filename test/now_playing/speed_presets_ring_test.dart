@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
-import 'package:mpv_studio/features/now_playing/widgets/speed_pitch.dart';
+import 'package:mpv_studio/features/now_playing/widgets/speed_pitch_panel.dart';
 import 'package:mpv_studio/ui/widgets/focus_ring.dart';
 
 import '../support/layout_harness.dart';

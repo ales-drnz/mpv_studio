@@ -119,6 +119,8 @@ InfoCard _loudness(PlayerState state, LoudnessScan? scan) {
             'album ${_minus(g)} dB',
         ].join(metaSeparator).orNone,
       ),
+      if (track?.replayGainTrackPeak case final p? when p > 0)
+        ('ReplayGain peak', '${_minus(_db(p))} dBFS'),
     ],
     box: null,
   );

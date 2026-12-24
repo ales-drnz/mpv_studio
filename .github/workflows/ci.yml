@@ -204,9 +204,22 @@ jobs:
             sleep 20
           done
           exit 1
-      # android/app/build.gradle.kts signs release builds with the debug
-      # keys, so a release APK needs no signing secret.
-      - run: flutter build apk --release
+      # With all four secrets the APK is signed with the release key, which
+      # only this step can read. Without them it takes a debug key, new at
+      # every run: Android then refuses to update the app in place.
+      - name: Build the APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/mpv_studio-release.jks"
+            trap 'rm -f "$ANDROID_KEYSTORE_PATH"' EXIT
+            printf %s "$KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+          fi
+          flutter build apk --release
       # The build hook must have put libmpv in the APK for each of its
       # three ABIs (arm64-v8a, armeabi-v7a, x86_64).
       - run: |
@@ -393,7 +406,7 @@ jobs:
           - iOS: an unsigned `.ipa`, to install with AltStore or Sideloadly.
           - macOS: one app for Apple silicon and Intel.
           - Windows: a `.zip` for `x64` or `arm64`, to unpack and run.
-          - Linux: a `.tar.gz` for `x64` or `arm64`, to unpack and run.
+          - Linux: a `.tar.gz` for `x64` or `arm64`, to unpack and run. `./install.sh` in its folder adds the app to the menu.
           - Web: nothing to download, [open it](https://ales-drnz.github.io/mpv_studio/).
 
           The Windows and macOS builds are not signed, so the system may ask before it opens them the first time.

@@ -1,18 +1,18 @@
-import '../../../ui/studio_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../ui/glyphs.dart';
 import '../../../ui/layout/layout.dart';
+import '../../../ui/studio_icon.dart';
 import '../../../ui/tokens.dart';
-import '../../../ui/widgets/tonal_cover.dart';
 import '../../../ui/widgets/focus_ring.dart';
+import '../../../ui/widgets/meta_line.dart';
 import '../../../ui/widgets/round_icon_button.dart';
+import '../../../ui/widgets/tonal_cover.dart';
 import '../../../util/duration_format.dart';
 import '../../../util/media_labels.dart';
 import '../../../util/reactive.dart';
 import '../queue_details.dart';
-import '../../../ui/widgets/meta_line.dart';
 
 /// The icon of each source.
 extension MediaOriginIcon on MediaOrigin {

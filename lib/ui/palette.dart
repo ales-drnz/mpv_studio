@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 
+import 'studio_mark_paths.dart';
+
 /// The app's colour set: one instance per theme ([dark], [light]).
 ///
 /// Widgets never read a [Palette] directly: they use the colour members of
@@ -239,13 +241,13 @@ class Palette {
 
   /// The logo disc in the dark theme, the triangle in the light one; also
   /// [dark]'s stage.
-  static const Color logoGraphite = Color(0xFF24282D);
+  static const Color logoGraphite = markGraphite;
 
   /// The logo ring.
-  static const Color logoRing = Color(0xFFBFBFBF);
+  static const Color logoRing = markRing;
 
   /// The logo's play triangle in the dark theme, the disc in the light one.
-  static const Color logoWhite = Color(0xFFFFFFFF);
+  static const Color logoWhite = markWhite;
 
   static Palette _active = dark;
 

@@ -5,7 +5,7 @@ import '../ui/tokens.dart';
 import '../ui/widgets/resize_handle.dart';
 import 'nav_parts.dart';
 import 'sections.dart';
-import 'shell_tools.dart';
+import 'shell_tool_button.dart';
 import 'sidebar.dart';
 import 'snack_clearance.dart';
 import 'ui_memory.dart';

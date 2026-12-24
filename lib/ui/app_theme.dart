@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'layout/window_class.dart';
-import 'page_transition.dart';
+import 'studio_page_transition.dart';
 import 'tokens.dart';
 
 /// The Material theme of the "Expressive tonal" direction, built from a

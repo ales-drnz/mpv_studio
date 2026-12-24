@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import 'chain_library.dart';
 import 'rack_controller.dart';
-import 'saved_chains.dart';
 
 /// The name of the chain the rack plays: the saved chain it came from,
 /// or null while it is untitled. [follow] keeps it on the rack.

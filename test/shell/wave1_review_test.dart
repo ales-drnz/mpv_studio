@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
-import 'package:mpv_studio/shell/phone_more.dart';
 import 'package:mpv_studio/shell/inspector_dock.dart';
+import 'package:mpv_studio/shell/phone_more.dart';
 import 'package:mpv_studio/shell/sections.dart';
 
 import '../support/fake_player.dart';

@@ -1,11 +1,11 @@
-import '../../../ui/studio_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../../../ui/layout/layout.dart';
+import '../../../ui/studio_icon.dart';
 import '../../../ui/tokens.dart';
-import '../../../ui/widgets/lead_tile.dart';
-import '../../../ui/widgets/inline_notice.dart';
 import '../../../ui/widgets/controls.dart';
+import '../../../ui/widgets/inline_notice.dart';
+import '../../../ui/widgets/lead_circle.dart';
 import 'stream_states.dart';
 
 /// A labelled text field of a sign-in form: the label above a field pill.

@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:dart_smb2/dart_smb2.dart' show Smb2CancelToken;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/stream/favorites_controller.dart';
+import 'package:mpv_studio/features/stream/lab/lab_parts.dart' show LabRecent;
 import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/features/stream/samba/samba_login_store.dart';
 import 'package:mpv_studio/features/stream/samba/samba_share.dart';
@@ -11,7 +13,6 @@ import 'package:mpv_studio/features/stream/samba/samba_tab.dart';
 import 'package:mpv_studio/features/stream/signed_url_resolver.dart';
 import 'package:mpv_studio/features/stream/stream_actions.dart';
 import 'package:mpv_studio/features/stream/stream_page.dart';
-import 'package:mpv_studio/features/stream/lab/lab_parts.dart' show LabRecent;
 import 'package:mpv_studio/studio/playback_issues.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/palette.dart';
@@ -370,6 +371,7 @@ class FakeServer extends MediaServer {
     String itemId, {
     required Duration position,
     required Duration duration,
+    bool continuing = false,
   }) async {}
 }
 
@@ -401,8 +403,12 @@ class FakeShare implements SambaShare {
   /// Listings that wait for their completer, by folder.
   final Map<String, Completer<void>> gates = {};
 
+  /// The token each folder was last asked for with.
+  final Map<String, Smb2CancelToken> cancels = {};
+
   @override
-  Future<List<SambaEntry>> list(String path) async {
+  Future<List<SambaEntry>> list(String path, Smb2CancelToken cancel) async {
+    cancels[path] = cancel;
     await gates[path]?.future;
     return tree[path] ?? const [];
   }

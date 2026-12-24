@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/settings/licenses_panel.dart';
 import 'package:mpv_studio/features/settings/settings_catalog.dart';
-import 'package:mpv_studio/studio/app_licenses.dart';
 import 'package:mpv_studio/studio/app_info.dart';
+import 'package:mpv_studio/studio/app_licenses.dart';
 
-import 'settings_page_test.dart' show pumpSettings, tapVisible;
 import '../support/layout_harness.dart';
+import 'settings_page_test.dart' show pumpSettings, tapVisible;
 
 void main() {
   setUpAll(loadStudioFonts);

@@ -10,7 +10,7 @@ import 'board_chips.dart';
 import 'board_view.dart';
 import 'library_browse.dart';
 import 'phone_library.dart';
-import 'server_state.dart';
+import 'server_library_state.dart';
 import 'stream_options.dart';
 
 /// A signed-in library on a phone, as the board draws it: the search pill

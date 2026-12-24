@@ -8,6 +8,6 @@ export 'debug_viewport.dart';
 export 'layout_scope.dart';
 export 'page_frame.dart';
 export 'responsive_grid.dart';
+export 'transport_presence.dart';
 export 'two_pane.dart';
 export 'window_class.dart';
-export 'transport_presence.dart';

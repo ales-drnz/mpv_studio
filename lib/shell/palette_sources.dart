@@ -1,14 +1,14 @@
-import '../ui/commands.dart';
 import 'package:flutter/widgets.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart' show AudioFilter;
 
 import '../features/console/command_catalog.dart';
 import '../features/settings/settings_catalog.dart';
 import '../features/stream/library/server_cover.dart';
 import '../features/stream/media_server.dart';
-import 'package:mpv_audio_kit/mpv_audio_kit.dart' show AudioFilter;
+import '../ui/commands.dart';
 import '../ui/glyphs.dart';
-import '../util/duration_format.dart';
 import '../ui/widgets/meta_line.dart';
+import '../util/duration_format.dart';
 
 /// The settings in the palette: found by name, keywords or what they do,
 /// with their value on the right; Enter opens the row in Settings.

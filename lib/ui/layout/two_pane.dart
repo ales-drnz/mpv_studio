@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../tokens.dart';
+import '../widgets/section_switcher.dart';
 import 'layout_scope.dart';
 import 'page_frame.dart';
 import 'window_class.dart';
-import '../widgets/section_switcher.dart';
 
 /// A list and its detail: side by side when there is room, one at a time
 /// otherwise.

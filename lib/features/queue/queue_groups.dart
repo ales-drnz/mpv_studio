@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
-import '../../util/media_labels.dart';
 import '../../ui/widgets/meta_line.dart';
+import '../../util/media_labels.dart';
 
 /// What a run of queue entries came from: a playlist file, a media
 /// server (and the list on it), loose files, web streams.

@@ -15,10 +15,10 @@ import 'package:mpv_studio/shell/player_sheet.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/tokens.dart';
 
+import '../support/finders.dart';
 import '../support/layout_harness.dart';
 import 'playback_fake.dart';
 import 'playback_harness.dart';
-import '../support/finders.dart';
 
 class _Drag implements PlayerDrag {
   double moved = 0;

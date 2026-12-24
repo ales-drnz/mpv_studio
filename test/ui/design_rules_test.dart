@@ -92,7 +92,7 @@ void main() {
     const marks = {
       'lib/ui/widgets/controls/phone_choices.dart',
       'lib/features/effects/board/chain_wire.dart',
-      'lib/ui/theme.dart',
+      'lib/ui/app_theme.dart',
       'lib/ui/widgets/controls/app_text_field.dart',
     };
     final offences = [

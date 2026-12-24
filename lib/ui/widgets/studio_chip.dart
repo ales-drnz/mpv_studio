@@ -1,6 +1,6 @@
-import '../studio_icon.dart';
 import 'package:flutter/material.dart';
 
+import '../studio_icon.dart';
 import '../tokens.dart';
 import 'controls/control_metrics.dart';
 import 'focus_ring.dart';

@@ -5,7 +5,7 @@ import '../features/effects/rack_controller.dart';
 import '../features/now_playing/playback_scope.dart';
 import '../features/now_playing/transport_actions.dart';
 import '../features/now_playing/widgets/board_meters.dart';
-import '../features/now_playing/widgets/speed_pitch.dart';
+import '../features/now_playing/widgets/speed_pitch_panel.dart';
 import '../studio/playback_issues.dart';
 import '../ui/glyphs.dart';
 import '../ui/tokens.dart';

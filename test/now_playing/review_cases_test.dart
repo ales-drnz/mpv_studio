@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/now_playing/widgets/playback_states.dart';
-import 'package:mpv_studio/features/now_playing/widgets/speed_pitch.dart';
+import 'package:mpv_studio/features/now_playing/widgets/speed_pitch_panel.dart';
 
 /// Cases the review of the listen branch found.
 void main() {

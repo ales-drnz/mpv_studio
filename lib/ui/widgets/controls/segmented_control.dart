@@ -4,8 +4,8 @@ import 'package:flutter/services.dart';
 import '../../layout/layout_scope.dart';
 import '../../tokens.dart';
 import '../focus_ring.dart';
-import 'control_metrics.dart';
 import 'board_rows.dart';
+import 'control_metrics.dart';
 
 /// One selectable option in a [SegmentedControl].
 class SegmentOption<T> {

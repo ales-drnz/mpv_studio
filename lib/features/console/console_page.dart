@@ -9,7 +9,7 @@ import '../../ui/layout/layout.dart';
 import '../../ui/widgets/studio_snack.dart';
 import '../settings/setting_anchor.dart';
 import 'board/console_board.dart';
-import 'board/console_phone.dart';
+import 'board/console_column.dart';
 import 'console_controller.dart';
 import 'console_log.dart';
 

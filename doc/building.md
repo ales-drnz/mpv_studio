@@ -28,4 +28,6 @@ The page must be cross-origin isolated. Where the server cannot send the COOP an
 
 Every push to `main` and every pull request is analysed, checked for format and tested. The Linux, Android and web apps are built too, and `tool/web_smoke.sh` checks that the web app starts in Chromium.
 
+An APK is signed with the key named in `android/key.properties`, or in the four `ANDROID_KEYSTORE_*` secrets on GitHub. Without one it takes a debug key, and Android does not update an app whose key has changed.
+
 A push to `main` also builds Windows, macOS and iOS, and publishes the web app on GitHub Pages. A version tag puts all the builds in a GitHub release.

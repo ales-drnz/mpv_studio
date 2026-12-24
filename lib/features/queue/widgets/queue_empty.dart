@@ -1,7 +1,7 @@
-import '../../../ui/studio_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../../../ui/layout/layout.dart';
+import '../../../ui/studio_icon.dart';
 import '../../../ui/widgets/empty_state.dart';
 import 'queue_header.dart';
 

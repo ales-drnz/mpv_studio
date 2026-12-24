@@ -12,7 +12,7 @@ import '../widgets/go_live_button.dart';
 import '../widgets/loop_region_bar.dart';
 import '../widgets/meter_parts.dart';
 import '../widgets/wave_tool_icon.dart';
-import '../widgets/waveform/waveform_board_painter.dart' show formatDurationMs;
+import '../widgets/waveform/board_wave_painter.dart' show formatDurationMs;
 import '../widgets/waveform/waveform_controls.dart';
 import '../widgets/waveform/waveform_meter.dart';
 
@@ -51,7 +51,9 @@ class _PhoneWaveformState extends State<PhoneWaveform> {
     final ro = Tokens.numeric.copyWith(fontSize: 12, color: Tokens.fgDim);
     final strong = ro.copyWith(color: Tokens.fg);
     return Container(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      // The waveform goes from side to side, under the round corners.
+      clipBehavior: Clip.antiAlias,
       decoration: ShapeDecoration(
         color: Tokens.surface,
         shape: Tokens.shape(24),
@@ -63,7 +65,7 @@ class _PhoneWaveformState extends State<PhoneWaveform> {
           children: [
             Row(
               children: [
-                const SizedBox(width: 8),
+                const SizedBox(width: 16),
                 const Expanded(child: MeterHead('Waveform')),
                 Text('×${_wave.factor.toStringAsFixed(1)}', style: ro),
                 const SizedBox(width: 4),
@@ -93,14 +95,12 @@ class _PhoneWaveformState extends State<PhoneWaveform> {
                   on: _wave.follow,
                   onTap: () => _wave.follow = !_wave.follow,
                 ),
+                const SizedBox(width: 8),
               ],
             ),
+            SizedBox(height: 160, child: LiveArea(child: meter!)),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: SizedBox(height: 160, child: LiveArea(child: meter!)),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
               child: SizedBox(
                 height: 28,
                 child: LiveArea(
@@ -144,10 +144,21 @@ class _PhoneWaveformState extends State<PhoneWaveform> {
                 ),
               ),
             ),
-            LoopRegionBar(player: player, guard: widget.guard, stacked: true),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: LoopRegionBar(
+                player: player,
+                guard: widget.guard,
+                stacked: true,
+              ),
+            ),
           ],
         ),
-        child: WaveformMeter(key: widget.meterKey, controller: _wave),
+        child: WaveformMeter(
+          key: widget.meterKey,
+          controller: _wave,
+          inset: 16,
+        ),
       ),
     );
   }

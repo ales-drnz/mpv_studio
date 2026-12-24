@@ -9,8 +9,8 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/queue/queue_page.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/shell/sections.dart';
-import 'package:mpv_studio/ui/glyphs.dart';
 import 'package:mpv_studio/studio/playback_issues.dart';
+import 'package:mpv_studio/ui/glyphs.dart';
 
 import '../../tool/showcase/showcase.dart';
 import '../support/layout_harness.dart';

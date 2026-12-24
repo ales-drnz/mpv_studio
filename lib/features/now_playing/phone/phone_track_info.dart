@@ -14,7 +14,7 @@ import '../../../ui/widgets/studio_snack.dart';
 import '../../../util/delivery.dart';
 import '../../../util/reactive.dart';
 import '../track_identity.dart';
-import '../widgets/cover_art.dart';
+import '../widgets/cover_art_view.dart';
 import 'phone_chips.dart';
 import 'phone_icon_button.dart';
 

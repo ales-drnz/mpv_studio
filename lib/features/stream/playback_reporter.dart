@@ -54,9 +54,12 @@ class PlaybackReporter {
     _subs.add(_player.stream.playWhenReady.listen(_onIntent));
     _subs.add(
       _player.stream.completed.listen((done) {
-        if (done) _reportStop();
+        if (!done) return;
+        _reportStop();
+        _tellEntries(stopped: true);
       }),
     );
+    _subs.add(_player.stream.playbackState.listen(_onPlaybackState));
     // OS lock-screen "like" → toggle the current server track's favourite.
     _subs.add(_player.stream.mediaSessionCommands.listen(_onSessionCommand));
     // Keep the lock-screen star in sync with in-app favourite toggles.
@@ -66,6 +69,7 @@ class PlaybackReporter {
   Future<void> dispose() async {
     _favorites.removeListener(_syncSessionFavorite);
     _progressTimer?.cancel();
+    _idleTimer?.cancel();
     for (final s in _subs) {
       await s.cancel();
     }
@@ -75,9 +79,15 @@ class PlaybackReporter {
   // ─── Stream handlers ──────────────────────────────────────────────────
 
   void _onPlaylist() {
+    _reportTrackChange();
+    _tellEntries();
+  }
+
+  void _reportTrackChange() {
     final (kind, id) = _currentTrack();
     if (id == _itemId && kind == _kind) return; // same track: nothing new
-    _reportStop(); // stop the previous track (no-op if none or not started)
+    // Stop the previous track (no-op if none or not started).
+    _reportStop(continuing: kind != null && kind == _kind);
     _kind = kind;
     _itemId = id;
     _started = false;
@@ -85,6 +95,41 @@ class PlaybackReporter {
     _duration = Duration.zero;
     _maybeStart();
     _syncSessionFavorite(); // reflect the new track's favourite on the OS star
+  }
+
+  /// Tells the servers which entries they still serve (see
+  /// [MediaServer.keepEntries]): none once playback [stopped].
+  void _tellEntries({bool stopped = false}) {
+    final playback = _player.state.playback;
+    final Playlist(:items, :index) = playback.playlist;
+    final inUse = <Media>[];
+    if (!stopped && index >= 0 && index < items.length) {
+      inUse.add(items[index]);
+      if (index + 1 < items.length) {
+        inUse.add(items[index + 1]);
+      } else if (playback.loop == Loop.playlist) {
+        inUse.add(items.first);
+      }
+    }
+    for (final server in _servers.values) {
+      server.keepEntries(inUse);
+    }
+  }
+
+  Timer? _idleTimer;
+
+  /// A stop that keeps the queue changes no entry: it shows as a player
+  /// with nothing loaded that is not asked to play. It has to last, as a
+  /// track change may pass through the same state.
+  void _onPlaybackState(MpvPlaybackState state) {
+    _idleTimer?.cancel();
+    if (state != MpvPlaybackState.idle) return;
+    _idleTimer = Timer(const Duration(seconds: 1), () {
+      if (_player.state.playback.playWhenReady) return;
+      _reportStop();
+      _lastPosition = Duration.zero;
+      _tellEntries(stopped: true);
+    });
   }
 
   // ─── Favourites / OS lock-screen "like" ───────────────────────────────
@@ -198,7 +243,7 @@ class PlaybackReporter {
     );
   }
 
-  void _reportStop() {
+  void _reportStop({bool continuing = false}) {
     if (!_started || _itemId == null) return;
     StudioLog.write(
       'PlaybackReporter: stop ${_kind!.name} $_itemId '
@@ -209,6 +254,7 @@ class PlaybackReporter {
       _itemId!,
       position: _lastPosition,
       duration: _duration,
+      continuing: continuing,
     );
     _started = false;
     _progressTimer?.cancel();

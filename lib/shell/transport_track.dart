@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../features/now_playing/track_identity.dart';
-import '../features/now_playing/widgets/cover_art.dart';
+import '../features/now_playing/widgets/cover_art_view.dart';
 import '../ui/glyphs.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets/focus_ring.dart';

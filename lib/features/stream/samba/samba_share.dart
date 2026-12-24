@@ -40,8 +40,9 @@ class SambaEntry {
 
 /// A connected SMB2 or SMB3 share, reduced to what the tab needs.
 abstract class SambaShare {
-  /// The entries of [path] (relative to the share root, '' for the root).
-  Future<List<SambaEntry>> list(String path);
+  /// The entries of [path] (relative to the share root, '' for the root),
+  /// until [cancel].
+  Future<List<SambaEntry>> list(String path, Smb2CancelToken cancel);
 
   /// Stops the checks of the idle connections, for an app that goes to the
   /// background.
@@ -54,31 +55,37 @@ abstract class SambaShare {
   Future<void> disconnect();
 }
 
-/// Opens a [SambaShare] for a login.
-typedef SambaConnector = Future<SambaShare> Function(SambaLogin login);
+/// Opens a [SambaShare] for a login, until [cancel].
+typedef SambaConnector =
+    Future<SambaShare> Function(SambaLogin login, Smb2CancelToken cancel);
 
 /// Lists the names of the shares a login's host offers; its own `share` is
 /// not used.
-typedef SambaShareLister = Future<List<String>> Function(SambaLogin login);
+typedef SambaShareLister =
+    Future<List<String>> Function(SambaLogin login, Smb2CancelToken cancel);
 
 /// How long a host may take to answer: a wrong address is given up long
 /// before a slow request is.
 const _connectTimeout = Duration(seconds: 8);
 
 /// The folders the host shares, hidden and printer ones left out.
-Future<List<String>> listSmb2Shares(SambaLogin login) async => [
+Future<List<String>> listSmb2Shares(
+  SambaLogin login,
+  Smb2CancelToken cancel,
+) async => [
   for (final s in await Smb2Pool.listSharesOn(
     host: login.host,
     user: login.user.isEmpty ? null : login.user,
     password: login.user.isEmpty ? null : login.password,
     domain: login.domain.isEmpty ? null : login.domain,
     timeout: _connectTimeout,
+    cancelToken: cancel,
   ))
     if (s.isDisk && !s.isHidden) s.name,
 ]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 
 /// The real share, through `dart_smb2`.
-Future<SambaShare> connectSmb2(SambaLogin login) async {
+Future<SambaShare> connectSmb2(SambaLogin login, Smb2CancelToken cancel) async {
   final pool = await Smb2Pool.connect(
     host: login.host,
     share: login.share,
@@ -87,9 +94,12 @@ Future<SambaShare> connectSmb2(SambaLogin login) async {
     user: login.user.isEmpty ? null : login.user,
     password: login.user.isEmpty ? null : login.password,
     domain: login.domain.isEmpty ? null : login.domain,
+    // Folders are read one at a time, and mpv plays over its own connection.
+    workers: 1,
     connectTimeout: _connectTimeout,
     // A line that died while the computer slept is found and reopened.
     idleCheck: const Duration(seconds: 30),
+    cancelToken: cancel,
   );
   return _Smb2Share(pool);
 }
@@ -100,9 +110,9 @@ class _Smb2Share implements SambaShare {
   final Smb2Pool _pool;
 
   @override
-  Future<List<SambaEntry>> list(String path) async => [
-    for (final e in await _pool.listDirectory(path))
-      if (e.name != '.' && e.name != '..' && (e.isDirectory || e.isFile))
+  Future<List<SambaEntry>> list(String path, Smb2CancelToken cancel) async => [
+    for (final e in await _pool.listDirectory(path, cancelToken: cancel))
+      if (showsSambaEntry(e))
         SambaEntry(name: e.name, isDirectory: e.isDirectory, size: e.size),
   ];
 
@@ -115,6 +125,20 @@ class _Smb2Share implements SambaShare {
   @override
   Future<void> disconnect() => _pool.disconnect();
 }
+
+/// FILE_ATTRIBUTE_SYSTEM.
+const _systemAttribute = 0x4;
+
+/// Whether the browser shows [e]: a file or a folder that neither its name
+/// (`._song.flac`, which macOS writes next to `song.flac`) nor the server
+/// hides. Windows marks a folder with an icon of its own as a system one
+/// too, so that alone hides only files.
+@visibleForTesting
+bool showsSambaEntry(Smb2DirEntry e) =>
+    (e.isDirectory || e.isFile) &&
+    !e.name.startsWith('.') &&
+    !e.stat.isHidden &&
+    (e.isDirectory || e.stat.attributes & _systemAttribute == 0);
 
 /// The [FailureKind] of a Samba error.
 FailureKind classifySambaError(Object error) {

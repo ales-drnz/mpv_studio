@@ -1,7 +1,7 @@
-import '../../../ui/studio_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../../ui/studio_icon.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/empty_state.dart';
 import '../../../util/media_labels.dart';

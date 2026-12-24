@@ -15,7 +15,7 @@ import 'meter_parts.dart';
 import 'spectrum_geometry.dart';
 import 'spectrum_levels.dart';
 import 'spectrum_painters.dart';
-import 'spectrum_settings.dart';
+import 'spectrum_settings_panel.dart';
 
 /// The output spectrum of the meter card: its heading (the reading at
 /// the pointer, or the loudest band, the FFT size and the fall, the

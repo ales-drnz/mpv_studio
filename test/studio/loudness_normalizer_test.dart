@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/stream/media_server.dart';
+import 'package:mpv_studio/features/stream/server_loudness.dart';
 import 'package:mpv_studio/studio/app_settings.dart';
 import 'package:mpv_studio/studio/loudness_normalizer.dart';
 
@@ -105,5 +107,81 @@ void main() {
     });
     player.scans.add(_scan(-34, -30));
     expect(n.appliedGainDb, 6);
+  });
+
+  group('a transcode, which the engine cannot scan', () {
+    const unavailable = LoudnessScan(state: LoudnessScanState.unavailable);
+    late _ScanPlayer player;
+    late LoudnessNormalizer n;
+    late ServerLoudnessStore servers;
+
+    setUp(() async {
+      final settings = await loadSettings({
+        'loudnessNormalization': true,
+        'loudnessTargetLufs': -14.0,
+      });
+      player = _ScanPlayer();
+      servers = ServerLoudnessStore();
+      n = LoudnessNormalizer(player, settings, servers: servers)..restore();
+      addTearDown(n.dispose);
+    });
+
+    Future<void> play(ServerKind kind, String id) async {
+      player.emit(
+        (s) => s.copyWith(
+          playlist: Playlist([
+            Media(
+              'https://s/$id',
+              extras: {'server': kind.name, 'serverId': id},
+            ),
+          ], index: 0),
+        ),
+      );
+      await pumpEventQueue();
+    }
+
+    test('goes to the target by the loudness Plex measured', () async {
+      await play(ServerKind.plex, '1');
+      player.scans.add(unavailable);
+      expect(n.appliedGainDb, 0);
+      // It comes while the track opens. Peak 0.5 is -6 dBFS.
+      servers.put(ServerKind.plex, '1', ServerLoudness.fromPlex(-9, 1));
+      expect(n.appliedGainDb, -5);
+      n.setTargetLufs(-20);
+      expect(n.appliedGainDb, -11);
+      n.setTargetLufs(-14);
+
+      servers.put(ServerKind.plex, '2', ServerLoudness.fromPlex(-30, 0.5));
+      await play(ServerKind.plex, '2');
+      expect(n.appliedGainDb, closeTo(5.02, 0.01));
+    });
+
+    test('goes to the target by the gain of Jellyfin, to -18', () async {
+      servers.put(
+        ServerKind.jellyfin,
+        'a',
+        const ServerLoudness.fromJellyfinGain(-8), // -10 LUFS
+      );
+      servers.put(
+        ServerKind.jellyfin,
+        'b',
+        const ServerLoudness.fromJellyfinGain(6),
+      );
+      await play(ServerKind.jellyfin, 'a');
+      player.scans.add(unavailable);
+      expect(n.appliedGainDb, -4);
+      // Quiet, and no peak to say how far a boost can go.
+      await play(ServerKind.jellyfin, 'b');
+      expect(n.appliedGainDb, 0);
+    });
+
+    test('the scan wins where there is one', () async {
+      servers.put(ServerKind.plex, '1', ServerLoudness.fromPlex(-9, 1));
+      await play(ServerKind.plex, '1');
+      player.scans.add(_scan(-10, -1));
+      expect(n.appliedGainDb, -4);
+      servers.put(ServerKind.plex, '1', ServerLoudness.fromPlex(-8, 1));
+      expect(n.appliedGainDb, -4);
+    });
   });
 }

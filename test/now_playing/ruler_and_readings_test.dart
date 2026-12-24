@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpv_studio/features/now_playing/playback_scope.dart';
 import 'package:mpv_studio/features/now_playing/phone/phone_meters.dart';
+import 'package:mpv_studio/features/now_playing/playback_scope.dart';
 import 'package:mpv_studio/features/now_playing/widgets/board_meters.dart';
-import 'package:mpv_studio/features/now_playing/widgets/position_bar.dart';
+import 'package:mpv_studio/features/now_playing/widgets/chapter_lane.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_meter.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_viewport.dart';
 

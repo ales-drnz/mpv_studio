@@ -1,15 +1,16 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../../studio/engine_setting.dart';
 import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
-import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/controls.dart';
+import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/section_body.dart';
 import '../../../util/reactive.dart';
-import '../../../studio/engine_setting.dart';
 import '../setting_anchor.dart';
 import '../setting_values.dart';
 import '../settings_catalog.dart';
@@ -148,8 +149,37 @@ class _DriverSectionState extends State<DriverSection> {
 }
 
 /// S/PDIF passthrough and the name the OS mixer shows.
-class PassthroughSection extends StatelessWidget {
+class PassthroughSection extends StatefulWidget {
   const PassthroughSection({super.key});
+
+  /// Reads what the output of an Android device takes; tests swap it.
+  @visibleForTesting
+  static Future<Set<Spdif>> Function() debugCodecs =
+      MpvAudioKit.passthroughCodecs;
+
+  @override
+  State<PassthroughSection> createState() => _PassthroughSectionState();
+}
+
+class _PassthroughSectionState extends State<PassthroughSection> {
+  /// The codecs the output takes; null where only the device mpv opens can
+  /// tell, and until the answer comes.
+  Set<Spdif>? _taken;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) _ask();
+  }
+
+  Future<void> _ask() async {
+    try {
+      final taken = await PassthroughSection.debugCodecs();
+      if (mounted) setState(() => _taken = taken);
+    } on Object {
+      // Unknown: all of them stay.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -165,25 +195,31 @@ class PassthroughSection extends StatelessWidget {
             entry: SettingsCatalog.spdif,
             child: SettingTile(
               title: SettingsCatalog.spdif.title,
-              description: SettingsCatalog.spdif.description,
+              description: _taken?.isEmpty ?? false
+                  ? 'The output connected now takes no compressed audio'
+                  : SettingsCatalog.spdif.description,
               // mpv treats the set as an allow list; an empty set turns
               // passthrough off.
               below: Wrap(
                 spacing: Tokens.s8,
                 runSpacing: Tokens.s8,
                 children: [
+                  // One already on stays, so that it can be turned off.
                   for (final c in Spdif.values)
-                    _CodecChip(
-                      label: c.mpvValue,
-                      active: selected.contains(c),
-                      onTap: () => scope.run(
-                        () => p.setAudioSpdif(
-                          selected.contains(c)
-                              ? ({...selected}..remove(c))
-                              : {...selected, c},
+                    if (_taken == null ||
+                        _taken!.contains(c) ||
+                        selected.contains(c))
+                      _CodecChip(
+                        label: c.mpvValue,
+                        active: selected.contains(c),
+                        onTap: () => scope.run(
+                          () => p.setAudioSpdif(
+                            selected.contains(c)
+                                ? ({...selected}..remove(c))
+                                : {...selected, c},
+                          ),
                         ),
                       ),
-                    ),
                 ],
               ),
             ),

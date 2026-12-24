@@ -1,6 +1,6 @@
-import '../../../ui/studio_icon.dart';
 import 'package:flutter/material.dart';
 
+import '../../../ui/studio_icon.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/tonal_cover.dart';
 

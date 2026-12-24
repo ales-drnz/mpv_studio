@@ -1,9 +1,9 @@
-import '../studio_icon.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../layout/layout_scope.dart';
+import '../studio_icon.dart';
 import '../tokens.dart';
 import 'focus_ring.dart';
 

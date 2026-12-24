@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/console/console_page.dart';
 import 'package:mpv_studio/features/console/console_runner.dart';
+import 'package:mpv_studio/features/effects/chain_library.dart';
 import 'package:mpv_studio/features/effects/rack_catalog.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
-import 'package:mpv_studio/features/effects/saved_chains.dart';
-import 'package:mpv_studio/features/console/console_page.dart';
 
 import 'console/console_fixture.dart';
 import 'effects/rack_harness.dart';

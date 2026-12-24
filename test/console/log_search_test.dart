@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpv_studio/features/console/log_search.dart';
 import 'package:mpv_studio/features/console/console_line.dart';
+import 'package:mpv_studio/features/console/log_search.dart';
 
 /// The Console's search: a text or an expression, compiled once and
 /// matched in the module and the message of every line.

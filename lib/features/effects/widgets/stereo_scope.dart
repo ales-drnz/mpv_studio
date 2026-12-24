@@ -8,8 +8,8 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../../../audio/pcm_analysis.dart';
 import '../../../ui/chart_text.dart';
 import '../../../ui/tokens.dart';
-import 'graphic_height.dart';
 import '../rack_environment.dart';
+import 'graphic_height.dart';
 
 /// A stereo vectorscope (goniometer): the live picture of the stereo
 /// image. Each L/R sample pair is rotated into mid/side and scattered in

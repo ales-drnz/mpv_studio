@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../ui/tokens.dart';
-import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/controls.dart';
+import '../../../ui/widgets/focus_ring.dart';
 
 /// One option of a [ChoiceRow].
 class Choice<T> {

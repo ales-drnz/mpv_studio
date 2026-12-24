@@ -1,16 +1,15 @@
-import '../../studio_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../../layout/anchored_menu.dart';
-
 import '../../layout/layout.dart';
+import '../../studio_icon.dart';
 import '../../tokens.dart';
 import '../focus_ring.dart';
 import '../pill_menu_item.dart';
-import 'control_metrics.dart';
-import 'setting_tile.dart';
 import 'board_rows.dart';
+import 'control_metrics.dart';
 import 'phone_rows.dart';
+import 'setting_tile.dart';
 
 /// Title (+ description) with a full-width [AppDropdown] beneath.
 class DropdownRow<T> extends StatelessWidget {

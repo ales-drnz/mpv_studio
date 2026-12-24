@@ -18,10 +18,10 @@ import '../effects/rack_harness.dart';
 import '../now_playing/playback_fake.dart';
 import '../now_playing/playback_harness.dart';
 import '../onboarding/onboarding_test.dart' show pumpWelcome;
-import '../settings/studio_fakes.dart';
-import '../stream/stream_fakes.dart';
 import '../queue/queue_fake.dart';
 import '../queue/queue_fixture.dart';
+import '../settings/studio_fakes.dart';
+import '../stream/stream_fakes.dart';
 import '../support/fake_engine.dart';
 import '../support/layout_harness.dart';
 

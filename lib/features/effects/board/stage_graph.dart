@@ -1,19 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
-import '../../../util/reactive.dart';
 import '../../../audio/pcm_analysis.dart' show amplitudeToDb;
+import '../../../util/reactive.dart';
 import '../rack_catalog.dart';
 import '../widgets/equalizer.dart';
 import '../widgets/loudness_gauge.dart';
 import '../widgets/stereo_scope.dart';
-import 'board_graph.dart';
+import 'board_eq_graph.dart';
+import 'board_gr_history.dart';
+import 'board_transfer_graph.dart';
 import 'fx_parts.dart' show signed;
-import 'gr_history.dart';
 import 'stage_levels.dart';
 import 'stage_plot.dart';
 import 'stage_text.dart';
-import 'transfer_graph.dart';
 
 /// What a stage's display is.
 enum StageView {

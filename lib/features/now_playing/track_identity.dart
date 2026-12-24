@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
-import '../../util/reactive.dart';
 import '../../ui/widgets/meta_line.dart';
+import '../../util/reactive.dart';
 
 /// A non-empty string [key] from the current queue entry's extras.
 String? currentExtra(Playlist pl, String key) {

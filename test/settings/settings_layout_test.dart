@@ -4,16 +4,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpv_studio/ui/widgets/meta_line.dart';
-import 'package:mpv_studio/features/settings/settings_catalog.dart';
 import 'package:mpv_studio/features/settings/sections/connection_section.dart';
 import 'package:mpv_studio/features/settings/sections/session_parts.dart';
+import 'package:mpv_studio/features/settings/settings_catalog.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
 import 'package:mpv_studio/shell/status_notes.dart';
 import 'package:mpv_studio/ui/glyphs.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/tokens.dart';
 import 'package:mpv_studio/ui/widgets/controls/board_rows.dart';
+import 'package:mpv_studio/ui/widgets/meta_line.dart';
 import 'package:mpv_studio/ui/widgets/section_body.dart';
 
 import '../support/layout_harness.dart';

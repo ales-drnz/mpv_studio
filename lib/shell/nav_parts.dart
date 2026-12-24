@@ -5,12 +5,13 @@ import 'package:flutter/material.dart';
 
 import '../ui/layout/layout.dart';
 import '../ui/studio_icon.dart';
+import '../ui/studio_mark_paths.dart';
 import '../ui/tokens.dart';
-import '../ui/widgets/round_icon_button.dart';
 import '../ui/widgets/focus_ring.dart';
+import '../ui/widgets/round_icon_button.dart';
 import 'section_badge.dart';
 import 'sections.dart';
-import 'shell_tools.dart';
+import 'shell_tool_button.dart';
 
 /// How a [NavDestination] lays out its icon and label.
 enum NavItemLayout {
@@ -336,45 +337,6 @@ class _MarkPainter extends CustomPainter {
   final Brightness brightness;
   final double pixelRatio;
 
-  /// The logo's grid, the one of the layers of ios/Runner/AppIcon.icon.
-  static const _grid = 1024.0;
-
-  /// The ring, cut where the triangle passes so the two never touch.
-  static final _ring = Path()
-    ..moveTo(829.7, 608.9)
-    ..cubicTo(804.5, 692.2, 747.6, 762.3, 671.2, 804.1)
-    ..cubicTo(594.8, 845.9, 505.1, 856.1, 421.3, 832.5)
-    ..lineTo(493.7, 792.9)
-    ..cubicTo(546.8, 796.3, 599.8, 784.5, 646.5, 759)
-    ..cubicTo(693.2, 733.4, 731.6, 695.1, 757.4, 648.5)
-    ..close()
-    ..moveTo(254, 722.9)
-    ..cubicTo(205.5, 663.5, 179, 589.2, 179, 512.5)
-    ..cubicTo(179, 435.8, 205.5, 361.5, 254, 302.1)
-    ..lineTo(254, 400)
-    ..cubicTo(238.5, 435.5, 230.5, 473.8, 230.5, 512.5)
-    ..cubicTo(230.5, 551.2, 238.5, 589.5, 254, 625)
-    ..close()
-    ..moveTo(422.6, 192.1)
-    ..cubicTo(506, 168.9, 595.2, 179.3, 671.2, 220.9)
-    ..cubicTo(747.2, 262.5, 803.9, 332.1, 829.3, 414.9)
-    ..lineTo(756.6, 375)
-    ..cubicTo(730.8, 329.1, 692.7, 291.3, 646.5, 266)
-    ..cubicTo(600.3, 240.7, 547.9, 228.9, 495.3, 232)
-    ..close();
-
-  static final _play = Path()
-    ..moveTo(369.1, 197.0)
-    ..cubicTo(351.3, 187.3, 329.7, 187.7, 312.2, 198.0)
-    ..cubicTo(294.6, 208.4, 284, 227.2, 284, 247.5)
-    ..lineTo(284, 776.5)
-    ..cubicTo(284, 796.8, 294.8, 815.6, 312.2, 825.9)
-    ..cubicTo(329.6, 836.3, 351.3, 836.7, 369.1, 827.0)
-    ..lineTo(852.1, 562.5)
-    ..cubicTo(870.5, 552.4, 882, 533.0, 882, 512.0)
-    ..cubicTo(882, 491.0, 870.5, 471.6, 852.1, 461.5)
-    ..close();
-
   @override
   void paint(Canvas canvas, Size size) {
     final (disc, play) = switch (brightness) {
@@ -395,9 +357,9 @@ class _MarkPainter extends CustomPainter {
     final scale = pixelRatio * 2;
     final recorder = ui.PictureRecorder();
     Canvas(recorder)
-      ..scale(size.width * scale / _grid)
-      ..drawPath(_ring, Paint()..color = Palette.logoRing)
-      ..drawPath(_play, Paint()..color = play);
+      ..scale(size.width * scale / markGrid)
+      ..drawPath(markRingPath, Paint()..color = Palette.logoRing)
+      ..drawPath(markPlayPath, Paint()..color = play);
     final picture = recorder.endRecording();
     final side = (size.width * scale).ceil();
     final marks = picture.toImageSync(side, side);

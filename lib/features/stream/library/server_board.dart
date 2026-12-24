@@ -13,9 +13,9 @@ import 'filter_row.dart';
 import 'library_browse.dart';
 import 'phone_server_board.dart';
 import 'server_content.dart';
+import 'server_library_state.dart';
 import 'server_playback.dart';
 import 'server_quality.dart';
-import 'server_state.dart';
 import 'stream_options.dart';
 
 /// A signed-in library on a desktop, as the design board draws it: a 64

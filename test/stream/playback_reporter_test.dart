@@ -22,8 +22,21 @@ class _ReportingServer extends FakeServer {
     String itemId, {
     required Duration position,
     required Duration duration,
-  }) async =>
-      reports.add('stop $itemId ${position.inSeconds} ${duration.inSeconds}');
+    bool continuing = false,
+  }) async {
+    reports.add('stop $itemId ${position.inSeconds} ${duration.inSeconds}');
+    if (continuing) continued.add(itemId);
+  }
+
+  /// The tracks whose stop said that another follows.
+  final continued = <String>[];
+
+  /// The entries the server was last told to keep.
+  List<String> kept = [];
+
+  @override
+  void keepEntries(List<Media> inUse) =>
+      kept = [for (final m in inUse) m.uri.split('/').last];
 }
 
 class _Player extends FakePlayer {
@@ -120,4 +133,74 @@ void main() {
       expect(server.reports, ['start a 200', 'stop a 48 200', 'start b 0']);
     });
   }
+
+  group('what follows', () {
+    late _ReportingServer plex;
+    late _Player player;
+
+    setUp(() async {
+      plex = _ReportingServer(ServerKind.plex);
+      final servers = {ServerKind.plex: plex};
+      player = _Player();
+      final reporter = PlaybackReporter(
+        player,
+        servers,
+        FavoritesController(servers),
+      )..start();
+      addTearDown(reporter.dispose);
+      await pumpEventQueue(); // The streams listen from here.
+    });
+
+    Future<void> play(List<Media> items, int index, {Loop? loop}) async {
+      player.emit(
+        (s) => s.copyWith(
+          playlist: Playlist(items, index: index),
+          playing: true,
+          playWhenReady: true,
+          loop: loop ?? Loop.off,
+        ),
+      );
+      await pumpEventQueue();
+    }
+
+    final a = _track(ServerKind.plex, 'a'), b = _track(ServerKind.plex, 'b');
+
+    test('a stop says so only when the server plays on', () async {
+      await play([a, b, _samba], 0);
+      await play([a, b, _samba], 1);
+      expect(plex.continued, ['a']);
+      await play([a, b, _samba], 2);
+      expect(plex.reports.last, 'stop b 0 0');
+      expect(plex.continued, ['a']);
+    });
+
+    test('the playing entry and the next are kept, at the end none', () async {
+      await play([a, b, _samba], 0);
+      expect(plex.kept, ['a', 'b']);
+      await play([a, b], 1);
+      expect(plex.kept, ['b']);
+      await play([a, b], 1, loop: Loop.playlist);
+      player.emit((s) => s.copyWith(playlist: Playlist([a, b], index: 1)));
+      await pumpEventQueue();
+      expect(plex.kept, ['b', 'a']);
+      player.emit((s) => s.copyWith(completed: true));
+      await pumpEventQueue();
+      expect(plex.kept, isEmpty);
+      expect(plex.continued, ['a']);
+    });
+
+    test('a stop that keeps the queue lets go too', () async {
+      player.playbackState = MpvPlaybackState.playing;
+      await play([a, b], 0);
+      // Between two tracks, still asked to play: nothing stops.
+      player.emitExtra((p) => p.playbackState = MpvPlaybackState.idle);
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
+      expect(plex.kept, ['a', 'b']);
+
+      player.emit((s) => s.copyWith(playing: false, playWhenReady: false));
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
+      expect(plex.kept, isEmpty);
+      expect(plex.reports.last, startsWith('stop a'));
+    });
+  });
 }

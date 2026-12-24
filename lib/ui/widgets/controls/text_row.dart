@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'setting_tile.dart';
 import 'board_rows.dart';
+import 'setting_tile.dart';
 
 /// A row of Settings holding text: a field beside the name on a desktop,
 /// opened in place in one column. Reports edits through [onChanged] and

@@ -7,7 +7,7 @@ import '../../../ui/widgets/controls.dart';
 import '../source_failure.dart';
 import '../stream_actions.dart';
 import '../widgets/account_button.dart';
-import '../widgets/reference_list.dart';
+import '../widgets/playlist_builder.dart';
 import '../widgets/stream_row.dart';
 import '../widgets/stream_states.dart';
 import 'samba_browser.dart';

@@ -10,7 +10,7 @@ import '../rack_catalog.dart';
 import '../rack_chain.dart';
 import '../widgets/stage_actions.dart';
 import 'board_signal.dart';
-import 'chain_response.dart';
+import 'chain_response_card.dart';
 import 'chain_wire.dart';
 import 'fx_parts.dart';
 import 'meter_tap.dart';

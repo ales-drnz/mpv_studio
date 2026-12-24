@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
-import 'sections/connection_section.dart' show ConnectionSection;
 import '../../audio/resampler.dart';
 import '../../audio/spectrum.dart';
 import '../../studio/control_steps.dart';
@@ -11,6 +10,7 @@ import '../../studio/engine_setting.dart';
 import '../stream/library/server_quality.dart';
 import '../stream/library/stream_options.dart';
 import '../stream/media_server.dart';
+import 'sections/connection_section.dart' show ConnectionSection;
 import 'settings_scope.dart';
 
 /// What the Settings page knows of one setting's value.

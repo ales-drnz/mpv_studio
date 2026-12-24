@@ -1,12 +1,12 @@
-import '../studio_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../studio_icon.dart';
 import '../tokens.dart';
+import '../widgets/meta_line.dart';
 import '../widgets/pill_menu_item.dart';
 import 'anchored_menu.dart';
 import 'layout_scope.dart';
-import '../widgets/meta_line.dart';
 
 /// One entry of [showStudioMenu].
 @immutable

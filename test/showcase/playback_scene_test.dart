@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/effects/rack_catalog.dart';
-import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_board_painter.dart';
+import 'package:mpv_studio/features/now_playing/widgets/waveform/board_wave_painter.dart';
 
 import '../../tool/showcase/showcase.dart';
 import '../support/layout_harness.dart';

@@ -13,9 +13,9 @@ import 'package:mpv_studio/shell/ui_memory.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/widgets/controls/board_rows.dart';
 
+import '../support/finders.dart';
 import '../support/layout_harness.dart';
 import 'studio_fakes.dart';
-import '../support/finders.dart';
 
 /// Settings on a desktop, as the design board draws it: the seven
 /// groups, the changed dot and reset, every change undoable with its

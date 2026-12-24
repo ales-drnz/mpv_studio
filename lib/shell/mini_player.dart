@@ -4,7 +4,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../features/effects/rack_controller.dart';
 import '../features/now_playing/track_identity.dart';
 import '../features/now_playing/transport_actions.dart';
-import '../features/now_playing/widgets/cover_art.dart';
+import '../features/now_playing/widgets/cover_art_view.dart';
 import '../studio/playback_issues.dart';
 import '../ui/layout/layout.dart';
 import '../ui/tokens.dart';
@@ -15,13 +15,13 @@ import 'floating_pill.dart';
 import 'fx_bypass_toggle.dart';
 import 'mini_play_button.dart';
 import 'mini_player_menu.dart';
-import 'mini_progress.dart';
+import 'mini_progress_bar.dart';
 import 'player_sheet.dart';
 import 'rail_mini_player.dart';
 import 'transport_bar.dart';
 
 export 'fx_bypass_toggle.dart';
-export 'mini_progress.dart' show MiniProgressBar;
+export 'mini_progress_bar.dart' show MiniProgressBar;
 
 /// The persistent mini-player shown on every section but Now Playing: cover,
 /// title and artist, play and pause bound to `playWhenReady`, previous and

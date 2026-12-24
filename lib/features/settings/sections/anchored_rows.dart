@@ -4,10 +4,10 @@ import '../../../ui/glyphs.dart';
 import '../../../ui/widgets/controls.dart';
 import '../../../ui/widgets/controls/board_rows.dart';
 import '../../../ui/widgets/controls/phone_rows.dart';
+import '../../../ui/widgets/studio_snack.dart';
 import '../setting_anchor.dart';
 import '../settings_catalog.dart';
 import '../settings_scope.dart';
-import '../../../ui/widgets/studio_snack.dart';
 
 // The settings rows bound to a catalog entry: they take its title and
 // description, carry its search anchor, and run every change through the

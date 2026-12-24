@@ -1,3 +1,29 @@
+## [0.5.9] - 24-12-2026
+
+**Added**
+- On Linux, `install.sh` in the app's folder adds MPV Studio to the menu and gives its window an icon.
+- The track info shows the peak of the ReplayGain tags.
+
+**Changed**
+- The waveform reaches both sides of its card, also when it is zoomed.
+- On iPhones, iPads and Macs, the icon has the light and dark background of the system.
+- Jellyfin and Plex logins are kept in the system's protected storage on phones and Windows.
+- Signing out of Jellyfin or Plex also ends the session on the server.
+- Loudness normalisation also works on tracks transcoded by Jellyfin or Plex.
+- On Android, the S/PDIF passthrough setting lists only the formats the connected output takes.
+- On Android, the app's data is left out of cloud backups.
+- The libraries are mpv_audio_kit 0.9.4 and dart_smb2 0.7.6.
+
+**Fixed**
+- On Macs, saving a backup of the settings or the log of the Console to a file works.
+- On Macs, resizing the window no longer risks a crash.
+- The spectrum and the meters go on to the end of the last track.
+- Plex stops a transcode when you leave its track or stop playback.
+- Jellyfin shows when a track is being transcoded.
+- Jellyfin and Plex show the right version of the app.
+- Hidden and system files no longer appear in the folders of a Samba share.
+- Leaving a slow Samba folder stops loading it.
+
 ## [0.5.8] - 24-12-2026
 
 **Added**

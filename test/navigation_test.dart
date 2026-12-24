@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/shell/desktop_shell.dart';
 import 'package:mpv_studio/shell/mobile_shell.dart';
 import 'package:mpv_studio/shell/sections.dart';
-import 'package:mpv_studio/ui/theme.dart';
+import 'package:mpv_studio/ui/app_theme.dart';
 
 /// Hosts a shell the way AppShell does, keeping the selected section.
 class _Host extends StatefulWidget {

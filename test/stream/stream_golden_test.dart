@@ -332,7 +332,7 @@ void main() {
             tab: StreamTab.samba,
             samba: SambaTab(
               actions: actionsFor(player),
-              connector: (_) async => share,
+              connector: (_, _) async => share,
               store: _SavedShare(),
             ),
           ),

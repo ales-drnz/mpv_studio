@@ -8,7 +8,7 @@
 PRODUCT_NAME = MPV Studio
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = studio.mpv.mpvStudio
+PRODUCT_BUNDLE_IDENTIFIER = com.ales.drnz.mpvstudio
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2026 Alessandro Di Ronza.

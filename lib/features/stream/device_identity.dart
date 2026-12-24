@@ -6,6 +6,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart' show LogLevel;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../studio/app_info.dart';
 import '../../studio/studio_log.dart';
 
 /// How this install introduces itself to Jellyfin and Plex: the app name,
@@ -16,7 +17,7 @@ abstract final class DeviceIdentity {
   static const product = 'MPV Studio';
 
   /// The client version both servers show.
-  static const version = '0.3.0';
+  static const version = appVersion;
 
   static const _kDeviceIdPref = 'media.deviceId';
 
@@ -31,7 +32,13 @@ abstract final class DeviceIdentity {
   /// restored token ("session expired" on nearly every launch). Plex's
   /// clientIdentifier reuses it: one stable, unique id per install.
   static String get deviceId => _deviceId;
-  static String _deviceId = 'mpv-studio';
+  static String _deviceId = _sharedId;
+
+  /// What stands in for the id while it cannot be stored.
+  static const _sharedId = 'mpv-studio';
+
+  /// Whether [deviceId] is this install's alone.
+  static bool get hasOwnId => _deviceId != _sharedId;
 
   /// Resolves the device name and loads (or creates and stores) the device
   /// id. Call once at startup, before the servers build their credentials.

@@ -167,6 +167,8 @@ class BoardWavePainter extends CustomPainter {
     );
     void handle(double x, String letter, {required bool left}) {
       if (x < -20 || x > w + 20) return;
+      // One at the very end of the track stays whole.
+      if (x <= w) x = math.min(x, w - 2);
       final ink = Paint()..color = palette.fg;
       canvas.drawRect(Rect.fromLTWH(x, top, 2, waveH), ink);
       final tp = _text(letter, tab);
@@ -234,18 +236,10 @@ class BoardWavePainter extends CustomPainter {
     // ruler's foot, below the labels.
     if (playedX >= -headWidth / 2 && playedX <= w + headWidth / 2) {
       final ph = Paint()..color = palette.accent;
-      canvas.drawRect(Rect.fromLTWH(playedX - 1, -1, 2, h + 1), ph);
-      const half = headWidth / 2;
-      canvas.drawPath(
-        Path()
-          ..moveTo(playedX - half, -headHeight)
-          ..lineTo(playedX + half, -headHeight)
-          ..lineTo(playedX + half, -headHeight + 4)
-          ..lineTo(playedX, 0)
-          ..lineTo(playedX - half, -headHeight + 4)
-          ..close(),
-        ph,
-      );
+      final line = (playedX - 1).clamp(0.0, math.max<double>(0, w - 2));
+      canvas
+        ..drawRect(Rect.fromLTWH(line, -1, 2, h + 1), ph)
+        ..drawPath(playheadHead(playedX, w), ph);
     }
   }
 
@@ -265,6 +259,20 @@ class BoardWavePainter extends CustomPainter {
       old.abB != abB ||
       old.top != top ||
       old.dpr != dpr;
+}
+
+/// The head of a playhead at [x], over a lane [width] wide: at either end it
+/// leans inwards, whole, with its tip still on the line.
+Path playheadHead(double x, double width) {
+  const w = BoardWavePainter.headWidth, h = BoardWavePainter.headHeight;
+  final left = (x - w / 2).clamp(0.0, math.max<double>(0, width - w));
+  return Path()
+    ..moveTo(left, -h)
+    ..lineTo(left + w, -h)
+    ..lineTo(left + w, -h + 4)
+    ..lineTo(x.clamp(0.0, width), 0)
+    ..lineTo(left, -h + 4)
+    ..close();
 }
 
 /// [d] as m:ss.mmm, or h:mm:ss.mmm from an hour on.

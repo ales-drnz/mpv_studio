@@ -1,4 +1,3 @@
-import '../../../ui/studio_icon.dart';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -6,9 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../ui/layout/layout.dart';
+import '../../../ui/studio_icon.dart';
 import '../../../ui/tokens.dart';
-import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/controls.dart';
+import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/round_icon_button.dart';
 
 /// Actions the running platform's native media UI will NOT render as a usable

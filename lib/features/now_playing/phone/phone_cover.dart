@@ -5,7 +5,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../ui/layout/layout.dart';
 import '../playback_scope.dart';
-import '../widgets/cover_art.dart';
+import '../widgets/cover_art_view.dart';
 import '../widgets/double_tap_seek.dart';
 
 /// The cover clipped to the nine-lobe cookie of Material 3 Expressive:

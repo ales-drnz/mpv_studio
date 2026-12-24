@@ -1,7 +1,7 @@
 name: mpv_studio
 description: "An audio player for your media servers, network shares and local files, built on mpv_audio_kit."
 publish_to: 'none'
-version: 0.5.8
+version: 0.5.9
 
 environment:
   sdk: ^3.10.0
@@ -13,7 +13,7 @@ dependencies:
 
   # mpv_audio_kit
   #mpv_audio_kit: {path: ../mpv_audio_kit}
-  mpv_audio_kit: ^0.9.3
+  mpv_audio_kit: ^0.9.4
 
   # The transform behind the spectrum.
   fftea: ^1.5.0
@@ -28,7 +28,7 @@ dependencies:
 
   # dart_smb2
   #dart_smb2: {path: ../../Tools/dart_smb2}
-  dart_smb2: ^0.7.4
+  dart_smb2: ^0.7.6
 
   # Other dependencies
   file_selector: ^1.1.0
@@ -57,7 +57,7 @@ flutter:
     - assets/irs/
     - assets/fonts/LICENSE-RobotoMono.txt
     - assets/fonts/LICENSE-Roboto.txt
-    # The texts of dart_smb2's libsmb2-rN release (r13 for dart_smb2 0.4.1):
+    # The texts of dart_smb2's libsmb2-rN release (r25 for dart_smb2 0.7.6):
     # libsmb2's COPYING and LGPL-2.1, and OpenSSL's license for the
     # libcrypto inside it from libsmb2-r11 on.
     - assets/licenses/COPYING-libsmb2.txt

@@ -52,6 +52,22 @@ void main() {
     expect(timelines[1].queryParameters['time'], '15000');
   });
 
+  test('a stop says whether another track follows', () async {
+    const length = Duration(seconds: 200);
+    for (final continuing in [false, true]) {
+      await server.reportStopped(
+        '11',
+        position: length,
+        duration: length,
+        continuing: continuing,
+      );
+    }
+    expect(
+      [for (final u in timelines) u.queryParameters['continuing']],
+      ['0', '1'],
+    );
+  });
+
   test('nothing is reported while the length is unknown', () async {
     await server.reportStart('11', duration: Duration.zero);
     await server.reportStopped(

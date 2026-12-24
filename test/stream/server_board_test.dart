@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/stream/favorites_controller.dart';
 import 'package:mpv_studio/features/stream/library/board_view.dart';
 import 'package:mpv_studio/features/stream/library/server_board.dart';
-import 'package:mpv_studio/features/stream/library/server_state.dart';
+import 'package:mpv_studio/features/stream/library/server_library_state.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/features/stream/stream_actions.dart';
 import 'package:mpv_studio/shell/ui_memory.dart';

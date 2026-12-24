@@ -9,12 +9,12 @@ import '../features/queue/queue_details.dart' hide tagOf;
 import '../ui/tokens.dart';
 import '../ui/widgets/empty_state.dart';
 import '../util/reactive.dart';
-import 'info_cards.dart';
+import 'info_card_view.dart';
 import 'selection_info.dart';
 import 'status_notes.dart';
 import 'track_report.dart';
 
-export 'info_cards.dart';
+export 'info_card_view.dart';
 export 'selection_info.dart';
 export 'track_report.dart' show InfoCard;
 

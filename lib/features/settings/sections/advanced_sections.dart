@@ -3,22 +3,22 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
-import '../../../ui/tokens.dart';
-import '../../../ui/widgets/controls.dart';
-import '../../../ui/widgets/section_body.dart';
-import '../setting_anchor.dart';
-import '../settings_catalog.dart';
 import '../../../studio/app_info.dart';
 import '../../../studio/playback_issues.dart';
 import '../../../studio/settings_restore.dart';
 import '../../../ui/glyphs.dart';
+import '../../../ui/tokens.dart';
+import '../../../ui/widgets/controls.dart';
 import '../../../ui/widgets/controls/board_rows.dart';
 import '../../../ui/widgets/controls/phone_rows.dart';
+import '../../../ui/widgets/section_body.dart';
 import '../licenses_panel.dart';
+import '../setting_anchor.dart';
+import '../settings_catalog.dart';
 import '../settings_scope.dart';
 import 'anchored_rows.dart';
+import 'board_reset_row.dart';
 import 'engine_options_editor.dart';
-import 'reset_row.dart';
 
 /// How much of the engine log reaches the Console.
 class LoggingSection extends StatelessWidget {

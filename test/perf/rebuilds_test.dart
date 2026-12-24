@@ -4,23 +4,21 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:flutter/widgets.dart' as w show debugOnRebuildDirtyWidget;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/console/console_page.dart';
+import 'package:mpv_studio/features/effects/effects_page.dart';
+import 'package:mpv_studio/features/effects/rack_controller.dart';
+import 'package:mpv_studio/features/effects/rack_environment.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
 import 'package:mpv_studio/shell/sections.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 
-import 'package:mpv_studio/features/effects/effects_page.dart';
-import 'package:mpv_studio/features/effects/rack_controller.dart';
-import 'package:mpv_studio/features/effects/rack_environment.dart';
-
-import 'package:mpv_studio/features/console/console_page.dart';
-
 import '../console/console_fixture.dart';
 import '../now_playing/playback_fake.dart';
-import '../support/fake_engine.dart';
 import '../support/demo_page.dart';
+import '../support/fake_engine.dart';
 import '../support/layout_harness.dart';
 
 /// How many widgets build again while a page follows what plays: the

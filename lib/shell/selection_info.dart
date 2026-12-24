@@ -15,7 +15,7 @@ import '../util/home_folder.dart';
 import '../util/media_labels.dart';
 import '../util/show_in_folder.dart';
 import 'dock_info.dart';
-import 'info_cards.dart';
+import 'info_card_view.dart';
 
 /// The side panel's Info for entries picked on the Queue page: their
 /// covers stacked, how many and which rows, a summary (length, artists,

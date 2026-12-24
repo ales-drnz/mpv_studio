@@ -2,14 +2,14 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-export '../../../ui/widgets/mono_text.dart' show monoText;
-
 import '../../../ui/glyphs.dart';
-import '../../../ui/widgets/mono_text.dart';
 import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/button_group.dart';
 import '../../../ui/widgets/focus_ring.dart';
+import '../../../ui/widgets/mono_text.dart';
+
+export '../../../ui/widgets/mono_text.dart' show monoText;
 
 // The small parts of the Effects board: its icon buttons, tags, segments,
 // tracks and values, measured as the board's stylesheet has them.

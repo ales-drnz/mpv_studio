@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
-import 'package:mpv_studio/ui/palette.dart';
 import 'package:mpv_studio/shell/nav_parts.dart';
 import 'package:mpv_studio/studio/app_info.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
+import 'package:mpv_studio/ui/palette.dart';
 
 import '../settings/studio_fakes.dart';
 import '../support/layout_harness.dart';

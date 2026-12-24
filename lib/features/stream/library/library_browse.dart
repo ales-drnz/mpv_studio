@@ -6,7 +6,7 @@ import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
 import '../../../ui/widgets/meta_line.dart' show metaSeparator;
 import '../media_server.dart';
 import 'board_view.dart';
-import 'server_state.dart';
+import 'server_library_state.dart';
 
 /// Browsing one signed-in library: the view, the search, the order and the
 /// filters, the lists they give, read a page at a time, and the artist,

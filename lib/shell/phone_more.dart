@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../studio/app_info.dart';
 import '../ui/glyphs.dart';
 import '../ui/layout/layout.dart';
-import '../ui/theme_host.dart';
+import '../ui/studio_theme_host.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets/button_group.dart';
 import '../ui/widgets/focus_ring.dart';

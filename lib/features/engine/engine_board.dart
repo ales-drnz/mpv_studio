@@ -12,9 +12,9 @@ import 'board/buffers_card.dart';
 import 'board/engine_figures.dart';
 import 'board/engine_toolbar.dart';
 import 'board/path_card.dart';
+import 'engine_column.dart';
 import 'engine_diagnostics.dart';
 import 'engine_frame.dart';
-import 'engine_phone.dart';
 import 'engine_session.dart';
 import 'signal_path.dart';
 

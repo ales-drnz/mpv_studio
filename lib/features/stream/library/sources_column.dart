@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../shell/command_palette.dart' show KeyCap;
+import '../../../shell/command_palette_host.dart' show KeyCap;
 import '../../../ui/glyphs.dart';
 import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
@@ -9,7 +9,7 @@ import '../../../ui/widgets/meta_line.dart';
 import 'board_view.dart';
 import 'grouped_count.dart';
 import 'library_source.dart';
-import 'server_state.dart';
+import 'server_library_state.dart';
 
 /// The Library's column of sources on a desktop: the Lab; each server with
 /// its connection, its views and their counts under the open one; the

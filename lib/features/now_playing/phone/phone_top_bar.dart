@@ -8,7 +8,7 @@ import '../../../ui/tokens.dart';
 import '../../../ui/widgets/meta_line.dart';
 import '../../../util/reactive.dart';
 import '../transport_actions.dart';
-import '../widgets/info_sheet.dart';
+import '../widgets/track_info.dart';
 import 'phone_icon_button.dart';
 import 'phone_sides.dart';
 

@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart' show LogLevel, Media;
 
+import '../../studio/studio_log.dart';
 import 'source_failure.dart';
 
 export 'source_failure.dart';
@@ -432,7 +434,8 @@ abstract class MediaServer {
   /// form; a network failure offers a retry.
   FailureKind classify(Object error);
 
-  /// Drop the session and forget the stored credentials.
+  /// Drop the session and forget the stored credentials. The server is told
+  /// in the background, so this ends at once without a network too.
   Future<void> logout();
 
   /// A page of the user's songs. [query] empty browses all (sorted by
@@ -551,12 +554,19 @@ abstract class MediaServer {
     required bool paused,
   });
 
-  /// Playback of [itemId] stopped at [position].
+  /// Playback of [itemId] stopped at [position]; [continuing] when another
+  /// track of this server plays on from it.
   Future<void> reportStopped(
     String itemId, {
     required Duration position,
     required Duration duration,
+    bool continuing = false,
   });
+
+  /// Told, as the queue moves, the entries [inUse]: the one that plays and
+  /// the one after it, which the player may open early; none once playback
+  /// has stopped. The server can let go of what it holds for any other.
+  void keepEntries(List<Media> inUse) {}
 }
 
 /// A library search whose matches come from several server queries (songs
@@ -656,6 +666,26 @@ class NotConnectedException implements Exception {
 
   @override
   String toString() => 'Not connected to $server.';
+}
+
+/// Ends a session that was signed out of: tells the server with [goodbye],
+/// for a few seconds at most, then runs [close]. Never throws: the user is
+/// out either way.
+Future<void> endSession(
+  String server, {
+  required Future<void> Function() goodbye,
+  required void Function() close,
+}) async {
+  try {
+    await goodbye().timeout(const Duration(seconds: 5));
+  } catch (e) {
+    StudioLog.write(
+      '$server: the server was not told of the sign out: $e',
+      level: LogLevel.v,
+    );
+  } finally {
+    close();
+  }
 }
 
 /// The server base URL for what the user typed in [host]. A bare host or

@@ -15,9 +15,9 @@ import '../settings_catalog.dart';
 import '../settings_filter.dart';
 import '../settings_groups.dart';
 import 'filter_chips.dart';
+import 'no_settings.dart';
 import 'restart_bar.dart';
 import 'settings_outline.dart';
-import 'settings_results.dart';
 
 // Settings on a phone, as the design board draws it: a page pushed from
 // More, never a sheet.

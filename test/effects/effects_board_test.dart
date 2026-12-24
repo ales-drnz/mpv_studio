@@ -6,28 +6,28 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
-import 'package:mpv_studio/features/effects/board/transfer_graph.dart';
-import 'package:mpv_studio/features/effects/widgets/stereo_scope.dart';
+import 'package:mpv_studio/features/effects/board/board_transfer_graph.dart';
 import 'package:mpv_studio/features/effects/board/effects_board.dart';
 import 'package:mpv_studio/features/effects/board/fx_parts.dart';
-import 'package:mpv_studio/features/effects/board/inspector.dart';
 import 'package:mpv_studio/features/effects/board/stage_browser.dart';
-import 'package:mpv_studio/features/effects/board/stage_preview.dart';
+import 'package:mpv_studio/features/effects/board/stage_inspector.dart';
 import 'package:mpv_studio/features/effects/board/stage_levels.dart';
+import 'package:mpv_studio/features/effects/board/stage_preview.dart';
 import 'package:mpv_studio/features/effects/board/stage_text.dart';
+import 'package:mpv_studio/features/effects/chain_library.dart';
 import 'package:mpv_studio/features/effects/effects_page.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
 import 'package:mpv_studio/features/effects/rack_environment.dart';
-import 'package:mpv_studio/features/effects/saved_chains.dart';
 import 'package:mpv_studio/features/effects/widgets/impulse_editors.dart';
+import 'package:mpv_studio/features/effects/widgets/stereo_scope.dart';
 import 'package:mpv_studio/shell/status_notes.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
+import 'package:mpv_studio/ui/widgets/meta_line.dart';
 
 import '../board/board_signal.dart';
 import '../support/fake_engine.dart';
-import '../support/layout_harness.dart';
 import '../support/finders.dart';
-import 'package:mpv_studio/ui/widgets/meta_line.dart';
+import '../support/layout_harness.dart';
 
 /// The Effects page of the design board, on a desktop: the inspector of
 /// the stage picked, values typed in place, A and B, the chain saved

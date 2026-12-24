@@ -1,4 +1,3 @@
-import '../../ui/studio_icon.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -6,15 +5,17 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../audio/tone_generator.dart';
 import '../../ui/layout/layout.dart';
+import '../../ui/studio_icon.dart';
 import '../../ui/tokens.dart';
 import '../../ui/widgets/controls.dart';
 import '../../ui/widgets/controls/board_rows.dart';
+import '../../ui/widgets/meta_line.dart';
 import '../../ui/widgets/state_pill.dart';
 import 'lab/lab_parts.dart' show LabToggle, labControl;
 import 'pcm_feed.dart';
-export 'pcm_feed.dart' show LivePcm, OpenLivePcm;
 import 'stream_actions.dart';
-import '../../ui/widgets/meta_line.dart';
+
+export 'pcm_feed.dart' show LivePcm, OpenLivePcm;
 
 /// The Live PCM tab: test signals made in Dart and played as they are
 /// made, through `openPcmStream`. Nothing is a file: the samples go to the

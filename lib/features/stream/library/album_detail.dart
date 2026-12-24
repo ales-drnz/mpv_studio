@@ -9,7 +9,7 @@ import '../../../ui/widgets/controls.dart';
 import '../../../ui/widgets/round_icon_button.dart';
 import '../media_server.dart';
 import '../stream_actions.dart';
-import '../widgets/reference_list.dart';
+import '../widgets/playlist_builder.dart';
 import '../widgets/stream_row.dart';
 import '../widgets/stream_states.dart';
 import 'server_cover.dart';

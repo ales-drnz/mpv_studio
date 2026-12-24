@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What a Linux software centre shows. -->
+<component type="desktop-application">
+  <id>studio.mpv.mpv_studio</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>BSD-3-Clause</project_license>
+  <name>MPV Studio</name>
+  <summary>Play your music and see how it sounds</summary>
+  <developer id="io.github.ales_drnz">
+    <name>Alessandro Di Ronza</name>
+  </developer>
+  <description>
+    <p>MPV Studio plays your own music, wherever it is: on a Jellyfin or Plex server, on a network share or on this device. It comes with no music, and needs no account.</p>
+    <ul>
+      <li>The waveform is the seekbar, with chapters and an A-B loop</li>
+      <li>Spectrum, peak meter and loudness follow the track live</li>
+      <li>A rack of effects: equalizer, compressor, crossfeed, convolution and many more</li>
+      <li>A page that follows the signal from the file to the driver, and says which step alters it</li>
+      <li>A console for any mpv command, with autocomplete</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">studio.mpv.mpv_studio.desktop</launchable>
+  <url type="homepage">https://github.com/ales-drnz/mpv_studio</url>
+  <url type="bugtracker">https://github.com/ales-drnz/mpv_studio/issues</url>
+  <url type="help">https://github.com/ales-drnz/mpv_studio/blob/main/doc/guide.md</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Now Playing, with the waveform, the spectrum and the meters</caption>
+      <image>https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/screenshots/playback.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The albums of a server</caption>
+      <image>https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/screenshots/stream.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A chain of effects</caption>
+      <image>https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/screenshots/effects.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The signal path and the state of the engine</caption>
+      <image>https://raw.githubusercontent.com/ales-drnz/mpv_studio/main/imgs/screenshots/engine.png</image>
+    </screenshot>
+  </screenshots>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.5.9" date="2026-12-24"/>
+  </releases>
+</component>

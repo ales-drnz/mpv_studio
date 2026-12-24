@@ -1,14 +1,14 @@
-import '../../../ui/studio_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../../ui/studio_icon.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/round_icon_button.dart';
 import '../../../ui/widgets/studio_snack.dart';
+import '../chain_library.dart';
 import '../rack_controller.dart';
-import '../saved_chains.dart';
 
 /// The content of the Chains popover.
 class ChainPanel extends StatefulWidget {

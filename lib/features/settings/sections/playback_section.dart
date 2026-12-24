@@ -5,9 +5,9 @@ import '../../../ui/widgets/controls.dart';
 import '../../../ui/widgets/section_body.dart';
 import '../../../util/reactive.dart';
 import '../setting_anchor.dart';
-import 'anchored_rows.dart';
 import '../settings_catalog.dart';
 import '../settings_scope.dart';
+import 'anchored_rows.dart';
 
 /// Speed, pitch, repeat, shuffle and gapless.
 class PlaybackSection extends StatelessWidget {

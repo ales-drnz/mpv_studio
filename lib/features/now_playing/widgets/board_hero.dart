@@ -11,7 +11,7 @@ import '../../stream/favorites_controller.dart';
 import '../playback_scope.dart';
 import '../track_identity.dart';
 import 'board_chips.dart';
-import 'cover_art.dart';
+import 'cover_art_view.dart';
 import 'favorite_toggle.dart';
 
 /// The hero: 192 high, the 188 cover in its 32 corner, the queue line,

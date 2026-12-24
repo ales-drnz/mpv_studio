@@ -10,7 +10,7 @@ import '../features/stream/playback_reporter.dart';
 import '../features/stream/plex_server.dart';
 import '../features/stream/signed_url_resolver.dart';
 import 'app_settings.dart';
-import 'source_resolvers.dart';
+import 'source_resolver_chain.dart';
 
 /// Brings up the app-level media servers (Jellyfin and Plex), restores any
 /// saved sessions, resolves the real device name for Now Playing, installs

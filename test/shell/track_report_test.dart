@@ -70,6 +70,27 @@ void main() {
     expect(rows['True peak'], '−6.0 dBTP');
   });
 
+  test('the peak of the ReplayGain tags is there when they have one', () {
+    Map<String, String> rows(double? peak) => rowsOf(
+      trackReport(
+        PlayerState(
+          file: FileState(
+            currentAudioTrack: MpvTrack(
+              id: 1,
+              type: 'audio',
+              replayGainTrackGain: -7,
+              replayGainTrackPeak: peak,
+            ),
+          ),
+        ),
+        null,
+      ),
+      'Loudness',
+    );
+    expect(rows(0.5)['ReplayGain peak'], '−6.0 dBFS');
+    expect(rows(null).containsKey('ReplayGain peak'), isFalse);
+  });
+
   test('as text, a card has its note and a row to a line', () {
     expect(
       reportText([

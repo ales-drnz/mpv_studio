@@ -8,9 +8,9 @@ import 'package:mpv_studio/shell/playback_shortcuts.dart';
 import 'package:mpv_studio/shell/router.dart';
 import 'package:mpv_studio/shell/sections.dart';
 import 'package:mpv_studio/shell/studio_shell.dart';
+import 'package:mpv_studio/ui/app_theme.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/palette.dart';
-import 'package:mpv_studio/ui/theme.dart';
 
 import '../support/demo_page.dart';
 import '../support/layout_harness.dart';

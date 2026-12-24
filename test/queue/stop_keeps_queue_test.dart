@@ -2,11 +2,11 @@ import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
-import 'package:mpv_studio/features/now_playing/playback_scope.dart';
 import 'package:mpv_studio/features/now_playing/phone/phone_now_playing.dart';
+import 'package:mpv_studio/features/now_playing/playback_scope.dart';
 import 'package:mpv_studio/shell/mini_player.dart';
+import 'package:mpv_studio/ui/app_theme.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
-import 'package:mpv_studio/ui/theme.dart';
 
 import 'queue_fake.dart';
 import 'queue_fixture.dart';

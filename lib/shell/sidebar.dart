@@ -5,11 +5,11 @@ import '../ui/commands.dart';
 import '../ui/glyphs.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets/focus_ring.dart';
-import 'command_palette.dart';
+import 'command_palette_host.dart';
 import 'desktop_shell.dart';
 import 'nav_parts.dart';
 import 'sections.dart';
-import 'shell_tools.dart';
+import 'shell_tool_button.dart';
 
 /// The sidebar: the app's name, the search field, the sections in their
 /// groups, and Settings with the collapse button at the foot.

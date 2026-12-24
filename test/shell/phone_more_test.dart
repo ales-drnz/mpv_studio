@@ -6,13 +6,13 @@ import 'package:mpv_studio/shell/mobile_shell.dart';
 import 'package:mpv_studio/shell/nav_parts.dart';
 import 'package:mpv_studio/shell/phone_more.dart';
 import 'package:mpv_studio/shell/sections.dart';
-import 'package:mpv_studio/shell/status_bar.dart';
+import 'package:mpv_studio/shell/studio_status_bar.dart';
 import 'package:mpv_studio/studio/app_info.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 
 import '../support/demo_page.dart';
-import '../support/layout_harness.dart';
 import '../support/finders.dart';
+import '../support/layout_harness.dart';
 
 /// The phone's More as the design board draws it: a destination of the
 /// tab bar, in place, with the bar and the mini-player still there.

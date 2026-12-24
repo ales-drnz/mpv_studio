@@ -14,9 +14,9 @@ import 'studio/player_scope.dart';
 import 'studio/startup_error_view.dart';
 import 'studio/studio_host.dart';
 import 'studio/uncaught_errors.dart';
+import 'ui/app_theme.dart';
 import 'ui/layout/layout.dart';
-import 'ui/theme.dart';
-import 'ui/theme_host.dart';
+import 'ui/studio_theme_host.dart';
 import 'ui/tokens.dart';
 import 'ui/widgets/studio_spinner.dart';
 

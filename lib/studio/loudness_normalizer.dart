@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../features/stream/server_loudness.dart';
 import 'app_settings.dart';
 import 'playback_issues.dart';
 
@@ -20,13 +21,19 @@ import 'playback_issues.dart';
 /// The gain rides mpv's `volume-gain` (a dB stage separate from the user
 /// volume slider), so toggling normalization never touches the user's volume
 /// setting. Tracks the scan cannot measure up-front (adaptive or live streams
-/// report `unavailable`) play at unity gain.
+/// report `unavailable`) play at the loudness their server measured, when
+/// it did (see [ServerLoudnessStore]), and at unity gain otherwise.
 ///
 /// Owned by [MpvStudio]; the Settings rows and the Now Playing badge observe
 /// this notifier.
 class LoudnessNormalizer extends ChangeNotifier {
-  LoudnessNormalizer(this._player, this._settings, {CallGuard? guard})
-    : _guard = guard ?? unguarded;
+  LoudnessNormalizer(
+    this._player,
+    this._settings, {
+    CallGuard? guard,
+    ServerLoudnessStore? servers,
+  }) : _guard = guard ?? unguarded,
+       _servers = servers ?? ServerLoudnessStore.shared;
 
   final PlayerApi _player;
   final AppSettings _settings;
@@ -34,7 +41,9 @@ class LoudnessNormalizer extends ChangeNotifier {
   /// Runs the `volume-gain` writes, so a refused one becomes a notice.
   final CallGuard _guard;
 
-  StreamSubscription<LoudnessScan?>? _sub;
+  final ServerLoudnessStore _servers;
+
+  final _subs = <StreamSubscription<Object?>>[];
   LoudnessScan? _lastScan;
   double _appliedGainDb = 0;
 
@@ -65,7 +74,11 @@ class LoudnessNormalizer extends ChangeNotifier {
   /// measurement is always available without re-decoding.
   void restore() {
     _enabled = _settings.loudnessNormalization;
-    _sub = _player.stream.loudnessScan.listen(_onScan);
+    _subs.addAll([
+      _player.stream.loudnessScan.listen(_onScan),
+      _player.stream.playlist.listen((_) => _onServer()),
+    ]);
+    _servers.addListener(_onServer);
   }
 
   /// Turns the gain on/off and records the choice. The measurement keeps
@@ -95,23 +108,45 @@ class LoudnessNormalizer extends ChangeNotifier {
     // Off, the stage is the user's: nothing is written to it.
     if (_enabled) {
       if (scan?.state == LoudnessScanState.ready) {
-        _apply(_gainFor(scan!));
+        _apply(_gainFor(scan!.integrated!, scan.truePeak ?? scan.samplePeak));
       } else if (scan?.state != LoudnessScanState.scanning) {
-        // No measurement, or an unmeasurable source: unity gain. The
-        // scanning ticks are skipped so volume-gain is not re-applied on
-        // every poll.
-        _apply(0);
+        // No measurement, or an unmeasurable source. The scanning ticks are
+        // skipped so volume-gain is not re-applied on every poll.
+        _apply(_serverGain());
       }
     }
     notifyListeners();
   }
 
-  /// The gain that takes [scan]'s track to the target. A boost stops
-  /// where the track's true peak would pass [ceilingDbtp], and the whole
-  /// stays inside the volume gain's own limits, as mpv applies it.
-  double _gainFor(LoudnessScan scan) {
-    var gain = targetLufs - scan.integrated!;
-    final peak = scan.truePeak ?? scan.samplePeak;
+  /// Another entry plays, or a server told how loud a track is: only a
+  /// track without a scan of its own is concerned.
+  void _onServer() {
+    if (!_enabled ||
+        _lastScan?.state == LoudnessScanState.ready ||
+        _lastScan?.state == LoudnessScanState.scanning) {
+      return;
+    }
+    final gain = _serverGain();
+    if (gain == _appliedGainDb) return;
+    _apply(gain);
+    notifyListeners();
+  }
+
+  /// The gain by the server's own measure of the current entry; unity
+  /// without one. With no peak to stop a boost at, there is none.
+  double _serverGain() {
+    final Playlist(:items, :index) = _player.state.playback.playlist;
+    if (index < 0 || index >= items.length) return 0;
+    final loudness = _servers.of(items[index]);
+    if (loudness == null) return 0;
+    return _gainFor(loudness.integrated, loudness.peak ?? 0);
+  }
+
+  /// The gain that takes a track of [integrated] LUFS to the target. A
+  /// boost stops where the track's [peak] would pass [ceilingDbtp], and the
+  /// whole stays inside the volume gain's own limits, as mpv applies it.
+  double _gainFor(double integrated, double? peak) {
+    var gain = targetLufs - integrated;
     if (gain > 0 && peak != null) {
       gain = math.min(gain, math.max(0, ceilingDbtp - peak));
     }
@@ -128,7 +163,10 @@ class LoudnessNormalizer extends ChangeNotifier {
 
   @override
   void dispose() {
-    _sub?.cancel();
+    _servers.removeListener(_onServer);
+    for (final s in _subs) {
+      s.cancel();
+    }
     super.dispose();
   }
 }

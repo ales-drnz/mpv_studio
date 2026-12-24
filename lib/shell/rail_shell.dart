@@ -5,7 +5,7 @@ import '../ui/tokens.dart';
 import '../ui/widgets/scroll_fade.dart';
 import 'nav_parts.dart';
 import 'sections.dart';
-import 'shell_tools.dart';
+import 'shell_tool_button.dart';
 import 'snack_clearance.dart';
 
 /// The rail chrome (medium windows, and any low window such as a phone in

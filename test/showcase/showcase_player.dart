@@ -3,9 +3,9 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/audio/spectrum.dart';
 
 import '../queue/queue_fake.dart';
-import 'package:mpv_studio/audio/spectrum.dart';
 import 'showcase_chain.dart';
 import 'showcase_library.dart';
 import 'showcase_track.dart';

@@ -38,7 +38,10 @@ export 'waveform_controller.dart';
 /// trackpad pan the view; the pill and two fingers zoom it. Fills its
 /// parent.
 class WaveformMeter extends StatefulWidget {
-  const WaveformMeter({super.key, this.controller, this.lane});
+  const WaveformMeter({super.key, this.controller, this.lane, this.inset = 0});
+
+  /// How far the scrollbar stays from the sides, which the waveform reaches.
+  final double inset;
 
   /// What sits over the ruler, along the same time axis (the chapter
   /// lane).
@@ -444,16 +447,19 @@ class _WaveformMeterState extends State<WaveformMeter>
           // The slider around it speaks for it.
           Expanded(child: ExcludeSemantics(child: _canvas(context, touch))),
           if (view.canScroll)
-            WaveformScrollBar(
-              // On touch it is a full touch target tall.
-              height: touch ? context.layout.minTap : 16,
-              thickness: touch ? 12 : 8,
-              enabled: view.canScroll,
-              viewStart: math.max(0, view.leftRel),
-              visibleSecs: view.visibleSecs,
-              maxStart: view.maxStart,
-              timelineSecs: view.scrollSecs,
-              onChanged: (v) => setState(() => _motion.scrollTo(v)),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: widget.inset),
+              child: WaveformScrollBar(
+                // On touch it is a full touch target tall.
+                height: touch ? context.layout.minTap : 16,
+                thickness: touch ? 12 : 8,
+                enabled: view.canScroll,
+                viewStart: math.max(0, view.leftRel),
+                visibleSecs: view.visibleSecs,
+                maxStart: view.maxStart,
+                timelineSecs: view.scrollSecs,
+                onChanged: (v) => setState(() => _motion.scrollTo(v)),
+              ),
             )
           // Its room is always there on a live stream, whose cache soon
           // outgrows the view: the waveform keeps its height.

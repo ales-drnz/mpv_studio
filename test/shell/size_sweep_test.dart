@@ -2,8 +2,8 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_test/flutter_test.dart' as flutter_test;
+import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/console/console_page.dart';
 import 'package:mpv_studio/features/effects/effects_page.dart';
@@ -30,9 +30,9 @@ import '../queue/queue_fake.dart';
 import '../settings/studio_fakes.dart';
 import '../stream/stream_fakes.dart';
 import '../support/demo_page.dart';
+import '../support/engine_harness.dart';
 import '../support/fake_engine.dart';
 import '../support/fake_player.dart';
-import '../support/engine_harness.dart';
 import '../support/layout_harness.dart';
 import '../support/scroll_gutter.dart';
 

@@ -4,6 +4,8 @@ import 'package:dart_plex/dart_plex.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../studio/studio_log.dart';
+import 'media_server.dart' show ServerKind;
+import 'server_loudness.dart';
 
 /// Owns the lifecycle of Plex audio transcode sessions.
 ///
@@ -20,7 +22,10 @@ import '../../studio/studio_log.dart';
 ///      turns the marker into a real `start.mpd` URL;
 ///   3. **ping** the session every ~20 s so Plex doesn't reap it while the
 ///      player is paused or buffering. A reaped session makes every later
-///      segment fetch 404.
+///      segment fetch 404;
+///   4. **stop** the session once the queue has left its entry
+///      ([keepEntries]): the server ignores the bitrate asked for while
+///      older sessions are open.
 ///
 /// When an open fails (an expired or reaped session), the resolver runs again
 /// with `isRetry` set: the manager then opens a fresh Plex session for the
@@ -39,12 +44,13 @@ class PlexTranscodeSessionManager {
   /// marker id → pending entry.
   final Map<String, _PendingTranscode> _pending = {};
 
-  /// The marker mpv most recently opened: the one the heartbeat keeps warm.
-  String? _activeMarker;
+  /// The marker resolved last, which the queue may not name yet.
+  String? _latest;
 
-  /// Pings [_activeMarker] every 20 s. Started on the first resolution,
-  /// cancelled by [dispose].
+  /// Pings the open sessions every 20 s, while there are any.
   Timer? _heartbeat;
+
+  bool _disposed = false;
 
   int _seq = 0;
 
@@ -123,6 +129,9 @@ class PlexTranscodeSessionManager {
       transcode: e['transcode'] as bool? ?? true,
       protocol: e['protocol'] as String?,
       container: e['container'] as String?,
+      // The manager before may still be stopping the session called after
+      // the marker.
+      session: _newSessionId(),
     );
   }
 
@@ -134,15 +143,21 @@ class PlexTranscodeSessionManager {
     required bool transcode,
     String? protocol,
     String? container,
+    String? session,
   }) {
     final sessionProtocol = protocol ?? _defaultProtocol;
     final sessionContainer =
         container ?? (sessionProtocol == 'hls' ? 'mpegts' : 'mp4');
-    _pending[marker] = _PendingTranscode(
+    if (_pending.length >= 200) {
+      final oldest = _pending.entries.where((e) => !e.value.open).firstOrNull;
+      _pending.remove(oldest?.key);
+    }
+    return _pending[marker] = _PendingTranscode(
+      ratingKey: ratingKey,
       transcode: transcode,
       protocol: sessionProtocol,
       container: sessionContainer,
-      session: marker,
+      session: session ?? marker,
       params: <String, dynamic>{
         'path': '/library/metadata/$ratingKey',
         'mediaIndex': 0,
@@ -157,25 +172,25 @@ class PlexTranscodeSessionManager {
         },
       },
     );
-    final pending = _pending[marker]!;
-    if (_pending.length > 200) {
-      _pending.remove(_pending.keys.first);
-    }
-    return pending;
   }
 
-  /// The last resort when the media Part of [ratingKey] cannot be found:
-  /// an AAC transcode over HLS with a decision of its own, under
-  /// [session]. dart_plex 0.3 dropped the universal direct-play URL this
-  /// used to be, which a recent PMS refuses without a decision. Throws when
-  /// the server cannot be asked: the player then reports the track as not
-  /// loaded.
-  Future<String> _lastResort(String ratingKey, String session) async {
-    final transcode = await _client.streaming.startAudioTranscode(
-      ratingKey: ratingKey,
-      session: session,
-    );
-    return transcode.url;
+  /// The last resort when the media Part of [pending] cannot be found: an
+  /// AAC transcode over HLS with a decision of its own, under [session].
+  /// dart_plex 0.3 dropped the universal direct-play URL this used to be,
+  /// which a recent PMS refuses without a decision. Throws when the server
+  /// cannot be asked: the player then reports the track as not loaded.
+  Future<String> _lastResort(_PendingTranscode pending, String session) async {
+    _mark(pending, session, open: true);
+    try {
+      final transcode = await _client.streaming.startAudioTranscode(
+        ratingKey: pending.ratingKey,
+        session: session,
+      );
+      return transcode.url;
+    } catch (_) {
+      _mark(pending, session, open: false);
+      rethrow;
+    }
   }
 
   // ─── Source resolver ─────────────────────────────────────────────────
@@ -203,40 +218,96 @@ class PlexTranscodeSessionManager {
         'PlexTranscode: open failed, renewing session for $marker',
         level: LogLevel.v,
       );
-      pending.renew(_newSessionId());
+      unawaited(_leave(pending));
     }
-    _activeMarker = marker;
+    _latest = marker;
+    return _resolve(pending);
+  }
+
+  // ─── Letting go ──────────────────────────────────────────────────────
+
+  /// Stops the sessions of the entries that are not [inUse] (see
+  /// [MediaServer.keepEntries]). mpv can open an entry before the queue
+  /// names it: the one resolved last stays until it has been in use.
+  void keepEntries(List<Media> inUse) {
+    final markers = {for (final m in inUse) ?extractMarker(m.uri)};
+    for (final MapEntry(key: marker, value: pending)
+        in _pending.entries.toList()) {
+      if (markers.contains(marker)) {
+        pending.placed = true;
+      } else if (pending.open &&
+          (pending.placed || marker != _latest || inUse.isEmpty)) {
+        unawaited(_leave(pending));
+      }
+    }
+  }
+
+  /// Notes whether the server may hold [session], unless [pending] has left
+  /// it meanwhile.
+  void _mark(_PendingTranscode pending, String session, {required bool open}) {
+    if (_disposed || pending.session != session) return;
+    pending.open = open;
+    if (!open) return;
     _heartbeat ??= Timer.periodic(
       const Duration(seconds: 20),
-      (_) => _pingActive(),
+      (_) => _pingOpen(),
     );
-    return _resolve(pending);
+  }
+
+  /// Stops [pending]'s session; the entry gets a fresh one if it opens
+  /// again.
+  Future<void> _leave(_PendingTranscode pending) async {
+    final open = pending.open, session = pending.session;
+    pending.renew(_newSessionId());
+    if (open) await _stop(session);
+  }
+
+  Future<void> _stop(String session) async {
+    try {
+      await _client.streaming.stopUniversal(session: session);
+    } catch (e) {
+      // The server reaps it by itself, a little later.
+      StudioLog.write(
+        'PlexTranscode: session $session not stopped: $e',
+        level: LogLevel.v,
+      );
+    }
   }
 
   // ─── Lazy resolution ─────────────────────────────────────────────────
 
-  /// Runs `/decision` for [pending], then builds the real manifest URL.
-  /// Memoised so a re-open (prefetch + play) doesn't re-hit `/decision`;
-  /// [_PendingTranscode.renew] clears the memo for a retry.
+  /// The URL to open for [pending]. Memoised so a re-open (prefetch + play)
+  /// doesn't re-hit `/decision`; [_PendingTranscode.renew] clears the memo
+  /// for a retry.
   Future<String> _resolve(_PendingTranscode pending) async {
-    final session = pending.session;
     final cached = pending.resolved;
     if (cached != null) return cached;
+    final session = pending.session;
+    final url = await _urlFor(pending);
+    if (pending.session == session && !_disposed) {
+      return pending.resolved = url;
+    }
+    // Left while the server was starting it: that stop may have come first.
+    unawaited(_stop(session));
+    return url;
+  }
+
+  /// Runs `/decision` for [pending], then builds the real manifest URL.
+  Future<String> _urlFor(_PendingTranscode pending) async {
+    final session = pending.session;
 
     // Direct-play session: skip /decision entirely and stream the original
     // media Part (the universal-transcoder start.* URL isn't openable by mpv).
     if (!pending.transcode) {
-      final direct = await _directPlayUrl(
-        pending.params['path'] as String,
-        pending.session,
-      );
+      final direct = await _directPlayUrl(pending, session);
       StudioLog.write(
         'PlexTranscode: direct play $session → ${redactUri(direct)}',
         level: LogLevel.v,
       );
-      return pending.resolved = direct;
+      return direct;
     }
 
+    unawaited(_readLoudness(pending.ratingKey));
     final params = pending.sessionParams(_client.credentials.clientIdentifier);
     final codec = params['audioCodec'] as String? ?? 'aac';
     final token = _client.token ?? '';
@@ -247,18 +318,16 @@ class PlexTranscodeSessionManager {
     // Bitrate, when requested, must be enforced via add-limitation: the
     // maxAudioBitrate query param alone is ignored by Plex for music.
     final bitrate = params['maxAudioBitrate'] as int?;
-    final bitrateLimit = bitrate != null
-        ? '+add-limitation(scope=musicCodec&scopeName=$codec'
-              '&type=upperBound&name=audio.bitrate&value=$bitrate'
-              '&isRequired=false&reason=)'
-        : '';
     // Override the global client profile so Plex emits the codec/container
     // we want instead of the profile's first target.
-    final profileValue =
-        'add-transcode-target(type=musicProfile&context=streaming'
-        '&protocol=${pending.protocol}&container=$container&audioCodec=$codec)'
-        '$bitrateLimit';
+    final profileValue = PlexStreamingApi.musicProfileExtra(
+      protocol: pending.protocol,
+      container: container,
+      audioCodec: codec,
+      maxAudioBitrateKbps: bitrate,
+    );
 
+    _mark(pending, session, open: true);
     try {
       final decision = await _client.streaming.decisionUniversal(
         params: params,
@@ -277,11 +346,8 @@ class PlexTranscodeSessionManager {
           '→ direct play',
           level: LogLevel.v,
         );
-        final direct = await _directPlayUrl(
-          params['path'] as String,
-          pending.session,
-        );
-        return pending.resolved = direct;
+        _mark(pending, session, open: false);
+        return await _directPlayUrl(pending, session);
       }
       StudioLog.write(
         'PlexTranscode: decision=${decision.code} → transcode',
@@ -312,19 +378,16 @@ class PlexTranscodeSessionManager {
         'PlexTranscode: resolved $session (decision=${decision.code})',
         level: LogLevel.v,
       );
-      return pending.resolved = manifestUrl;
+      return manifestUrl;
     } catch (e) {
-      // Network/auth failure: degrade to direct play and memoise so we
-      // don't hammer /decision on every re-open.
+      // Network/auth failure: degrade to direct play, memoised by the
+      // caller so we don't hammer /decision on every re-open.
       StudioLog.write(
         'PlexTranscode: resolve error for $session: $e → direct play',
         level: LogLevel.warn,
       );
-      final direct = await _directPlayUrl(
-        params['path'] as String,
-        pending.session,
-      );
-      return pending.resolved = direct;
+      _mark(pending, session, open: false);
+      return _directPlayUrl(pending, session);
     }
   }
 
@@ -333,56 +396,94 @@ class PlexTranscodeSessionManager {
   /// On a direct-play or direct-stream decision (or any /decision failure)
   /// the universal-transcoder `start.*` URL is not openable by mpv: Plex
   /// serves the original file from its media Part instead. So we fetch the
-  /// item metadata, take the first media Part's key and build
-  /// `{baseUrl}{partKey}?download=0&X-Plex-Token=…` (the form a working Plex
-  /// client uses). [metadataPath] is `/library/metadata/{ratingKey}`; when
-  /// no part can be resolved the track is transcoded under [session]
-  /// ([_lastResort]).
-  Future<String> _directPlayUrl(String metadataPath, String session) async {
-    final ratingKey = metadataPath.split('/').last;
+  /// item metadata and take the first media Part. When no part can be
+  /// resolved the track is transcoded under [session] ([_lastResort]).
+  Future<String> _directPlayUrl(
+    _PendingTranscode pending,
+    String session,
+  ) async {
+    final ratingKey = pending.ratingKey;
     try {
       final meta = await _client.library.item(ratingKey: ratingKey);
-      final media = (meta?.media.isNotEmpty ?? false)
-          ? meta!.media.first
-          : null;
-      final part = (media?.parts.isNotEmpty ?? false)
-          ? media!.parts.first
-          : null;
-      final partKey = part?.key;
-      if (partKey == null) return await _lastResort(ratingKey, session);
-      final token = _client.token ?? '';
-      return '${_client.baseUrl}$partKey?download=0'
-          '&X-Plex-Token=${Uri.encodeQueryComponent(token)}';
+      _noteLoudness(ratingKey, meta);
+      final partKey = meta?.media.firstOrNull?.parts.firstOrNull?.key;
+      if (partKey != null) {
+        return _client.streaming
+            .directFileUrl(partKey: partKey, download: false)
+            .$1;
+      }
     } catch (e) {
       StudioLog.write(
         'PlexTranscode: directPlayUrl fetch failed for $ratingKey: $e',
         level: LogLevel.warn,
       );
-      return _lastResort(ratingKey, session);
     }
+    return _lastResort(pending, session);
   }
 
-  /// Keep the session mpv is playing alive (Plex reaps stagnant ones in
-  /// ~2 min).
-  Future<void> _pingActive() async {
-    final marker = _activeMarker;
-    if (marker == null || _client.baseUrl == null) return;
-    final session = _pending[marker]?.session;
-    if (session == null) return;
+  // ─── Loudness ────────────────────────────────────────────────────────
+
+  /// Asks for the loudness of a track to be transcoded, which the engine
+  /// cannot scan; the lists leave it out.
+  Future<void> _readLoudness(String ratingKey) async {
+    if (ServerLoudnessStore.shared.knows(ServerKind.plex, ratingKey)) return;
     try {
-      await _client.streaming.pingUniversal(session: session);
-    } catch (_) {
-      // Silent: the next tick retries; logging would spam on hiccups.
+      _noteLoudness(
+        ratingKey,
+        await _client.library.item(ratingKey: ratingKey),
+      );
+    } catch (e) {
+      StudioLog.write(
+        'PlexTranscode: loudness of $ratingKey not read: $e',
+        level: LogLevel.v,
+      );
     }
   }
 
-  /// Stops the heartbeat and forgets every session. The manager is not
-  /// used again afterwards.
-  void dispose() {
+  void _noteLoudness(String ratingKey, PlexMetadata? item) {
+    final audio = item?.audioStream;
+    final loudness = audio?.loudness;
+    if (loudness == null || _disposed) return;
+    ServerLoudnessStore.shared.put(
+      ServerKind.plex,
+      ratingKey,
+      ServerLoudness.fromPlex(loudness, audio?.peak),
+    );
+  }
+
+  /// Keeps the open sessions alive, the paused one and the next (Plex reaps
+  /// stagnant ones in ~2 min).
+  Future<void> _pingOpen() async {
+    final sessions = [
+      for (final p in _pending.values)
+        if (p.open) p.session,
+    ];
+    if (sessions.isEmpty) {
+      _heartbeat?.cancel();
+      _heartbeat = null;
+    }
+    for (final session in sessions) {
+      try {
+        await _client.streaming.pingUniversal(session: session);
+      } catch (_) {
+        // Silent: the next tick retries; logging would spam on hiccups.
+      }
+    }
+  }
+
+  /// Stops the heartbeat and every session. The manager is not used again
+  /// afterwards.
+  Future<void> dispose() async {
+    _disposed = true;
     _heartbeat?.cancel();
     _heartbeat = null;
+    final open = [
+      for (final p in _pending.values)
+        if (p.open) p.session,
+    ];
     _pending.clear();
-    _activeMarker = null;
+    _latest = null;
+    await Future.wait(open.map(_stop));
   }
 
   /// Parse the marker id out of a `plex-transcode://…` URL, or null if
@@ -396,12 +497,15 @@ class PlexTranscodeSessionManager {
 
 class _PendingTranscode {
   _PendingTranscode({
+    required this.ratingKey,
     required this.params,
     required this.transcode,
     required this.protocol,
     required this.container,
     required this.session,
   });
+
+  final String ratingKey;
 
   /// The `/decision` parameters, without the session identifiers (see
   /// [sessionParams]).
@@ -425,6 +529,12 @@ class _PendingTranscode {
   /// changes on [renew].
   String session;
 
+  /// Whether the server may hold a transcode under [session].
+  bool open = false;
+
+  /// Whether the queue has named the entry since it was opened.
+  bool placed = false;
+
   /// The memoised URL for [session].
   String? resolved;
 
@@ -441,5 +551,7 @@ class _PendingTranscode {
   void renew(String newSession) {
     session = newSession;
     resolved = null;
+    open = false;
+    placed = false;
   }
 }

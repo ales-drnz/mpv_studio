@@ -9,9 +9,9 @@ import 'package:mpv_studio/features/onboarding/welcome_stage.dart';
 import 'package:mpv_studio/shell/router.dart';
 import 'package:mpv_studio/shell/sections.dart';
 import 'package:mpv_studio/studio/app_settings.dart';
+import 'package:mpv_studio/ui/app_theme.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/palette.dart';
-import 'package:mpv_studio/ui/theme.dart';
 
 import '../settings/studio_fakes.dart';
 import '../support/layout_harness.dart';

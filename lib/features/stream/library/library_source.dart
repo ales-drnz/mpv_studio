@@ -1,5 +1,5 @@
 import '../media_server.dart';
-import 'server_state.dart';
+import 'server_library_state.dart';
 
 /// Where the Library looks: one of the servers, the Samba share, or
 /// the Lab, which plays any address and the test streams.

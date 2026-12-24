@@ -1,73 +1,66 @@
 {
-  "fill-specializations" : [
+  "fill-specializations": [
     {
-      "value" : {
-        "solid" : "srgb:1.00000,1.00000,1.00000,1.00000"
-      }
+      "value": "system-light"
     },
     {
-      "appearance" : "dark",
-      "value" : {
-        "solid" : "srgb:0.14118,0.15686,0.17647,1.00000"
-      }
+      "appearance": "dark",
+      "value": "system-dark"
     }
   ],
-  "groups" : [
+  "groups": [
     {
-      "layers" : [
+      "layers": [
         {
-          "blend-mode" : "normal",
-          "glass" : true,
-          "image-name" : "1 2.svg",
-          "name" : "1 2",
-          "fill-specializations" : [
+          "fill-specializations": [
             {
-              "value" : {
-                "solid" : "srgb:0.14118,0.15686,0.17647,1.00000"
+              "value": {
+                "solid": "srgb:0.14118,0.15686,0.17647,1.00000"
               }
             },
             {
-              "appearance" : "dark",
-              "value" : {
-                "solid" : "srgb:1.00000,1.00000,1.00000,1.00000"
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
               }
             }
-          ]
+          ],
+          "glass": true,
+          "image-name": "play.svg",
+          "name": "play"
         },
         {
-          "glass" : true,
-          "image-name" : "2 2.svg",
-          "name" : "2 2",
-          "fill-specializations" : [
+          "fill-specializations": [
             {
-              "value" : {
-                "solid" : "srgb:0.74902,0.74902,0.74902,1.00000"
+              "value": {
+                "solid": "srgb:0.74902,0.74902,0.74902,1.00000"
               }
             },
             {
-              "appearance" : "dark",
-              "value" : {
-                "solid" : "srgb:0.74902,0.74902,0.74902,1.00000"
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.74902,0.74902,0.74902,1.00000"
               }
             }
-          ]
+          ],
+          "glass": true,
+          "image-name": "ring.svg",
+          "name": "ring"
         }
       ],
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
+      "name": "Icon",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
       },
-      "specular" : true,
-      "translucency" : {
-        "enabled" : false,
-        "value" : 0.5
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
       }
     }
   ],
-  "supported-platforms" : {
-    "circles" : [
-      "watchOS"
-    ],
-    "squares" : "shared"
+  "supported-platforms": {
+    "squares": "shared"
   }
 }

@@ -10,7 +10,7 @@ import '../../../ui/widgets/controls/board_rows.dart';
 import '../../../ui/widgets/focus_ring.dart';
 import '../../../util/reactive.dart';
 import '../transport_actions.dart';
-import '../widgets/speed_pitch.dart';
+import '../widgets/speed_pitch_panel.dart';
 
 /// The speed and pitch, opened in place under the modes: the usual
 /// speeds as a connected group, the speed on a log track with its value,

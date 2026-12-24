@@ -8,7 +8,7 @@ import '../../../ui/tokens.dart';
 import '../../../ui/widgets/focus_ring.dart';
 import '../../../util/reactive.dart';
 import '../transport_actions.dart';
-import 'waveform/waveform_board_painter.dart' show formatDurationMs;
+import 'waveform/board_wave_painter.dart' show formatDurationMs;
 
 /// The A-B loop under the waveform while one is set: a switch that
 /// clears it, A and B to the millisecond, the length, how many times it

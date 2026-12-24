@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../ui/widgets/meta_line.dart';
 import '../../util/duration_format.dart';
 import '../../util/media_import.dart';
 import '../../util/media_labels.dart';
-import '../../ui/widgets/meta_line.dart';
 import '../../util/track_length.dart';
 
 /// What the engine reported about a queue entry once it loaded.

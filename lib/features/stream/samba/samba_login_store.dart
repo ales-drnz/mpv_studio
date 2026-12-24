@@ -1,46 +1,12 @@
-import 'dart:io' show Platform;
-
 import 'package:flutter/foundation.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart' show LogLevel;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../studio/studio_log.dart';
+import '../secret_store.dart';
 import 'samba_share.dart';
 
-/// Key and value secrets, kept by the system: the small surface of the
-/// keychain the app uses, so tests can stand in for it.
-abstract interface class SecretStore {
-  Future<String?> read(String key);
-  Future<void> write(String key, String value);
-  Future<void> delete(String key);
-}
-
-/// The system keychain through `flutter_secure_storage`: the Keychain on
-/// iOS and macOS, the Android Keystore, the Windows credential store and
-/// the Secret Service (libsecret) on Linux.
-class KeychainSecretStore implements SecretStore {
-  KeychainSecretStore()
-    : _storage = FlutterSecureStorage(
-        // The legacy macOS keychain needs no keychain-access-groups
-        // entitlement, so the existing signing setup keeps working.
-        mOptions: Platform.isMacOS
-            ? const MacOsOptions(usesDataProtectionKeychain: false)
-            : MacOsOptions.defaultOptions,
-      );
-
-  final FlutterSecureStorage _storage;
-
-  @override
-  Future<String?> read(String key) => _storage.read(key: key);
-
-  @override
-  Future<void> write(String key, String value) =>
-      _storage.write(key: key, value: value);
-
-  @override
-  Future<void> delete(String key) => _storage.delete(key: key);
-}
+export '../secret_store.dart';
 
 /// Saves the Samba login across launches: the host, share, user and domain
 /// in the preferences, the password in the system keychain only.
