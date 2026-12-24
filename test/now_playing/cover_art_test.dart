@@ -40,8 +40,9 @@ void main() {
     );
     await tester.pump();
     final image = tester.widget<Image>(find.byType(Image));
-    expect(image.image, isA<FileImage>());
-    expect((image.image as FileImage).file.path, file.path);
+    final source = (image.image as ResizeImage).imageProvider;
+    expect(source, isA<FileImage>());
+    expect((source as FileImage).file.path, file.path);
     expect(find.bySemanticsLabel('Cover art'), findsOneWidget);
   });
 }
