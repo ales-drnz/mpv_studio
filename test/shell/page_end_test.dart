@@ -112,7 +112,9 @@ void main() {
   /// Where the scroll views of the page end: the stage panel edge, or the
   /// foot of the screen on a phone, under the floating pills.
   double viewEdgeOf(WidgetTester tester) {
-    final bar = find.byWidgetPredicate((w) => '${w.runtimeType}' == 'PhoneTabBar');
+    final bar = find.byWidgetPredicate(
+      (w) => '${w.runtimeType}' == 'PhoneTabBar',
+    );
     if (bar.evaluate().isNotEmpty) return tester.getRect(bar).bottom;
     return edgeOf(tester);
   }
