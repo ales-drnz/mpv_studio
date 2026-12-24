@@ -3,9 +3,9 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../ui/tokens.dart';
 import '../stage_curve.dart';
-import 'board_graph.dart';
 import 'fx_parts.dart';
 import 'stage_levels.dart';
+import 'stage_meters.dart';
 
 /// The desktop's display of a stage: its graphic, the IN and OUT bars at
 /// the edge, and the gain reduction of a stage that has one.

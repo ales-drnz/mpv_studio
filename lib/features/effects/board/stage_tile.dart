@@ -8,10 +8,10 @@ import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/meta_line.dart';
 import '../rack_catalog.dart';
 import '../rack_edits.dart' show placeText;
-import 'board_graph.dart';
 import 'chain_wire.dart';
 import 'fx_parts.dart';
 import 'stage_levels.dart';
+import 'stage_meters.dart';
 import 'stage_text.dart';
 
 /// A stage on the wire: its place, its title over its live line, its
