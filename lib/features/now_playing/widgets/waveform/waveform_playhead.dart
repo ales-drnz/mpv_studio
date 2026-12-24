@@ -75,6 +75,8 @@ class WaveformPlayhead {
   }
 
   void setPlaying(bool playing) {
+    // A pause stops where the playhead is drawn, not at the last event.
+    if (!playing) _anchor = at(Duration.zero);
     _playing = playing;
     if (!playing) return _sw.stop();
     _sw.reset();
