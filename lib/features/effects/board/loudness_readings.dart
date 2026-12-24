@@ -4,6 +4,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../../../audio/pcm_analysis.dart';
 import '../../../ui/glyphs.dart';
 import '../../../ui/tokens.dart';
+import '../../../ui/widgets/big_figure.dart';
 import 'fx_parts.dart';
 
 /// Whether a loudness, in LUFS, is that of a sound: the meter's gate is
@@ -42,22 +43,17 @@ class LoudnessReadings extends StatelessWidget {
           label: 'Short-term loudness',
           value: has ? '${st!.toStringAsFixed(1)} LUFS' : 'none',
           excludeSemantics: true,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
+          child: BigFigure(
+            has ? signed(st!, 1, plus: false) : Tokens.noValue,
+            unit: 'LUFS S',
             spacing: 6,
-            children: [
-              Text(
-                has ? signed(st!, 1, plus: false) : Tokens.noValue,
-                style: Tokens.numeric.copyWith(
-                  fontSize: 28,
-                  height: 1,
-                  letterSpacing: -0.5,
-                  color: Tokens.fg,
-                ),
-              ),
-              Text('LUFS S', style: fxCap()),
-            ],
+            style: Tokens.numeric.copyWith(
+              fontSize: 28,
+              height: 1,
+              letterSpacing: -0.5,
+              color: Tokens.fg,
+            ),
+            unitStyle: fxCap(),
           ),
         ),
         const SizedBox(height: 8),

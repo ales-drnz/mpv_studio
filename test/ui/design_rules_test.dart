@@ -91,7 +91,7 @@ void main() {
     // Marks, not boxes: a radio, a node on the wire.
     const marks = {
       'lib/ui/widgets/controls/phone_choices.dart',
-      'lib/features/effects/board/rack_column.dart',
+      'lib/features/effects/board/chain_wire.dart',
       'lib/ui/theme.dart',
       'lib/ui/widgets/controls/app_text_field.dart',
     };

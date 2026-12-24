@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../ui/glyphs.dart';
 import '../../../ui/tokens.dart';
+import '../../../ui/widgets/big_figure.dart';
 import '../../../ui/widgets/meta_line.dart';
 import '../engine_format.dart';
 import '../engine_frame.dart';
@@ -180,29 +181,19 @@ class _Kpi extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 4),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  spacing: 4,
-                  children: [
-                    Text(
-                      value,
-                      style: Tokens.numeric.copyWith(
-                        fontSize: 26,
-                        height: 1.1,
-                        letterSpacing: -0.5,
-                        color: valueColor ?? Tokens.fg,
-                      ),
-                    ),
-                    if (unit != null)
-                      Text(
-                        unit!,
-                        style: Tokens.numeric.copyWith(
-                          fontSize: 13,
-                          color: Tokens.fgFaint,
-                        ),
-                      ),
-                  ],
+                BigFigure(
+                  value,
+                  unit: unit,
+                  style: Tokens.numeric.copyWith(
+                    fontSize: 26,
+                    height: 1.1,
+                    letterSpacing: -0.5,
+                    color: valueColor ?? Tokens.fg,
+                  ),
+                  unitStyle: Tokens.numeric.copyWith(
+                    fontSize: 13,
+                    color: Tokens.fgFaint,
+                  ),
                 ),
                 const Spacer(),
                 MetaLine.text(
