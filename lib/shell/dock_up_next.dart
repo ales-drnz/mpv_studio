@@ -100,7 +100,7 @@ class DockUpNext extends StatelessWidget {
           var known = Duration.zero;
           for (var i = next; i < items.length; i++) {
             known +=
-                QueueRowInfo.of(items[i], loaded[items[i]]).duration ??
+                QueueRowInfo.durationOf(items[i], loaded[items[i]]) ??
                 Duration.zero;
           }
           final foot = Container(

@@ -29,6 +29,18 @@ class CoverArtView extends StatelessWidget {
   final double size;
   final double radius;
 
+  /// The most a cover is decoded to, on its longer side: over the largest
+  /// one drawn (320 on a tablet of 3 pixels a point). One size for all, so
+  /// the covers on screen share one picture; a smaller one stays as it is.
+  static const int _most = 1280;
+
+  static ImageProvider _bounded(ImageProvider image) => ResizeImage(
+    image,
+    width: _most,
+    height: _most,
+    policy: ResizeImagePolicy.fit,
+  );
+
   @override
   Widget build(BuildContext context) {
     return SizedBox.square(
@@ -78,22 +90,22 @@ class CoverArtView extends StatelessWidget {
                     folder != null;
                 final Widget image;
                 if (art != null) {
-                  image = Image.memory(
-                    art.bytes,
+                  image = Image(
+                    image: _bounded(MemoryImage(art.bytes)),
                     fit: BoxFit.cover,
                     gaplessPlayback: true,
                     errorBuilder: (_, _, _) => placeholder,
                   );
                 } else if (currentExtra(pl, 'art') case final url?) {
-                  image = Image.network(
-                    url,
+                  image = Image(
+                    image: _bounded(NetworkImage(url)),
                     fit: BoxFit.cover,
                     gaplessPlayback: true,
                     errorBuilder: (_, _, _) => placeholder,
                   );
                 } else if (folder != null) {
-                  image = Image.file(
-                    File(folder),
+                  image = Image(
+                    image: _bounded(FileImage(File(folder))),
                     fit: BoxFit.cover,
                     gaplessPlayback: true,
                     errorBuilder: (_, _, _) => placeholder,

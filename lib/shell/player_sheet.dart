@@ -133,9 +133,13 @@ class _SectionStackState extends State<SectionStack> {
     super.dispose();
   }
 
-  Widget _page(int i, {required bool shown, required bool live}) => Offstage(
+  /// Kept alive while hidden, but still, and out of the focus's way: the
+  /// pages ask [Visibility] whether to read the sound.
+  Widget _page(int i, {required bool shown, required bool live}) => Visibility(
     key: ValueKey(i),
-    offstage: !shown,
+    visible: shown,
+    maintainState: true,
+    maintainAnimation: true,
     child: TickerMode(enabled: live, child: widget.children[i]),
   );
 

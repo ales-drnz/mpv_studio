@@ -14,7 +14,7 @@ int failedIn(List<Media> items, Map<Media, EntryOutcome> outcomes) =>
   var known = Duration.zero;
   var unknown = 0;
   for (final m in items) {
-    final d = QueueRowInfo.of(m, details[m]).duration;
+    final d = QueueRowInfo.durationOf(m, details[m]);
     d == null ? unknown++ : known += d;
   }
   return (known, unknown);
