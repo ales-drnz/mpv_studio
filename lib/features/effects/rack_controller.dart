@@ -230,13 +230,15 @@ class RackController extends ChangeNotifier {
   ///
   /// A bundled response whose copy the system cleared is copied out
   /// again first, and a stage whose own file is gone comes in off.
-  void replaceAll(List<AudioEffect> effects) {
+  ///
+  /// Null when the chain is in place already, else the wait for its files.
+  Future<void>? replaceAll(List<AudioEffect> effects) {
     _expanded.clear();
     if (!impulseFilesMissing(effects)) {
       _set(RackChain.of(effects));
-      return;
+      return null;
     }
-    restoreImpulseFiles(effects, onGone: _gone).then((back) {
+    return restoreImpulseFiles(effects, onGone: _gone).then((back) {
       if (!_disposed) _set(RackChain.of(back));
     });
   }

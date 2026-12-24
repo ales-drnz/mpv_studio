@@ -111,4 +111,32 @@ void main() {
       other.dispose();
     });
   });
+
+  test('an undo that waits for a file leaves the redo', () async {
+    // A chain with a response that is gone comes back a moment later.
+    const gone = ConvolutionEffect(
+      ImpulseResponse(
+        path: '/gone/hall.wav',
+        format: ImpulseResponseFormat.wav,
+        sampleRate: 48000,
+        channels: 2,
+        frames: 48000,
+      ),
+    );
+    final rack = RackController(FakeEngine([gone]));
+    final history = RackHistory(rack);
+    addTearDown(rack.dispose);
+    addTearDown(history.dispose);
+
+    rack.add(_bass);
+    expect(rack.chain.effects, hasLength(2));
+    history.stack.undo();
+    await pumpEventQueue();
+    expect(rack.chain.effects, hasLength(1));
+    expect(history.stack.canRedo, isTrue);
+    expect(history.stack.canUndo, isFalse);
+
+    rack.add(_comp);
+    expect(history.stack.canUndo, isTrue, reason: 'edits count again');
+  });
 }

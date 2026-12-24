@@ -40,7 +40,10 @@ class RackHistory {
   /// their order of ids, and is a step of its own.
   List<int> _lastIds = const [];
   Timer? _seal;
-  bool _replaying = false;
+
+  /// The undos and redos under way: one that brings a file back ends later.
+  int _replaying = 0;
+  bool _disposed = false;
 
   /// The chain as a control was taken, and whether the hold has changed it.
   List<AudioEffect>? _gripFrom;
@@ -72,7 +75,7 @@ class RackHistory {
     final idsBefore = _lastIds;
     _look();
     final now = _last;
-    if (listEquals(now, before) || _replaying) return;
+    if (listEquals(now, before) || _replaying > 0) return;
     // Values changed in the same stages: a run of them is one step. A
     // move, even of two stages alike, is not.
     final sameStages =
@@ -107,9 +110,10 @@ class RackHistory {
     final focused = _rack.focused == null
         ? null
         : _rack.chain.indexOf(_rack.focused!);
-    _replaying = true;
-    try {
-      _rack.replaceAll(effects);
+    final rack = _rack;
+    void done() {
+      _replaying--;
+      if (_disposed || rack != _rack) return;
       final now = _rack.chain.stages;
       for (final i in open) {
         if (i < now.length && i != focused) _rack.open(now[i].id);
@@ -117,13 +121,16 @@ class RackHistory {
       if (focused != null && focused >= 0 && focused < now.length) {
         _rack.open(now[focused].id, only: true);
       }
-    } finally {
-      _replaying = false;
+      _look();
     }
-    _look();
+
+    _replaying++;
+    final wait = rack.replaceAll(effects);
+    wait == null ? done() : unawaited(wait.whenComplete(done));
   }
 
   void dispose() {
+    _disposed = true;
     _seal?.cancel();
     _rack.removeListener(_onRack);
     stack.dispose();
