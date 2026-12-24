@@ -1,6 +1,7 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+
+import '../util/apple_platform.dart';
 
 /// One change that can be taken back.
 class UndoEntry {
@@ -164,13 +165,9 @@ class UndoShortcuts extends StatelessWidget {
   final UndoStack stack;
   final Widget child;
 
-  static bool get _apple =>
-      defaultTargetPlatform == TargetPlatform.macOS ||
-      defaultTargetPlatform == TargetPlatform.iOS;
-
   @override
   Widget build(BuildContext context) {
-    final apple = _apple;
+    final apple = onApple;
     return Shortcuts(
       shortcuts: {
         SingleActivator(LogicalKeyboardKey.keyZ, control: !apple, meta: apple):

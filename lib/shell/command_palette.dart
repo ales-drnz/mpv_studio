@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -10,18 +9,18 @@ import '../ui/commands.dart';
 import '../ui/glyphs.dart';
 import '../ui/layout/adaptive_menu.dart';
 import '../ui/tokens.dart';
-import '../ui/widgets/meta_line.dart';
+import '../ui/widgets/edge_hairline.dart';
+import '../ui/widgets/key_cap.dart';
+import '../util/apple_platform.dart';
+import 'palette_rows.dart';
+import 'palette_search.dart';
 
-/// The id of the command that opens the palette.
-const String paletteCommandId = 'palette.open';
+export '../ui/widgets/key_cap.dart';
+export 'palette_search.dart' show paletteCommandId;
 
 /// The palette's own shortcut: Ctrl+K, Cmd+K on Apple platforms.
 SingleActivator get paletteShortcut =>
-    SingleActivator(LogicalKeyboardKey.keyK, control: !_apple, meta: _apple);
-
-bool get _apple =>
-    defaultTargetPlatform == TargetPlatform.macOS ||
-    defaultTargetPlatform == TargetPlatform.iOS;
+    SingleActivator(LogicalKeyboardKey.keyK, control: !onApple, meta: onApple);
 
 /// Hosts the command palette over [child], as the design board draws
 /// it: it opens from the sidebar's "Search or run…" field (where it was
@@ -62,33 +61,6 @@ class CommandPaletteHost extends StatefulWidget {
   State<CommandPaletteHost> createState() => _CommandPaletteHostState();
 }
 
-/// A row of the result list: a group's heading, an entry, or one of the
-/// choices of the open entry.
-sealed class _Row {
-  const _Row();
-}
-
-class _Heading extends _Row {
-  const _Heading(this.group, this.count);
-
-  final PaletteGroup group;
-  final int count;
-}
-
-class _Entry extends _Row {
-  const _Entry(this.item, this.groupIndex);
-
-  final PaletteItem item;
-  final int groupIndex;
-}
-
-class _Choice extends _Row {
-  const _Choice(this.choice, this.groupIndex);
-
-  final PaletteChoice choice;
-  final int groupIndex;
-}
-
 class _CommandPaletteHostState extends State<CommandPaletteHost> {
   final _portal = OverlayPortalController();
   final _query = TextEditingController();
@@ -97,25 +69,13 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
   VoidCallback? _unregister;
   FocusNode? _returnFocus;
 
-  PaletteScope _scope = PaletteScope.everything;
-  List<PaletteGroup> _commandGroups = const [];
-  final Map<PaletteSource, PaletteGroup?> _found = {};
-  int _generation = 0;
-  Timer? _debounce;
-
-  /// The sources have not all answered the query yet.
-  bool _asking = false;
-
-  /// The entry whose choices show, by title.
-  String? _expanded;
-  List<_Row> _rows = const [];
-  int _index = 0;
+  late final _search = PaletteSearch(widget.registry);
 
   @override
   void initState() {
     super.initState();
     _register();
-    _query.addListener(_search);
+    _query.addListener(_searchTyped);
     widget.registry.addListener(_onRegistry);
   }
 
@@ -126,15 +86,16 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
       _unregister?.call();
       oldWidget.registry.removeListener(_onRegistry);
       widget.registry.addListener(_onRegistry);
+      _search.registry = widget.registry;
       _register();
     }
   }
 
   @override
   void dispose() {
-    _debounce?.cancel();
     widget.registry.removeListener(_onRegistry);
     _unregister?.call();
+    _search.dispose();
     _query.dispose();
     _field.dispose();
     _scroll.dispose();
@@ -156,123 +117,10 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
   }
 
   void _onRegistry() {
-    if (_portal.isShowing) _search();
+    if (_portal.isShowing) _searchTyped();
   }
 
-  String get _text => _query.text.trim();
-
-  bool _wants(PaletteScope s) =>
-      _scope == PaletteScope.everything || _scope == s;
-
-  static List<String> _keysOf(SingleActivator a) =>
-      shortcutLabel(a).replaceAll('+', ' ').split(' ');
-
-  PaletteItem _itemOf(StudioCommand c) {
-    final a = c.shortcut;
-    return PaletteItem(
-      title: c.label,
-      detail: c.detail?.call() ?? c.group,
-      glyph: c.glyph,
-      keys: a == null ? const [] : _keysOf(a),
-      value: c.value?.call(),
-      choices: c.choices,
-      enabled: c.enabled,
-      run: c.run,
-    );
-  }
-
-  /// The commands for the query: "?" lists the keys, ">" leaves them to
-  /// mpv.
-  List<PaletteGroup> _commands() {
-    final q = _text;
-    if (q.startsWith('>') || !_wants(PaletteScope.commands)) return const [];
-    final all = widget.registry.all.where((c) => c.id != paletteCommandId);
-    if (q == '?') {
-      return [
-        PaletteGroup('Shortcuts', [
-          for (final c in all)
-            if (c.shortcut != null) _itemOf(c),
-        ]),
-      ];
-    }
-    final found = widget.registry
-        .search(q)
-        .where((c) => c.id != paletteCommandId)
-        .toList();
-    if (found.isEmpty) return const [];
-    return [
-      PaletteGroup('Commands', [for (final c in found) _itemOf(c)]),
-    ];
-  }
-
-  void _search() {
-    _commandGroups = _commands();
-    _expanded = null;
-    _asking = widget.registry.sources.isNotEmpty;
-    _rebuild(resetIndex: true);
-    _debounce?.cancel();
-    final generation = ++_generation;
-    final q = _text;
-    _debounce = Timer(const Duration(milliseconds: 120), () async {
-      for (final source in widget.registry.sources) {
-        if (!_wants(source.scope) &&
-            !(q.startsWith('>') && source.scope == PaletteScope.mpv)) {
-          _found.remove(source);
-          continue;
-        }
-        PaletteGroup? group;
-        try {
-          group = await source.search(q);
-        } catch (_) {
-          group = null;
-        }
-        if (!mounted || generation != _generation) return;
-        _found[source] = group;
-        _rebuild();
-      }
-      _asking = false;
-      _rebuild();
-    });
-  }
-
-  /// Lays the groups out as rows, the open entry's choices under it.
-  void _rebuild({bool resetIndex = false}) {
-    final groups = [
-      ..._commandGroups,
-      for (final s in widget.registry.sources)
-        if (_found[s] case final g? when g.items.isNotEmpty) g,
-    ];
-    final rows = <_Row>[];
-    for (final (gi, g) in groups.indexed) {
-      rows.add(_Heading(g, g.items.length));
-      for (final item in g.items) {
-        rows.add(_Entry(item, gi));
-        if (item.title == _expanded && item.choices != null) {
-          for (final c in item.choices!()) {
-            rows.add(_Choice(c, gi));
-          }
-        }
-      }
-    }
-    if (!mounted) return;
-    setState(() {
-      _rows = rows;
-      if (resetIndex || _index >= rows.length || rows[_index] is _Heading) {
-        _index = rows
-            .indexWhere((r) => r is _Entry && r.item.enabled)
-            .clamp(0, rows.isEmpty ? 0 : rows.length - 1);
-      }
-    });
-  }
-
-  int get _shown => _rows.whereType<_Entry>().length;
-
-  int get _total =>
-      widget.registry.all.length -
-      1 +
-      [
-        for (final s in widget.registry.sources) s.size ?? 0,
-      ].fold(0, (a, b) => a + b);
+  void _searchTyped() => _search.search(text: _query.text);
 
   void _open() {
     if (_portal.isShowing) {
@@ -281,8 +129,7 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
     }
     _returnFocus = FocusManager.instance.primaryFocus;
     _query.clear();
-    _scope = PaletteScope.everything;
-    _search();
+    _search.search(text: '', scope: PaletteScope.everything);
     _portal.show();
     CommandPaletteHost.showing.value = true;
     SchedulerBinding.instance.addPostFrameCallback((_) {
@@ -294,7 +141,7 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
     if (!_portal.isShowing) return;
     _portal.hide();
     CommandPaletteHost.showing.value = false;
-    _debounce?.cancel();
+    _search.stop();
     final back = _returnFocus;
     _returnFocus = null;
     if (back != null && back.context != null && back.canRequestFocus) {
@@ -320,72 +167,32 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
     SchedulerBinding.instance.addPostFrameCallback((_) => action());
   }
 
-  void _activate(int i, {bool alt = false}) {
-    if (i < 0 || i >= _rows.length) return;
-    switch (_rows[i]) {
-      case _Entry(:final item):
-        if (!item.enabled) return;
-        if (item.choices != null) {
-          setState(
-            () => _expanded = _expanded == item.title ? null : item.title,
-          );
-          _rebuild();
-          return;
-        }
-        // Every entry closes the palette first, then runs on the page.
-        _runLater(alt ? (item.runAlt ?? item.run) : item.run);
-      case _Choice(:final choice):
-        _runLater(choice.run);
-      case _Heading():
-        return;
-    }
-  }
-
-  bool _selectable(_Row r) => switch (r) {
-    _Entry(:final item) => item.enabled,
-    _Choice() => true,
-    _Heading() => false,
-  };
+  void _activate(int i, {bool alt = false}) =>
+      // Every entry closes the palette first, then runs on the page.
+      _search.activate(i, _runLater, alt: alt);
 
   void _move(int delta) {
-    if (_rows.isEmpty) return;
-    var i = _index;
-    for (var n = 0; n < _rows.length; n++) {
-      i = (i + delta) % _rows.length;
-      if (i < 0) i += _rows.length;
-      if (_selectable(_rows[i])) break;
-    }
-    setState(() => _index = i);
-    _reveal(i);
+    _search.move(delta);
+    _reveal(_search.index);
   }
 
-  /// The first entry of the next group.
   void _nextGroup() {
-    if (_rows.isEmpty) return;
-    for (var n = 1; n <= _rows.length; n++) {
-      final i = (_index + n) % _rows.length;
-      if (_rows[i] is _Heading) {
-        for (var k = i + 1; k < _rows.length; k++) {
-          if (_selectable(_rows[k])) {
-            setState(() => _index = k);
-            _reveal(k);
-            return;
-          }
-        }
-      }
-    }
+    _search.nextGroup();
+    _reveal(_search.index);
   }
 
-  double _heightOf(_Row r) =>
-      r is _Heading ? _GroupHead.height : _ItemRow.height + _ItemRow.gap;
+  static double _heightOf(PaletteRow r) => r is PaletteHeading
+      ? PaletteGroupHead.height
+      : PaletteItemRow.height + PaletteItemRow.gap;
 
   void _reveal(int i) {
-    if (!_scroll.hasClients) return;
+    final rows = _search.rows;
+    if (!_scroll.hasClients || rows.isEmpty) return;
     var top = 6.0;
     for (var k = 0; k < i; k++) {
-      top += _heightOf(_rows[k]);
+      top += _heightOf(rows[k]);
     }
-    final h = _heightOf(_rows[i]);
+    final h = _heightOf(rows[i]);
     final view = _scroll.position.viewportDimension;
     final at = _scroll.offset;
     if (top < at) {
@@ -405,17 +212,21 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
           StudioMenuItem(
             value: s,
             label: s.label,
-            icon: s == _scope ? Icons.check_rounded : null,
+            icon: s == _search.scope ? Icons.check_rounded : null,
           ),
       ],
     );
     if (picked == null || !mounted) return;
-    setState(() => _scope = picked);
-    _search();
+    _search.search(scope: picked);
     _field.requestFocus();
   }
 
-  Widget _overlay(BuildContext context) {
+  Widget _overlay(BuildContext context) => ListenableBuilder(
+    listenable: _search,
+    builder: (context, _) => _panel(context),
+  );
+
+  Widget _panel(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final width = math.min(
       CommandPaletteHost.maxWidth,
@@ -440,14 +251,15 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
         MediaQuery.viewInsetsOf(context).bottom -
         at.dy -
         _fieldHeight -
-        _footHeight -
+        PaletteFoot.height -
         Tokens.s16;
+    final rows = _search.rows;
     var listH = 14.0;
-    for (final r in _rows) {
+    for (final r in rows) {
       listH += _heightOf(r);
     }
-    listH = math.min(listH, math.max(_ItemRow.height, room));
-    final q = _text;
+    listH = math.min(listH, math.max(PaletteItemRow.height, room));
+    final q = _search.query;
     final panel = TapRegion(
       onTapOutside: (_) => _close(),
       child: Focus(
@@ -478,17 +290,19 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _field_(context),
-                  if (_rows.isEmpty)
+                  _fieldRow(context),
+                  if (rows.isEmpty)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
                       child: Text(
                         q.isEmpty
                             ? 'Nothing to search yet'
-                            : _asking
+                            : _search.asking
                             ? 'Searching…'
                             : 'Nothing matches “$q”',
-                        semanticsLabel: _asking ? null : 'Nothing matches $q',
+                        semanticsLabel: _search.asking
+                            ? null
+                            : 'Nothing matches $q',
                         style: Tokens.body.copyWith(color: Tokens.fgDim),
                       ),
                     )
@@ -504,20 +318,20 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
                           Tokens.scrollGutter,
                           8,
                         ),
-                        itemCount: _rows.length,
+                        itemCount: rows.length,
                         // A gap under each row but the headings, as
                         // between the sidebar's.
-                        itemBuilder: (context, i) => _rows[i] is _Heading
-                            ? _row(i, q)
+                        itemBuilder: (context, i) => rows[i] is PaletteHeading
+                            ? _row(i, rows[i], q)
                             : Padding(
                                 padding: const EdgeInsets.only(
-                                  bottom: _ItemRow.gap,
+                                  bottom: PaletteItemRow.gap,
                                 ),
-                                child: _row(i, q),
+                                child: _row(i, rows[i], q),
                               ),
                       ),
                     ),
-                  _Foot(shown: _shown, total: _total),
+                  PaletteFoot(shown: _search.shown, total: _search.total),
                 ],
               ),
             ),
@@ -528,43 +342,38 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
     return Positioned(top: at.dy, left: at.dx, width: width, child: panel);
   }
 
-  Widget _row(int i, String q) => switch (_rows[i]) {
-    _Heading(:final group, :final count) => _GroupHead(
+  Widget _row(int i, PaletteRow row, String q) => switch (row) {
+    PaletteHeading(:final group) => PaletteGroupHead(
       group: group,
-      count: group.title == 'Commands' ? count : null,
+      count: group.title == 'Commands' ? group.items.length : null,
     ),
-    _Entry(:final item) => _ItemRow(
+    PaletteEntry(:final item) => PaletteItemRow(
       item: item,
       query: q.startsWith('>') ? q.substring(1).trim() : q,
-      selected: i == _index,
-      open: item.title == _expanded,
+      selected: i == _search.index,
+      open: _search.isOpen(item),
       onTap: () {
-        setState(() => _index = i);
+        _search.pick(i);
         _activate(i);
       },
       onHover: () {
-        if (i != _index && item.enabled) {
-          setState(() => _index = i);
-        }
+        if (item.enabled) _search.pick(i);
       },
     ),
-    _Choice(:final choice) => _ChoiceRow(
+    PaletteOption(:final choice) => PaletteChoiceRow(
       choice: choice,
-      selected: i == _index,
+      selected: i == _search.index,
       onTap: () => _activate(i),
-      onHover: () {
-        if (i != _index) setState(() => _index = i);
-      },
+      onHover: () => _search.pick(i),
     ),
   };
 
   static const double _fieldHeight = 60;
-  static const double _footHeight = 40;
 
-  Widget _field_(BuildContext context) => Container(
+  Widget _fieldRow(BuildContext context) => Container(
     height: _fieldHeight,
     padding: const EdgeInsets.only(left: 18, right: 14),
-    foregroundDecoration: const _Hairline(top: false),
+    foregroundDecoration: EdgeHairline(Tokens.line, top: false),
     child: Row(
       spacing: 12,
       children: [
@@ -580,10 +389,10 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
               const SingleActivator(LogicalKeyboardKey.tab): _nextGroup,
               SingleActivator(
                 LogicalKeyboardKey.enter,
-                control: !_apple,
-                meta: _apple,
+                control: !onApple,
+                meta: onApple,
               ): () =>
-                  _activate(_index, alt: true),
+                  _activate(_search.index, alt: true),
             },
             child: TextField(
               controller: _query,
@@ -593,7 +402,7 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
               cursorWidth: 2,
               textInputAction: TextInputAction.go,
               onSubmitted: (_) {
-                _activate(_index);
+                _activate(_search.index);
                 if (_portal.isShowing) _field.requestFocus();
               },
               onEditingComplete: () {},
@@ -615,7 +424,7 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
         Builder(
           builder: (context) => Semantics(
             button: true,
-            label: 'Search in: ${_scope.label}',
+            label: 'Search in: ${_search.scope.label}',
             excludeSemantics: true,
             onTap: () => _pickScope(context),
             child: InkWell(
@@ -633,7 +442,7 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
                   spacing: 4,
                   children: [
                     Text(
-                      _scope.label,
+                      _search.scope.label,
                       style: Tokens.label.copyWith(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
@@ -662,490 +471,4 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
     overlayChildBuilder: _overlay,
     child: widget.child,
   );
-}
-
-class _Hairline extends Decoration {
-  const _Hairline({required this.top});
-
-  final bool top;
-
-  @override
-  BoxPainter createBoxPainter([VoidCallback? onChanged]) =>
-      _HairlinePainter(top);
-}
-
-class _HairlinePainter extends BoxPainter {
-  _HairlinePainter(this.top);
-
-  final bool top;
-
-  @override
-  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
-    final size = configuration.size;
-    if (size == null) return;
-    canvas.drawRect(
-      Rect.fromLTWH(
-        offset.dx,
-        top ? offset.dy : offset.dy + size.height - 1,
-        size.width,
-        1,
-      ),
-      Paint()..color = Tokens.line,
-    );
-  }
-}
-
-class _GroupHead extends StatelessWidget {
-  const _GroupHead({required this.group, this.count});
-
-  final PaletteGroup group;
-  final int? count;
-
-  static const double height = 31;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = Tokens.label.copyWith(
-      fontSize: 11.5,
-      fontWeight: FontWeight.w600,
-      color: Tokens.fgFaint,
-    );
-    final note = group.note ?? (count == null ? null : '$count');
-    return SizedBox(
-      height: height,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-        child: Semantics(
-          header: true,
-          child: Row(
-            spacing: 8,
-            children: [
-              if (group.hint case final h?) ...[
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(group.title, style: style),
-                    MetaRule(style: style),
-                    Text('type', style: style),
-                  ],
-                ),
-                KeyCap(h, fontSize: 10.5),
-                Text('to run a command', style: style),
-              ] else
-                Text(group.title, style: style),
-              const Spacer(),
-              // Roboto Mono has no arrow: drawn.
-              if (note != null && note.startsWith('→ ')) ...[
-                GlyphIcon(
-                  Glyphs.arrowRight,
-                  size: 11,
-                  strokeWidth: 2,
-                  color: Tokens.fgFaint,
-                ),
-                Text(
-                  note.substring(2),
-                  style: Tokens.numeric.copyWith(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: Tokens.fgFaint,
-                  ),
-                ),
-              ] else if (note != null)
-                MetaLine.text(
-                  note,
-                  overflow: TextOverflow.clip,
-                  style: Tokens.numeric.copyWith(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: Tokens.fgFaint,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A result: 44 high, its icon on a 28 tile (in the accent when picked),
-/// its title with the words found in bold and underlined, the line
-/// beside it, and on the right its keys, its value or its note.
-class _ItemRow extends StatelessWidget {
-  const _ItemRow({
-    required this.item,
-    required this.query,
-    required this.selected,
-    required this.open,
-    required this.onTap,
-    required this.onHover,
-  });
-
-  final PaletteItem item;
-  final String query;
-  final bool selected;
-  final bool open;
-  final VoidCallback onTap;
-  final VoidCallback onHover;
-
-  static const double height = 44;
-
-  /// The space under each row, as between the sidebar's.
-  static const double gap = Tokens.s4;
-
-  List<InlineSpan> _title(TextStyle base) {
-    final t = item.title;
-    final words = query.toLowerCase().split(RegExp(r'\s+'))
-      ..removeWhere((w) => w.isEmpty);
-    final lower = t.toLowerCase();
-    for (final w in words) {
-      final at = lower.indexOf(w);
-      if (at < 0) continue;
-      return [
-        TextSpan(text: t.substring(0, at)),
-        TextSpan(
-          text: t.substring(at, at + w.length),
-          style: base.copyWith(
-            fontWeight: FontWeight.w700,
-            decoration: TextDecoration.underline,
-            decorationColor: Tokens.fgDim,
-            decorationThickness: 2,
-          ),
-        ),
-        TextSpan(text: t.substring(at + w.length)),
-      ];
-    }
-    return [TextSpan(text: t)];
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = item.enabled;
-    final base = (item.mono ? Tokens.numeric : Tokens.body).copyWith(
-      fontSize: item.mono ? 13 : 14,
-      fontWeight: FontWeight.w500,
-      color: enabled ? Tokens.fg : Tokens.fgFaint,
-    );
-    final lead =
-        item.lead ??
-        Container(
-          width: 28,
-          height: 28,
-          alignment: Alignment.center,
-          decoration: ShapeDecoration(
-            color: selected ? Tokens.accent : Tokens.surface3,
-            shape: Tokens.shape(Tokens.rXs),
-          ),
-          child: item.glyph == null
-              ? null
-              : GlyphIcon(
-                  item.glyph!,
-                  size: 16,
-                  color: selected ? Tokens.onAccent : Tokens.fgDim,
-                ),
-        );
-    final right = <Widget>[
-      if (item.keys.isNotEmpty)
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 4,
-          children: [for (final k in item.keys) KeyCap(k)],
-        ),
-      if (item.value case final v?)
-        Text(
-          v,
-          style: Tokens.numeric.copyWith(fontSize: 12, color: Tokens.fgDim),
-        ),
-      if (item.choices != null)
-        GlyphIcon(
-          open ? Glyphs.chevronDown : Glyphs.chevronRight,
-          size: 16,
-          color: Tokens.fgDim,
-        ),
-      if (item.note case final n?)
-        MetaLine.text(
-          n,
-          overflow: TextOverflow.clip,
-          style: Tokens.numeric.copyWith(fontSize: 11, color: Tokens.fgDim),
-        ),
-    ];
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      selected: selected,
-      expanded: item.choices == null ? null : open,
-      label: [
-        item.title,
-        if (item.detail case final d?) metaSpoken(d),
-      ].join(', '),
-      value: item.value,
-      hint: item.keys.isEmpty ? null : item.keys.join(' '),
-      excludeSemantics: true,
-      onTap: enabled ? onTap : null,
-      child: MouseRegion(
-        onHover: (_) => onHover(),
-        child: Material(
-          color: selected ? Tokens.surface3 : Colors.transparent,
-          shape: Tokens.shape(Tokens.rSm),
-          child: InkWell(
-            onTap: enabled ? onTap : null,
-            customBorder: Tokens.shape(Tokens.rSm),
-            child: SizedBox(
-              height: height,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 8, right: 12),
-                child: Row(
-                  spacing: 12,
-                  children: [
-                    SizedBox(
-                      width: 28,
-                      height: 28,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(Tokens.rXs),
-                        child: lead,
-                      ),
-                    ),
-                    // The title at its width (three fifths at most), then
-                    // its line in the dim tone on the same baseline.
-                    Expanded(
-                      child: LayoutBuilder(
-                        builder: (context, c) {
-                          final title = TextSpan(
-                            children: _title(base),
-                            style: base,
-                          );
-                          return Row(
-                            crossAxisAlignment: CrossAxisAlignment.baseline,
-                            textBaseline: TextBaseline.alphabetic,
-                            children: [
-                              ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  maxWidth: item.detail == null
-                                      ? c.maxWidth
-                                      : c.maxWidth * 0.6,
-                                ),
-                                child: Text.rich(
-                                  title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              if (item.detail case final d?) ...[
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: MetaLine.text(
-                                    d,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Tokens.body.copyWith(
-                                      fontSize: 12.5,
-                                      color: Tokens.fgDim,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-                    ...right,
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// One choice of the open entry, under it.
-class _ChoiceRow extends StatelessWidget {
-  const _ChoiceRow({
-    required this.choice,
-    required this.selected,
-    required this.onTap,
-    required this.onHover,
-  });
-
-  final PaletteChoice choice;
-  final bool selected;
-  final VoidCallback onTap;
-  final VoidCallback onHover;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    selected: choice.selected,
-    label: choice.label,
-    excludeSemantics: true,
-    onTap: onTap,
-    child: MouseRegion(
-      onHover: (_) => onHover(),
-      child: Material(
-        color: selected ? Tokens.surface3 : Colors.transparent,
-        shape: Tokens.shape(Tokens.rSm),
-        child: InkWell(
-          onTap: onTap,
-          customBorder: Tokens.shape(Tokens.rSm),
-          child: SizedBox(
-            height: _ItemRow.height,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 48, right: 12),
-              child: Row(
-                spacing: 10,
-                children: [
-                  SizedBox(
-                    width: 16,
-                    child: choice.selected
-                        ? GlyphIcon(Glyphs.check, size: 16, color: Tokens.fg)
-                        : null,
-                  ),
-                  Text(choice.label, style: Tokens.body.copyWith(fontSize: 14)),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-/// The keys that drive the palette, and how many actions it shows.
-class _Foot extends StatelessWidget {
-  const _Foot({required this.shown, required this.total});
-
-  final int shown;
-  final int total;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = Tokens.body.copyWith(fontSize: 12, color: Tokens.fgDim);
-    Widget hint(List<String> keys, String what) => Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 6,
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 4,
-          children: [for (final k in keys) KeyCap(k)],
-        ),
-        Text(what, style: style),
-      ],
-    );
-    return Container(
-      height: 40,
-      padding: const EdgeInsets.symmetric(horizontal: 18),
-      foregroundDecoration: const _Hairline(top: true),
-      child: ExcludeSemantics(
-        child: Row(
-          spacing: 16,
-          children: [
-            // A narrow window keeps the count and clips the last keys.
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                physics: const NeverScrollableScrollPhysics(),
-                child: Row(
-                  spacing: 16,
-                  children: [
-                    hint(const ['↑', '↓'], 'move'),
-                    hint(const ['↵'], 'run'),
-                    hint(const ['Tab'], 'next group'),
-                    hint(const ['>'], 'mpv'),
-                    hint(const ['?'], 'shortcuts'),
-                  ],
-                ),
-              ),
-            ),
-            Text(
-              '$shown of $total actions',
-              style: Tokens.numeric.copyWith(
-                fontSize: 11,
-                color: Tokens.fgFaint,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// A key or a chord as the keyboard shows it: mono text in a small
-/// rounded cap. In the palette, the sidebar's search field and tooltips.
-class KeyCap extends StatelessWidget {
-  const KeyCap(
-    this.label, {
-    super.key,
-    this.fontSize = 11,
-    this.fill,
-    this.ink,
-  });
-
-  final String label;
-  final double fontSize;
-
-  /// The cap and its text, when it sits on a fill of its own (the first
-  /// run's accent card).
-  final Color? fill, ink;
-
-  /// Keys whose sign Roboto Mono lacks: drawn instead.
-  static final _drawn = {
-    '↑': Glyphs.arrowUpKey,
-    '↓': Glyphs.arrowDownKey,
-    '↵': Glyphs.enterKey,
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = this.ink ?? Tokens.fgDim;
-    final style = Tokens.numeric.copyWith(fontSize: fontSize, color: ink);
-    final drawn = _drawn[label];
-    // Two drawn keys in one cap: "↑ ↓".
-    final pair = label.split(' ');
-    final drawnPair =
-        drawn == null && pair.length > 1 && pair.every(_drawn.containsKey);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-      decoration: ShapeDecoration(
-        color: fill ?? Tokens.surface4,
-        shape: Tokens.shape(6),
-      ),
-      child: drawnPair
-          ? SizedBox(
-              height: fontSize * 1.3,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 3,
-                children: [
-                  for (final k in pair)
-                    GlyphIcon(
-                      _drawn[k]!,
-                      size: fontSize,
-                      strokeWidth: 2.4,
-                      color: ink,
-                    ),
-                ],
-              ),
-            )
-          : drawn == null
-          ? Text(label, style: style)
-          : SizedBox(
-              height: fontSize * 1.3,
-              child: Center(
-                widthFactor: 1,
-                child: GlyphIcon(
-                  drawn,
-                  size: fontSize,
-                  strokeWidth: 2.4,
-                  color: ink,
-                ),
-              ),
-            ),
-    );
-  }
 }

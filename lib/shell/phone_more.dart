@@ -7,9 +7,10 @@ import '../ui/theme_host.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets/button_group.dart';
 import '../ui/widgets/focus_ring.dart';
-import 'desktop_shell.dart' show SectionTrailing, LargeBadges;
-import 'sections.dart';
 import '../ui/widgets/meta_line.dart';
+import 'sections.dart';
+import 'sidebar.dart' show SectionTrailing;
+import 'sidebar_marks.dart' show LargeBadges;
 
 /// Opens the phone's More in place, from a page under the shell (the
 /// Settings list's way back there).

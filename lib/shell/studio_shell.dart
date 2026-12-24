@@ -1,23 +1,22 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/now_playing/widgets/info_sheet.dart';
 import '../ui/commands.dart';
-import '../ui/glyphs.dart';
 import '../ui/layout/layout.dart';
 import '../ui/theme_host.dart';
 import '../ui/tokens.dart';
 import 'command_palette.dart';
 import 'desktop_shell.dart';
 import 'inspector_dock.dart';
-import 'ui_memory.dart';
+import 'navigation_commands.dart';
+import 'phone_more.dart';
 import 'sections.dart';
 import 'shell_frame.dart';
-import 'phone_more.dart';
 import 'snack_clearance.dart';
 import 'status_notes.dart';
+import 'ui_memory.dart';
 
 /// The navigation behaviour of the app around the routed section bodies
 /// ([navigationShell]): section switching (also Ctrl+1 to Ctrl+7, which
@@ -104,10 +103,6 @@ class _StudioShellState extends State<StudioShell> {
   final _removers = <VoidCallback>[];
   bool _extras = false;
 
-  static bool get _apple =>
-      defaultTargetPlatform == TargetPlatform.macOS ||
-      defaultTargetPlatform == TargetPlatform.iOS;
-
   @override
   void initState() {
     super.initState();
@@ -123,25 +118,11 @@ class _StudioShellState extends State<StudioShell> {
           UiMemory.recall<double>(context, 'dockWidth') ??
           DockController.defaultWidth,
     )..addListener(_keepDock);
-    for (final (i, section) in Section.sidebar.indexed) {
-      _removers.add(
-        _registry.register(
-          StudioCommand(
-            id: 'section.${section.name}',
-            label: 'Go to ${section.title}',
-            group: 'Go to',
-            icon: section.icon,
-            glyph: section.glyph,
-            shortcut: i < _digits.length
-                ? SingleActivator(_digits[i], control: !_apple, meta: _apple)
-                : null,
-            keywords: [section.shortLabel],
-            run: () => _select(section),
-          ),
-        ),
-      );
-    }
+    _register(sectionCommands(_select));
   }
+
+  void _register(Iterable<StudioCommand> commands) =>
+      _removers.addAll(commands.map(_registry.register));
 
   @override
   void didChangeDependencies() {
@@ -155,67 +136,12 @@ class _StudioShellState extends State<StudioShell> {
       });
     }
     if (widget.dock != null) {
-      for (final c in [
-        StudioCommand(
-          id: 'view.dock',
-          label: 'Show or hide the side panel',
-          group: 'View',
-          icon: Icons.view_sidebar_outlined,
-          glyph: Glyphs.dock,
-          shortcut: SingleActivator(
-            LogicalKeyboardKey.keyI,
-            control: !_apple,
-            meta: _apple,
-          ),
-          keywords: ['inspector', 'dock', 'panel'],
-          run: _dock.toggle,
-          isEnabled: () => _dockVisible,
-        ),
-        for (final t in DockTab.values)
-          StudioCommand(
-            id: 'view.dock.${t.name}',
-            label: 'Side panel: ${t.label}',
-            group: 'View',
-            icon: switch (t) {
-              DockTab.upNext => Icons.queue_music_rounded,
-              DockTab.info => Icons.info_outline_rounded,
-              DockTab.chapters => Icons.bookmarks_outlined,
-            },
-            glyph: switch (t) {
-              DockTab.upNext => Glyphs.queue,
-              DockTab.info => Glyphs.notice,
-              DockTab.chapters => Glyphs.chapters,
-            },
-            keywords: [
-              if (t == DockTab.info) 'track info',
-              if (t == DockTab.upNext) 'queue',
-            ],
-            run: () => _dock.show(t),
-            isEnabled: () => _dockVisible,
-          ),
-      ]) {
-        _removers.add(_registry.register(c));
-      }
+      _register(dockCommands(_dock, visible: () => _dockVisible));
     }
-    final theme = ThemeController.maybeOf(context);
-    if (theme != null) {
-      _removers.add(
-        _registry.register(
-          StudioCommand(
-            id: 'app.theme',
-            label: 'Switch the theme (system, light, dark)',
-            group: 'App',
-            icon: Icons.contrast_rounded,
-            glyph: Glyphs.themeSystem,
-            keywords: ['dark', 'light', 'appearance'],
-            run: theme.cycle,
-          ),
-        ),
-      );
+    if (ThemeController.maybeOf(context) case final theme?) {
+      _register([themeCommand(theme.cycle)]);
     }
-    for (final c in widget.commands?.call(context) ?? const <StudioCommand>[]) {
-      _removers.add(_registry.register(c));
-    }
+    if (widget.commands case final commands?) _register(commands(context));
     for (final source
         in widget.paletteSources?.call(context) ?? const <PaletteSource>[]) {
       _removers.add(_registry.registerSource(source));
@@ -302,16 +228,6 @@ class _StudioShellState extends State<StudioShell> {
     }
     return KeyEventResult.ignored;
   }
-
-  static const _digits = [
-    LogicalKeyboardKey.digit1,
-    LogicalKeyboardKey.digit2,
-    LogicalKeyboardKey.digit3,
-    LogicalKeyboardKey.digit4,
-    LogicalKeyboardKey.digit5,
-    LogicalKeyboardKey.digit6,
-    LogicalKeyboardKey.digit7,
-  ];
 
   Section get _section => Section.values[_shell.currentIndex];
 

@@ -29,6 +29,13 @@ extension StateLength on PlayerState {
   );
 }
 
+/// How much of [length] is played at [position], 0 to 1: nothing of a
+/// live stream, which has no length.
+double playedShare(Duration position, Duration length) {
+  final total = length.inMilliseconds;
+  return total <= 0 ? 0 : (position.inMilliseconds / total).clamp(0.0, 1.0);
+}
+
 final _streams = Expando<Stream<Duration>>();
 
 /// A length FFmpeg guessed from the bitrate, for a network source that has

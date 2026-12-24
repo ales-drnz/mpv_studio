@@ -7,16 +7,17 @@ import 'package:go_router/go_router.dart';
 import '../ui/layout/layout.dart';
 import '../ui/motion.dart';
 import '../ui/tokens.dart';
-import '../ui/glyphs.dart';
 import '../ui/widgets/fade_switch.dart';
-import '../ui/widgets/focus_ring.dart';
-import 'desktop_shell.dart' show SectionTrailing;
 import 'floating_pill.dart';
 import 'phone_more.dart';
+import 'phone_tab_bar.dart';
+import 'player_rise.dart';
 import 'player_sheet.dart';
-import 'section_badge.dart';
 import 'sections.dart';
+import 'sidebar.dart' show SectionTrailing;
 import 'snack_clearance.dart';
+
+export 'phone_tab_bar.dart' show PhoneTab;
 
 /// The bottom bar chrome (compact windows): the section body with a bottom
 /// tab bar, a pill that floats over it and stays **pinned** near the screen
@@ -71,36 +72,27 @@ class MobileShell extends StatefulWidget {
 }
 
 class _MobileShellState extends State<MobileShell>
-    with SingleTickerProviderStateMixin
-    implements PlayerDrag {
+    with SingleTickerProviderStateMixin {
   /// How far up Now Playing is.
   late final AnimationController _rise = AnimationController(
     vsync: this,
     value: _fullScreen ? 1 : 0,
   )..addStatusListener(_risen);
 
-  /// A finger holds it.
-  bool _dragged = false;
-
-  /// The pixels Now Playing goes through, from the mini-player to the top.
-  double _travel = 1;
+  late final _player = PlayerRise(
+    _rise,
+    open: () {
+      if (!_fullScreen) widget.onSelect(Section.nowPlaying);
+    },
+    close: () => widget.onClose,
+    settle: _settle,
+    changed: () => setState(() {}),
+  );
 
   /// The mini-player, kept while Now Playing rises out of it or goes back.
   Widget? _mini;
 
-  /// Let go faster than this (openings a second), it goes where the finger
-  /// was going.
-  static const double _flick = 0.3;
-
-  /// Moved past a tap's jitter, in pixels, it goes on to the other end.
-  static const double _commit = 4;
-
-  /// Where it was when the finger took it.
-  double _heldAt = 0;
-
-  bool get _moving => _rise.value > 0 && _rise.value < 1;
-
-  void _settle([double velocity = 0]) {
+  void _settle(double velocity) {
     StudioSprings.animate(
       context,
       _rise,
@@ -115,43 +107,6 @@ class _MobileShellState extends State<MobileShell>
   void _risen(AnimationStatus status) {
     if (mounted && !_rise.isAnimating) setState(() {});
   }
-
-  @override
-  void dragBy(double dy) {
-    if (!_dragged) {
-      _dragged = true;
-      _heldAt = _rise.value;
-      // It is open from the first pixel: the page has to be there to rise.
-      if (!_fullScreen) widget.onSelect(Section.nowPlaying);
-    }
-    final before = _moving;
-    _rise.value -= dy / _travel;
-    if (before != _moving) setState(() {});
-  }
-
-  @override
-  void release(double velocity) {
-    if (!_dragged) return;
-    _dragged = false;
-    final close = widget.onClose;
-    _velocity = -velocity / _travel;
-    final moved = _rise.value - _heldAt;
-    final down = _velocity.abs() > _flick
-        ? _velocity < 0
-        : moved.abs() * _travel > _commit
-        ? moved < 0
-        : _heldAt < 0.5;
-    if (down && close != null) {
-      // The section it goes back to brings it down.
-      close();
-    } else {
-      _settle(_velocity);
-      _velocity = 0;
-    }
-  }
-
-  /// The finger's, for the way down.
-  double _velocity = 0;
 
   final GlobalKey _tabBarKey = GlobalKey();
   final GlobalKey _miniKey = GlobalKey();
@@ -261,9 +216,8 @@ class _MobileShellState extends State<MobileShell>
     if (widget.section != old.section) _more = false;
     if (!_fullScreen) _tab = widget.section;
     if (widget.miniPlayer != null || !_fullScreen) _mini = widget.miniPlayer;
-    if (_fullScreen != (old.section == Section.nowPlaying) && !_dragged) {
-      _settle(_velocity);
-      _velocity = 0;
+    if (_fullScreen != (old.section == Section.nowPlaying) && !_player.held) {
+      _settle(_player.takeVelocity());
     }
   }
 
@@ -298,10 +252,10 @@ class _MobileShellState extends State<MobileShell>
         child: LayoutBuilder(
           builder: (context, c) {
             final top = c.maxHeight - _tabBarHeight - mini;
-            _travel = math.max(1, top);
+            _player.travel = math.max(1, top);
             return PlayerSheet(
               progress: _rise,
-              drag: this,
+              drag: _player,
               // With no mini-player it grows out of the bar.
               from: Rect.fromLTWH(
                 Tokens.s16,
@@ -419,7 +373,7 @@ class _MobileShellState extends State<MobileShell>
                               if (_mini != null)
                                 _Leaving(
                                   rise: _rise,
-                                  by: () => -_travel,
+                                  by: () => -_player.travel,
                                   child: KeyedSubtree(
                                     key: _miniKey,
                                     child: _mini!,
@@ -429,7 +383,7 @@ class _MobileShellState extends State<MobileShell>
                                 rise: _rise,
                                 child: KeyedSubtree(
                                   key: _tabBarKey,
-                                  child: _TabBar(
+                                  child: PhoneTabBar(
                                     section: _fullScreen
                                         ? _tab
                                         : widget.section,
@@ -473,180 +427,6 @@ class _Leaving extends StatelessWidget {
     ),
     child: RepaintBoundary(child: child),
   );
-}
-
-class _TabBar extends StatelessWidget {
-  final Section section;
-  final ValueChanged<Section> onSelect;
-
-  /// More is open.
-  final bool more;
-  final VoidCallback onMore;
-  const _TabBar({
-    required this.section,
-    required this.onSelect,
-    required this.more,
-    required this.onMore,
-  });
-
-  /// The section tabs and More.
-  static final _tabCount = Section.phoneTabs.length + 1;
-
-  @override
-  Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).viewPadding.bottom;
-    final inMore = more || Section.phoneMore.contains(section);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        Tokens.s16,
-        0,
-        Tokens.s16,
-        math.max(Tokens.s24, bottomInset),
-      ),
-      child: FloatingPill(
-        padding: Tokens.s4,
-        child: Row(
-          spacing: Tokens.s4,
-          children: [
-            for (final (i, s) in Section.phoneTabs.indexed)
-              Expanded(
-                child: PhoneTab(
-                  glyph: s.glyph,
-                  label: s.shortLabel,
-                  tooltip: s.title,
-                  active: !more && s == section,
-                  onTap: () => onSelect(s),
-                  semanticsValue: 'Tab ${i + 1} of $_tabCount',
-                ),
-              ),
-            Expanded(
-              child: PhoneTab(
-                glyph: Glyphs.more,
-                label: 'More',
-                active: inMore,
-                badge: Section.console,
-                onTap: onMore,
-                tooltip: 'More sections',
-                semanticsValue: [
-                  if (!more && inMore) section.title,
-                  'tab $_tabCount of $_tabCount',
-                ].join(', '),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// A tab of the phone's bar: the icon over its label, in a pill that fills
-/// its share of the bar while active.
-class PhoneTab extends StatefulWidget {
-  const PhoneTab({
-    super.key,
-    required this.glyph,
-    required this.label,
-    required this.active,
-    required this.onTap,
-    this.badge,
-    this.tooltip,
-    this.semanticsValue,
-  });
-
-  /// Said on a long press, when it says more than [label].
-  final String? tooltip;
-
-  final Glyph glyph;
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
-
-  /// The section whose error count rides on the icon.
-  final Section? badge;
-  final String? semanticsValue;
-
-  @override
-  State<PhoneTab> createState() => _PhoneTabState();
-}
-
-class _PhoneTabState extends State<PhoneTab> {
-  bool _hovered = false, _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final active = widget.active;
-    Widget icon = GlyphIcon(
-      widget.glyph,
-      size: 20,
-      color: active ? Tokens.fg : Tokens.fgDim,
-    );
-    if (widget.badge != null) {
-      icon = SectionBadge(section: widget.badge!, child: icon);
-    }
-    final layer = active
-        ? Tokens.selected
-        : _pressed
-        ? Tokens.accentWash.withValues(alpha: 0.16)
-        : _hovered
-        ? Tokens.accentWash
-        : Tokens.accent.withValues(alpha: 0);
-    final tip = widget.tooltip;
-    Widget tab = FocusRing(
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: widget.onTap,
-          onHover: (h) => setState(() => _hovered = h),
-          onHighlightChanged: (p) => setState(() => _pressed = p),
-          customBorder: Tokens.shape(Tokens.rXl - Tokens.s4),
-          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-          splashFactory: NoSplash.splashFactory,
-          child: AnimatedContainer(
-            duration: Tokens.motion(context, Tokens.motionShort),
-            curve: Curves.easeOutCubic,
-            constraints: const BoxConstraints(minHeight: 56),
-            decoration: ShapeDecoration(
-              color: layer,
-              shape: Tokens.shape(Tokens.rXl - Tokens.s4),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              spacing: Tokens.s4,
-              children: [
-                icon,
-                Text(
-                  widget.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textScaler: MediaQuery.textScalerOf(
-                    context,
-                  ).clamp(maxScaleFactor: 1.3),
-                  style: Tokens.label.copyWith(
-                    fontSize: 12,
-                    fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                    color: active ? Tokens.fg : Tokens.fgDim,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    // The label shows under the pill: a tooltip saying it again would
-    // only cover the bar.
-    if (tip != null && tip != widget.label) {
-      tab = Tooltip(message: tip, excludeFromSemantics: true, child: tab);
-    }
-    // The label comes from the text, the focus and tap from the ink.
-    return Semantics(
-      selected: active,
-      button: true,
-      value: widget.semanticsValue,
-      child: tab,
-    );
-  }
 }
 
 /// How the phone's full-screen Now Playing closes: the shell hands it to
