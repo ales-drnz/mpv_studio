@@ -4,6 +4,7 @@ import '../../../ui/glyphs.dart';
 import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/meta_line.dart';
+import '../../../util/redact.dart';
 import '../command_history.dart';
 import 'side_text.dart';
 
@@ -166,6 +167,8 @@ class _HistoryRowState extends State<_HistoryRow> {
   @override
   Widget build(BuildContext context) {
     final i = widget.item;
+    // The line itself keeps its password: running it again needs it.
+    final shown = redactSecrets(widget.line);
     final shape = Tokens.shape(10);
     final time = i == null
         ? null
@@ -211,7 +214,7 @@ class _HistoryRowState extends State<_HistoryRow> {
       onExit: (_) => setState(() => _hover = false),
       child: Semantics(
         button: true,
-        label: widget.line,
+        label: shown,
         onTap: widget.onPick,
         child: Material(
           color: _hover ? Tokens.surface3 : Colors.transparent,
@@ -228,7 +231,7 @@ class _HistoryRowState extends State<_HistoryRow> {
                     children: [
                       Expanded(
                         child: Text(
-                          widget.line,
+                          shown,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: sideMono,
