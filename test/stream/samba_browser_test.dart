@@ -39,6 +39,20 @@ class _Store extends SambaLoginStore {
   }
 }
 
+/// A share whose folders can stop opening; [tried] is what was asked for.
+class _FailingShare extends FakeShare {
+  _FailingShare(super.tree, this.tried);
+
+  final List<String> tried;
+  bool failing = false;
+
+  @override
+  Future<List<SambaEntry>> list(String path) {
+    tried.add(path);
+    return failing ? Future.error(Exception('denied')) : super.list(path);
+  }
+}
+
 /// A Samba share without a widget: the sign in, the folders, the queue.
 void main() {
   const login = SambaLogin(host: 'nas', share: 'Music');
@@ -140,6 +154,40 @@ void main() {
     expect(b.path, '');
     b.up();
     expect(b.listing, isFalse);
+  });
+
+  test('a folder that cannot be read is the one tried again', () async {
+    final tried = <String>[];
+    final share = _FailingShare(tree, tried);
+    final b = on(share);
+    addTearDown(b.dispose);
+    await b.signIn(login);
+    share.failing = true;
+    await b.open('Jazz');
+    expect(b.listError, isNotNull);
+    expect(b.path, 'Jazz');
+    expect(b.entries, isNull);
+
+    share.failing = false;
+    await b.open(b.path);
+    expect(tried, ['', 'Jazz', 'Jazz']);
+    expect(b.listError, isNull);
+    expect(b.entries, hasLength(300));
+  });
+
+  test('up leaves a folder that cannot be read', () async {
+    final share = _FailingShare(tree, []);
+    final b = on(share);
+    addTearDown(b.dispose);
+    await b.signIn(login);
+    share.failing = true;
+    await b.open('Jazz');
+    share.failing = false;
+    b.up();
+    await pumpEventQueue();
+    expect(b.path, '');
+    expect(b.listError, isNull);
+    expect(b.entries, hasLength(3));
   });
 
   test('a folder that comes after the share was left is dropped', () async {

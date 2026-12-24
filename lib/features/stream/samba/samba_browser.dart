@@ -54,7 +54,7 @@ class SambaBrowser extends ChangeNotifier {
   /// The folder shown, relative to the share root ('' for the root).
   String get path => _path;
 
-  /// What the folder holds; null until the first one is read.
+  /// What the folder holds; null until it is read.
   List<SambaEntry>? get entries => _entries;
 
   /// Why the last folder could not be read.
@@ -190,7 +190,10 @@ class SambaBrowser extends ChangeNotifier {
       });
     } catch (e) {
       if (stale()) return;
+      // Where it failed: tried again from there, or left by going up.
       _set(() {
+        _path = path;
+        _entries = null;
         _listing = false;
         _listError = e;
       });
