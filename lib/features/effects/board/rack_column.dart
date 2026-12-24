@@ -15,7 +15,7 @@ import 'chain_wire.dart';
 import 'fx_parts.dart';
 import 'meter_tap.dart';
 import 'rack_rows.dart';
-import 'stage_browser.dart';
+import 'stage_browser_model.dart';
 import 'stage_levels.dart';
 import 'stage_text.dart';
 import 'stage_tile.dart';

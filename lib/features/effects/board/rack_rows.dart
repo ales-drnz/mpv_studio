@@ -9,7 +9,7 @@ import '../rack_catalog.dart';
 import '../rack_edits.dart' show placeText;
 import 'chain_wire.dart';
 import 'fx_parts.dart';
-import 'stage_browser.dart';
+import 'stage_preview.dart' show PreviewTag;
 import 'stage_text.dart';
 
 /// The slot between two tiles: a dashed line with "+" on the wire.

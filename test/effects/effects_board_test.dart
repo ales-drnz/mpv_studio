@@ -12,6 +12,7 @@ import 'package:mpv_studio/features/effects/board/effects_board.dart';
 import 'package:mpv_studio/features/effects/board/fx_parts.dart';
 import 'package:mpv_studio/features/effects/board/inspector.dart';
 import 'package:mpv_studio/features/effects/board/stage_browser.dart';
+import 'package:mpv_studio/features/effects/board/stage_preview.dart';
 import 'package:mpv_studio/features/effects/board/stage_levels.dart';
 import 'package:mpv_studio/features/effects/board/stage_text.dart';
 import 'package:mpv_studio/features/effects/effects_page.dart';

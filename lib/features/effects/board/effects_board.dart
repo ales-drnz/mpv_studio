@@ -30,10 +30,12 @@ import 'fx_toolbar.dart';
 import 'inspector.dart';
 import 'meter_bridge.dart';
 import 'naming_field.dart';
+import 'phone_stage_browser.dart';
 import 'phone_stage_page.dart';
 import 'rack_column.dart';
 import 'stage_browser.dart';
 import 'stage_preset_button.dart';
+import 'stage_preview.dart';
 
 export 'board_signal.dart';
 
