@@ -8,6 +8,7 @@ import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/meta_line.dart';
 import '../command_catalog.dart';
 import '../completion_engine.dart';
+import '../console_reference.dart' show PropertyGist;
 
 TextStyle get _fieldStyle => TextStyle(
   fontFamily: Tokens.mono,
@@ -286,10 +287,6 @@ class SignatureLine extends StatelessWidget {
     );
   }
 }
-
-/// What the card knows of a property beyond its name: mpv's type for it
-/// and its value now, as said in the card.
-typedef PropertyGist = ({String type, String value});
 
 /// The completion as the board's card, at the caret: a kind mark, the
 /// name with what is typed in bold, the type and the value now, then the

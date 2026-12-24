@@ -129,3 +129,8 @@ List<({String section, List<Widget> cards})> settingsPages(
     (section: SettingsSections.about, cards: [AboutSection()]),
   ],
 };
+
+/// The sections of [group] that are pages on a desktop.
+List<String> settingsPageNames(SettingsGroupId group) => [
+  for (final p in settingsPages(group)) p.section,
+];

@@ -1,5 +1,7 @@
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../ui/tokens.dart';
+
 /// Short readouts shared by the Engine panel views.
 class EngineFormat {
   EngineFormat._();
@@ -58,6 +60,25 @@ class EngineFormat {
         p.channels?.mpvValue ??
         (p.channelCount != null ? '${p.channelCount} ch' : 'unknown'),
   );
+
+  /// `48` for 48000, `44.1` for 44100, without the unit.
+  static String kilohertz(int? hz) {
+    if (hz == null || hz <= 0) return Tokens.noValue;
+    final k = hz / 1000;
+    return k == k.roundToDouble() ? '${k.round()}' : k.toStringAsFixed(1);
+  }
+
+  /// mpv's name of a sample format.
+  static String sampleFormat(Format? f) =>
+      f == null || f == Format.auto ? Tokens.noValue : f.mpvValue;
+
+  /// `2 h 14 m`, `14 m`, or `9 s` in the first minute.
+  static String uptime(Duration d) {
+    final h = d.inHours, m = d.inMinutes % 60;
+    if (h > 0) return '$h h $m m';
+    if (m > 0) return '$m m';
+    return '${d.inSeconds} s';
+  }
 
   static String playbackState(MpvPlaybackState s) => switch (s) {
     MpvPlaybackState.idle => 'Idle',

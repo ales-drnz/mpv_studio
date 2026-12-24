@@ -1,21 +1,72 @@
-part of 'settings_board.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../shell/nav_parts.dart' show openMorePage;
+import '../../../shell/phone_more.dart' show PhoneMoreScope;
+import '../../../shell/sections.dart';
+import '../../../ui/glyphs.dart';
+import '../../../ui/layout/layout.dart';
+import '../../../ui/tokens.dart';
+import '../../../ui/undo.dart';
+import '../../../ui/widgets/controls/phone_rows.dart';
+import '../../../ui/widgets/focus_ring.dart';
+import '../settings_catalog.dart';
+import '../settings_filter.dart';
+import '../settings_groups.dart';
+import 'filter_chips.dart';
+import 'restart_bar.dart';
+import 'settings_outline.dart';
+import 'settings_results.dart';
 
 // Settings on a phone, as the design board draws it: a page pushed from
-// More, never a sheet. The list of the seven groups under the search and
-// the filters; a group's page of rows with the value on the right, a row
-// opening in place; the search filtering the real rows, grouped by
-// group and section; the restart bar over the mini player.
+// More, never a sheet.
 
-extension _PhonePages on _SettingsBoardState {
-  bool get _phoneResults => _phoneSearch || _filtering;
+/// The list of the seven groups under the search and the filters; a
+/// group's page of rows with the value on the right, a row opening in
+/// place; the search filtering the real rows, grouped by group and
+/// section; the restart bar over the mini player.
+class SettingsPhone extends StatelessWidget {
+  const SettingsPhone({
+    super.key,
+    required this.filter,
+    required this.history,
+    required this.group,
+    required this.open,
+    required this.onGroup,
+    required this.onClose,
+    required this.searching,
+    required this.onSearching,
+    required this.searchFocus,
+    required this.openRow,
+    required this.scroll,
+    required this.onRestart,
+  });
 
-  Widget _phone(List<String> pending) {
-    final results = _phoneResults;
-    final list = widget.phoneList && !results;
-    final names = [
-      for (final id in pending)
-        SettingsCatalog.all.firstWhere((e) => e.id == id).title,
-    ];
+  final SettingsFilter filter;
+  final UndoStack history;
+
+  /// The group picked, on its page when [open]; else the list shows.
+  final SettingsGroupId group;
+  final bool open;
+  final ValueChanged<SettingsGroupId> onGroup;
+  final VoidCallback? onClose;
+
+  /// The search has the app bar.
+  final bool searching;
+  final ValueChanged<bool> onSearching;
+  final FocusNode searchFocus;
+
+  /// The row open in place.
+  final ValueNotifier<String?> openRow;
+  final ScrollController scroll;
+  final Future<void> Function()? onRestart;
+
+  @override
+  Widget build(BuildContext context) {
+    final pending = filter.pending();
+    final results = searching || filter.on;
+    final list = !open && !results;
     final floating = FloatingChrome.of(context);
     final barRoom = pending.isEmpty ? 0.0 : 66.0;
     final Widget body;
@@ -25,11 +76,11 @@ extension _PhonePages on _SettingsBoardState {
         children: [
           _PhoneSearchButton(
             count: SettingsCatalog.all.length,
-            onTap: _startPhoneSearch,
+            onTap: _startSearch,
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(0, 12, 0, 4),
-            child: _phoneChips(pending),
+            child: Row(spacing: 6, children: settingsFilterChips(filter)),
           ),
           const SizedBox(height: 8),
           for (final g in SettingsGroupId.values)
@@ -37,19 +88,17 @@ extension _PhonePages on _SettingsBoardState {
               group: g,
               first: g == SettingsGroupId.values.first,
               last: g == SettingsGroupId.values.last,
-              changed: SettingsCatalog.all
-                  .where((e) => e.group == g && _modified(e.id))
-                  .length,
-              onTap: () => widget.onGroup(g),
+              changed: filter.changedIn(g),
+              onTap: () => onGroup(g),
             ),
         ],
       );
     } else {
-      final shown = _shownSections;
-      final count = SettingsCatalog.all.where((e) => _visible(e.id)).length;
+      final shown = filter.sections(group);
+      final count = filter.count;
       final groups = {for (final s in shown) SettingsGroupId.of(s)}.length;
       body = SingleChildScrollView(
-        controller: _scroll,
+        controller: scroll,
         padding: EdgeInsets.fromLTRB(12, 0, 12, PageEnd.of(context) + barRoom),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -69,7 +118,7 @@ extension _PhonePages on _SettingsBoardState {
                       ),
                     ),
                     const Spacer(),
-                    if (_q.isNotEmpty)
+                    if (filter.text.isNotEmpty)
                       Text(
                         'Esc clears',
                         style: Tokens.body.copyWith(
@@ -81,10 +130,10 @@ extension _PhonePages on _SettingsBoardState {
                   ],
                 ),
               ),
-              if (_modifiedOnly || _restartOnly)
+              if (filter.chips)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(0, 10, 0, 0),
-                  child: _phoneChips(pending),
+                  child: Row(spacing: 6, children: settingsFilterChips(filter)),
                 ),
             ],
             ...results
@@ -92,9 +141,10 @@ extension _PhonePages on _SettingsBoardState {
                     for (final g in SettingsGroupId.values)
                       ...settingsSections(g),
                   ]
-                : settingsSections(widget.group),
+                : settingsSections(group),
             if (results && count == 0)
-              _noResults(
+              NoSettings(
+                filter,
                 scrolls: false,
                 padding: const EdgeInsets.fromLTRB(12, 48, 12, 16),
               ),
@@ -105,20 +155,18 @@ extension _PhonePages on _SettingsBoardState {
     // The system's back steps out as the arrow does; on the list it
     // leaves Settings.
     return PopScope(
-      canPop: list && !_phoneSearch && _openRow.value == null,
+      canPop: list && !searching && openRow.value == null,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _phoneBack();
+        if (!didPop) _back();
       },
       child: PhoneOpenRow(
-        notifier: _openRow,
+        notifier: openRow,
         child: CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.escape): _phoneBack,
-          },
+          bindings: {const SingleActivator(LogicalKeyboardKey.escape): _back},
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _phoneBar(list, results),
+              _bar(context, list, results),
               Expanded(
                 child: Stack(
                   children: [
@@ -128,9 +176,9 @@ extension _PhonePages on _SettingsBoardState {
                         left: 12,
                         right: 12,
                         bottom: floating + 2,
-                        child: _PhoneRestartBar(
-                          names: names,
-                          onRestart: _scope.restart,
+                        child: PhoneRestartBar(
+                          pending: pending,
+                          onRestart: onRestart,
                         ),
                       ),
                   ],
@@ -143,53 +191,23 @@ extension _PhonePages on _SettingsBoardState {
     );
   }
 
-  Widget _phoneChips(List<String> pending) => Row(
-    spacing: 6,
-    children: [
-      _FilterChip(
-        label: 'Modified',
-        count: kSettingValues.keys.where(_modified).length,
-        on: _modifiedOnly,
-        lead: const _AmberDot(7),
-        onTap: () => _setState(() {
-          _modifiedOnly = !_modifiedOnly;
-          _revision++;
-        }),
-      ),
-      _FilterChip(
-        label: 'Needs restart',
-        count: pending.length,
-        on: _restartOnly,
-        lead: GlyphIcon(
-          Glyphs.restart,
-          size: 14,
-          color: _restartOnly ? Tokens.onAccentContainer : Tokens.fgDim,
-        ),
-        onTap: () => _setState(() {
-          _restartOnly = !_restartOnly;
-          _revision++;
-        }),
-      ),
-    ],
-  );
-
   /// The app bar: back, the title and an action; while searching, the
   /// search field in its place.
-  Widget _phoneBar(bool list, bool results) {
-    if (_phoneSearch) {
+  Widget _bar(BuildContext context, bool list, bool results) {
+    if (searching) {
       return SizedBox(
         height: 64,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: _PhoneSearchField(
-            controller: widget.query,
-            focus: widget.searchFocus,
-            onBack: _endPhoneSearch,
+            controller: filter.query,
+            focus: searchFocus,
+            onBack: _endSearch,
           ),
         ),
       );
     }
-    final title = list || results ? 'Settings' : widget.group.title;
+    final title = list || results ? 'Settings' : group.title;
     return SizedBox(
       height: 64,
       child: Padding(
@@ -205,7 +223,7 @@ extension _PhonePages on _SettingsBoardState {
               _PhoneIconButton(
                 glyph: Glyphs.backSys,
                 tooltip: list ? 'Back to More' : 'Back',
-                onTap: list ? _toMore : _phoneBack,
+                onTap: list ? () => _toMore(context) : _back,
               ),
             Expanded(
               child: Padding(
@@ -221,18 +239,18 @@ extension _PhonePages on _SettingsBoardState {
             ),
             if (list)
               ListenableBuilder(
-                listenable: _history,
+                listenable: history,
                 builder: (context, _) => _PhoneIconButton(
                   glyph: Glyphs.undo,
                   tooltip: 'Undo',
-                  onTap: _history.canUndo ? _history.undo : null,
+                  onTap: history.canUndo ? history.undo : null,
                 ),
               )
             else
               _PhoneIconButton(
                 glyph: Glyphs.search,
                 tooltip: 'Search settings',
-                onTap: _startPhoneSearch,
+                onTap: _startSearch,
               ),
           ],
         ),
@@ -241,7 +259,7 @@ extension _PhonePages on _SettingsBoardState {
   }
 
   /// Opens More again from the list, and goes where it is left for.
-  Future<void> _toMore() async {
+  Future<void> _toMore(BuildContext context) async {
     // The phone's shell has More in place.
     if (PhoneMoreScope.maybeOf(context) case final open?) {
       open();
@@ -258,55 +276,56 @@ extension _PhonePages on _SettingsBoardState {
     }
   }
 
-  void _startPhoneSearch() {
-    _setState(() => _phoneSearch = true);
+  void _startSearch() {
+    onSearching(true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) widget.searchFocus.requestFocus();
+      if (searchFocus.context != null) searchFocus.requestFocus();
     });
   }
 
-  void _endPhoneSearch() {
-    widget.query.clear();
-    widget.searchFocus.unfocus();
-    _setState(() {
-      _phoneSearch = false;
-      _revision++;
-    });
+  void _endSearch() {
+    filter.query.clear();
+    searchFocus.unfocus();
+    onSearching(false);
   }
 
   /// Back, or Escape: out of the search (its text first), out of the
   /// filters, then out of the group.
-  void _phoneBack() {
-    if (_phoneSearch) {
-      if (widget.query.text.isNotEmpty) {
-        widget.query.clear();
+  void _back() {
+    if (searching) {
+      if (filter.query.text.isNotEmpty) {
+        filter.query.clear();
       } else {
-        _endPhoneSearch();
+        _endSearch();
       }
       return;
     }
-    if (_modifiedOnly || _restartOnly) {
-      _setState(() {
-        _modifiedOnly = false;
-        _restartOnly = false;
-        _revision++;
-      });
+    if (filter.chips) {
+      filter.clearChips();
       return;
     }
-    if (_openRow.value != null) {
-      _openRow.value = null;
+    if (openRow.value != null) {
+      openRow.value = null;
       return;
     }
-    if (!widget.phoneList) widget.onClose?.call();
+    if (open) onClose?.call();
   }
+}
 
-  /// The label over a section on a phone: its name, or in the results
-  /// the group's icon and "Group › Section".
-  Widget _phoneLabel(String section) {
+/// The label over a section on a phone: its name, or in the results the
+/// group's icon and "Group › Section".
+class PhoneSectionLabel extends StatelessWidget {
+  const PhoneSectionLabel(this.section, {super.key, required this.inResults});
+
+  final String section;
+  final bool inResults;
+
+  @override
+  Widget build(BuildContext context) {
     final g = SettingsGroupId.values
         .where((g) => g.sections.contains(section))
         .firstOrNull;
-    if (!_phoneResults || g == null) {
+    if (!inResults || g == null) {
       return Text(
         section,
         style: Tokens.body.copyWith(
@@ -319,7 +338,7 @@ extension _PhonePages on _SettingsBoardState {
     return Row(
       spacing: 8,
       children: [
-        GlyphIcon(_glyphOf(g), size: 14, color: Tokens.fgFaint),
+        GlyphIcon(settingsGroupGlyph(g), size: 14, color: Tokens.fgFaint),
         Text(
           '${g.title} › $section',
           style: Tokens.body.copyWith(
@@ -550,7 +569,7 @@ class _PhoneGroupRow extends StatelessWidget {
                         shape: Tokens.shape(14),
                       ),
                       child: GlyphIcon(
-                        _glyphOf(group),
+                        settingsGroupGlyph(group),
                         size: 20,
                         color: Tokens.onTonal,
                       ),
@@ -586,7 +605,7 @@ class _PhoneGroupRow extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         spacing: 5,
                         children: [
-                          const _AmberDot(6),
+                          const AmberDot(6),
                           Text(
                             '$changed',
                             style: Tokens.numeric.copyWith(
@@ -601,79 +620,6 @@ class _PhoneGroupRow extends StatelessWidget {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The restart bar of a phone: one line of action over the mini player.
-class _PhoneRestartBar extends StatelessWidget {
-  const _PhoneRestartBar({required this.names, required this.onRestart});
-
-  final List<String> names;
-  final Future<void> Function()? onRestart;
-
-  @override
-  Widget build(BuildContext context) {
-    final n = names.length;
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      child: Container(
-        height: 56,
-        padding: const EdgeInsets.only(left: 10, right: 12),
-        decoration: ShapeDecoration(
-          color: Tokens.surface3,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
-        ),
-        child: Row(
-          spacing: 10,
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              alignment: Alignment.center,
-              decoration: ShapeDecoration(
-                color: Tokens.amber.withValues(alpha: 0.16),
-                shape: Tokens.shape(Tokens.rSm),
-              ),
-              child: GlyphIcon(Glyphs.restart, size: 18, color: Tokens.amber),
-            ),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    n == 1
-                        ? '1 change needs a restart'
-                        : '$n changes need a restart',
-                    style: Tokens.body.copyWith(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  Text(
-                    names.join(', '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Tokens.body.copyWith(
-                      fontSize: 12,
-                      color: Tokens.fgDim,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            _FilledButton(
-              label: 'Restart',
-              icon: false,
-              onTap: onRestart == null ? null : () => onRestart!(),
-            ),
-          ],
         ),
       ),
     );
