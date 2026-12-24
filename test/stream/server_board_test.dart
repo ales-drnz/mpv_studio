@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/stream/favorites_controller.dart';
+import 'package:mpv_studio/features/stream/library/board_view.dart';
 import 'package:mpv_studio/features/stream/library/server_board.dart';
 import 'package:mpv_studio/features/stream/library/server_state.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';

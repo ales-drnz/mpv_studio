@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/stream/favorites_controller.dart';
 import 'package:mpv_studio/features/stream/library/library_board.dart';
 import 'package:mpv_studio/features/stream/library/phone_library.dart';
-import 'package:mpv_studio/features/stream/library/server_board.dart';
+import 'package:mpv_studio/features/stream/library/album_tiles.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/features/stream/signed_url_resolver.dart';
 import 'package:mpv_studio/features/stream/stream_actions.dart';

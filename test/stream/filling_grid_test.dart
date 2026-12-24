@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpv_studio/features/stream/library/server_board.dart';
+import 'package:mpv_studio/features/stream/library/album_tiles.dart';
+import 'package:mpv_studio/features/stream/library/board_toolbar.dart';
+import 'package:mpv_studio/features/stream/library/filling_grid.dart';
 
 import '../support/layout_harness.dart';
 

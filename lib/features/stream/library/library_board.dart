@@ -13,6 +13,8 @@ import '../favorites_controller.dart';
 import '../media_server.dart';
 import '../stream_actions.dart';
 import '../widgets/stream_form.dart' show CentredSignIn;
+import 'board_view.dart';
+import 'grouped_count.dart';
 import 'phone_library.dart';
 import 'server_board.dart';
 import 'server_library_tab.dart';
@@ -726,7 +728,7 @@ class _SubView extends StatelessWidget {
                   ),
                   if (count case final n?)
                     Text(
-                      _grouped(n),
+                      groupedCount(n),
                       style: Tokens.numeric.copyWith(
                         fontSize: 11,
                         color: on
@@ -741,16 +743,6 @@ class _SubView extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  static String _grouped(int v) {
-    final s = '$v';
-    final b = StringBuffer();
-    for (var i = 0; i < s.length; i++) {
-      if (i > 0 && (s.length - i) % 3 == 0) b.write(' ');
-      b.write(s[i]);
-    }
-    return b.toString();
   }
 }
 
