@@ -50,7 +50,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final id = SettingsFocus.requested.value;
     if (id == null) return;
     SettingsFocus.requested.value = null;
-    final entry = SettingsCatalog.all.where((e) => e.id == id).firstOrNull;
+    final entry = SettingsCatalog.byId(id);
     if (entry != null) _reveal(entry);
   }
 

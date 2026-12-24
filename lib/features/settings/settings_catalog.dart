@@ -972,6 +972,11 @@ abstract final class SettingsCatalog {
     keywords: ['backup', 'restore', 'load', 'json'],
   );
 
+  static final _byId = {for (final e in all) e.id: e};
+
+  /// The entry of [id], or null.
+  static SettingEntry? byId(String id) => _byId[id];
+
   /// Every entry, in page order.
   static const all = <SettingEntry>[
     speed,

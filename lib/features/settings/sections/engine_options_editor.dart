@@ -33,7 +33,7 @@ String? optionSetElsewhere(SettingsScope scope, String name) {
     if (option != name) continue;
     final value = kSettingValues[id];
     if (value == null || !value.modified(scope)) continue;
-    final entry = SettingsCatalog.all.where((e) => e.id == id).firstOrNull;
+    final entry = SettingsCatalog.byId(id);
     if (entry == null) continue;
     return '${entry.group.title} › ${entry.title} '
         '(${value.show(value.read(scope))})';
