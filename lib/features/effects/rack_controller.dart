@@ -187,11 +187,7 @@ class RackController extends ChangeNotifier {
   /// A stage added after the meter goes before it, so the meter stays the
   /// last stage unless the user moves it.
   int add(AudioEffect effect, {int? index}) {
-    var at = index;
-    if (at == null && _chain.isNotEmptyEndingWithMeter) {
-      at = _chain.length - 1;
-    }
-    final (next, id) = _chain.insert(effect, index: at);
+    final (next, id) = _chain.insert(effect, index: index ?? _chain.end);
     _expanded.add(id);
     _set(next);
     return id;
@@ -234,13 +230,15 @@ class RackController extends ChangeNotifier {
   ///
   /// A bundled response whose copy the system cleared is copied out
   /// again first, and a stage whose own file is gone comes in off.
-  void replaceAll(List<AudioEffect> effects) {
+  ///
+  /// Null when the chain is in place already, else the wait for its files.
+  Future<void>? replaceAll(List<AudioEffect> effects) {
     _expanded.clear();
     if (!impulseFilesMissing(effects)) {
       _set(RackChain.of(effects));
-      return;
+      return null;
     }
-    restoreImpulseFiles(effects, onGone: _gone).then((back) {
+    return restoreImpulseFiles(effects, onGone: _gone).then((back) {
       if (!_disposed) _set(RackChain.of(back));
     });
   }
@@ -321,8 +319,6 @@ class RackController extends ChangeNotifier {
     _error = null;
     notifyListeners();
   }
-
-  // ---- Taps -----------------------------------------------------------
 
   // ---- Engine ---------------------------------------------------------
 
@@ -430,9 +426,4 @@ class RackController extends ChangeNotifier {
     _sub.cancel();
     super.dispose();
   }
-}
-
-extension on RackChain {
-  bool get isNotEmptyEndingWithMeter =>
-      stages.isNotEmpty && isMeterStage(stages.last.effect);
 }

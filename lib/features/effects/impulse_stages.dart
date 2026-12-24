@@ -5,6 +5,7 @@ import 'package:flutter/material.dart' show IconData, Icons;
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../ui/widgets/meta_line.dart' show metaSeparator;
+import 'bundled_models.dart';
 
 // The two stages that play an impulse response, ConvolutionEffect and
 // HeadphoneEffect: the responses the app bundles (made from formulas by
@@ -261,7 +262,8 @@ List<ImpulseResponse> responsesOf(AudioEffect e) => switch (e) {
   _ => const [],
 };
 
-/// Whether a response of [chain] is missing its file, so the chain needs
+/// Whether a response of [chain], or a noise model the app bundles, is
+/// missing its file, so the chain needs
 /// [restoreImpulseFiles] before it plays.
 bool impulseFilesMissing(
   List<AudioEffect> chain, {
@@ -269,7 +271,11 @@ bool impulseFilesMissing(
 }) {
   if (!impulseStagesSupported && exists == null) return false;
   final there = exists ?? (String p) => File(p).existsSync();
-  return chain.expand(responsesOf).any((r) => !there(r.path));
+  return chain.any(
+    (e) =>
+        responsesOf(e).any((r) => !there(r.path)) ||
+        e is ArnndnEffect && modelAssetOf(e.model) != null && !there(e.model),
+  );
 }
 
 /// [chain] with the files of its impulse stages back: a bundled response
@@ -312,6 +318,18 @@ Future<List<AudioEffect>> restoreImpulseFiles(
         out.add(
           gone == null ? h.copyWith(hrirs: hrirs) : h.copyWith(enabled: false),
         );
+      case ArnndnEffect(:final model):
+        final asset = modelAssetOf(model);
+        if (asset != null && !there(model)) {
+          try {
+            out.add(e.copyWith(model: await materializeModel(asset)));
+          } on Object {
+            onGone?.call(model);
+            out.add(e.copyWith(enabled: false));
+          }
+        } else {
+          out.add(e);
+        }
       default:
         out.add(e);
     }

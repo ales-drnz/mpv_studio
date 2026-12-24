@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -17,6 +16,7 @@ import '../../util/reactive.dart';
 import 'board/effects_board.dart';
 import 'rack_controller.dart';
 import 'rack_environment.dart';
+import 'rack_history.dart';
 import 'saved_chains.dart';
 import 'stage_presets.dart';
 import 'widgets/rack_parts.dart';
@@ -164,141 +164,34 @@ class SignalChainView extends StatefulWidget {
 }
 
 class _SignalChainViewState extends State<SignalChainView> {
-  /// Whether the last build was the desktop board.
-
   RackController get rack => widget.rack;
 
-  /// The rack's history: every change to the chain, its parameters
-  /// included, undoable with Ctrl+Z or the header's arrows. A run of
-  /// parameter changes (a slider dragged) is one entry.
-  final _history = UndoStack(limit: 200);
-  late List<AudioEffect> _last;
+  late final RackHistory _history;
 
-  /// The stages' ids as last seen: a move keeps the effects but not
-  /// their order of ids, and is a step of its own.
-  List<int> _lastIds = const [];
-  Timer? _seal;
-  bool _replaying = false;
-
-  /// How long the chain rests before a run of edits is one entry.
-  static const Duration _editRun = Duration(milliseconds: 600);
-
-  /// The chain as a control was taken, and whether the hold has changed it.
-  List<AudioEffect>? _gripFrom;
-  bool _gripChanged = false;
-
-  /// A hold is an entry of its own, from its start to its end; one that
-  /// leaves everything as it was is none.
-  void _onGrip() {
-    if (rack.gripped == (_gripFrom != null)) return;
-    _seal?.cancel();
-    _history.seal();
-    if (rack.gripped) {
-      _gripFrom = _last;
-      _gripChanged = false;
-      return;
-    }
-    if (_gripChanged && listEquals(_gripFrom, _last)) _history.discard();
-    _gripFrom = null;
-  }
-
-  void _onRack() {
-    _onGrip();
-    final now = rack.chain.effects;
-    final ids = [for (final s in rack.chain.stages) s.id];
-    if (listEquals(now, _last)) {
-      _lastIds = ids;
-      return;
-    }
-    final before = _last;
-    final idsBefore = _lastIds;
-    _last = now;
-    _lastIds = ids;
-    if (_replaying) return;
-    // Values changed in the same stages: a run of them is one step. A
-    // move, even of two stages alike, is not.
-    final sameStages =
-        before.length == now.length &&
-        listEquals(ids, idsBefore) &&
-        [for (var i = 0; i < now.length; i++) before[i].filter == now[i].filter]
-            .every((same) => same);
-    _history.push(
-      UndoEntry(
-        label: sameStages ? 'Edit a stage' : 'Change the chain',
-        undo: () => _restore(before),
-        redo: () => _restore(now),
-        coalesceKey: sameStages ? 'params' : null,
-      ),
-    );
-    _seal?.cancel();
-    if (_gripFrom != null) {
-      _gripChanged = true;
-    } else {
-      _seal = Timer(_editRun, _history.seal);
-    }
-  }
-
-  void _restore(List<AudioEffect> effects) {
-    // The open stages stay open, by their place in the chain: replacing
-    // the chain gives every stage a new id.
-    final stages = rack.chain.stages;
-    final open = [
-      for (var i = 0; i < stages.length; i++)
-        if (rack.isExpanded(stages[i].id)) i,
-    ];
-    final focused = rack.focused == null
-        ? null
-        : rack.chain.indexOf(rack.focused!);
-    _replaying = true;
-    try {
-      rack.replaceAll(effects);
-      final now = rack.chain.stages;
-      for (final i in open) {
-        if (i < now.length && i != focused) rack.open(now[i].id);
-      }
-      if (focused != null && focused >= 0 && focused < now.length) {
-        rack.open(now[focused].id, only: true);
-      }
-    } finally {
-      _replaying = false;
-    }
-    _last = rack.chain.effects;
-    _lastIds = [for (final s in rack.chain.stages) s.id];
+  @override
+  void initState() {
+    super.initState();
+    _history = RackHistory(rack);
   }
 
   @override
   void didUpdateWidget(SignalChainView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.rack != rack) {
-      oldWidget.rack.removeListener(_onRack);
-      rack.addListener(_onRack);
-      _last = rack.chain.effects;
-      _lastIds = [for (final s in rack.chain.stages) s.id];
-      _history.clear();
-    }
+    _history.rack = rack;
   }
 
   @override
   void dispose() {
-    _seal?.cancel();
-    rack.removeListener(_onRack);
     _history.dispose();
     super.dispose();
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _last = rack.chain.effects;
-    _lastIds = [for (final s in rack.chain.stages) s.id];
-    rack.addListener(_onRack);
   }
 
   /// Where the catalog adds a stage while it shows: an index, or -1 for
   /// the end of the chain; null while it does not show.
   int? _adding;
 
-  /// Shows the catalog in place, in the chain. The stage picked goes in at [index] (the end without).
+  /// Shows the catalog in place, in the chain. The stage picked goes in
+  /// at [index] (the end without).
   void _add({int? index}) {
     rack.closeAll();
     setState(() => _adding = index ?? -1);
@@ -363,7 +256,7 @@ class _SignalChainViewState extends State<SignalChainView> {
               child: EffectsBoard(
                 phone: !board,
                 rack: rack,
-                history: _history,
+                history: _history.stack,
                 chains: widget.chains,
                 signal: widget.signal,
                 addingAt: _adding,
@@ -375,7 +268,7 @@ class _SignalChainViewState extends State<SignalChainView> {
           ],
         );
         return UndoShortcuts(
-          stack: _history,
+          stack: _history.stack,
           child: CallbackShortcuts(
             bindings: {
               // The board has its own way out of the catalog.

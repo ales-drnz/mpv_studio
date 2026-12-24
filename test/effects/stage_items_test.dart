@@ -4,6 +4,7 @@ import 'package:mpv_studio/features/effects/board/stage_text.dart';
 import 'package:mpv_studio/features/effects/param_names.dart';
 import 'package:mpv_studio/features/effects/rack_catalog.dart';
 import 'package:mpv_studio/features/effects/stage_items.dart';
+import 'package:mpv_studio/features/effects/stage_presets.dart';
 import 'package:mpv_studio/generated/filter_catalog.dart';
 
 /// What a stage's settings are to the user: every option of every filter
@@ -203,5 +204,26 @@ void main() {
     expect(e.padDur, lessThan(Duration.zero), reason: 'FFmpeg takes one');
     e = p('whole_dur').set(e, 0) as ApadEffect;
     expect(e.padDur, Duration.zero, reason: 'not endless');
+  });
+
+  test('the item added is known by where it sits, not by the last place', () {
+    const e = CompandEffect(points: '-70/-60 -20/-14 0/-6');
+    final next = stageItems(e)!.add();
+    final at = addedItem(e, next)!;
+    final points = (next as CompandEffect).transferPoints;
+    expect(points, hasLength(4));
+    expect([-70, -20, 0], isNot(contains(points[at].inDb)));
+    expect(at, lessThan(3));
+    expect(addedItem(e, e), isNull);
+  });
+
+  test('a stage says which of its mandatory settings are blank', () {
+    const e = ArnndnEffect(model: ' ');
+    expect(missingOptions(e), ['model']);
+    expect(stageReady(e), isFalse);
+    expect(stageReady(e.copyWith(model: '/m.rnnn')), isTrue);
+    expect(missingOptions(const RawAudioEffect('')), isEmpty);
+    expect(stageReady(const RawAudioEffect('')), isFalse);
+    expect(stageReady(const RawAudioEffect('anull')), isTrue);
   });
 }

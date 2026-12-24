@@ -2,12 +2,12 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
-import '../../../audio/pcm_analysis.dart';
 import '../../../ui/glyphs.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/focus_ring.dart';
-import 'board_graph.dart';
+import 'chain_meters.dart';
 import 'fx_parts.dart';
+import 'loudness_readings.dart';
 import 'stage_levels.dart';
 
 /// The meter bridge at the board's right edge: the chain's IN and OUT
@@ -128,111 +128,18 @@ class _MeterBridgeState extends State<MeterBridge> {
   }
 
   Widget _build(BuildContext context) {
-    final i = widget.input, o = widget.output;
-    String peak(SideLevels? s) {
-      final h = s?.hold;
-      if (h == null || h <= SideLevels.floor) return Tokens.noValue;
-      return signed(h, 1, plus: false);
-    }
-
-    List<Widget> meters() => <Widget>[
-      ExcludeSemantics(
-        child: SizedBox(
-          height: _bars + 4 + MediaQuery.textScalerOf(context).scale(13),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _io('IN', i),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: SizedBox(height: _bars, child: const BoardMeterScale()),
-              ),
-              _io('OUT', o),
-            ],
-          ),
-        ),
-      ),
-      const SizedBox(height: 6),
-      Semantics(
-        container: true,
-        label: 'Peak in ${peak(i)}, out ${peak(o)} dBFS',
-        excludeSemantics: true,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // Each under its own bars, the unit under the scale.
-            _under(peak(i), _mono),
-            SizedBox(
-              width: BoardMeterScale.width,
-              child: Text(
-                'dBFS',
-                textAlign: TextAlign.center,
-                softWrap: false,
-                style: fxCap(mono: true).copyWith(fontSize: 10),
-              ),
-            ),
-            _under(peak(o), _mono),
-          ],
-        ),
-      ),
-    ];
-    List<Widget> readings(Loudness? r) {
-      final st = r?.shortTerm;
-      final has = st != null && st > -70;
-      return <Widget>[
-        Semantics(
-          container: true,
-          label: 'Short-term loudness',
-          value: has ? '${st.toStringAsFixed(1)} LUFS' : 'none',
-          excludeSemantics: true,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            spacing: 6,
-            children: [
-              Text(
-                has ? signed(st, 1, plus: false) : Tokens.noValue,
-                style: Tokens.numeric.copyWith(
-                  fontSize: 28,
-                  height: 1,
-                  letterSpacing: -0.5,
-                  color: Tokens.fg,
-                ),
-              ),
-              Text('LUFS S', style: fxCap()),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 14,
-          child: CustomPaint(
-            painter: _LufsBar(
-              value: has ? st : null,
+    Widget readings(Loudness? r) => LoudnessReadings(
+      reading: r,
+      target: widget.target,
+      file: !widget.thisFile
+          ? null
+          : FileLoudness(
+              scan: widget.scan,
               target: widget.target,
-              palette: Tokens.palette,
+              open: _file,
+              onToggle: () => setState(() => _file = !_file),
             ),
-          ),
-        ),
-        const SizedBox(height: 2),
-        _Kv('Momentary', _lufs(r?.momentary), 'LUFS'),
-        _Kv('Integrated', _lufs(r?.integrated), 'LUFS'),
-        _Kv(
-          'Range',
-          r?.range == null ? Tokens.noValue : r!.range!.toStringAsFixed(1),
-          'LU',
-        ),
-        _Kv(
-          'Target',
-          signed(widget.target, 1, plus: false),
-          'LUFS',
-          faint: true,
-          color: Tokens.amber,
-        ),
-        if (widget.thisFile) ..._thisFile(),
-      ];
-    }
+    );
 
     Widget buttons(bool has) => Row(
       spacing: 6,
@@ -267,9 +174,10 @@ class _MeterBridgeState extends State<MeterBridge> {
     // reset follow the loudness: neither rebuilds the rest.
     final levels = widget.levels;
     Widget metersBlock() {
-      Widget col() => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: meters(),
+      Widget col() => ChainMeters(
+        input: widget.input,
+        output: widget.output,
+        height: _bars,
       );
       if (levels == null) return col();
       return RepaintBoundary(
@@ -284,8 +192,7 @@ class _MeterBridgeState extends State<MeterBridge> {
         ValueListenableBuilder<Loudness?>(
           valueListenable: widget.reading,
           builder: (context, r, _) {
-            final st = r?.shortTerm;
-            return of(r, st != null && st > -70);
+            return of(r, audible(r?.shortTerm));
           },
         );
 
@@ -351,7 +258,7 @@ class _MeterBridgeState extends State<MeterBridge> {
                         (r, has) => Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            ...readings(r),
+                            readings(r),
                             const SizedBox(height: 10),
                             buttons(has),
                           ],
@@ -367,12 +274,7 @@ class _MeterBridgeState extends State<MeterBridge> {
             const SizedBox(height: 10),
             Container(height: 1, color: Tokens.line),
             const SizedBox(height: 10),
-            reading(
-              (r, _) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: readings(r),
-              ),
-            ),
+            reading((r, _) => readings(r)),
             const Spacer(),
             reading((_, has) => buttons(has)),
           ],
@@ -381,226 +283,6 @@ class _MeterBridgeState extends State<MeterBridge> {
     );
     return column;
   }
-
-  TextStyle get _mono =>
-      Tokens.numeric.copyWith(fontSize: 11.5, color: Tokens.fgDim);
-
-  /// A figure in the middle of the bars over it, 27 wide and 6 off the
-  /// scale.
-  Widget _under(String text, TextStyle style) => SizedBox(
-    width: 39,
-    child: Text(
-      text,
-      textAlign: TextAlign.center,
-      softWrap: false,
-      overflow: TextOverflow.visible,
-      style: style,
-    ),
-  );
-
-  Widget _io(String label, SideLevels? s) {
-    final bars = BoardVMeter(
-      levels: [s?.left ?? -60, s?.right ?? -60],
-      peaks: s == null ? null : [s.holdLeft, s.holdRight],
-      clips: s == null ? null : [s.holdLeft >= -0.1, s.holdRight >= -0.1],
-      barWidth: 12,
-      gap: 3,
-    );
-    return Column(
-      spacing: 4,
-      children: [
-        SizedBox(height: _bars, width: bars.width, child: bars),
-        Padding(
-          padding: EdgeInsets.zero,
-          child: Text(
-            label,
-            style: Tokens.label.copyWith(
-              fontSize: 9.5,
-              height: 1.35,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0,
-              color: Tokens.fgFaint,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  List<Widget> _thisFile() {
-    final s = widget.scan;
-    final ready = s?.state == LoudnessScanState.ready;
-    final tag = switch (s?.state) {
-      LoudnessScanState.ready => 'scanned',
-      LoudnessScanState.scanning =>
-        s!.progress == null
-            ? 'scanning'
-            : 'scanning ${(s.progress! * 100).round()}%',
-      LoudnessScanState.failed => 'failed',
-      LoudnessScanState.unavailable => 'not scanned',
-      _ => 'waiting',
-    };
-    final tp = ready && s!.truePeak != null ? amplitudeToDb(s.truePeak!) : null;
-    final integrated = ready ? s!.integrated : null;
-    void toggle() => setState(() => _file = !_file);
-    return [
-      const SizedBox(height: 8),
-      Container(height: 1, color: Tokens.line),
-      const SizedBox(height: 10),
-      Semantics(
-        button: true,
-        expanded: _file,
-        label: 'This file, $tag',
-        excludeSemantics: true,
-        onTap: toggle,
-        child: InkWell(
-          onTap: toggle,
-          borderRadius: BorderRadius.circular(6),
-          child: SizedBox(
-            height: 24,
-            child: Row(
-              spacing: 6,
-              children: [
-                GlyphIcon(
-                  _file ? Glyphs.fxDown : Glyphs.fxRight,
-                  size: 16,
-                  color: Tokens.fgDim,
-                ),
-                Text('This file', style: fxLabel(Tokens.fg)),
-                const Spacer(),
-                FxTag(tag),
-              ],
-            ),
-          ),
-        ),
-      ),
-      if (_file) ...[
-        const SizedBox(height: 4),
-        _Kv('Integrated', _lufs(integrated), 'LUFS'),
-        _Kv(
-          'Range',
-          ready && s!.range != null
-              ? s.range!.toStringAsFixed(1)
-              : Tokens.noValue,
-          'LU',
-        ),
-        _Kv(
-          'True peak',
-          tp == null ? Tokens.noValue : signed(tp, 1),
-          'dBTP',
-          color: tp != null && tp > 0 ? Tokens.red : null,
-        ),
-        _Kv(
-          'ReplayGain',
-          integrated == null || integrated <= -70
-              ? Tokens.noValue
-              : signed(widget.target - integrated, 1),
-          'dB',
-        ),
-      ],
-    ];
-  }
-
-  static String _lufs(double? v) =>
-      v == null || v <= -70 ? Tokens.noValue : signed(v, 1, plus: false);
-}
-
-class _Kv extends StatelessWidget {
-  const _Kv(
-    this.label,
-    this.value,
-    this.unit, {
-    this.faint = false,
-    this.color,
-  });
-
-  final String label, value, unit;
-  final bool faint;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    label: '$label $value $unit',
-    excludeSemantics: true,
-    child: SizedBox(
-      height: 22,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: [
-          Text(
-            label,
-            style: Tokens.body.copyWith(
-              fontSize: 12,
-              color: faint ? Tokens.fgFaint : Tokens.fgDim,
-            ),
-          ),
-          const Spacer(),
-          Text(
-            value,
-            style: Tokens.numeric.copyWith(
-              fontSize: 12.5,
-              color: color ?? Tokens.fg,
-            ),
-          ),
-          SizedBox(
-            width: 34,
-            child: Text(
-              unit,
-              textAlign: TextAlign.right,
-              style: Tokens.numeric.copyWith(
-                fontSize: 10.5,
-                color: Tokens.fgFaint,
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-/// The short-term bar: −36 to 0 LUFS, the target as an amber tick.
-class _LufsBar extends CustomPainter {
-  _LufsBar({required this.value, required this.target, required this.palette});
-
-  final double? value;
-  final double target;
-  final Palette palette;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const top = 4.0;
-    final w = size.width;
-    final track = RRect.fromRectAndRadius(
-      Rect.fromLTWH(0, top, w, 6),
-      const Radius.circular(3),
-    );
-    canvas.drawRRect(track, Paint()..color = palette.surface4);
-    if (value case final v?) {
-      final f = ((v + 36) / 36).clamp(0.0, 1.0);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(0, top, w * f, 6),
-          const Radius.circular(3),
-        ),
-        Paint()..color = palette.accent,
-      );
-    }
-    final t = ((target + 36) / 36).clamp(0.0, 1.0);
-    canvas.drawRect(
-      Rect.fromLTWH(w * t, 0, 2, 14),
-      Paint()..color = palette.amber,
-    );
-  }
-
-  @override
-  bool shouldRebuildSemantics(_LufsBar oldDelegate) => false;
-
-  @override
-  bool shouldRepaint(_LufsBar old) =>
-      old.value != value || old.target != target || old.palette != palette;
 }
 
 class _Button extends StatelessWidget {

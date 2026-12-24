@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/effects/board/ab_switch.dart';
 import 'package:mpv_studio/features/effects/board/board_graph.dart';
 import 'package:mpv_studio/features/effects/board/effects_board.dart';
 import 'package:mpv_studio/features/effects/board/fx_parts.dart';
 import 'package:mpv_studio/features/effects/board/fx_toolbar.dart';
 import 'package:mpv_studio/features/effects/board/inspector.dart';
 import 'package:mpv_studio/features/effects/board/meter_bridge.dart';
+import 'package:mpv_studio/features/effects/board/phone_stage_browser.dart';
 import 'package:mpv_studio/features/effects/board/rack_column.dart';
-import 'package:mpv_studio/features/effects/board/stage_browser.dart';
 import 'package:mpv_studio/features/effects/rack_catalog.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';

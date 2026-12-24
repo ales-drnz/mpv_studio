@@ -9,20 +9,16 @@ import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/meta_line.dart';
 import 'fx_parts.dart';
 
-/// The Effects toolbar as the design board draws it: the title and the
-/// count, the chain bar (◂ name ▾ ▸), Save with "Save as new" on its
-/// chevron, then Undo and Redo and the Bypass toggle at the end.
-class EffectsToolbar extends StatelessWidget {
-  const EffectsToolbar({
-    super.key,
-    required this.count,
+/// What the desktop's toolbar and the phone's bars both show and do: the
+/// chain by its name, the history, the bypass.
+@immutable
+class ChainControls {
+  const ChainControls({
     required this.name,
     required this.dirty,
     required this.onPrevious,
     required this.onNext,
     required this.onChains,
-    required this.onSave,
-    required this.onSaveAs,
     required this.onUndo,
     required this.onRedo,
     required this.undoLabel,
@@ -33,9 +29,6 @@ class EffectsToolbar extends StatelessWidget {
     this.wrapChains,
   });
 
-  /// "4 stages" and "3 on", joined with [metaSeparator].
-  final String count;
-
   /// The chain's name ("Untitled chain" for none).
   final String name;
 
@@ -45,8 +38,6 @@ class EffectsToolbar extends StatelessWidget {
 
   /// Opens the chains popover, hung under the name.
   final VoidCallback onChains;
-  final VoidCallback onSave;
-  final VoidCallback onSaveAs;
   final VoidCallback? onUndo, onRedo;
   final String undoLabel, redoLabel;
   final bool bypass;
@@ -58,6 +49,28 @@ class EffectsToolbar extends StatelessWidget {
 
   /// Hangs the chains popover on the chain bar.
   final Widget Function(Widget bar)? wrapChains;
+
+  Widget _bar({bool phone = false}) =>
+      (wrapChains ?? (w) => w)(_ChainBar(this, phone: phone));
+}
+
+/// The Effects toolbar as the design board draws it: the title and the
+/// count, the chain bar (◂ name ▾ ▸), Save with "Save as new" on its
+/// chevron, then Undo and Redo and the Bypass toggle at the end.
+class EffectsToolbar extends StatelessWidget {
+  const EffectsToolbar({
+    super.key,
+    required this.count,
+    required this.chain,
+    required this.onSave,
+    required this.onSaveAs,
+  });
+
+  /// "4 stages" and "3 on", joined with [metaSeparator].
+  final String count;
+  final ChainControls chain;
+  final VoidCallback onSave;
+  final VoidCallback onSaveAs;
 
   @override
   Widget build(BuildContext context) {
@@ -90,29 +103,20 @@ class EffectsToolbar extends StatelessWidget {
                 overflow: TextOverflow.clip,
               ),
             ),
-            (wrapChains ?? (w) => w)(
-              _ChainBar(
-                name: name,
-                dirty: dirty,
-                naming: naming,
-                onPrevious: onPrevious,
-                onNext: onNext,
-                onChains: onChains,
-              ),
-            ),
+            chain._bar(),
             _SaveSplit(onSave: onSave, onSaveAs: onSaveAs),
             const Spacer(),
             FxIconButton(
               key: const ValueKey('rack-undo'),
               glyph: Glyphs.undoFx,
-              tooltip: undoLabel,
-              onTap: onUndo,
+              tooltip: chain.undoLabel,
+              onTap: chain.onUndo,
             ),
             FxIconButton(
               key: const ValueKey('rack-redo'),
               glyph: Glyphs.redo,
-              tooltip: redoLabel,
-              onTap: onRedo,
+              tooltip: chain.redoLabel,
+              onTap: chain.onRedo,
             ),
             Container(
               width: 1,
@@ -120,7 +124,7 @@ class EffectsToolbar extends StatelessWidget {
               margin: const EdgeInsets.symmetric(horizontal: 4),
               color: Tokens.line2,
             ),
-            _BypassToggle(on: bypass, onTap: onBypass),
+            _BypassToggle(on: chain.bypass, onTap: chain.onBypass),
           ],
         ),
       ),
@@ -129,27 +133,16 @@ class EffectsToolbar extends StatelessWidget {
 }
 
 class _ChainBar extends StatelessWidget {
-  const _ChainBar({
-    required this.name,
-    required this.dirty,
-    required this.onPrevious,
-    required this.onNext,
-    required this.onChains,
-    this.naming,
-    this.phone = false,
-  });
+  const _ChainBar(this.chain, {required this.phone});
+
+  final ChainControls chain;
 
   /// The phone's bar: 40 high, the name taking the width.
   final bool phone;
 
-  final String name;
-  final bool dirty;
-  final VoidCallback? onPrevious, onNext;
-  final VoidCallback onChains;
-  final Widget? naming;
-
   @override
   Widget build(BuildContext context) {
+    final ChainControls(:name, :dirty, :naming) = chain;
     final fg = Tokens.onTonal;
     Widget part({
       required ShapeBorder shape,
@@ -216,7 +209,7 @@ class _ChainBar extends StatelessWidget {
         : part(
             shape: inner,
             label: dirty ? 'Chain: $name, unsaved changes' : 'Chain: $name',
-            onTap: onChains,
+            onTap: chain.onChains,
             child: Container(
               width: phone ? null : 232,
               height: phone ? 40 : 36,
@@ -247,9 +240,9 @@ class _ChainBar extends StatelessWidget {
       mainAxisSize: phone ? MainAxisSize.max : MainAxisSize.min,
       spacing: 2,
       children: [
-        arrow(Glyphs.fxLeft, 'Previous chain', onPrevious, true),
+        arrow(Glyphs.fxLeft, 'Previous chain', chain.onPrevious, true),
         if (phone) Expanded(child: middle) else middle,
-        arrow(Glyphs.fxRight, 'Next chain', onNext, false),
+        arrow(Glyphs.fxRight, 'Next chain', chain.onNext, false),
       ],
     );
   }
@@ -417,43 +410,21 @@ class _BypassToggle extends StatelessWidget {
 class PhoneEffectsToolbar extends StatelessWidget {
   const PhoneEffectsToolbar({
     super.key,
-    required this.name,
-    required this.dirty,
-    required this.onPrevious,
-    required this.onNext,
-    required this.onChains,
-    required this.onUndo,
-    required this.undoLabel,
-    required this.onRedo,
-    required this.redoLabel,
-    required this.bypass,
-    required this.onBypass,
+    required this.chain,
     required this.lufs,
     required this.lufsOpen,
     required this.onLufs,
-    this.naming,
-    this.wrapChains,
   });
 
-  final String name;
-  final bool dirty;
-  final VoidCallback? onPrevious, onNext;
-  final VoidCallback onChains;
-  final VoidCallback? onUndo, onRedo;
-  final String undoLabel, redoLabel;
-  final bool bypass;
-  final VoidCallback? onBypass;
+  final ChainControls chain;
 
-  /// The short-term loudness, in LUFS, while the meter runs.
-  /// The short-term loudness, null while the meter is off: the chip
-  /// alone rebuilds as it changes.
+  /// The short-term loudness, in LUFS, null while the meter is off: the
+  /// chip alone rebuilds as it changes.
   final ValueListenable<double?> lufs;
 
   /// The meters show under the bar.
   final bool lufsOpen;
   final VoidCallback onLufs;
-  final Widget? naming;
-  final Widget Function(Widget bar)? wrapChains;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -488,16 +459,16 @@ class PhoneEffectsToolbar extends StatelessWidget {
               FxIconButton(
                 key: const ValueKey('rack-undo'),
                 glyph: Glyphs.undoFx,
-                tooltip: undoLabel,
+                tooltip: chain.undoLabel,
                 size: 40,
-                onTap: onUndo,
+                onTap: chain.onUndo,
               ),
               FxIconButton(
                 key: const ValueKey('rack-redo'),
                 glyph: Glyphs.redo,
-                tooltip: redoLabel,
+                tooltip: chain.redoLabel,
                 size: 40,
-                onTap: onRedo,
+                onTap: chain.onRedo,
               ),
             ],
           ),
@@ -510,20 +481,12 @@ class PhoneEffectsToolbar extends StatelessWidget {
           child: Row(
             spacing: 8,
             children: [
-              Expanded(
-                child: (wrapChains ?? (w) => w)(
-                  _ChainBar(
-                    name: name,
-                    dirty: dirty,
-                    naming: naming,
-                    onPrevious: onPrevious,
-                    onNext: onNext,
-                    onChains: onChains,
-                    phone: true,
-                  ),
-                ),
+              Expanded(child: chain._bar(phone: true)),
+              _BypassToggle(
+                on: chain.bypass,
+                onTap: chain.onBypass,
+                iconOnly: true,
               ),
-              _BypassToggle(on: bypass, onTap: onBypass, iconOnly: true),
             ],
           ),
         ),

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
-import 'package:mpv_studio/features/effects/board/stage_browser.dart';
+import 'package:mpv_studio/features/effects/board/phone_stage_browser.dart';
 
 import '../support/fake_engine.dart';
 import 'rack_harness.dart';

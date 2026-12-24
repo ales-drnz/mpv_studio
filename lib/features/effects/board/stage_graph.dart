@@ -9,6 +9,7 @@ import '../widgets/loudness_gauge.dart';
 import '../widgets/stereo_scope.dart';
 import 'board_graph.dart';
 import 'fx_parts.dart' show signed;
+import 'gr_history.dart';
 import 'stage_levels.dart';
 import 'stage_plot.dart';
 import 'stage_text.dart';

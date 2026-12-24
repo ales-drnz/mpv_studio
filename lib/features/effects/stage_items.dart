@@ -465,3 +465,18 @@ double _nextHz(List<double> taken) {
   }
   return math.sqrt(l[at - 1] * l[at]).roundToDouble();
 }
+
+/// Which item of [after] is the one [before] had not; null when none sits
+/// anywhere new. A point goes in where its place puts it, not at the end.
+int? addedItem(AudioEffect before, AudioEffect after) {
+  final taken = _itemKeys(before);
+  final at = _itemKeys(after).indexWhere((k) => !taken.contains(k));
+  return at < 0 ? null : at;
+}
+
+/// Where each item of [e] sits, in their order: what tells them apart.
+List<Object> _itemKeys(AudioEffect e) => switch (e) {
+  CompandEffect c => [for (final p in c.transferPoints) p.inDb],
+  McompandEffect m => [for (final b in m.bands) b.crossoverHz],
+  _ => [for (final n in stageNodes(e)) n.hz],
+};
