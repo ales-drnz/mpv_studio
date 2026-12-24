@@ -1,0 +1,171 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../../../ui/tokens.dart';
+import '../../effects/board/chart_marks.dart' show paintLogGrid;
+import 'spectrum_geometry.dart';
+import 'spectrum_levels.dart';
+
+/// The grid under the spectrum, with its dB and its Hz.
+class SpectrumGridPainter extends CustomPainter {
+  SpectrumGridPainter(this.geo, this.palette);
+
+  final SpectrumGeometry geo;
+  final Palette palette;
+
+  static const _hz = [
+    (20.0, '20'),
+    (50.0, '50'),
+    (100.0, '100'),
+    (200.0, '200'),
+    (500.0, '500'),
+    (1000.0, '1k'),
+    (2000.0, '2k'),
+    (5000.0, '5k'),
+    (10000.0, '10k'),
+    (20000.0, '20k'),
+  ];
+
+  void _label(
+    Canvas canvas,
+    String text,
+    double x,
+    double baseline, {
+    required bool end,
+    bool centre = false,
+  }) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: Tokens.numeric.copyWith(fontSize: 10, color: palette.fgFaint),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final dx = end
+        ? x - tp.width
+        : centre
+        ? x - tp.width / 2
+        : x;
+    final ascent = tp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+    tp.paint(canvas, Offset(dx, baseline - ascent));
+    tp.dispose();
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    if (w <= SpectrumGeometry.padL || h <= 30) return;
+    final grid = Paint()
+      ..color = palette.line
+      ..strokeWidth = 1;
+    final bottom = geo.bottom;
+    for (final db in geo.marks) {
+      final y = geo.fy(db.toDouble());
+      canvas.drawLine(Offset(SpectrumGeometry.padL, y), Offset(w, y), grid);
+      // The foot's own label would run into the frequencies.
+      if (y < bottom - 6) {
+        _label(
+          canvas,
+          db == 0 ? '0' : '−${-db}',
+          SpectrumGeometry.padL - 6,
+          y + 3.5,
+          end: true,
+        );
+      }
+    }
+    // The left edge has no mark of its own: the levels are there.
+    final shown = [
+      for (final m in _hz)
+        if (geo.fx(m.$1) > SpectrumGeometry.padL + 1 && m.$1 <= geo.highHz) m,
+    ];
+    paintLogGrid(
+      canvas,
+      Rect.fromLTRB(SpectrumGeometry.padL, 0, w, bottom),
+      low: geo.lowHz,
+      high: geo.highHz,
+      x: geo.fx,
+      palette: palette,
+    );
+    for (final (i, (f, label)) in shown.indexed) {
+      final x = geo.fx(f);
+      // At the edge a label ends there, and on a phone the one before
+      // would touch it.
+      final edge = x > w - 10;
+      if (i == shown.length - 2) {
+        final last = geo.fx(shown.last.$1);
+        if (last > w - 10 && last - x < 38) continue;
+      }
+      _label(canvas, label, x, h - 4, end: edge, centre: !edge);
+    }
+  }
+
+  @override
+  bool shouldRebuildSemantics(SpectrumGridPainter oldDelegate) => false;
+
+  @override
+  bool shouldRepaint(SpectrumGridPainter old) =>
+      old.geo != geo || old.palette != palette;
+}
+
+/// The levels as a line over a wash, and the cross at the pointer.
+class SpectrumCurvePainter extends CustomPainter {
+  SpectrumCurvePainter({
+    required this.geo,
+    required this.levels,
+    required this.hover,
+    required this.palette,
+  }) : super(repaint: Listenable.merge([levels, hover]));
+
+  final SpectrumGeometry geo;
+  final SpectrumLevels levels;
+  final ValueNotifier<Offset?> hover;
+  final Palette palette;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    if (w <= SpectrumGeometry.padL || h <= 30) return;
+    final bands = levels.bands;
+    if (bands == null || bands.length < 2) return;
+    final bottom = geo.bottom;
+    final n = bands.length;
+    final line = Path()..moveTo(geo.xOf(0, n), geo.yOf(bands[0]));
+    for (var i = 1; i < n; i++) {
+      line.lineTo(geo.xOf(i, n), geo.yOf(bands[i]));
+    }
+    final area = Path.from(line)
+      ..lineTo(geo.xOf(n - 1, n), bottom)
+      ..lineTo(geo.xOf(0, n), bottom)
+      ..close();
+    canvas.drawPath(area, Paint()..color = palette.accentWash);
+    canvas.drawPath(
+      line,
+      Paint()
+        ..color = palette.accent
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..strokeJoin = StrokeJoin.round,
+    );
+    if (hover.value == null) return;
+    final c = geo.reading(bands, hover.value)!;
+    final x = geo.fx(c.$1), y = geo.fy(c.$2);
+    final dash = Paint()
+      ..color = palette.fgDim
+      ..strokeWidth = 1;
+    for (var yy = SpectrumGeometry.padT; yy < bottom; yy += 6) {
+      canvas.drawLine(Offset(x, yy), Offset(x, math.min(yy + 3, bottom)), dash);
+    }
+    for (var xx = SpectrumGeometry.padL; xx < w; xx += 6) {
+      canvas.drawLine(Offset(xx, y), Offset(math.min(xx + 3, w), y), dash);
+    }
+    canvas.drawCircle(Offset(x, y), 4, Paint()..color = palette.accent);
+  }
+
+  @override
+  bool shouldRepaint(SpectrumCurvePainter old) =>
+      old.geo != geo || old.levels != levels || old.palette != palette;
+
+  @override
+  bool shouldRebuildSemantics(SpectrumCurvePainter oldDelegate) => false;
+}
