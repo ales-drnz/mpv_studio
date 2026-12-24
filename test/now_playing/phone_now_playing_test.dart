@@ -2,7 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
+import 'package:mpv_studio/features/now_playing/phone/phone_controls.dart';
+import 'package:mpv_studio/features/now_playing/phone/phone_cover.dart';
 import 'package:mpv_studio/features/now_playing/phone/phone_now_playing.dart';
+import 'package:mpv_studio/features/now_playing/phone/phone_seek.dart'
+    show WavySeekPainter;
+import 'package:mpv_studio/features/now_playing/phone/phone_speed_panel.dart';
 import 'package:mpv_studio/features/now_playing/widgets/volume_control.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_meter.dart';
 import 'package:mpv_studio/shell/mobile_shell.dart';

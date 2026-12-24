@@ -18,6 +18,17 @@ String? tagOf(Map<String, String> tags, String key) {
   return null;
 }
 
+/// The first of [keys] that [tags] has a value for, trimmed.
+String? firstTagOf(Map<String, String> tags, List<String> keys) {
+  for (final k in keys) {
+    for (final e in tags.entries) {
+      final v = e.value.trim();
+      if (e.key.toLowerCase() == k && v.isNotEmpty) return v;
+    }
+  }
+  return null;
+}
+
 /// What to call the current track: mpv's own tags first, then the extras
 /// the queue entry was added with (server tracks streamed through a
 /// transcode carry no tags), then mpv's media title.

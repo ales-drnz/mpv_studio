@@ -1,4 +1,22 @@
-part of 'phone_now_playing.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+
+import '../../../shell/dock_info.dart';
+import '../../../shell/sections.dart';
+import '../../../ui/glyphs.dart';
+import '../../../ui/layout/layout.dart';
+import '../../../ui/tokens.dart';
+import '../../../ui/widgets/escape_closes.dart';
+import '../../../ui/widgets/meta_line.dart';
+import '../../../ui/widgets/studio_snack.dart';
+import '../../../util/delivery.dart';
+import '../../../util/reactive.dart';
+import '../track_identity.dart';
+import '../widgets/cover_art.dart';
+import 'phone_chips.dart';
+import 'phone_icon_button.dart';
 
 /// Track info on a phone or a tablet, as the design board draws it: a page
 /// of its own
@@ -252,17 +270,18 @@ class _InfoHead extends StatelessWidget {
                       initial: player.state.file.audioParams,
                       builder: (context, p) {
                         final codec = (p.codecName ?? p.codec)?.toUpperCase();
-                        final rate = _Chips._rate(p);
+                        final rate = PhoneChips.rate(p);
                         final m = player.state.playback.playlist.current;
                         final delivery = m == null ? null : deliveryOf(m);
                         return Wrap(
                           spacing: 6,
                           runSpacing: 6,
                           children: [
-                            if (codec != null && codec.isNotEmpty) _Chip(codec),
-                            ?(rate == null ? null : _Chip(rate)),
+                            if (codec != null && codec.isNotEmpty)
+                              PhoneChip(codec),
+                            ?(rate == null ? null : PhoneChip(rate)),
                             if (delivery != null)
-                              _Chip(
+                              PhoneChip(
                                 delivery.label,
                                 mono: false,
                                 color: delivery == Delivery.direct

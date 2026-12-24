@@ -1,4 +1,15 @@
-part of 'phone_now_playing.dart';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+
+import '../../../studio/playback_issues.dart';
+import '../../../ui/tokens.dart';
+import '../../../ui/widgets/meta_line.dart';
+import '../../../util/duration_format.dart';
+import '../../../util/reactive.dart';
+import '../../../util/track_length.dart';
+import '../transport_actions.dart';
 
 /// The board's wavy seek line: the played part a sine wave in the accent
 /// (flat in pause, the wave easing in and out), the rest a straight rail

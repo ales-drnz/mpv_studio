@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../phone/phone_now_playing.dart' show PhoneTrackInfo;
+import '../phone/phone_track_info.dart';
 import '../playback_scope.dart';
 
 /// Asks the shell to show the track report in its side panel; an
