@@ -36,6 +36,38 @@ void main() {
     );
   }
 
+  testWidgets('a minimised app analyzes no sound', (tester) async {
+    final pcm = StreamController<PcmFrame>.broadcast();
+    addTearDown(() => unawaited(pcm.close()));
+    final player = playingTrack()..pcmSource = () => pcm.stream;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Material(
+          child: PlaybackScope(
+            player: player,
+            child: const SizedBox(
+              width: 700,
+              height: 300,
+              child: BoardSpectrum(),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(pcm.hasListener, isTrue);
+    final binding = tester.binding;
+    addTearDown(
+      () => binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed),
+    );
+    // In front of nothing, but on screen: it goes on.
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    expect(pcm.hasListener, isTrue);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    expect(pcm.hasListener, isFalse);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    expect(pcm.hasListener, isTrue);
+  });
+
   testWidgets('the spectrum reads the samples, and stops while hidden', (
     tester,
   ) async {

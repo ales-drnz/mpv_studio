@@ -60,6 +60,22 @@ class _SpectrumFeedState extends State<SpectrumFeed> {
   StreamSubscription<SpectrumSettings>? _settingsSub;
   StreamSubscription<Object?>? _sound;
   Object? _key;
+  late final AppLifecycleListener _life;
+
+  @override
+  void initState() {
+    super.initState();
+    _life = AppLifecycleListener(onHide: _listen, onShow: _listen);
+  }
+
+  /// Whether nothing of the app is on screen: a minimised window, an app
+  /// behind another on a phone, where the music goes on.
+  static bool get _hidden => switch (WidgetsBinding.instance.lifecycleState) {
+    AppLifecycleState.hidden ||
+    AppLifecycleState.paused ||
+    AppLifecycleState.detached => true,
+    _ => false,
+  };
 
   @override
   void didChangeDependencies() {
@@ -94,7 +110,7 @@ class _SpectrumFeedState extends State<SpectrumFeed> {
     final settings = _settings.copyWith(
       emitInterval: SpectrumSettings.defaults.emitInterval,
     );
-    final key = TickerMode.valuesOf(context).enabled
+    final key = TickerMode.valuesOf(context).enabled && !_hidden
         ? (_player, settings, _shown)
         : null;
     if (key == _key) return;
@@ -117,6 +133,7 @@ class _SpectrumFeedState extends State<SpectrumFeed> {
 
   @override
   void dispose() {
+    _life.dispose();
     _view?.removeListener(_onView);
     _settingsSub?.cancel();
     _sound?.cancel();
