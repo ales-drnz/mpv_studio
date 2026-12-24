@@ -257,15 +257,13 @@ void main() {
   ) async {
     await pump(tester);
     await openMore(tester);
-    final exclude = tester.widget<ExcludeFocus>(
-      find
-          .ancestor(
-            of: find.byType(DemoPage, skipOffstage: false),
-            matching: find.byType(ExcludeFocus, skipOffstage: false),
-          )
-          .first,
+    final excludes = tester.widgetList<ExcludeFocus>(
+      find.ancestor(
+        of: find.byType(DemoPage, skipOffstage: false),
+        matching: find.byType(ExcludeFocus, skipOffstage: false),
+      ),
     );
-    expect(exclude.excluding, isTrue);
+    expect(excludes.any((e) => e.excluding), isTrue);
     final focused = FocusManager.instance.primaryFocus?.context;
     expect(focused, isNotNull);
     expect(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/shell/mini_player.dart';
 import 'package:mpv_studio/shell/mobile_shell.dart';
+import 'package:mpv_studio/shell/player_sheet.dart';
 import 'package:mpv_studio/shell/sections.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/widgets/fade_switch.dart';
@@ -151,5 +152,46 @@ void main() {
     await tester.pump();
     expect(top(tester), 0);
     expect(page(Section.queue), findsNothing);
+  });
+
+  testWidgets('a section behind another knows it is hidden', (tester) async {
+    final shows = <Section, bool>{};
+    final field = FocusNode();
+    addTearDown(field.dispose);
+    Widget page(Section s) => Builder(
+      builder: (context) {
+        shows[s] = Visibility.of(context);
+        return s == Section.effects
+            ? Focus(focusNode: field, child: const SizedBox())
+            : const SizedBox();
+      },
+    );
+    Future<void> show(Section s) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SectionStack(
+            index: s.index,
+            children: [for (final s in Section.values) page(s)],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    // Effects, Engine, Settings and Console stop their meters, taps and
+    // readings by it.
+    await show(Section.effects);
+    expect(shows[Section.effects], isTrue);
+    expect(shows[Section.console], isFalse);
+    field.requestFocus();
+    await tester.pump();
+    expect(field.hasFocus, isTrue);
+    await show(Section.console);
+    expect(field.hasFocus, isFalse, reason: 'what is typed goes there');
+    expect(shows[Section.effects], isFalse);
+    expect(shows[Section.console], isTrue);
+    await show(Section.nowPlaying);
+    expect(shows[Section.console], isFalse);
+    expect(shows[Section.nowPlaying], isTrue);
   });
 }
