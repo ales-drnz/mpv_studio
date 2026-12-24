@@ -1,46 +1,19 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
-import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../../ui/tokens.dart';
 import '../../../../util/duration_format.dart';
 import 'waveform_envelope.dart';
+import 'waveform_ruler.dart';
 import 'waveform_viewport.dart';
-
-/// The times, in seconds, of the ruler's ticks in a view from [viewStart]
-/// to [viewEnd]: every multiple of [step] inside both the view and the
-/// timeline ([start] to [end]). A tick just before the view is left out,
-/// not drawn with its label pushed in from the edge over the next one.
-List<double> rulerTicks({
-  required double viewStart,
-  required double viewEnd,
-  required double step,
-  required double start,
-  required double end,
-}) {
-  if (step <= 0 || !viewStart.isFinite || !viewEnd.isFinite) return const [];
-  // A hair of tolerance, so a tick on an edge survives rounding.
-  const eps = 1e-6;
-  final from = viewStart < start ? start : viewStart;
-  final to = viewEnd > end ? end : viewEnd;
-  return [
-    for (
-      var t = ((from - eps) / step).ceilToDouble() * step;
-      t <= to + eps;
-      t += step
-    )
-      t,
-  ];
-}
 
 /// The waveform as the design board draws it: the true envelope, one
 /// physical pixel column at a time (each column's own min and max, so an
 /// asymmetric signal shows as it is, and the RMS as a fuller body inside
 /// the peaks), the played part in the accent and the rest in the faint
-/// tone; the A-B loop washed between two labelled handles; the playhead
-/// with its triangle; the pointer as a dashed line with the time and the
+/// tone, over the grid of the ruler's labels; the A-B loop washed between
+/// two labelled handles; the playhead, its head up in the ruler; the pointer as a dashed line with the time and the
 /// level beside it.
 class BoardWavePainter extends CustomPainter {
   BoardWavePainter({
@@ -62,7 +35,7 @@ class BoardWavePainter extends CustomPainter {
   final Duration? abA;
   final Duration? abB;
 
-  /// Room above the envelope for the playhead's triangle.
+  /// Room above the envelope.
   final double top;
 
   /// Physical pixels to the logical one: the envelope has a column for
@@ -114,6 +87,26 @@ class BoardWavePainter extends CustomPainter {
     final mid = top + waveH / 2;
     final xa = abA == null ? null : view.xOf(abA!, w);
     final xb = abB == null ? null : view.xOf(abB!, w);
+
+    // The ruler's labelled times go on down through the lane.
+    if (RulerFrame.of(view, w) case final frame?) {
+      final grid = Paint()..color = palette.line;
+      for (final (t, _) in RulerScale(
+        frame.scale.major,
+      ).marks(frame.from, frame.to)) {
+        final x = frame.x(t);
+        if (x < 0 || x > w) continue;
+        canvas.drawRect(
+          Rect.fromLTWH(
+            view.live ? x : (x * dpr).roundToDouble() / dpr,
+            0,
+            1,
+            h,
+          ),
+          grid,
+        );
+      }
+    }
 
     // The loop region, under the bars.
     if (xa != null && xb != null) {
@@ -237,20 +230,27 @@ class BoardWavePainter extends CustomPainter {
         ..dispose();
     }
 
-    // The playhead: a 2 wide line from above the bars, under a triangle.
-    if (playedX >= -6 && playedX <= w + 6) {
+    // The playhead: a 2 wide line under its head, which stands on the
+    // ruler's foot, below the labels.
+    if (playedX >= -headWidth / 2 && playedX <= w + headWidth / 2) {
       final ph = Paint()..color = palette.accent;
-      canvas.drawRect(Rect.fromLTWH(playedX - 1, top - 6, 2, h - top + 6), ph);
+      canvas.drawRect(Rect.fromLTWH(playedX - 1, -1, 2, h + 1), ph);
+      const half = headWidth / 2;
       canvas.drawPath(
         Path()
-          ..moveTo(playedX - 6, top - 6)
-          ..lineTo(playedX + 6, top - 6)
-          ..lineTo(playedX, top + 1)
+          ..moveTo(playedX - half, -headHeight)
+          ..lineTo(playedX + half, -headHeight)
+          ..lineTo(playedX + half, -headHeight + 4)
+          ..lineTo(playedX, 0)
+          ..lineTo(playedX - half, -headHeight + 4)
           ..close(),
         ph,
       );
     }
   }
+
+  /// The size of the playhead's head.
+  static const double headWidth = 11, headHeight = 10;
 
   @override
   bool shouldRebuildSemantics(BoardWavePainter oldDelegate) => false;
@@ -265,101 +265,6 @@ class BoardWavePainter extends CustomPainter {
       old.abB != abB ||
       old.top != top ||
       old.dpr != dpr;
-}
-
-/// The board's time ruler: 18 high over a hairline, a label every round
-/// step at least 60 px apart, each with a short line at its left.
-class BoardRulerPainter extends CustomPainter {
-  BoardRulerPainter({
-    required this.view,
-    required this.palette,
-    this.cached = const [],
-  });
-
-  final WaveformViewport view;
-  final Palette palette;
-
-  /// What the engine holds in its cache, as a band along the ruler's
-  /// foot; empty for a source that is all there (a local file).
-  final List<CacheRange> cached;
-
-  static const height = 18.0;
-
-  static double step(double visibleSecs, double width) {
-    const steps = <double>[1, 2, 5, 10, 15, 20, 30, 60, 120, 300, 600, 1800];
-    for (final s in steps) {
-      if (s * width / visibleSecs >= 60) return s;
-    }
-    return steps.last;
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    if (w <= 0 || view.visibleSecs <= 0) return;
-    canvas.drawRect(
-      Rect.fromLTWH(0, size.height - 1, w, 1),
-      Paint()..color = palette.line,
-    );
-    final band = Paint()..color = palette.accentDim;
-    for (final r in cached) {
-      final x0 = view.xOf(r.start, w).clamp(0.0, w);
-      final x1 = view.xOf(r.end, w).clamp(0.0, w);
-      if (x1 - x0 < 1) continue;
-      canvas.drawRect(
-        Rect.fromLTRB(x0, size.height - 3, x1, size.height),
-        band,
-      );
-    }
-    final tLeft = view.viewStartAbs;
-    final pxPerSec = w / view.visibleSecs;
-    final mark = Paint()..color = palette.line2;
-    final style = Tokens.numeric.copyWith(
-      fontSize: 10,
-      color: palette.fgFaint,
-      height: 16 / 10,
-    );
-    // A live ruler runs with the waveform: its labels leave and enter
-    // through the edges, not all at once.
-    final live = view.live;
-    final each = step(view.visibleSecs, w);
-    if (live) {
-      canvas
-        ..save()
-        ..clipRect(Offset.zero & size);
-    }
-    for (final t in rulerTicks(
-      viewStart: live ? tLeft - each : tLeft,
-      viewEnd: tLeft + view.visibleSecs,
-      step: each,
-      start: live ? math.min(view.originSecs, tLeft - each) : view.originSecs,
-      end: view.axisEnd,
-    )) {
-      if (t < 0) continue;
-      final at = (t - tLeft) * pxPerSec;
-      final x = live ? at : at.roundToDouble();
-      canvas.drawRect(Rect.fromLTWH(x, 1, 1, 16), mark);
-      final tp = TextPainter(
-        textDirection: TextDirection.ltr,
-        text: TextSpan(
-          text: formatDuration(Duration(microseconds: (t * 1e6).round())),
-          style: style,
-        ),
-      )..layout();
-      if (live || x + 5 + tp.width <= w) tp.paint(canvas, Offset(x + 5, 1));
-      tp.dispose();
-    }
-    if (live) canvas.restore();
-  }
-
-  @override
-  bool shouldRebuildSemantics(BoardRulerPainter oldDelegate) => false;
-
-  @override
-  bool shouldRepaint(BoardRulerPainter old) =>
-      old.view != view ||
-      old.palette != palette ||
-      !listEquals(old.cached, cached);
 }
 
 /// [d] as m:ss.mmm, or h:mm:ss.mmm from an hour on.

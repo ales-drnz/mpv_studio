@@ -103,10 +103,10 @@ List<(String, String)> get playbackShortcutList => [
   ('? or F1', 'Show these shortcuts'),
 ];
 
-/// How the help names the section keys: a browser keeps Ctrl+1 to 8 for
+/// How the help names the section keys: a browser keeps Ctrl+1 to 7 for
 /// its own tabs, so there they work in the installed app only.
 String sectionKeysLabel({bool web = kIsWeb}) =>
-    web ? 'Ctrl+1 to 8 (in the app, not a browser)' : 'Ctrl+1 to 8';
+    web ? 'Ctrl+1 to 7 (in the app, not a browser)' : 'Ctrl+1 to 7';
 
 /// The keys of the shell and the pages, by where they work, as the help
 /// lists them after [playbackShortcutList].
@@ -116,7 +116,7 @@ final List<(String, List<(String, String)>)> pageShortcutList = [
     [
       (
         sectionKeysLabel(),
-        'Go to Now Playing, Library, Queue, Effects, Engine, Console, Lab or Settings',
+        'Go to Now Playing, Library, Queue, Effects, Engine, Console or Settings',
       ),
       ('Ctrl+K', 'Search the commands, the library and the settings'),
       ('Ctrl+I', 'Show or hide the side panel (wide windows)'),
@@ -169,16 +169,9 @@ Future<void> showShortcutHelp(BuildContext context) {
   ShortcutsPage._showing = true;
   return Navigator.of(context, rootNavigator: true)
       .push(
-        PageRouteBuilder<void>(
+        MaterialPageRoute<void>(
           settings: const RouteSettings(name: ShortcutsPage.routeName),
-          transitionDuration: Tokens.motion(context, Tokens.motionLong),
-          reverseTransitionDuration: Tokens.motion(
-            context,
-            Tokens.motionMedium,
-          ),
-          pageBuilder: (context, _, _) => const ShortcutsPage(),
-          transitionsBuilder: (context, animation, _, child) =>
-              FadeTransition(opacity: animation, child: child),
+          builder: (context) => const ShortcutsPage(),
         ),
       )
       .whenComplete(() => ShortcutsPage._showing = false);

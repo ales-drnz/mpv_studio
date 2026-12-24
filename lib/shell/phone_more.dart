@@ -39,7 +39,7 @@ class PhoneMoreHandle {
 /// The phone's More as the design board draws it: a destination of the
 /// tab bar, in place over the section (the bar and the mini-player stay),
 /// never a sheet. Its big title; the tools (Engine, Console with its
-/// errors, Lab) and Settings in rounded groups, each with what it holds;
+/// errors) and Settings in rounded groups, each with what it holds;
 /// the theme as a connected group; the versions and the licenses.
 class PhoneMore extends StatelessWidget {
   const PhoneMore({
@@ -67,7 +67,6 @@ class PhoneMore extends StatelessWidget {
   static String noteOf(Section s) => switch (s) {
     Section.engine => 'Signal path, buffers, versions',
     Section.console => 'Log and mpv commands',
-    Section.lab => 'Test streams, chapters, resolver, live PCM',
     Section.settings => 'Playback, sources, appearance, advanced',
     _ => s.title,
   };

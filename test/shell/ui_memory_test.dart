@@ -45,7 +45,7 @@ void main() {
   });
 
   testWidgets('the Lab opens on the tool left last', (tester) async {
-    final values = <String, Object?>{'streamTab': 'resolver'};
+    final values = <String, Object?>{'labTab': 'resolver'};
     await pumpStudio(
       tester,
       MapUiMemory(
@@ -58,7 +58,7 @@ void main() {
     expect(find.text('Resolver'), findsWidgets);
     await tester.tap(find.text('Live PCM').first);
     await tester.pumpAndSettle();
-    expect(values['streamTab'], 'pcm');
+    expect(values['labTab'], 'pcm');
   });
 }
 

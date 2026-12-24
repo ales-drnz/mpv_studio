@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpv_studio/features/now_playing/widgets/info_sheet.dart';
 
 import '../now_playing/playback_fake.dart';
 import '../now_playing/playback_harness.dart';
@@ -18,23 +17,6 @@ void main() {
     await tester.tap(find.text('Track info'));
     await tester.pumpAndSettle();
   }
-
-  testWidgets('a wide page shows three sections in a row', (tester) async {
-    await pumpStudio(
-      tester,
-      TrackInfoPage(player: playingTrack()),
-      size: const Size(1920, 1080),
-    );
-    final lefts = {
-      for (final t in ['Source', 'Output', 'Loudness (EBU R128)'])
-        tester.getRect(find.text(t).last).left,
-    };
-    expect(lefts, hasLength(3));
-    // The stream's long addresses get two thirds of the width below.
-    final stream = tester.getRect(find.text('Stream').last);
-    final source = tester.getRect(find.text('Source').last);
-    expect(stream.top, greaterThan(source.bottom));
-  });
 
   testWidgets('a tablet shows two', (tester) async {
     await open(tester, '800x1280');

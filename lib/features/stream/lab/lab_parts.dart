@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../shell/command_palette.dart' show KeyCap;
@@ -8,7 +7,6 @@ import '../../../ui/glyphs.dart';
 import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
 import '../../../ui/widgets/controls/board_rows.dart' show BoardSwitch;
-import '../../../ui/undo.dart' show isEditingText;
 import '../../../ui/widgets/focus_ring.dart';
 import '../../../ui/widgets/mono_text.dart';
 import '../stream_catalog.dart';
@@ -73,7 +71,8 @@ class LabRecent extends ChangeNotifier {
 
 /// The Lab's URL field (`urlf`): 44 high, the link glyph, the URL in mono,
 /// then [trailing] (the HTTP options chip), Add to queue and Play. Enter
-/// plays. Ctrl+U (Cmd+U) focuses it while the Lab shows ([shortcut]).
+/// plays. [shortcut] shows the key that comes here (Ctrl+U), which the
+/// Library handles with a new [focusRequest].
 class LabUrlField extends StatefulWidget {
   const LabUrlField({
     super.key,
@@ -82,6 +81,7 @@ class LabUrlField extends StatefulWidget {
     this.hint = 'Paste a URL: http, https, HLS, a playlist',
     this.trailing,
     this.shortcut = false,
+    this.focusRequest,
     this.stacked = false,
   });
 
@@ -92,6 +92,9 @@ class LabUrlField extends StatefulWidget {
   final String hint;
   final Widget? trailing;
   final bool shortcut;
+
+  /// A new one puts the focus here.
+  final Object? focusRequest;
 
   @override
   State<LabUrlField> createState() => _LabUrlFieldState();
@@ -106,36 +109,26 @@ class _LabUrlFieldState extends State<LabUrlField> {
     super.initState();
     _text.addListener(() => setState(() {}));
     _focus.addListener(() => setState(() {}));
-    if (widget.shortcut) HardwareKeyboard.instance.addHandler(_onKey);
+    if (widget.focusRequest != null) _takeFocus();
   }
 
   @override
+  void didUpdateWidget(LabUrlField old) {
+    super.didUpdateWidget(old);
+    final request = widget.focusRequest;
+    if (request != null && !identical(request, old.focusRequest)) _takeFocus();
+  }
+
+  /// After the frame that brings the field on screen.
+  void _takeFocus() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) _focus.requestFocus();
+  });
+
+  @override
   void dispose() {
-    HardwareKeyboard.instance.removeHandler(_onKey);
     _text.dispose();
     _focus.dispose();
     super.dispose();
-  }
-
-  bool _onKey(KeyEvent e) {
-    if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.keyU) {
-      return false;
-    }
-    final k = HardwareKeyboard.instance;
-    final apple =
-        defaultTargetPlatform == TargetPlatform.macOS ||
-        defaultTargetPlatform == TargetPlatform.iOS;
-    if (!(apple ? k.isMetaPressed : k.isControlPressed) ||
-        k.isShiftPressed ||
-        k.isAltPressed ||
-        !mounted ||
-        !TickerMode.valuesOf(context).enabled ||
-        !Visibility.of(context) ||
-        isEditingText()) {
-      return false;
-    }
-    _focus.requestFocus();
-    return true;
   }
 
   void _submit(ValueChanged<String> action) {

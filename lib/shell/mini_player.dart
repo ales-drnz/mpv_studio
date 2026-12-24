@@ -22,6 +22,8 @@ import '../ui/widgets/round_icon_button.dart';
 import '../util/duration_format.dart';
 import '../util/reactive.dart';
 import '../util/track_length.dart';
+import 'floating_pill.dart';
+import 'player_sheet.dart';
 
 /// The persistent mini-player shown on every section but Now Playing: cover,
 /// title and artist, play and pause bound to `playWhenReady`, previous and
@@ -135,17 +137,13 @@ class MiniPlayer extends StatelessWidget {
     }
     final compact = variant == MiniPlayerVariant.compact;
     final touch = context.layout.isTouch;
+    final drag = PlayerSheet.maybeOf(context)?.drag;
     // Shape contrast: a round cover (the logo's disc), a large accent
-    // circle for play, smaller tonal circles for the rest; the phone's
-    // card has the board's rounded square cover.
+    // circle for play, smaller tonal circles for the rest.
     final info = Row(
       children: [
         ExcludeSemantics(
-          child: CoverArtView(
-            player: player,
-            size: 48,
-            radius: compact ? Tokens.rSm : Tokens.rPill,
-          ),
+          child: CoverArtView(player: player, size: 48, radius: Tokens.rPill),
         ),
         const SizedBox(width: Tokens.s12),
         Expanded(
@@ -164,11 +162,23 @@ class MiniPlayer extends StatelessWidget {
               _skip(context, forward: v < 0);
             }
           : null,
-      onVerticalDragEnd: touch && onOpen != null
-          ? (d) {
-              if ((d.primaryVelocity ?? 0) < -_swipeVelocity) onOpen!();
-            }
+      // On a phone Now Playing rises with the finger.
+      onVerticalDragUpdate: touch && drag != null
+          ? (d) => drag.dragBy(d.delta.dy)
           : null,
+      onVerticalDragCancel: touch && drag != null
+          ? () => drag.release(0)
+          : null,
+      onVerticalDragEnd: !touch || onOpen == null
+          ? null
+          : (d) {
+              final v = d.primaryVelocity ?? 0;
+              if (drag != null) {
+                drag.release(v);
+              } else if (v < -_swipeVelocity) {
+                onOpen!();
+              }
+            },
       child: Semantics(
         button: onOpen != null,
         hint: onOpen != null ? 'Open Now Playing' : null,
@@ -193,9 +203,8 @@ class MiniPlayer extends StatelessWidget {
     );
 
     if (compact) {
-      // The board's phone card: 64 high in the raised tone, 8 from the
-      // screen edges and the tab bar, play a rounded square, the progress
-      // a 3 high line along its foot; none until something plays.
+      // The phone's pill, over the page: the progress under the words;
+      // none until something plays.
       return Live<Playlist>(
         stream: player.stream.playlist,
         initial: player.state.playback.playlist,
@@ -203,49 +212,20 @@ class MiniPlayer extends StatelessWidget {
             ? const SizedBox(width: double.infinity)
             : Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  Tokens.s8,
-                  Tokens.s8,
-                  Tokens.s8,
+                  Tokens.s16,
+                  0,
+                  Tokens.s16,
                   Tokens.s8,
                 ),
-                child: Material(
-                  color: Tokens.surface3,
-                  shape: Tokens.shape(20),
-                  clipBehavior: Clip.antiAlias,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 64),
-                    child: Stack(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            Tokens.s8,
-                            Tokens.s8,
-                            Tokens.s8,
-                            Tokens.s8,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(child: infoArea),
-                              const SizedBox(width: Tokens.s12),
-                              _PlayPause(
-                                player: player,
-                                guard: guard,
-                                board: true,
-                              ),
-                              _MiniNext(
-                                onTap: () => _skip(context, forward: true),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Positioned(
-                          left: Tokens.s16,
-                          right: Tokens.s16,
-                          bottom: 0,
-                          child: _ThinProgress(player: player),
-                        ),
-                      ],
-                    ),
+                child: FloatingPill(
+                  child: Row(
+                    children: [
+                      Expanded(child: infoArea),
+                      const SizedBox(width: Tokens.s8),
+                      _MiniNext(onTap: () => _skip(context, forward: true)),
+                      const SizedBox(width: Tokens.s4),
+                      _PlayPause(player: player, guard: guard, board: true),
+                    ],
                   ),
                 ),
               ),
@@ -678,7 +658,7 @@ class MiniProgressBar extends StatelessWidget {
 class _MiniTitle extends StatelessWidget {
   final PlayerApi player;
 
-  /// The phone card's type: 14 semibold over 12.5 dim.
+  /// The phone's: 14 semibold over 12.5 dim, the progress under them.
   final bool board;
   const _MiniTitle({required this.player, this.board = false});
 
@@ -712,6 +692,13 @@ class _MiniTitle extends StatelessWidget {
                     )
                   : Tokens.label,
             ),
+          if (board) ...[
+            const SizedBox(height: 3),
+            SizedBox(
+              height: 3,
+              child: LiveArea(child: _ThinProgress(player: player)),
+            ),
+          ],
         ],
       ),
     );
@@ -727,7 +714,7 @@ class _PlayPause extends StatelessWidget {
   /// When set, a ring around the button shows this much progress.
   final double? progress;
 
-  /// The phone card's button: a 48 by 40 rounded square.
+  /// The phone's button: a circle, playing or not.
   final bool board;
   const _PlayPause({
     required this.player,
@@ -739,7 +726,7 @@ class _PlayPause extends StatelessWidget {
   Widget _board(BuildContext context, bool wants, PlaybackWait? wait) {
     final action = wants ? 'Pause' : 'Play';
     void onTap() => guard(wants ? player.pause : player.play);
-    final shape = Tokens.shape(14);
+    const shape = CircleBorder();
     return Semantics(
       button: true,
       label: action,
@@ -756,9 +743,8 @@ class _PlayPause extends StatelessWidget {
             child: InkWell(
               onTap: onTap,
               customBorder: shape,
-              child: SizedBox(
-                width: 48,
-                height: 40,
+              child: SizedBox.square(
+                dimension: 48,
                 child: Center(
                   child: wait != null
                       ? StudioSpinner(
@@ -978,8 +964,7 @@ class _MiniNext extends StatelessWidget {
   );
 }
 
-/// The phone card's progress: a 3 high line along its foot, the played
-/// part in the accent.
+/// The phone's progress: a 3 high line, the played part in the accent.
 class _ThinProgress extends StatelessWidget {
   const _ThinProgress({required this.player});
 
@@ -1005,7 +990,7 @@ class _ThinProgress extends StatelessWidget {
               children: [
                 DecoratedBox(
                   decoration: ShapeDecoration(
-                    color: Tokens.surface4,
+                    color: Tokens.trackOff,
                     shape: Tokens.shape(2),
                   ),
                 ),

@@ -71,6 +71,9 @@ class Tokens {
   static Color get coverScrim => const Color(0x99141619);
   static Color get onScrim => const Color(0xFFFFFFFF);
 
+  /// Over the page under Now Playing as it opens, [t] of the way.
+  static Color pageScrim(double t) => Color.fromRGBO(0, 0, 0, 0.5 * t);
+
   /// A soft disc on the accent (the selection toolbar's close button).
   static Color get onAccentWash => const Color(0x2E7F7F7F);
   static Color get tonal => Palette.active.tonal;
@@ -295,17 +298,6 @@ class Tokens {
     fontSize: 12,
     fontWeight: FontWeight.w500,
     color: fgDim,
-    fontFeatures: const [FontFeature.tabularFigures()],
-  );
-
-  /// A readout that is the point of its cell (Engine, the console's
-  /// suggestions): [numeric] at body size.
-  static TextStyle get numericLg => TextStyle(
-    fontFamily: mono,
-    fontSize: 14,
-    height: 20 / 14,
-    fontWeight: FontWeight.w500,
-    color: fg,
     fontFeatures: const [FontFeature.tabularFigures()],
   );
 

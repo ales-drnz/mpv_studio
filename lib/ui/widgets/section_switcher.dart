@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../tokens.dart';
 
-/// The transition shape of the in-page navigation: a gentle fade plus a
-/// short horizontal slide, used by [SectionSwitcher] (a list to detail
-/// swap, as in `TwoPane`).
+/// The transition shape of going into something and back out of it: a
+/// gentle fade plus a short horizontal slide. [SectionSwitcher] uses it (a
+/// list to detail swap, as in `TwoPane`), and the pages over the app.
 const Duration kNavTransition = Tokens.motionMedium;
 const Offset kNavSlideOffset = Offset(0.04, 0);
 
-Widget _navTransition(Animation<double> animation, Widget child) {
+/// [child] on its way in, or out as [animation] goes back.
+Widget navTransition(Animation<double> animation, Widget child) {
   return FadeTransition(
     opacity: animation,
     child: SlideTransition(
@@ -39,7 +40,7 @@ class SectionSwitcher extends StatelessWidget {
       duration: Tokens.motion(context, kNavTransition),
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeInCubic,
-      transitionBuilder: (child, animation) => _navTransition(animation, child),
+      transitionBuilder: (child, animation) => navTransition(animation, child),
       // Full-bleed section bodies: let each child fill the stage instead of
       // the default centred layout, and keep the outgoing one beneath.
       layoutBuilder: (currentChild, previousChildren) => Stack(

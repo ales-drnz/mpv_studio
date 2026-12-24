@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
 import 'package:mpv_studio/features/stream/favorites_controller.dart';
+import 'package:mpv_studio/shell/file_drop_host.dart';
 import 'package:mpv_studio/shell/mini_player.dart';
 import 'package:mpv_studio/shell/playback_shortcuts.dart';
 import 'package:mpv_studio/shell/router.dart';
@@ -41,10 +42,13 @@ Future<void> pumpPlayback(
     shell: (navigationShell) => PlaybackShortcuts(
       player: player,
       enabled: input == InputMode.pointer,
-      child: StudioShell(
-        navigationShell: navigationShell,
-        miniPlayer: (context, variant) =>
-            MiniPlayer(player: player, variant: variant),
+      child: DropReady(
+        ready: input == InputMode.pointer,
+        child: StudioShell(
+          navigationShell: navigationShell,
+          miniPlayer: (context, variant) =>
+              MiniPlayer(player: player, variant: variant),
+        ),
       ),
     ),
     page: (section) => section == Section.nowPlaying

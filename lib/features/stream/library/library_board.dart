@@ -10,7 +10,6 @@ import '../../../ui/tokens.dart';
 import '../../../ui/undo.dart' show isEditingText;
 import '../../../ui/widgets/focus_ring.dart';
 import '../favorites_controller.dart';
-import '../widgets/url_entry.dart' show UrlEntry;
 import '../media_server.dart';
 import '../stream_actions.dart';
 import '../widgets/stream_form.dart' show CentredSignIn;
@@ -20,14 +19,14 @@ import 'server_library_tab.dart';
 import 'server_state.dart';
 import '../../../ui/widgets/meta_line.dart';
 
-/// Where the Library looks: one of the servers, the Samba share, or an
-/// address typed in.
-enum LibrarySource { jellyfin, plex, samba, url }
+/// Where the Library looks: one of the servers, the Samba share, or
+/// the Lab, which plays any address and the test streams.
+enum LibrarySource { jellyfin, plex, samba, lab }
 
 /// The Library on a desktop, as the design board draws it: a column of
-/// sources (each server with its connection, its views and their counts
-/// under the open one; the share; Open URL), and beside it what the
-/// source holds: its library, its sign in, the share, the address bar.
+/// sources (the Lab; each server with its connection, its views
+/// and their counts under the open one; the share), and beside it what the
+/// source holds: its library, its sign in, the share, the Lab.
 class LibraryBoard extends StatefulWidget {
   const LibraryBoard({
     super.key,
@@ -36,6 +35,7 @@ class LibraryBoard extends StatefulWidget {
     required this.actions,
     required this.favorites,
     required this.samba,
+    required this.lab,
     this.sambaPlace,
     this.hasGlobalUserAgent = _no,
     this.onManage,
@@ -62,6 +62,10 @@ class LibraryBoard extends StatefulWidget {
 
   /// The share's page.
   final Widget samba;
+
+  /// The Lab's page, [stacked] in one column or as a board; a new
+  /// [urlRequest] puts the focus in its address field.
+  final Widget Function({required bool stacked, Object? urlRequest}) lab;
 
   /// Where the share is ("smb://nas/music"), for its row.
   final Future<String?> Function()? sambaPlace;
@@ -119,8 +123,11 @@ class _LibraryBoardState extends State<LibraryBoard> {
     HardwareKeyboard.instance.addHandler(_onKey);
   }
 
-  /// Ctrl+U (Cmd+U) opens the address bar while the Library shows and no
-  /// text is being edited.
+  /// The last Ctrl+U, a new object for each.
+  Object? _urlRequest;
+
+  /// Ctrl+U (Cmd+U) goes to the Lab's address field while the Library shows
+  /// and no text is being edited.
   bool _onKey(KeyEvent e) {
     if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.keyU) {
       return false;
@@ -137,7 +144,8 @@ class _LibraryBoardState extends State<LibraryBoard> {
         isEditingText()) {
       return false;
     }
-    _open(LibrarySource.url);
+    _urlRequest = Object();
+    _open(LibrarySource.lab);
     return true;
   }
 
@@ -190,6 +198,42 @@ class _LibraryBoardState extends State<LibraryBoard> {
     if (picked != null) _open(picked);
   }
 
+  /// The narrowest room for the Lab's board; under it, one column.
+  static const double _labWidth = 1000;
+
+  /// Whether the Lab was opened: from then on it stays alive, so a live
+  /// signal keeps playing while another source shows.
+  bool _labOpened = false;
+
+  /// The source on screen, over the Lab once that was opened.
+  Widget _pages() {
+    final lab = _source == LibrarySource.lab;
+    _labOpened |= lab;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (!lab) _content(),
+        if (_labOpened)
+          Offstage(
+            key: const ValueKey('library-lab'),
+            offstage: !lab,
+            child: TickerMode(
+              enabled: lab,
+              child: ExcludeFocus(
+                excluding: !lab,
+                child: LayoutBuilder(
+                  builder: (context, page) => widget.lab(
+                    stacked: _phone || page.maxWidth < _labWidth,
+                    urlRequest: _urlRequest,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _content() {
     final server = _serverOf(_source);
     if (server != null) {
@@ -235,36 +279,7 @@ class _LibraryBoardState extends State<LibraryBoard> {
           child: CentredSignIn(child: widget.samba),
         ),
       ),
-      _ => SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(_side, _phone ? 20 : 0, _side, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // On a desktop, in a head as high as a server's toolbar: the
-            // title level with "Sources" and the field with its filters.
-            Container(
-              height: _phone ? null : 64,
-              alignment: AlignmentDirectional.centerStart,
-              padding: EdgeInsets.only(bottom: _phone ? 16 : 0),
-              margin: EdgeInsets.only(bottom: _phone ? 0 : 4),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  'Open URL',
-                  style: Tokens.heading.copyWith(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-            UrlEntry(
-              actions: widget.actions,
-              hasGlobalUserAgent: widget.hasGlobalUserAgent,
-            ),
-          ],
-        ),
-      ),
+      _ => const SizedBox.shrink(),
     };
   }
 
@@ -279,14 +294,21 @@ class _LibraryBoardState extends State<LibraryBoard> {
   /// (see ScrollRoom).
   static const double _room = Tokens.scrollGutter;
 
-  /// A phone's row of sources: the servers (a dot when one asks to sign
-  /// in or is offline), the share, the address bar, Add.
+  /// A phone's row of sources: the Lab, the servers (a
+  /// dot when one asks to sign in or is offline), the share, Add.
   Widget _phoneSources() => ListenableBuilder(
     listenable: Listenable.merge(_states.values.toList()),
     builder: (context, _) => PhoneChipRow(
       spacing: 8,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       children: [
+        PhoneSourceChip(
+          label: 'Lab',
+          glyph: Glyphs.lab,
+          on: _source == LibrarySource.lab,
+          semantics: 'Lab',
+          onTap: () => _open(LibrarySource.lab),
+        ),
         for (final s in [LibrarySource.jellyfin, LibrarySource.plex])
           Builder(
             builder: (context) {
@@ -318,13 +340,6 @@ class _LibraryBoardState extends State<LibraryBoard> {
           semantics: 'Samba share',
           onTap: () => _open(LibrarySource.samba),
         ),
-        PhoneSourceChip(
-          label: 'URL',
-          glyph: Glyphs.link,
-          on: _source == LibrarySource.url,
-          semantics: 'Open URL',
-          onTap: () => _open(LibrarySource.url),
-        ),
         Builder(
           builder: (context) => PhoneSourceChip(
             label: 'Add',
@@ -353,7 +368,7 @@ class _LibraryBoardState extends State<LibraryBoard> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (!own) _phoneSources(),
-        Expanded(key: const ValueKey('library-content'), child: _content()),
+        Expanded(key: const ValueKey('library-content'), child: _pages()),
       ],
     );
   }
@@ -381,6 +396,15 @@ class _LibraryBoardState extends State<LibraryBoard> {
                 spacing: Tokens.s4,
                 children: [
                   _Head(onAdd: _addSource),
+                  SourceRow(
+                    glyph: Glyphs.lab,
+                    title: 'Lab',
+                    place: 'url${metaSeparator}streams',
+                    trailing: KeyCap(apple ? 'Cmd U' : 'Ctrl U'),
+                    open: _source == LibrarySource.lab,
+                    onTap: () => _open(LibrarySource.lab),
+                  ),
+                  const _GroupLabel('Servers'),
                   for (final s in [
                     LibrarySource.jellyfin,
                     LibrarySource.plex,
@@ -405,15 +429,6 @@ class _LibraryBoardState extends State<LibraryBoard> {
                       onTap: () => _open(LibrarySource.samba),
                     ),
                   ),
-                  const _GroupLabel('Network'),
-                  SourceRow(
-                    glyph: Glyphs.link,
-                    title: 'Open URL…',
-                    place: 'http${metaSeparator}hls',
-                    open: _source == LibrarySource.url,
-                    trailing: KeyCap(apple ? 'Cmd U' : 'Ctrl U'),
-                    onTap: () => _open(LibrarySource.url),
-                  ),
                   Builder(
                     builder: (context) => _AddSource(
                       onTap: () {
@@ -432,7 +447,7 @@ class _LibraryBoardState extends State<LibraryBoard> {
             ),
           ),
         ),
-        Expanded(child: _content()),
+        Expanded(child: _pages()),
       ],
     );
   }

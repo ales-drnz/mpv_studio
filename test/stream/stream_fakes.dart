@@ -471,7 +471,7 @@ Widget streamView({
   FakeServer? jellyfin,
   FakeServer? plex,
   SignedUrlResolver? resolver,
-  StreamTab tab = StreamTab.lab,
+  StreamTab? tab = StreamTab.lab,
   Object? tabRequest,
   Widget? samba,
 }) {
@@ -488,9 +488,6 @@ Widget streamView({
         ServerKind.plex: p,
       }),
       resolver: resolver ?? SignedUrlResolver(),
-      // A tool opens the Lab's page, a source the tabs.
-      tabs: tab.isSource ? StreamTab.values : StreamTab.tools,
-      title: tab.isSource ? 'Library' : 'Lab',
       labRecent: LabRecent(),
       initialTab: tab,
       tabRequest: tabRequest,

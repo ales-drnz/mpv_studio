@@ -21,19 +21,9 @@ const demoStream = Media(
   extras: {'title': 'Demo stream', 'artist': 'Radiomast reference, MP3 128k'},
 );
 
-/// The Stream tab each server choice opens, passed as the `tab` query of
-/// the Stream route (`/stream?tab=jellyfin`).
-enum ServerChoice {
-  jellyfin('Jellyfin'),
-  plex('Plex'),
-  samba('Samba');
-
-  const ServerChoice(this.label);
-  final String label;
-
-  /// The Stream route that opens this choice's tab.
-  String get location => '${Section.stream.path}?tab=$name';
-}
+/// Where the welcome's Server goes: the Library on its first server, the
+/// others beside it.
+final welcomeServers = '${Section.stream.path}?tab=jellyfin';
 
 /// What the welcome screen's choices act on: the player, the guard its
 /// calls run through, and the file picker.
@@ -113,8 +103,8 @@ void welcomeOnFirstLaunch(BuildContext context, AppSettings settings) {
 }
 
 /// The phone's Library while the first run lasts ([firstRun]), or when
-/// Settings asks for the welcome again: [PhoneWelcome] in place of
-/// [child]. A server choice leaves it for the Library on that server; a
+/// Settings asks for the welcome again: [WelcomeStage] in place of
+/// [child]. Server leaves it for the Library on its servers; a
 /// file, a folder or the demo ends the first run by queueing something.
 class PhoneWelcomeGate extends StatefulWidget {
   const PhoneWelcomeGate({
@@ -125,7 +115,7 @@ class PhoneWelcomeGate extends StatefulWidget {
     this.onChosen,
   });
 
-  /// A server was chosen: the first run is over, the welcome does not
+  /// Server was chosen: the first run is over, the welcome does not
   /// come back at the next launch (the old route's Skip did the same).
   final VoidCallback? onChosen;
 
@@ -138,7 +128,7 @@ class PhoneWelcomeGate extends StatefulWidget {
 }
 
 class _PhoneWelcomeGateState extends State<PhoneWelcomeGate> {
-  /// Left for a server's sign in: the Library shows until the next launch.
+  /// Left for the servers: the Library shows until the next launch.
   bool _left = false;
 
   OnboardingActions get _actions => widget.actions;
@@ -170,14 +160,15 @@ class _PhoneWelcomeGateState extends State<PhoneWelcomeGate> {
       final show =
           context.layout.isCompact && (asked || (widget.firstRun && !_left));
       if (!show) return widget.child;
-      return PhoneWelcome(
+      return WelcomeStage(
+        closeLabel: 'Back to the library',
         onOpenFiles: () => unawaited(_pick(_actions.pickFiles, 'file')),
         onOpenFolder: () => unawaited(_pick(_actions.pickFolder, 'folder')),
-        onServer: (s) {
+        onServer: () {
           setState(() => _left = true);
           _done();
           widget.onChosen?.call();
-          GoRouter.maybeOf(context)?.go(s.location);
+          GoRouter.maybeOf(context)?.go(welcomeServers);
         },
         onDemo: () {
           _done();

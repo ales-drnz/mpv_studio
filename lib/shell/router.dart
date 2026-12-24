@@ -9,14 +9,14 @@ import '../features/queue/queue_page.dart';
 import '../features/settings/settings_page.dart';
 import '../features/stream/stream_page.dart';
 import 'app_shell.dart';
+import 'player_sheet.dart';
 import 'sections.dart';
 
 /// Builds the app router. One [StatefulShellBranch] per [Section], each
 /// with its own navigator (the shell reaches it to pop a pushed detail);
-/// every branch stays mounted inside a keep-alive [IndexedStack], so
-/// player subscriptions and the Now Playing visualizers survive section
-/// switches. Switching sections is deliberately instant (no transition):
-/// the shared fade and slide is for in-page navigation only.
+/// every branch stays mounted in the [SectionStack], which moves from one
+/// to the other, so player subscriptions and the Now Playing visualizers
+/// survive section switches.
 ///
 /// [shell] and [page] default to the real [AppShell] and pages; tests
 /// swap in a player-free shell and placeholder pages.
@@ -31,22 +31,21 @@ GoRouter createAppRouter({
   return GoRouter(
     initialLocation: initialSection.path,
     routes: [
+      // The Lab was a section of its own: an old link opens it in the
+      // Library.
+      GoRoute(
+        path: '/lab',
+        redirect: (context, state) =>
+            '${Section.stream.path}'
+            '?tab=${state.uri.queryParameters['tab'] ?? StreamTab.lab.name}',
+      ),
       StatefulShellRoute(
         builder: (context, state, navigationShell) =>
             buildShell(navigationShell),
         navigatorContainerBuilder: (context, navigationShell, children) =>
-            IndexedStack(
+            SectionStack(
               index: navigationShell.currentIndex,
-              sizing: StackFit.expand,
-              // Kept alive, but still: a page unseen animates nothing and
-              // analyzes no sound.
-              children: [
-                for (final (i, child) in children.indexed)
-                  TickerMode(
-                    enabled: i == navigationShell.currentIndex,
-                    child: child,
-                  ),
-              ],
+              children: children,
             ),
         branches: [
           for (final section in Section.values)
@@ -55,18 +54,6 @@ GoRouter createAppRouter({
               routes: [
                 GoRoute(
                   path: section.path,
-                  // The stream tools moved from Stream to the Lab: an old
-                  // link to one of them opens it there.
-                  redirect: section == Section.stream
-                      ? (context, state) {
-                          final tab = StreamTab.byName(
-                            state.uri.queryParameters['tab'],
-                          );
-                          return tab != null && !tab.isSource
-                              ? '${Section.lab.path}?tab=${tab.name}'
-                              : null;
-                        }
-                      : null,
                   builder: (context, state) =>
                       buildPage?.call(section) ?? _pageFor(section, state),
                 ),
@@ -100,11 +87,5 @@ Widget _pageFor(Section section, GoRouterState state) {
       return const SettingsPage();
     case Section.console:
       return const ConsolePage();
-    case Section.lab:
-      return StreamPage(
-        lab: true,
-        initialTab: StreamTab.byName(state.uri.queryParameters['tab']),
-        tabRequest: state,
-      );
   }
 }

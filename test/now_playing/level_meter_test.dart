@@ -78,21 +78,21 @@ void main() {
     }
   }
 
-  testWidgets('the table reads the peak, the true peak and the RMS', (
+  testWidgets('the boxes read the peak, the true peak and the RMS', (
     tester,
   ) async {
     await pumpMeter(tester);
     await play(tester, 0, 20, 0.1, 0.05);
     // A sine reads the same on all three.
-    expect(find.text('−20.0'), findsNWidgets(3));
-    expect(find.text('−26.0'), findsNWidgets(3));
+    expect(find.textContaining('−20.0'), findsNWidgets(3));
+    expect(find.textContaining('−26.0'), findsNWidgets(3));
     // The sound stops: the highest levels stay, the RMS empties.
     await settle(tester);
-    expect(find.text('−20.0'), findsNWidgets(2));
-    expect(find.text('−∞'), findsNWidgets(2));
+    expect(find.textContaining('−20.0'), findsNWidgets(2));
+    expect(find.textContaining('−∞'), findsNWidgets(2));
     await tester.tap(find.byType(BoardPpm));
     await tester.pump();
-    expect(find.text('−∞'), findsNWidgets(6));
+    expect(find.textContaining('−∞'), findsNWidgets(6));
   });
 
   // The page opens over a track that plays: the engine tells its path
@@ -105,10 +105,10 @@ void main() {
     await tester.pump();
     await play(tester, 0, 10, 0.5, 0.5);
     await play(tester, 10, 40, 0.1, 0.1);
-    expect(find.text('−6.0'), findsNWidgets(2));
+    expect(find.textContaining('−6.0'), findsNWidgets(2));
     // The step of this signal goes above its samples.
-    expect(find.text('−5.6'), findsNWidgets(2));
-    expect(find.text('−20.0'), findsNWidgets(2));
+    expect(find.textContaining('−5.6'), findsNWidgets(2));
+    expect(find.textContaining('−20.0'), findsNWidgets(2));
   });
 
   testWidgets('the end of the track before is not counted for the next', (
@@ -116,7 +116,7 @@ void main() {
   ) async {
     await pumpMeter(tester);
     await play(tester, 0, 10, 1.2, 1.2);
-    expect(find.text('+1.6'), findsNWidgets(6));
+    expect(find.textContaining('+1.6'), findsNWidgets(6));
     player.emit(
       (s) => s.copyWith(
         file: s.file.copyWith(path: '/music/next.flac'),
@@ -139,12 +139,12 @@ void main() {
       ),
     );
     await play(tester, 40, 60, 0.1, 0.1);
-    expect(find.text('+1.6'), findsNothing);
-    expect(find.text('−20.0'), findsNWidgets(6));
+    expect(find.textContaining('+1.6'), findsNothing);
+    expect(find.textContaining('−20.0'), findsNWidgets(6));
     // A seek in the same track keeps them.
     restarts.add(null);
     await tester.pump();
-    expect(find.text('−20.0'), findsNWidgets(6));
+    expect(find.textContaining('−20.0'), findsNWidgets(6));
     await settle(tester);
   });
 }

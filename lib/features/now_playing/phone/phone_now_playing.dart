@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../shell/dock_info.dart';
+import '../../../shell/player_sheet.dart';
 import '../../../shell/sections.dart';
 import '../../../studio/playback_issues.dart';
 import '../../../ui/glyphs.dart';
@@ -56,7 +57,8 @@ part 'phone_track_info.dart';
 /// Repeat, Speed, A-B) and the speed and pitch opening in place under
 /// it. It scrolls when the window is lower than the board.
 ///
-/// [onClose] closes it (the arrow, a swipe down on the top half).
+/// [onClose] closes it (the arrow); a drag down from the top takes the
+/// whole page down with the finger ([PlayerSheet]).
 class PhoneNowPlaying extends StatefulWidget {
   const PhoneNowPlaying({
     super.key,
@@ -93,44 +95,18 @@ class _PhoneNowPlayingState extends State<PhoneNowPlaying> {
   /// Whether the speed and pitch are open under the modes.
   bool _speedOpen = false;
 
-  /// A swipe down this fast closes the page.
-  static const double _swipe = 300;
+  final _scroll = PlayerScrollController();
 
-  /// A pull down past the top this far closes it, when the page scrolls.
-  static const double _pull = 96;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scroll.drag = PlayerSheet.maybeOf(context)?.drag;
+  }
 
-  /// Whether the page is taller than the screen (a small phone, large
-  /// text): the scroll then takes the drags, and a pull past the top
-  /// closes it.
-  bool _scrolls = false;
-  double _pulled = 0;
-
-  /// The pull under way has closed the page: once each.
-  bool _asked = false;
-
-  bool _onScroll(ScrollNotification n, VoidCallback? close) {
-    if (n.depth != 0) return false;
-    switch (n) {
-      case OverscrollNotification(:final overscroll) when overscroll < 0:
-        _pulled -= overscroll;
-      case ScrollUpdateNotification(:final metrics) when metrics.pixels < 0:
-        _pulled = -metrics.pixels;
-      // A quick swipe down from the top closes it, as when nothing scrolls.
-      case ScrollEndNotification(:final dragDetails, :final metrics):
-        final swiped = (dragDetails?.primaryVelocity ?? 0) > _swipe;
-        final pulled = _pulled > 0 && metrics.pixels <= 0;
-        final asked = _asked;
-        _pulled = 0;
-        _asked = false;
-        if (swiped && pulled && !asked) close?.call();
-        return false;
-      default:
-    }
-    if (close != null && _pulled > _pull && !_asked) {
-      _asked = true;
-      close();
-    }
-    return false;
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
   }
 
   /// The waveform card keeps its state when a turn of the device moves it
@@ -140,7 +116,8 @@ class _PhoneNowPlayingState extends State<PhoneNowPlaying> {
   @override
   Widget build(BuildContext context) {
     final scope = PlaybackScope.of(context);
-    final close = widget.onClose;
+    // It scrolls to the screen's edge, under the home indicator.
+    final foot = MediaQuery.paddingOf(context).bottom;
     return LayoutBuilder(
       builder: (context, c) {
         final side =
@@ -149,7 +126,7 @@ class _PhoneNowPlayingState extends State<PhoneNowPlaying> {
         final bar = _TopBar(
           player: scope.player,
           guard: scope.guard,
-          onClose: close,
+          onClose: widget.onClose,
         );
         final Widget page;
         if (side) {
@@ -157,7 +134,7 @@ class _PhoneNowPlayingState extends State<PhoneNowPlaying> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const PlaybackBanners(),
-              _closing(close, bar),
+              bar,
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -183,7 +160,7 @@ class _PhoneNowPlayingState extends State<PhoneNowPlaying> {
                   ),
                 ],
               ),
-              const SizedBox(height: Tokens.s16),
+              SizedBox(height: Tokens.s16 + foot),
             ],
           );
         } else {
@@ -195,18 +172,10 @@ class _PhoneNowPlayingState extends State<PhoneNowPlaying> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const PlaybackBanners(),
-              _closing(
-                close,
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    bar,
-                    const SizedBox(height: 4),
-                    Center(
-                      child: _CookieCover(player: scope.player, size: cover),
-                    ),
-                  ],
-                ),
+              bar,
+              const SizedBox(height: 4),
+              Center(
+                child: _CookieCover(player: scope.player, size: cover),
               ),
               const SizedBox(height: 20),
               ..._player(),
@@ -216,46 +185,24 @@ class _PhoneNowPlayingState extends State<PhoneNowPlaying> {
                 ..._graphs(),
               ] else
                 PhoneChapters(player: scope.player, guard: scope.guard),
-              const SizedBox(height: Tokens.s24),
+              SizedBox(height: Tokens.s24 + foot),
             ],
           );
         }
-        return NotificationListener<Notification>(
-          onNotification: (n) {
-            if (n is ScrollMetricsNotification && n.depth == 0) {
-              final scrolls = n.metrics.maxScrollExtent > 0;
-              if (scrolls != _scrolls) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted) setState(() => _scrolls = scrolls);
-                });
-              }
-            } else if (n is ScrollNotification) {
-              _onScroll(n, close);
-            }
-            return false;
-          },
-          child: SingleChildScrollView(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: c.maxHeight),
-              child: page,
-            ),
+        return SingleChildScrollView(
+          controller: _scroll,
+          // The drag that closes it works on a page that fits, too.
+          physics: _scroll.drag == null
+              ? null
+              : const AlwaysScrollableScrollPhysics(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: c.maxHeight),
+            child: page,
           ),
         );
       },
     );
   }
-
-  /// The top of the page closes on a swipe down; the controls below keep
-  /// their own drags (the seek line, the sliders).
-  Widget _closing(VoidCallback? close, Widget child) => GestureDetector(
-    behavior: HitTestBehavior.translucent,
-    onVerticalDragEnd: close == null || _scrolls
-        ? null
-        : (d) {
-            if ((d.primaryVelocity ?? 0) > _swipe) close();
-          },
-    child: child,
-  );
 
   /// The title, the chips, the seek line and the controls; the [cover]
   /// over them, or beside the title in a [low] window.

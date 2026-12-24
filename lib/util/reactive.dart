@@ -54,6 +54,21 @@ mixin StreamListenerState<T extends StatefulWidget> on State<T> {
   }
 }
 
+/// A part that changes all the time in a page that does not: a time, a
+/// level, a playhead. It builds, lays out and paints on its own, where
+/// without it a change would do so for the whole page: a widget that
+/// builds again under a [LayoutBuilder] lays that one out again, and paints
+/// all it is painted with. The room it is given has to be of a set size.
+class LiveArea extends StatelessWidget {
+  const LiveArea({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      RepaintBoundary(child: LayoutBuilder(builder: (context, _) => child));
+}
+
 /// Pairs a `player.stream.X` with its `player.state.X` seed in one
 /// widget so call sites never write `?? default` fallbacks. The single
 /// reactive primitive used across MPV Studio.

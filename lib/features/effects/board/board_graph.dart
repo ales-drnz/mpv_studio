@@ -594,28 +594,26 @@ class _EqPainter extends CustomPainter {
   bool shouldRepaint(_EqPainter old) => true;
 }
 
-/// The board's vertical meter: bars from −60 to 0 dBFS on a dim track,
-/// the held peak as a line, a red cap once clipped; the scale beside the
-/// last bar when [labels].
+/// The board's vertical meter: a clip light over each bar, which runs from
+/// −60 to 0 dBFS, the held peak as a line.
 class BoardVMeter extends StatelessWidget {
   const BoardVMeter({
     super.key,
     required this.levels,
     this.peaks,
     this.clips,
-    this.labels = true,
     this.barWidth = 10,
     this.gap = 3,
   });
 
   final List<double> levels;
   final List<double>? peaks;
+
+  /// The clip lights, always there once given; none on the small meters.
   final List<bool>? clips;
-  final bool labels;
   final double barWidth, gap;
 
-  double get width =>
-      levels.length * barWidth + (levels.length - 1) * gap + (labels ? 26 : 0);
+  double get width => levels.length * barWidth + (levels.length - 1) * gap;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -635,70 +633,25 @@ class _VMeterPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // 5 above and below for the clip cap and the labels.
-    final h = size.height - 10;
-    double y(double db) => 5 + h * ppmShareFromTop(db);
-    final hot = y(kMeterHot);
-    for (final (i, lv) in m.levels.indexed) {
+    // 7 above for the clip light, 5 below for the scale's last figure.
+    for (final (i, level) in m.levels.indexed) {
       final x = i * (m.barWidth + m.gap);
-      final track = RRect.fromRectAndRadius(
-        Rect.fromLTWH(x, 5, m.barWidth, h),
-        const Radius.circular(2),
+      paintLevelBar(
+        canvas,
+        Rect.fromLTRB(x, _barTop, x + m.barWidth, size.height - _barFoot),
+        palette,
+        peakDb: level,
+        holdDb: m.peaks?[i] ?? kMeterFloor,
       );
-      canvas.drawRRect(
-        track,
-        Paint()..color = palette.surface4.withValues(alpha: 0.55),
-      );
-      final top = y(lv);
-      if (lv > -60) {
-        canvas.save();
-        canvas.clipRRect(track);
-        canvas.drawRect(
-          Rect.fromLTRB(x, math.max(top, hot), x + m.barWidth, 5 + h),
-          Paint()..color = palette.fg.withValues(alpha: 0.86),
-        );
-        if (top < hot) {
-          canvas.drawRect(
-            Rect.fromLTRB(x, top, x + m.barWidth, hot),
-            Paint()..color = palette.amber,
-          );
-        }
-        canvas.restore();
-      }
-      if (m.peaks case final p? when i < p.length && p[i] > -60) {
-        // A gap under the held line keeps it apart from a bar that
-        // reaches it.
-        canvas.drawRect(
-          Rect.fromLTWH(x, y(p[i]) + 2, m.barWidth, 1),
-          Paint()..color = palette.surface,
-        );
-        canvas.drawRect(
-          Rect.fromLTWH(x, y(p[i]), m.barWidth, 2),
-          Paint()..color = palette.fg,
-        );
-      }
-      if (m.clips case final c? when i < c.length && c[i]) {
+      if (m.clips case final clips?) {
         canvas.drawRRect(
           RRect.fromRectAndRadius(
-            Rect.fromLTWH(x, 0, m.barWidth, 3),
+            Rect.fromLTWH(x, 0, m.barWidth, 4),
             const Radius.circular(1.5),
           ),
-          Paint()..color = palette.red,
+          Paint()..color = clips[i] ? palette.red : palette.surface4,
         );
       }
-    }
-    if (!m.labels) return;
-    final lx = m.levels.length * m.barWidth + (m.levels.length - 1) * m.gap + 4;
-    for (final db in const [0, -6, -12, -24, -40, -60]) {
-      final tp = TextPainter(
-        text: TextSpan(
-          text: db == 0 ? '0' : '−${-db}',
-          style: Tokens.numeric.copyWith(fontSize: 9.5, color: palette.fgFaint),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      tp.paint(canvas, Offset(lx, y(db.toDouble()) - tp.height / 2));
-      tp.dispose();
     }
   }
 
@@ -710,11 +663,13 @@ class _VMeterPainter extends CustomPainter {
       !listEquals(old.m.levels, m.levels) ||
       !listEquals(old.m.peaks, m.peaks) ||
       !listEquals(old.m.clips, m.clips) ||
-      old.m.labels != m.labels ||
       old.m.barWidth != m.barWidth ||
       old.m.gap != m.gap ||
       old.palette != palette;
 }
+
+/// Where a [BoardVMeter]'s bars start and end in its box.
+const double _barTop = 7, _barFoot = 5;
 
 /// The scale between two [BoardVMeter]s, a tick towards each: the same
 /// figures read for both.
@@ -726,9 +681,12 @@ class BoardMeterScale extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     width: width,
-    child: CustomPaint(
-      size: Size.infinite,
-      painter: _MeterScalePainter(Tokens.palette),
+    // It stands still between the bars that move.
+    child: RepaintBoundary(
+      child: CustomPaint(
+        size: Size.infinite,
+        painter: _MeterScalePainter(Tokens.palette),
+      ),
     ),
   );
 }
@@ -740,38 +698,38 @@ class _MeterScalePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final h = size.height - 10;
-    final tick = Paint()
-      ..color = palette.fgFaint.withValues(alpha: palette.fgFaint.a * 0.7);
-    double y(int db) => 5 + h * ppmShareFromTop(db.toDouble());
-    void ticks(int db, double length) {
+    final h = size.height - _barTop - _barFoot;
+    double y(int db) => _barTop + h * ppmShareFromTop(db.toDouble());
+    void ticks(int db, double length, Color color) {
       final at = y(db).roundToDouble() - 0.5;
+      final ink = Paint()..color = color;
       canvas
-        ..drawRect(Rect.fromLTWH(0, at, length, 1), tick)
-        ..drawRect(Rect.fromLTWH(size.width - length, at, length, 1), tick);
+        ..drawRect(Rect.fromLTWH(0, at, length, 1), ink)
+        ..drawRect(Rect.fromLTWH(size.width - length, at, length, 1), ink);
     }
 
-    const figures = [0, -6, -12, -18, -24, -40, -60];
-    for (final db in const [-3, -9, -15, -21, -30, -50]) {
-      ticks(db, 3);
+    TextPainter figure(int db) => TextPainter(
+      text: TextSpan(
+        text: db == 0 ? '0' : '−${-db}',
+        style: Tokens.numeric.copyWith(fontSize: 10, color: palette.fgFaint),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final probe = figure(0);
+    final marks = ppmScaleMarks(h, probe.height);
+    probe.dispose();
+    for (final db in ppmScaleTicks(h)) {
+      if (!marks.contains(db)) ticks(db, 2, palette.lineRef);
     }
-    double? last;
-    for (final db in figures) {
-      ticks(db, 5);
-      final tp = TextPainter(
-        text: TextSpan(
-          text: db == 0 ? '0' : '−${-db}',
-          style: Tokens.numeric.copyWith(fontSize: 9.5, color: palette.fgFaint),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      final top = y(db) - tp.height / 2;
-      // A figure that would touch the one over it gives way.
-      if (last == null || top >= last - 2) {
-        tp.paint(canvas, Offset((size.width - tp.width) / 2, top));
-        last = top + tp.height;
-      }
-      tp.dispose();
+    for (final db in marks) {
+      ticks(db, 4, palette.fgFaint);
+      final tp = figure(db);
+      tp
+        ..paint(
+          canvas,
+          Offset((size.width - tp.width) / 2, y(db) - tp.height / 2),
+        )
+        ..dispose();
     }
   }
 

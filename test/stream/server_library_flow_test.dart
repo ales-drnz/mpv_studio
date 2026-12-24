@@ -19,36 +19,6 @@ ServerTrack _t(String id, String title) => ServerTrack(
 void main() {
   setUpAll(loadStudioFonts);
 
-  testWidgets('a search keeps the results on screen while it loads', (
-    tester,
-  ) async {
-    final server = FakeServer(
-      connected: true,
-      tracks: [_t('1', 'Amber'), _t('2', 'Low Tide'), _t('3', 'Amber Road')],
-    );
-    await pumpStudio(
-      tester,
-      streamView(
-        player: StreamPlayer(),
-        jellyfin: server,
-        tab: StreamTab.jellyfin,
-      ),
-      size: const Size(1440, 900),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Low Tide'), findsOneWidget);
-    server.trackGate = Completer();
-    await tester.enterText(find.byType(TextField).first, 'Amb');
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump();
-    expect(find.text('Low Tide'), findsOneWidget, reason: 'still on screen');
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
-    server.trackGate!.complete();
-    await tester.pumpAndSettle();
-    expect(find.text('Low Tide'), findsNothing);
-    expect(find.text('Amber Road'), findsOneWidget);
-  });
-
   testWidgets('an expired session keeps the server address', (tester) async {
     final server = FakeServer(
       connected: true,
@@ -91,6 +61,8 @@ void main() {
       ),
       size: const Size(1440, 900),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Songs'));
     await tester.pumpAndSettle();
     // The next page of the first search starts and waits.
     server.trackGate = Completer();

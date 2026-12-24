@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/shell/file_drop_host.dart';
 
@@ -42,5 +43,55 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+
+  group('files can be dragged in', () {
+    const channel = MethodChannel('desktop_drop');
+
+    Future<bool Function()> pumpHost(WidgetTester tester) async {
+      late bool ready;
+      await pumpStudio(
+        tester,
+        FileDropHost(
+          onDrop: (_) async {},
+          child: Builder(
+            builder: (context) {
+              ready = DropReady.of(context);
+              return const SizedBox.expand();
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+      return () => ready;
+    }
+
+    testWidgets('always on a computer', (tester) async {
+      expect((await pumpHost(tester))(), isTrue);
+    }, variant: TargetPlatformVariant.desktop());
+
+    testWidgets(
+      'on a phone or a tablet only beside another app',
+      (tester) async {
+        var beside = false;
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          expect(call.method, 'isBesideAnotherApp');
+          return beside;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        final ready = await pumpHost(tester);
+        expect(ready(), isFalse);
+        // Another app comes beside: the window shrinks.
+        beside = true;
+        tester.view.physicalSize = tester.view.physicalSize / 2;
+        await tester.pumpAndSettle();
+        expect(ready(), isTrue);
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }),
+    );
   });
 }

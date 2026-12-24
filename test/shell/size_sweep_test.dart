@@ -393,7 +393,7 @@ void main() {
         await pumpPage(
           tester,
           at,
-          Section.lab,
+          Section.stream,
           Scaffold(
             body: StreamView(
               actions: actionsFor(player),
@@ -404,10 +404,8 @@ void main() {
                 ServerKind.plex: p,
               }),
               resolver: SignedUrlResolver(),
-              tabs: StreamTab.tools,
-              title: 'Lab',
-              memoryKey: 'labTab',
               labRecent: LabRecent(),
+              initialTab: StreamTab.lab,
             ),
           ),
         );

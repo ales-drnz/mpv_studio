@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
-import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_board_painter.dart';
+import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_ruler.dart';
 
 import '../support/layout_harness.dart';
 import 'playback_fake.dart';
@@ -17,7 +17,7 @@ void main() {
         .map((c) => c.painter)
         .toList();
     return [
-      ...painters.whereType<BoardRulerPainter>().map((p) => p.cached),
+      ...painters.whereType<WaveformRulerPainter>().map((p) => p.cached),
     ].single;
   }
 

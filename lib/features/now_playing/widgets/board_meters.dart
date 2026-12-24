@@ -39,8 +39,11 @@ mixin StereoLevels<T extends StatefulWidget>
     on State<T>, SingleTickerProviderStateMixin<T> {
   static const double minDb = -60;
 
-  final leftMeter = ChannelMeter(minDb: minDb);
-  final rightMeter = ChannelMeter(minDb: minDb);
+  late final leftMeter = ChannelMeter(minDb: minDb, truePeak: truePeak);
+  late final rightMeter = ChannelMeter(minDb: minDb, truePeak: truePeak);
+
+  /// Whether the meter shows the true peak.
+  bool get truePeak;
 
   LevelFollower get left => leftMeter.peak;
   LevelFollower get right => rightMeter.peak;
@@ -204,6 +207,9 @@ class MiniPpm extends StatefulWidget {
 class _MiniPpmState extends State<MiniPpm>
     with SingleTickerProviderStateMixin, StereoLevels {
   @override
+  bool get truePeak => false;
+
+  @override
   String get spoken =>
       'left ${levelInWords(left.db)}, right ${levelInWords(right.db)}';
 
@@ -212,11 +218,9 @@ class _MiniPpmState extends State<MiniPpm>
     label: 'Output level',
     value: spoken,
     excludeSemantics: true,
-    child: RepaintBoundary(
-      child: CustomPaint(
-        size: Size.infinite,
-        painter: _MiniPainter(left, right, Tokens.fgDim, moved),
-      ),
+    child: CustomPaint(
+      size: Size.infinite,
+      painter: _MiniPainter(left, right, Tokens.fgDim, moved),
     ),
   );
 }
@@ -345,16 +349,14 @@ class MeterReadout extends StatelessWidget {
 class BoardPpm extends StatefulWidget {
   const BoardPpm({super.key, this.narrow = true});
 
-  /// Only the highest sample peak, under the bars, in 90 of width; else a
-  /// table of the peak, the true peak and the RMS, in [wideWidth].
+  /// Only the highest sample peak, under the bars, in [narrowWidth]; else
+  /// the peak, the true peak and the RMS in boxes beside them.
   final bool narrow;
 
-  static const double wideWidth = 230;
+  static const double wideWidth = 230, narrowWidth = 90;
 
   /// The letter under each bar, and the room over it.
   static const double _letter = 14, _gap = 4;
-
-  static const List<int> marks = [0, -3, -6, -10, -20, -30, -40, -60];
 
   @override
   State<BoardPpm> createState() => _BoardPpmState();
@@ -366,6 +368,9 @@ class _BoardPpmState extends State<BoardPpm>
   /// cannot.
   (double, double) _rms = (StereoLevels.minDb, StereoLevels.minDb);
   Duration _rmsAt = Duration.zero;
+
+  @override
+  bool get truePeak => true;
 
   @override
   Object get spoken {
@@ -494,7 +499,7 @@ class _BoardPpmState extends State<BoardPpm>
         child: widget.narrow
             ? bars
             : Row(
-                spacing: 20,
+                spacing: 14,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   bars,
@@ -538,30 +543,17 @@ class _BoardPpmState extends State<BoardPpm>
   }
 }
 
-/// How strong the sample peak is on a bar, under the RMS in full.
-const double peakTone = 0.38;
-
-/// The figures beside the bars: a row for each reading, with the tone it
-/// has on the bar, and a column for each channel. They stand on the middle
-/// of the bars; a short card sets the rows closer.
+/// The figures beside the bars: a box for each reading, with the tone it
+/// has on the bar, and in it a figure for each channel.
 class _LevelFigures extends StatelessWidget {
   const _LevelFigures({required this.rows});
 
   final List<(String, Color?, List<(String, Color)>)> rows;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, c) => c.maxHeight < BoardLoudness.fullHeight
-        ? _LevelTable(rows: rows)
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 6,
-            children: [
-              for (final (name, tone, cells) in rows)
-                Expanded(child: _box(name, tone, cells)),
-            ],
-          ),
-  );
+  Widget build(BuildContext context) => MeterBoxes([
+    for (final (name, tone, cells) in rows) _box(name, tone, cells),
+  ]);
 
   Widget _box(String name, Color? tone, List<(String, Color)> cells) =>
       MeterBox(
@@ -588,7 +580,7 @@ class _LevelFigures extends StatelessWidget {
                   softWrap: false,
                   overflow: TextOverflow.visible,
                   style: Tokens.numeric.copyWith(
-                    fontSize: math.min(size, 15),
+                    fontSize: math.min(size, 14.5),
                     fontWeight: FontWeight.w500,
                     letterSpacing: -0.3,
                     color: color,
@@ -600,8 +592,27 @@ class _LevelFigures extends StatelessWidget {
       );
 }
 
-/// A reading of the meter card in a box: its name over its figures, in
-/// the middle of the height it is given, larger in a taller box.
+/// The boxes of a column of readings, sharing its height: the columns
+/// beside each other line up, on a phone as on a wide window.
+class MeterBoxes extends StatelessWidget {
+  const MeterBoxes(this.boxes, {super.key});
+
+  final List<Widget> boxes;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 6,
+    children: [
+      for (final box in boxes)
+        Expanded(flex: box is _AddMeter ? 2 : 1, child: box),
+    ],
+  );
+}
+
+/// A reading of a meter in a box: its name over its figures, in the
+/// middle of the height it is given, larger in a taller box and scaled
+/// down where they do not fit.
 class MeterBox extends StatelessWidget {
   const MeterBox({
     super.key,
@@ -619,11 +630,11 @@ class MeterBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, c) {
-      final size = (c.maxHeight * 0.26).clamp(17.0, 20.0);
+      final size = (c.maxHeight * 0.28).clamp(14.0, 20.0);
       return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
         decoration: ShapeDecoration(
-          color: Tokens.palette.isDark ? Tokens.surface2 : Tokens.inset,
+          color: _boxTone,
           shape: Tokens.shape(Tokens.rSm),
         ),
         // A large text scales down to the box.
@@ -647,6 +658,7 @@ class MeterBox extends StatelessWidget {
                         overflow: TextOverflow.fade,
                         style: Tokens.label.copyWith(
                           fontSize: 11,
+                          height: 1.2,
                           fontWeight: FontWeight.w600,
                           color: Tokens.fgDim,
                         ),
@@ -663,7 +675,7 @@ class MeterBox extends StatelessWidget {
                       ),
                   ],
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 1),
                 reading(size),
               ],
             ),
@@ -674,93 +686,8 @@ class MeterBox extends StatelessWidget {
   );
 }
 
-/// The figures of a short card, in a table.
-class _LevelTable extends StatelessWidget {
-  const _LevelTable({required this.rows});
-
-  final List<(String, Color?, List<(String, Color)>)> rows;
-
-  static const double _column = 38;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: BoardPpm._letter + BoardPpm._gap),
-    child: LayoutBuilder(
-      builder: (context, c) {
-        final height = (c.maxHeight / (rows.length + 1)).clamp(12.0, 24.0);
-        final figure = Tokens.numeric.copyWith(fontSize: 11.5, height: 1);
-        Widget cell(String text, Color color) => SizedBox(
-          width: _column,
-          child: Text(
-            text,
-            textAlign: TextAlign.right,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.visible,
-            style: figure.copyWith(color: color),
-          ),
-        );
-        return Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SizedBox(
-              height: height,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                spacing: 6,
-                children: [
-                  for (final name in const ['L', 'R'])
-                    SizedBox(
-                      width: _column,
-                      child: Text(
-                        name,
-                        textAlign: TextAlign.center,
-                        style: figure.copyWith(
-                          fontSize: 10,
-                          color: Tokens.fgFaint,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            for (final (name, tone, cells) in rows)
-              SizedBox(
-                height: height,
-                child: Row(
-                  spacing: 6,
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: ShapeDecoration(
-                        color: tone,
-                        shape: Tokens.shape(1.5),
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        name,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.visible,
-                        style: Tokens.label.copyWith(
-                          fontSize: 11.5,
-                          height: 1,
-                          color: Tokens.fgDim,
-                        ),
-                      ),
-                    ),
-                    for (final (text, color) in cells) cell(text, color),
-                  ],
-                ),
-              ),
-          ],
-        );
-      },
-    ),
-  );
-}
+/// The tone of a [MeterBox].
+Color get _boxTone => Tokens.palette.isDark ? Tokens.surface2 : Tokens.inset;
 
 class _PpmBarPainter extends CustomPainter {
   _PpmBarPainter(this.level, this.palette, Listenable moved)
@@ -771,47 +698,15 @@ class _PpmBarPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final h = size.height;
-    final rr = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      const Radius.circular(2),
-    );
-    canvas.drawRRect(rr, Paint()..color = palette.surface3);
-    canvas.save();
-    canvas.clipRRect(rr);
-    double y(double d) => ppmShareFromTop(d) * h;
-    final hot = y(kMeterHot);
-    void rise(double db, Color low, Color high) {
-      if (db <= StereoLevels.minDb) return;
-      final top = y(db);
-      canvas.drawRect(
-        Rect.fromLTRB(0, math.max(top, hot), size.width, h),
-        Paint()..color = low,
-      );
-      if (top < hot) {
-        canvas.drawRect(
-          Rect.fromLTRB(0, top, size.width, hot),
-          Paint()..color = high,
-        );
-      }
-    }
-
-    // The peak in a lighter tone, and the RMS in full over it.
     final peak = level.peak;
-    rise(
-      peak.db,
-      palette.fg.withValues(alpha: peakTone),
-      palette.amber.withValues(alpha: 0.55),
+    paintLevelBar(
+      canvas,
+      Offset.zero & size,
+      palette,
+      peakDb: peak.db,
+      rmsDb: level.rmsDb,
+      holdDb: peak.holdDb,
     );
-    rise(level.rmsDb, palette.fg, palette.amber);
-    if (peak.holdDb > StereoLevels.minDb) {
-      // Its top edge on the level; whole at full scale.
-      canvas.drawRect(
-        Rect.fromLTWH(0, math.min(y(peak.holdDb), h - 1.5), size.width, 1.5),
-        Paint()..color = peak.holdDb > kMeterHot ? palette.amber : palette.fg,
-      );
-    }
-    canvas.restore();
   }
 
   @override
@@ -820,42 +715,6 @@ class _PpmBarPainter extends CustomPainter {
   @override
   bool shouldRepaint(_PpmBarPainter old) =>
       old.level != level || old.palette != palette;
-}
-
-/// The marks of the PPM's scale that a scale [height] high can label
-/// with [labelHeight] high text without two labels touching: all of
-/// [BoardPpm.marks] on a tall card; on a short one, from the top, each
-/// mark clear of the last kept, and −60 at the foot always.
-@visibleForTesting
-List<int> ppmScaleMarks(double height, double labelHeight) {
-  const gap = 2.0;
-  final kept = <int>[];
-  double y(int d) => ppmShareFromTop(d.toDouble()) * height;
-  for (final d in BoardPpm.marks) {
-    if (kept.isEmpty || y(d) - y(kept.last) >= labelHeight + gap) {
-      kept.add(d);
-    } else if (d == BoardPpm.marks.last) {
-      // The foot of the scale wins over the mark above it.
-      kept
-        ..removeLast()
-        ..add(d);
-    }
-  }
-  return kept;
-}
-
-/// The levels between [ppmScaleMarks] that get a short tick: each dB down
-/// to −10 and every 5 below, where a scale [height] high sets them at
-/// least 3 apart.
-@visibleForTesting
-List<int> ppmScaleTicks(double height) {
-  double y(int d) => ppmShareFromTop(d.toDouble()) * height;
-  return [
-    if (y(-1) - y(0) >= 3)
-      for (var d = -1; d > -10; d--) d,
-    if (y(-25) - y(-20) >= 3)
-      for (var d = -15; d > -60; d -= 5) d,
-  ];
 }
 
 class _PpmScalePainter extends CustomPainter {
@@ -905,30 +764,15 @@ class _PpmScalePainter extends CustomPainter {
 }
 
 /// The loudness of the meter card: momentary, short-term and integrated
-/// in LUFS, in three boxes. The live readings come from the meter of the
-/// effect chain, which the first box adds when there is none; the third
-/// is then the scan of the whole file, and says so.
+/// in LUFS, in three boxes that share the height given, as those of the
+/// level beside them. The live readings come from the meter of the effect
+/// chain, which the first box adds when there is none; the third is then
+/// the scan of the whole file, and says so.
 class BoardLoudness extends StatelessWidget {
-  const BoardLoudness({
-    super.key,
-    this.dense = false,
-    this.across = false,
-    this.fill = false,
-  });
+  const BoardLoudness({super.key, this.across = false});
 
-  /// The boxes share the height given, as those of the level beside them.
-  final bool fill;
-
-  /// A short card's boxes: the label and the reading on one line, so the
-  /// three still show without scrolling. The unit is in the heading.
-  final bool dense;
-
-  /// The boxes side by side, for the phone.
+  /// The boxes side by side, where there is no room beside the level.
   final bool across;
-
-  /// The height the three boxes take stacked as the board draws them;
-  /// a card with less room for them sets them dense.
-  static const double fullHeight = 3 * 52 + 2 * 6;
 
   @override
   Widget build(BuildContext context) {
@@ -949,89 +793,26 @@ class BoardLoudness extends StatelessWidget {
               // The last reading of a meter that is gone is not a reading.
               final l = metered ? live : null;
               final whole = l?.integrated == null;
-              final integrated = l?.integrated ?? scan?.integrated;
-              if (fill) {
-                Widget box(String label, double? v) => MeterBox(
-                  label: label,
-                  reading: (size) => Text(
-                    v == null || !v.isFinite ? Tokens.noValue : _minus(v),
-                    maxLines: 1,
-                    style: Tokens.numeric.copyWith(
-                      fontSize: size,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: -0.3,
-                      color: Tokens.fg,
-                    ),
-                  ),
-                );
-                return Column(
-                  spacing: 6,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (!metered && scope.onAddMeter != null)
-                      // The room of the two readings it turns on.
-                      Expanded(
-                        flex: 2,
-                        child: Container(
-                          padding: const EdgeInsets.all(10),
-                          alignment: Alignment.center,
-                          decoration: ShapeDecoration(
-                            color: Tokens.surface2,
-                            shape: Tokens.shape(Tokens.rSm),
-                          ),
-                          child: _AddMeter(
-                            onTap: scope.onAddMeter!,
-                            dense: false,
-                          ),
-                        ),
-                      )
-                    else ...[
-                      Expanded(child: box('Momentary', l?.momentary)),
-                      Expanded(child: box('Short-term', l?.shortTerm)),
-                    ],
-                    Expanded(
-                      child: box(
-                        whole ? 'Whole file' : 'Integrated',
-                        integrated,
-                      ),
-                    ),
-                  ],
-                );
-              }
               final boxes = [
                 if (!metered && scope.onAddMeter != null)
-                  _AddMeter(onTap: scope.onAddMeter!, dense: dense)
+                  _AddMeter(onTap: scope.onAddMeter!)
                 else ...[
-                  _LufsBox(
-                    'Momentary',
-                    l?.momentary,
-                    dense: dense,
-                    unit: across,
-                  ),
-                  _LufsBox(
-                    'Short-term',
-                    l?.shortTerm,
-                    dense: dense,
-                    unit: across,
-                  ),
+                  _box('Momentary', l?.momentary),
+                  _box('Short-term', l?.shortTerm),
                 ],
-                _LufsBox(
+                _box(
                   whole ? 'Whole file' : 'Integrated',
-                  integrated,
-                  unit: across,
-                  dense: dense,
+                  l?.integrated ?? scan?.integrated,
                 ),
               ];
-              if (across) {
-                return Row(
-                  spacing: 6,
-                  children: [for (final b in boxes) Expanded(child: b)],
-                );
-              }
-              return Column(
-                spacing: dense ? 4 : 6,
+              if (!across) return MeterBoxes(boxes);
+              return Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: boxes,
+                spacing: 6,
+                children: [
+                  for (final b in boxes)
+                    Expanded(flex: b is _AddMeter ? 2 : 1, child: b),
+                ],
               );
             },
           ),
@@ -1039,14 +820,28 @@ class BoardLoudness extends StatelessWidget {
       },
     );
   }
+
+  Widget _box(String label, double? v) => MeterBox(
+    label: label,
+    reading: (size) => Text(
+      v == null || !v.isFinite ? Tokens.noValue : _minus(v),
+      maxLines: 1,
+      style: Tokens.numeric.copyWith(
+        fontSize: size,
+        fontWeight: FontWeight.w500,
+        letterSpacing: -0.3,
+        color: Tokens.fg,
+      ),
+    ),
+  );
 }
 
-/// In place of the live readings when the chain has no meter: adds it.
+/// In place of the two live readings when the chain has no meter: adds
+/// it. Takes their room.
 class _AddMeter extends StatelessWidget {
-  const _AddMeter({required this.onTap, required this.dense});
+  const _AddMeter({required this.onTap});
 
   final VoidCallback onTap;
-  final bool dense;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -1064,23 +859,18 @@ class _AddMeter extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: dense ? 30 : 48),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Align(
-                  widthFactor: 1,
-                  heightFactor: 1,
-                  child: Text(
-                    'Turn on live meter',
-                    maxLines: 2,
-                    textAlign: TextAlign.center,
-                    style: Tokens.label.copyWith(
-                      fontSize: 11.5,
-                      height: 1.25,
-                      fontWeight: FontWeight.w600,
-                      color: Tokens.onTonal,
-                    ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Center(
+                child: Text(
+                  'Turn on live meter',
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                  style: Tokens.label.copyWith(
+                    fontSize: 11.5,
+                    height: 1.25,
+                    fontWeight: FontWeight.w600,
+                    color: Tokens.onTonal,
                   ),
                 ),
               ),
@@ -1090,86 +880,6 @@ class _AddMeter extends StatelessWidget {
       ),
     ),
   );
-}
-
-class _LufsBox extends StatelessWidget {
-  const _LufsBox(
-    this.label,
-    this.value, {
-    this.dense = false,
-    this.unit = false,
-  });
-
-  /// Whether it says LUFS itself, with no heading over it that does.
-  final bool unit;
-
-  final String label;
-  final double? value;
-  final bool dense;
-
-  @override
-  Widget build(BuildContext context) {
-    final v = value;
-    final name = Semantics(
-      label: label,
-      excludeSemantics: true,
-      child: Text(
-        label,
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.fade,
-        style: Tokens.label.copyWith(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          color: dense ? Tokens.fgDim : Tokens.fgFaint,
-        ),
-      ),
-    );
-    final reading = Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(text: v == null || !v.isFinite ? Tokens.noValue : _minus(v)),
-          if (unit)
-            TextSpan(
-              text: ' LUFS',
-              style: Tokens.numeric.copyWith(
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-                color: Tokens.fgDim,
-              ),
-            ),
-        ],
-      ),
-      style: Tokens.numeric.copyWith(
-        fontSize: dense ? 14 : 17,
-        fontWeight: FontWeight.w500,
-        letterSpacing: -0.3,
-        color: Tokens.fg,
-      ),
-    );
-    return Container(
-      constraints: dense ? const BoxConstraints(minHeight: 30) : null,
-      padding: EdgeInsets.symmetric(horizontal: 10, vertical: dense ? 4 : 6),
-      alignment: dense ? Alignment.centerLeft : null,
-      decoration: ShapeDecoration(
-        color: Tokens.surface2,
-        shape: Tokens.shape(Tokens.rSm),
-      ),
-      child: dense
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Expanded(child: name),
-                reading,
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [name, reading],
-            ),
-    );
-  }
 }
 
 /// The output spectrum of the meter card: its heading (the reading at

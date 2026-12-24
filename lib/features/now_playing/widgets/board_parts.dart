@@ -509,135 +509,139 @@ class WaveformCard extends StatelessWidget {
         children: [
           SizedBox(
             height: 40,
-            child: ListenableBuilder(
-              listenable: controller,
-              builder: (context, _) => Row(
-                spacing: 4,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: Text(
-                      'Waveform',
-                      style: Tokens.label.copyWith(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: Tokens.fgDim,
+            child: LiveArea(
+              child: ListenableBuilder(
+                listenable: controller,
+                builder: (context, _) => Row(
+                  spacing: 4,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: Text(
+                        'Waveform',
+                        style: Tokens.label.copyWith(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Tokens.fgDim,
+                        ),
                       ),
                     ),
-                  ),
-                  WaveToolIcon(
-                    icon: Glyphs.zoomOut,
-                    tooltip: 'Zoom out',
-                    onTap: controller.canZoomOut ? controller.zoomOut : null,
-                  ),
-                  WaveToolIcon(
-                    icon: Glyphs.zoomIn,
-                    tooltip: 'Zoom in',
-                    onTap: controller.canZoomIn ? controller.zoomIn : null,
-                  ),
-                  WaveToolIcon(
-                    icon: Glyphs.fit,
-                    tooltip: 'The whole track',
-                    onTap: controller.canZoomOut ? controller.fit : null,
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Text(
-                      '×${controller.factor.toStringAsFixed(1)}',
-                      style: ro,
+                    WaveToolIcon(
+                      icon: Glyphs.zoomOut,
+                      tooltip: 'Zoom out',
+                      onTap: controller.canZoomOut ? controller.zoomOut : null,
                     ),
-                  ),
-                  const _Sep(),
-                  WaveToolIcon(
-                    icon: Glyphs.follow,
-                    tooltip: 'Follow the playhead',
-                    toggle: true,
-                    on: controller.follow,
-                    onTap: () => controller.follow = !controller.follow,
-                  ),
-                  Live<Duration?>(
-                    stream: player.stream.abLoopA,
-                    initial: player.state.playback.abLoopA,
-                    builder: (context, a) => WaveToolIcon(
-                      icon: Glyphs.loop,
-                      tooltip: a == null ? 'Loop from here' : 'Clear the loop',
-                      toggle: true,
-                      on: a != null,
-                      onTap: () => a == null
-                          ? cycleAbLoop(player, scope.guard, notify: notify)
-                          : clearLoop(player, scope.guard),
+                    WaveToolIcon(
+                      icon: Glyphs.zoomIn,
+                      tooltip: 'Zoom in',
+                      onTap: controller.canZoomIn ? controller.zoomIn : null,
                     ),
-                  ),
-                  WaveToolIcon(
-                    icon: Glyphs.chapters,
-                    tooltip: showChapters
-                        ? 'Hide the chapters'
-                        : 'Show the chapters',
-                    toggle: true,
-                    onTap: onChapters,
-                  ),
-                  const Spacer(),
-                  // The time under the pointer takes its place.
-                  if (controller.scan case final scan?
-                      when controller.hover == null) ...[
-                    WaveformScanIndicator(fraction: scan.fraction),
-                    const SizedBox(width: 8),
-                  ],
-                  if (controller.hover case final at?) ...[
-                    Text.rich(
-                      TextSpan(
-                        children: [
-                          const TextSpan(text: 'cursor '),
-                          TextSpan(text: _ms(at), style: strong),
-                        ],
+                    WaveToolIcon(
+                      icon: Glyphs.fit,
+                      tooltip: 'The whole track',
+                      onTap: controller.canZoomOut ? controller.fit : null,
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Text(
+                        '×${controller.factor.toStringAsFixed(1)}',
+                        style: ro,
                       ),
-                      style: ro,
                     ),
                     const _Sep(),
-                  ],
-                  Live<Duration>(
-                    stream: player.stream.position,
-                    initial: player.state.playback.position,
-                    builder: (context, pos) => Live<Duration>(
-                      stream: player.lengthChanges,
-                      initial: player.length,
-                      // No length but playing on: a live stream says so.
-                      builder: (context, dur) =>
-                          dur <= Duration.zero && pos <= Duration.zero
-                          ? Text('-:--', style: ro)
-                          : dur <= Duration.zero
-                          ? Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(_ms(pos), style: strong),
-                                const SizedBox(width: 8),
-                                // The card's own live mark: behind the
-                                // newest audio, the way back to it.
-                                if (controller.awayFromLive)
-                                  GoLiveButton(onTap: controller.goLive)
-                                else
-                                  const StatePill('LIVE'),
-                              ],
-                            )
-                          : Text.rich(
-                              TextSpan(
-                                children: [
-                                  TextSpan(text: _ms(pos), style: strong),
-                                  TextSpan(
-                                    text:
-                                        ' / ${markEstimated(_ms(dur), player.state.playback.durationEstimated)}',
-                                  ),
-                                ],
-                              ),
-                              style: ro,
-                            ),
+                    WaveToolIcon(
+                      icon: Glyphs.follow,
+                      tooltip: 'Follow the playhead',
+                      toggle: true,
+                      on: controller.follow,
+                      onTap: () => controller.follow = !controller.follow,
                     ),
-                  ),
-                ],
+                    Live<Duration?>(
+                      stream: player.stream.abLoopA,
+                      initial: player.state.playback.abLoopA,
+                      builder: (context, a) => WaveToolIcon(
+                        icon: Glyphs.loop,
+                        tooltip: a == null
+                            ? 'Loop from here'
+                            : 'Clear the loop',
+                        toggle: true,
+                        on: a != null,
+                        onTap: () => a == null
+                            ? cycleAbLoop(player, scope.guard, notify: notify)
+                            : clearLoop(player, scope.guard),
+                      ),
+                    ),
+                    WaveToolIcon(
+                      icon: Glyphs.chapters,
+                      tooltip: showChapters
+                          ? 'Hide the chapters'
+                          : 'Show the chapters',
+                      toggle: true,
+                      onTap: onChapters,
+                    ),
+                    const Spacer(),
+                    // The time under the pointer takes its place.
+                    if (controller.scan case final scan?
+                        when controller.hover == null) ...[
+                      WaveformScanIndicator(fraction: scan.fraction),
+                      const SizedBox(width: 8),
+                    ],
+                    if (controller.hover case final at?) ...[
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            const TextSpan(text: 'cursor '),
+                            TextSpan(text: _ms(at), style: strong),
+                          ],
+                        ),
+                        style: ro,
+                      ),
+                      const _Sep(),
+                    ],
+                    Live<Duration>(
+                      stream: player.stream.position,
+                      initial: player.state.playback.position,
+                      builder: (context, pos) => Live<Duration>(
+                        stream: player.lengthChanges,
+                        initial: player.length,
+                        // No length but playing on: a live stream says so.
+                        builder: (context, dur) =>
+                            dur <= Duration.zero && pos <= Duration.zero
+                            ? Text('-:--', style: ro)
+                            : dur <= Duration.zero
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(_ms(pos), style: strong),
+                                  const SizedBox(width: 8),
+                                  // The card's own live mark: behind the
+                                  // newest audio, the way back to it.
+                                  if (controller.awayFromLive)
+                                    GoLiveButton(onTap: controller.goLive)
+                                  else
+                                    const StatePill('LIVE'),
+                                ],
+                              )
+                            : Text.rich(
+                                TextSpan(
+                                  children: [
+                                    TextSpan(text: _ms(pos), style: strong),
+                                    TextSpan(
+                                      text:
+                                          ' / ${markEstimated(_ms(dur), player.state.playback.durationEstimated)}',
+                                    ),
+                                  ],
+                                ),
+                                style: ro,
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-          Expanded(child: meter),
+          Expanded(child: LiveArea(child: meter)),
           LoopRegionBar(player: player, guard: scope.guard),
         ],
       ),
@@ -969,8 +973,7 @@ class MeterCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    // The right 12 is the loudness column's, where its scroll bar runs.
-    padding: const EdgeInsets.fromLTRB(12, 10, 0, 12),
+    padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
     decoration: ShapeDecoration(
       color: Tokens.surface,
       shape: Tokens.shape(Tokens.rLg),
@@ -980,17 +983,17 @@ class MeterCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 16,
         children: [
-          const Expanded(child: BoardSpectrum()),
+          const Expanded(child: LiveArea(child: BoardSpectrum())),
           Container(width: 1, color: Tokens.line),
           // The figures beside the bars where the spectrum keeps its room.
           if (card.maxWidth >= 720)
             const SizedBox(
               width: BoardPpm.wideWidth,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   MeterHead('Level${metaSeparator}dBFS'),
-                  Expanded(child: BoardPpm(narrow: false)),
+                  Expanded(child: LiveArea(child: BoardPpm(narrow: false))),
                 ],
               ),
             )
@@ -999,39 +1002,21 @@ class MeterCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 MeterHead('Level${metaSeparator}dBFS'),
-                Expanded(child: BoardPpm()),
+                Expanded(
+                  child: SizedBox(
+                    width: BoardPpm.narrowWidth,
+                    child: LiveArea(child: BoardPpm()),
+                  ),
+                ),
               ],
             ),
-          SizedBox(
-            width: 132 + Tokens.scrollGutter,
+          const SizedBox(
+            width: 132,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Padding(
-                  padding: EdgeInsets.only(right: Tokens.scrollGutter),
-                  child: MeterHead('Loudness${metaSeparator}LUFS'),
-                ),
-                // A short card sets each box on one line, so the three
-                // still show; shorter still, the boxes scroll rather than
-                // clip, the card's right 12 left to the bar.
-                Flexible(
-                  child: LayoutBuilder(
-                    builder: (context, c) =>
-                        c.maxHeight >= BoardLoudness.fullHeight
-                        ? const Padding(
-                            padding: EdgeInsets.only(
-                              right: Tokens.scrollGutter,
-                            ),
-                            child: BoardLoudness(fill: true),
-                          )
-                        : const SingleChildScrollView(
-                            padding: EdgeInsets.only(
-                              right: Tokens.scrollGutter,
-                            ),
-                            child: BoardLoudness(dense: true),
-                          ),
-                  ),
-                ),
+                MeterHead('Loudness${metaSeparator}LUFS'),
+                Expanded(child: LiveArea(child: BoardLoudness())),
               ],
             ),
           ),

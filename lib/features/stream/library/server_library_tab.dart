@@ -7,10 +7,9 @@ import '../favorites_controller.dart';
 import '../media_server.dart';
 import '../stream_actions.dart';
 import '../widgets/stream_form.dart';
-import 'library_browser.dart';
 
 /// One media server tab (Jellyfin or Plex): the sign-in form until a
-/// session exists, then the [LibraryBrowser]. The app restores a saved
+/// session exists, then its library ([browser]). The app restores a saved
 /// session at launch, so a signed-in server opens straight on its library;
 /// a session that turns out expired, or a sign out, comes back here.
 class ServerLibraryTab extends StatefulWidget {
@@ -19,7 +18,7 @@ class ServerLibraryTab extends StatefulWidget {
     required this.server,
     required this.actions,
     required this.favorites,
-    this.browser,
+    required this.browser,
     this.onSession,
     this.signInPadding = EdgeInsets.zero,
   });
@@ -28,9 +27,8 @@ class ServerLibraryTab extends StatefulWidget {
   final StreamActions actions;
   final FavoritesController favorites;
 
-  /// What a signed-in server shows, instead of the [LibraryBrowser]: given
-  /// sign out and what to do when the session expires.
-  final Widget Function(VoidCallback signOut, VoidCallback expired)? browser;
+  /// What a signed-in server shows: given sign out and what to do when the session expires.
+  final Widget Function(VoidCallback signOut, VoidCallback expired) browser;
 
   /// Told when the server signs in (true) or out (false).
   final ValueChanged<bool>? onSession;
@@ -113,19 +111,9 @@ class _ServerLibraryTabState extends State<ServerLibraryTab> {
   @override
   Widget build(BuildContext context) {
     if (_connected) {
-      if (widget.browser case final b?) {
-        return b(
-          _leave,
-          () => _leave(note: 'The session expired. Sign in again.'),
-        );
-      }
-      return LibraryBrowser(
-        server: _server,
-        actions: widget.actions,
-        favorites: widget.favorites,
-        onSignOut: _leave,
-        onSessionExpired: () =>
-            _leave(note: 'The session expired. Sign in again.'),
+      return widget.browser(
+        _leave,
+        () => _leave(note: 'The session expired. Sign in again.'),
       );
     }
     final plex = _server.kind == ServerKind.plex;

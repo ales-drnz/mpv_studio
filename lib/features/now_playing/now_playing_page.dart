@@ -195,11 +195,11 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
         done();
         unawaited(_openFolder());
       },
-      onServer: (s) {
+      onServer: () {
         done();
         final router = GoRouter.maybeOf(context);
-        if (s != null && router != null) {
-          router.go(s.location);
+        if (router != null) {
+          router.go(welcomeServers);
         } else {
           _openStream();
         }
@@ -209,46 +209,6 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
         unawaited(scope.guard(() => scope.player.open(demoStream, play: true)));
       },
       onClose: pl.items.isEmpty ? null : done,
-    );
-  }
-
-  /// The welcome in the rail's windows: the phone's, without the
-  /// Library's note.
-  Widget _touchWelcome(BuildContext context, Playlist pl) {
-    final scope = PlaybackScope.of(context);
-    void done() => WelcomeRequest.shown.value = false;
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: PhoneWelcome.maxWidth),
-        child: PhoneWelcome(
-          libraryNote: false,
-          onOpenFiles: () {
-            done();
-            unawaited(_openFiles());
-          },
-          onOpenFolder: () {
-            done();
-            unawaited(_openFolder());
-          },
-          onServer: (s) {
-            done();
-            final router = GoRouter.maybeOf(context);
-            if (router != null) {
-              router.go(s.location);
-            } else {
-              _openStream();
-            }
-          },
-          onDemo: () {
-            done();
-            unawaited(
-              scope.guard(() => scope.player.open(demoStream, play: true)),
-            );
-          },
-          onClose: pl.items.isEmpty ? null : done,
-        ),
-      ),
     );
   }
 
@@ -268,18 +228,11 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
         stream: player.stream.playlist,
         initial: player.state.playback.playlist,
         builder: (context, pl) {
-          // A desktop window: the design board's first run is the empty
-          // state of this page, and Settings can ask for it again.
-          if (_transportBar && (pl.items.isEmpty || asked)) {
-            return _welcome(context, pl);
-          }
-          // The rail's windows (a tablet, a low window): the touch
-          // welcome, its ways in stacked, centred. A phone has it in the
-          // Library.
-          if (!_transportBar &&
-              !context.layout.isCompact &&
+          // The first run is the empty state of this page, and Settings can
+          // ask for it again. A phone has it in the Library.
+          if ((_transportBar || !context.layout.isCompact) &&
               (pl.items.isEmpty || asked)) {
-            return _touchWelcome(context, pl);
+            return _welcome(context, pl);
           }
           // A desktop window: the design board's layout, under the shell's
           // transport bar.
@@ -385,7 +338,7 @@ class _PlaybackBodyState extends State<_PlaybackBody> {
             meter: WaveformMeter(
               key: _waveformKey,
               controller: _wave,
-              lane: _showChapters ? const ChapterLane(gapBelow: 0) : null,
+              lane: _showChapters ? ChapterLane.new : null,
             ),
           ),
         ),

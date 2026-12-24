@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/effects/rack_catalog.dart';
-import 'package:mpv_studio/features/now_playing/widgets/info_sheet.dart';
+import 'package:mpv_studio/features/now_playing/phone/phone_now_playing.dart';
 import 'package:mpv_studio/features/queue/queue_page.dart';
 import 'package:mpv_studio/features/queue/widgets/queue_list.dart';
 import 'package:mpv_studio/shell/sections.dart';
@@ -156,19 +156,17 @@ void main() {
     });
 
     testWidgets('Escape closes the track info page', (tester) async {
-      await escapeCloses(tester, TrackInfoPage(player: playingTrack()));
+      await escapeCloses(tester, PhoneTrackInfo(player: playingTrack()));
     });
   });
 
-  testWidgets('an old link to the Lab tab of Stream opens the Lab', (
-    tester,
-  ) async {
+  testWidgets('an old link to the Lab opens it in the Library', (tester) async {
     final shell = await pumpShell(tester, size: const Size(1440, 900));
-    shell.router.go('${Section.stream.path}?tab=lab');
+    shell.router.go('/lab?tab=pcm');
     await tester.pumpAndSettle();
     expect(
-      shell.router.routerDelegate.currentConfiguration.uri.path,
-      Section.lab.path,
+      '${shell.router.routerDelegate.currentConfiguration.uri}',
+      '${Section.stream.path}?tab=pcm',
     );
   });
 }

@@ -11,6 +11,17 @@ no file reaches the app.
 
 The fix ships in desktop_drop 0.9.0, which needs cross_file 0.4; file_selector
 1.1 still needs cross_file 0.3. Go back to `desktop_drop: ^0.9.x` from pub.dev
-once file_selector accepts cross_file 0.4, and delete this folder.
+once file_selector accepts cross_file 0.4, minding what is ours below.
+
+Ours, not upstream:
+
+- Android: a dropped file is copied into the cache while the app may read it,
+  and its path is handed over. Upstream releases the permission first and gives
+  a `content://` address.
+- iOS: `ios/`, which upstream does not have.
+- `DesktopDrop.isBesideAnotherApp`, on both.
+
+So going back to pub.dev also needs these three upstream, or somewhere of
+their own.
 
 Removed from the copy: `example/`.

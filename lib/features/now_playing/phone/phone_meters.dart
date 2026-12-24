@@ -81,46 +81,48 @@ class _PhoneWaveformState extends State<PhoneWaveform> {
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: SizedBox(height: 148, child: meter),
+              child: SizedBox(height: 160, child: LiveArea(child: meter!)),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
               child: SizedBox(
                 height: 28,
-                child: Live<Duration>(
-                  stream: player.stream.position,
-                  initial: player.state.playback.position,
-                  builder: (context, pos) => Live<Duration>(
-                    stream: player.lengthChanges,
-                    initial: player.length,
-                    builder: (context, dur) => Row(
-                      children: [
-                        Text(formatDurationMs(pos), style: strong),
-                        Expanded(
-                          child: Center(
-                            child: _wave.scan == null
-                                ? null
-                                : FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: WaveformScanIndicator(
-                                      fraction: _wave.scan!.fraction,
+                child: LiveArea(
+                  child: Live<Duration>(
+                    stream: player.stream.position,
+                    initial: player.state.playback.position,
+                    builder: (context, pos) => Live<Duration>(
+                      stream: player.lengthChanges,
+                      initial: player.length,
+                      builder: (context, dur) => Row(
+                        children: [
+                          Text(formatDurationMs(pos), style: strong),
+                          Expanded(
+                            child: Center(
+                              child: _wave.scan == null
+                                  ? null
+                                  : FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: WaveformScanIndicator(
+                                        fraction: _wave.scan!.fraction,
+                                      ),
                                     ),
-                                  ),
-                          ),
-                        ),
-                        if (dur > Duration.zero)
-                          Text(
-                            markEstimated(
-                              formatDurationMs(dur),
-                              player.state.playback.durationEstimated,
                             ),
-                            style: ro,
-                          )
-                        else if (_wave.awayFromLive)
-                          GoLiveButton(onTap: _wave.goLive)
-                        else if (pos > Duration.zero)
-                          const StatePill('LIVE'),
-                      ],
+                          ),
+                          if (dur > Duration.zero)
+                            Text(
+                              markEstimated(
+                                formatDurationMs(dur),
+                                player.state.playback.durationEstimated,
+                              ),
+                              style: ro,
+                            )
+                          else if (_wave.awayFromLive)
+                            GoLiveButton(onTap: _wave.goLive)
+                          else if (pos > Duration.zero)
+                            const StatePill('LIVE'),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -155,22 +157,78 @@ class PhoneMeters extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: [
-        card(const SizedBox(height: 168, child: BoardSpectrum())),
         card(
-          const Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              MeterHead('Level${metaSeparator}dBFS'),
-              SizedBox(height: 160, child: BoardPpm(narrow: false)),
-              SizedBox(height: 12),
-              MeterHead('Loudness${metaSeparator}LUFS'),
-              BoardLoudness(across: true),
-            ],
-          ),
+          const SizedBox(height: 168, child: LiveArea(child: BoardSpectrum())),
         ),
+        card(const PhoneReadings()),
       ],
     );
   }
+}
+
+/// The level and the loudness as the desktop's card has them, side by
+/// side; one over the other on a phone too narrow for both.
+class PhoneReadings extends StatelessWidget {
+  const PhoneReadings({super.key});
+
+  /// The bars, the two columns of boxes and the room between them.
+  static const double _sideBySide = 316;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) {
+      const level = MeterHead('Level${metaSeparator}dBFS');
+      const loudness = MeterHead('Loudness${metaSeparator}LUFS');
+      if (c.maxWidth < _sideBySide) {
+        return const Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            level,
+            SizedBox(
+              height: 180,
+              child: LiveArea(child: BoardPpm(narrow: false)),
+            ),
+            SizedBox(height: 8),
+            loudness,
+            SizedBox(
+              height: 56,
+              child: LiveArea(child: BoardLoudness(across: true)),
+            ),
+          ],
+        );
+      }
+      return SizedBox(
+        height: 208,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 10,
+          children: [
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  level,
+                  Expanded(child: LiveArea(child: BoardPpm(narrow: false))),
+                ],
+              ),
+            ),
+            SizedBox(
+              // As wide as the level's boxes, which take 124 for their two
+              // figures; the head needs 106.
+              width: math.min((c.maxWidth - 86) / 2, c.maxWidth - 210),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  loudness,
+                  Expanded(child: LiveArea(child: BoardLoudness())),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 /// The room beside the page's cards: 16, or 20 with a pointer, clear of

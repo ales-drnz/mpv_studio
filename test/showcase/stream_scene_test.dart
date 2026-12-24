@@ -167,6 +167,7 @@ void main() {
       size: desktopShowcaseSize,
       section: Section.stream,
       page: (s) => LibraryBoard(
+        lab: ({required stacked, urlRequest}) => const SizedBox(),
         jellyfin: jellyfin,
         plex: plex,
         actions: actions,

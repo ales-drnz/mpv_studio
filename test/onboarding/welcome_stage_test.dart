@@ -1,16 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
 import 'package:mpv_studio/features/onboarding/onboarding.dart';
 import 'package:mpv_studio/features/onboarding/welcome_stage.dart';
-import 'package:mpv_studio/shell/nav_parts.dart';
+import 'package:mpv_studio/shell/file_drop_host.dart';
 import 'package:mpv_studio/shell/status_bar.dart';
 import 'package:mpv_studio/shell/transport_bar.dart';
-import 'package:mpv_studio/ui/glyphs.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
+import 'package:mpv_studio/ui/widgets/focus_ring.dart';
 
 import '../now_playing/playback_fake.dart';
 import '../support/layout_harness.dart';
@@ -23,8 +22,6 @@ import '../support/finders.dart';
 void main() {
   setUpAll(loadStudioFonts);
   tearDown(() => WelcomeRequest.shown.value = false);
-
-  const title = 'Start with\nsome music.';
 
   PlaybackFake emptyPlayer() => PlaybackFake(
     const PlayerState(
@@ -68,14 +65,14 @@ void main() {
   ) async {
     final player = emptyPlayer();
     await pumpPage(tester, player);
-    expect(find.text(title), findsOneWidget);
+    expect(find.byType(WelcomeStage), findsOneWidget);
     // Nothing to go back to.
     expect(find.text('Back to the player'), findsNothing);
     player.emit(
       (s) => s.copyWith(playlist: Playlist([const Media('/m/a.flac')])),
     );
     await tester.pump();
-    expect(find.text(title), findsNothing);
+    expect(find.byType(WelcomeStage), findsNothing);
   });
 
   testWidgets('asked for again, it shows over the queue and Back leaves', (
@@ -84,13 +81,13 @@ void main() {
     final player = emptyPlayer()
       ..emit((s) => s.copyWith(playlist: Playlist([const Media('/m/a.flac')])));
     await pumpPage(tester, player);
-    expect(find.text(title), findsNothing);
+    expect(find.byType(WelcomeStage), findsNothing);
     WelcomeRequest.shown.value = true;
     await tester.pump();
-    expect(find.text(title), findsOneWidget);
+    expect(find.byType(WelcomeStage), findsOneWidget);
     await tester.tap(find.text('Back to the player'));
     await tester.pump();
-    expect(find.text(title), findsNothing);
+    expect(find.byType(WelcomeStage), findsNothing);
     expect(WelcomeRequest.shown.value, isFalse);
   });
 
@@ -101,13 +98,13 @@ void main() {
     await pumpPage(tester, player);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
-    expect(find.text(title), findsNothing);
+    expect(find.byType(WelcomeStage), findsNothing);
   });
 
-  testWidgets('Open audio files, by the card and by Ctrl+O', (tester) async {
+  testWidgets('Open files, by the shape and by Ctrl+O', (tester) async {
     var opened = 0;
     await pumpPage(tester, emptyPlayer(), onOpenFiles: () => opened++);
-    await tester.tap(find.text('Open audio files'));
+    await tester.tap(find.text('Open files'));
     await tester.pump();
     expect(opened, 1);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
@@ -124,17 +121,17 @@ void main() {
       player,
       pickFolder: () async => ['/m/a.flac', '/m/b.flac'],
     );
-    await tester.tap(find.text('Open a folder'));
+    await tester.tap(find.text('Folder'));
     await tester.pump();
     await tester.pump();
     expect(player.calls, contains('openAll 2 play true'));
-    expect(find.text(title), findsNothing);
+    expect(find.byType(WelcomeStage), findsNothing);
   });
 
   testWidgets('the demo stream plays at once', (tester) async {
     final player = emptyPlayer();
     await pumpPage(tester, player);
-    await tester.tap(find.text('Try a demo stream'));
+    await tester.tap(find.text('Demo'));
     await tester.pump();
     expect(player.calls, contains('open ${demoStream.uri} play true'));
   });
@@ -153,44 +150,91 @@ void main() {
           Scaffold(
             body: TransportPresence(
               barShown: true,
-              child: NowPlayingPage(player: emptyPlayer()),
+              child: DropReady(
+                ready: true,
+                child: NowPlayingPage(player: emptyPlayer()),
+              ),
             ),
           ),
           size: size,
         );
         await tester.pump();
         expectNoOverflow(tester);
-        expect(find.text('Drop music here'), findsOneWidget);
+        // Whole in the window, with nothing to scroll.
+        expect(
+          tester
+              .state<ScrollableState>(find.byType(Scrollable))
+              .position
+              .maxScrollExtent,
+          0,
+        );
+        expect(find.text('or drop them here'), findsOneWidget);
       },
     );
   }
 
-  testWidgets('the shapes hold the app mark', (tester) async {
-    await pumpStudio(
-      tester,
-      const Scaffold(body: WelcomeHero()),
-      size: const Size(1440, 900),
-    );
-    expect(find.byType(StudioMark), findsOneWidget);
-  });
-
-  testWidgets('a server chip names its server', (tester) async {
-    final picked = <ServerChoice?>[];
+  testWidgets('half a phone screen beside another app holds it whole', (
+    tester,
+  ) async {
     await pumpStudio(
       tester,
       Scaffold(
-        body: WelcomeStage(
-          onOpenFiles: () {},
-          onOpenFolder: () {},
-          onServer: picked.add,
-          onDemo: () {},
+        body: DropReady(
+          ready: true,
+          child: WelcomeStage(
+            onOpenFiles: () {},
+            onOpenFolder: () {},
+            onServer: () {},
+            onDemo: () {},
+          ),
+        ),
+      ),
+      size: const Size(315, 308),
+      input: InputMode.touch,
+    );
+    expectNoOverflow(tester);
+    expect(
+      tester
+          .state<ScrollableState>(find.byType(Scrollable))
+          .position
+          .maxScrollExtent,
+      0,
+    );
+    expect(find.text('or drop them here'), findsOneWidget);
+    await expectLater(
+      find.byType(WidgetsApp),
+      matchesGoldenFile('goldens/welcome_half_screen_dark_315x308.png'),
+    );
+  }, skip: skipGoldens);
+
+  testWidgets('Server goes to the servers of the Library', (tester) async {
+    var opened = 0;
+    await pumpStudio(
+      tester,
+      Scaffold(
+        body: NowPlayingPage(
+          player: emptyPlayer(),
+          onOpenStream: () => opened++,
         ),
       ),
       size: const Size(1200, 800),
     );
-    await tester.tap(find.text('Plex'));
-    await tester.tap(find.text('Connect a server'));
-    expect(picked, [ServerChoice.plex, null]);
+    await tester.pump();
+    await tester.tap(find.text('Server'));
+    expect(opened, 1);
+    expect(welcomeServers, '/stream?tab=jellyfin');
+  });
+
+  test('the shape has twelve lobes and fills its box', () {
+    const box = Rect.fromLTWH(0, 0, 200, 200);
+    final path = const LobedBorder().getOuterPath(box);
+    expect(path.getBounds().width, closeTo(200, 0.5));
+    // A lobe reaches the edge; the dip beside it does not.
+    expect(path.contains(const Offset(199, 100)), isTrue);
+    expect(
+      path.contains(box.center + Offset.fromDirection(0.2618, 95)),
+      isFalse,
+    );
   });
 
   testWidgets('the transport stays, quiet, with nothing queued', (
@@ -242,22 +286,13 @@ void main() {
     ) async {
       final player = emptyPlayer();
       await pumpTablet(tester, player);
-      expect(find.byType(PhoneWelcome), findsOneWidget);
-      expect(find.byType(WelcomeStage), findsNothing);
-      // Centred, no wider than its column.
-      expect(
-        tester.getSize(find.byType(PhoneWelcome)).width,
-        PhoneWelcome.maxWidth,
-      );
-      // Not the Library: no note on what it holds.
-      expect(find.textContaining('Your library is empty'), findsNothing);
-      // A tablet's files are on the device, not a phone.
-      expect(find.text('From this device'), findsOneWidget);
-      expect(find.text('From this phone'), findsNothing);
+      expect(find.byType(WelcomeStage), findsOneWidget);
+      // Nothing beside it to drag from.
+      expect(find.text('or drop them here'), findsNothing);
       // In the middle of the page, as much room above it as below.
-      final page = tester.getRect(find.byType(PhoneWelcome));
-      final top = tester.getTopLeft(find.text('Welcome to MPV Studio')).dy;
-      final bottom = tester.getBottomLeft(find.text('Try a demo stream')).dy;
+      final page = tester.getRect(find.byType(WelcomeStage));
+      final top = tester.getTopLeft(find.byType(FocusRing).first).dy;
+      final bottom = tester.getBottomLeft(find.text('Demo')).dy;
       expect(top - page.top, greaterThan(page.height / 6));
       expect(
         ((top - page.top) - (page.bottom - bottom)).abs(),
@@ -267,7 +302,7 @@ void main() {
         (s) => s.copyWith(playlist: Playlist([const Media('/m/a.flac')])),
       );
       await tester.pump();
-      expect(find.byType(PhoneWelcome), findsNothing);
+      expect(find.byType(WelcomeStage), findsNothing);
     });
 
     testWidgets('asked for again, Back to the player leaves it', (
@@ -279,69 +314,20 @@ void main() {
         );
       WelcomeRequest.shown.value = true;
       await pumpTablet(tester, player);
-      expect(find.byType(PhoneWelcome), findsOneWidget);
+      expect(find.byType(WelcomeStage), findsOneWidget);
       // Now Playing's welcome goes back to the player, not the Library.
       expect(find.text('Back to the library'), findsNothing);
       await tester.tap(find.text('Back to the player'));
       await tester.pump();
-      expect(find.byType(PhoneWelcome), findsNothing);
+      expect(find.byType(WelcomeStage), findsNothing);
     });
 
     testWidgets('the demo plays from it', (tester) async {
       final player = emptyPlayer();
       await pumpTablet(tester, player);
-      await tester.tap(find.text('Try a demo stream'));
+      await tester.tap(find.text('Demo'));
       await tester.pump();
       expect(player.calls.last, startsWith('open'));
     });
-  });
-
-  group('a narrow page', () {
-    // The page of a 1024 by 700 window, with the sidebar.
-    for (final size in const [Size(784, 595), Size(900, 700)]) {
-      testWidgets('sets the ways in two by two, none cut, at $size', (
-        tester,
-      ) async {
-        await pumpStudio(
-          tester,
-          Scaffold(
-            body: TransportPresence(
-              barShown: true,
-              child: NowPlayingPage(player: emptyPlayer()),
-            ),
-          ),
-          size: size,
-        );
-        await tester.pump();
-        expect(tester.takeException(), isNull);
-        for (final t in const [
-          'Open audio files',
-          'Open a folder',
-          'Connect a server',
-          'Try a demo stream',
-        ]) {
-          final p = tester.renderObject<RenderParagraph>(find.text(t));
-          expect(p.didExceedMaxLines, isFalse, reason: t);
-        }
-        // The key of a way clears its icon.
-        final key = tester.getRect(find.text('Ctrl Shift O'));
-        final folder = find.ancestor(
-          of: find.text('Open a folder'),
-          matching: find.byType(InkWell),
-        );
-        // The icon's 48 tile round its 22 glyph.
-        final icon = tester
-            .getRect(
-              find.descendant(of: folder, matching: find.byType(GlyphIcon)),
-            )
-            .inflate(13);
-        expect(key.overlaps(icon), isFalse);
-        // Two rows: the folder beside the files, the server under them.
-        final files = tester.getRect(find.text('Open audio files'));
-        final server = tester.getRect(find.text('Connect a server'));
-        expect(tester.getRect(find.text('Open a folder')).top, files.top);
-        expect(server.top, greaterThan(files.bottom));
-      });
-    }
   });
 }

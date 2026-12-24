@@ -365,10 +365,16 @@ class _Centre extends StatelessWidget {
             child: Live<Playlist>(
               stream: player.stream.playlist,
               initial: player.state.playback.playlist,
-              builder: (context, pl) => _SeekRow(
-                player: player,
-                guard: guard,
-                empty: empty || pl.current == null,
+              builder: (context, pl) => SizedBox(
+                width: double.infinity,
+                height: 18,
+                child: LiveArea(
+                  child: _SeekRow(
+                    player: player,
+                    guard: guard,
+                    empty: empty || pl.current == null,
+                  ),
+                ),
               ),
             ),
           ),
@@ -802,7 +808,11 @@ class _Right extends StatelessWidget {
         _Volume(player: player, guard: guard),
         if (!empty) ...[
           const SizedBox(width: 6),
-          const SizedBox(width: 10, height: 28, child: MiniPpm()),
+          const SizedBox(
+            width: 10,
+            height: 28,
+            child: LiveArea(child: MiniPpm()),
+          ),
         ],
         if (dock != null) ...[
           Container(

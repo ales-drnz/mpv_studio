@@ -713,7 +713,6 @@ class _StageInspectorState extends State<StageInspector> {
           child: BoardVMeter(
             levels: [side?.left ?? -60, side?.right ?? -60],
             peaks: side == null ? null : [side.holdLeft, side.holdRight],
-            labels: false,
             barWidth: 5,
             gap: 2,
           ),

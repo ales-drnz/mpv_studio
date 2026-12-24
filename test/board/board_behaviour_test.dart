@@ -9,7 +9,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/stream/plex_transcode_session_manager.dart';
 import 'package:mpv_studio/features/now_playing/widgets/board_meters.dart';
 import 'package:mpv_studio/features/now_playing/widgets/board_parts.dart';
-import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_board_painter.dart';
+import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_ruler.dart';
 import 'package:mpv_studio/features/stream/favorites_controller.dart';
 import 'package:mpv_studio/features/stream/media_server.dart' show ServerKind;
 import 'package:mpv_studio/shell/dock_info.dart';
@@ -32,10 +32,10 @@ void main() {
   setUpAll(loadStudioFonts);
   final desktop = studioSize('1440x900');
 
-  BoardRulerPainter ruler(WidgetTester tester) => tester
+  WaveformRulerPainter ruler(WidgetTester tester) => tester
       .widgetList<CustomPaint>(find.byType(CustomPaint))
       .map((c) => c.painter)
-      .whereType<BoardRulerPainter>()
+      .whereType<WaveformRulerPainter>()
       .single;
 
   testWidgets('the loop button sets A at the playhead, then clears it', (

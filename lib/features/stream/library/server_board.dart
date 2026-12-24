@@ -484,7 +484,10 @@ class _ServerBoardState extends State<ServerBoard> {
       title: kind == FailureKind.network
           ? '${_server.name} is not reachable'
           : 'Could not load the library',
-      message: describeFailure(kind, error),
+      message: kind == FailureKind.other
+          ? 'The server could not answer. Try again in a moment.'
+          : describeFailure(kind, error),
+      details: kind == FailureKind.other ? failureDetail(error) : null,
       actionLabel: kind == FailureKind.auth ? 'Sign in again' : 'Retry',
       onAction: kind == FailureKind.auth ? widget.onSessionExpired : retry,
     );
@@ -836,7 +839,7 @@ class _ServerBoardState extends State<ServerBoard> {
             PagedListView<int, ServerTrack>.separated(
               state: state,
               fetchNextPage: fetchNextPage,
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              padding: EdgeInsets.fromLTRB(16, 4, 16, PageEnd.of(context)),
               separatorBuilder: (_, _) => const SizedBox(height: StreamRow.gap),
               builderDelegate: PagedChildBuilderDelegate<ServerTrack>(
                 itemBuilder: (context, track, index) => ServerTrackRow(
@@ -891,7 +894,7 @@ class _ServerBoardState extends State<ServerBoard> {
       final albums = snap.data;
       if (albums == null) return const StreamLoading(label: 'Loading albums');
       return SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+        padding: EdgeInsets.fromLTRB(24, 12, 24, PageEnd.of(context)),
         child: FillingGrid(
           children: [
             for (final a in albums)
@@ -945,7 +948,7 @@ class _ServerBoardState extends State<ServerBoard> {
         builder: (context, pl) {
           final (id, server) = currentServerTrack(pl);
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            padding: EdgeInsets.fromLTRB(16, 4, 16, PageEnd.of(context)),
             children: [
               for (final (i, t) in tracks.indexed) ...[
                 if (i > 0) const SizedBox(height: StreamRow.gap),
@@ -1258,7 +1261,7 @@ class BoardRows<T> extends StatelessWidget {
     builder: (context, state, fetchNextPage) => PagedListView<int, T>(
       state: state,
       fetchNextPage: fetchNextPage,
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      padding: EdgeInsets.fromLTRB(16, 4, 16, PageEnd.of(context)),
       builderDelegate: PagedChildBuilderDelegate<T>(
         itemBuilder: (context, item, _) => row(item),
         firstPageProgressIndicatorBuilder: (_) => const StreamLoading(),

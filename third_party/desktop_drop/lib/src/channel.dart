@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:dbus/dbus.dart';
 import 'package:desktop_drop/src/drop_item.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:universal_platform/universal_platform.dart';
@@ -36,6 +37,16 @@ class DesktopDrop {
         debugPrint('_handleMethodChannel: $e $s');
       }
     });
+  }
+
+  /// Android and iOS: whether the app shares the screen with another one
+  /// (split screen, a window), so there is something to drag from. False
+  /// on every other platform.
+  Future<bool> isBesideAnotherApp() async {
+    final mobile = defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS;
+    if (kIsWeb || !mobile) return false;
+    return await _channel.invokeMethod<bool>('isBesideAnotherApp') ?? false;
   }
 
   /// macOS: Attempt to start security-scoped access for a bookmarked URL.

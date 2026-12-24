@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../shell/phone_more.dart' show PhoneMoreScope;
 import '../../../shell/ui_memory.dart';
 import '../../../ui/glyphs.dart';
 import '../../../ui/layout/layout.dart';
@@ -55,6 +54,7 @@ class LabBoard extends StatefulWidget {
     this.hasGlobalUserAgent = _none,
     this.initialTab = StreamTab.lab,
     this.tabRequest,
+    this.urlRequest,
     this.memoryKey = 'labTab',
     this.recent,
     this.stacked = false,
@@ -73,6 +73,9 @@ class LabBoard extends StatefulWidget {
 
   /// The navigation that asked for [initialTab] (see the Stream page).
   final Object? tabRequest;
+
+  /// A new one opens Streams with the focus in its address field.
+  final Object? urlRequest;
   final String memoryKey;
 
   /// The URLs opened from the Lab; the app's when null.
@@ -88,11 +91,13 @@ class LabBoard extends StatefulWidget {
 }
 
 class _LabBoardState extends State<LabBoard> {
-  late LabTool _tool = widget.tabRequest != null
+  late LabTool _tool = widget.urlRequest != null
+      ? LabTool.streams
+      : widget.tabRequest != null
       ? LabTool.of(widget.initialTab)
       : _remembered() ?? LabTool.of(widget.initialTab);
   final _visited = <LabTool>{};
-  bool? _side;
+  bool _side = true;
   LabSideTab _sideTab = LabSideTab.probe;
 
   /// Stacked: a tab of the panel is on screen, not a tool.
@@ -136,12 +141,24 @@ class _LabBoardState extends State<LabBoard> {
       _tool = LabTool.of(widget.initialTab);
       _paneShown = false;
     }
+    if (!identical(widget.urlRequest, old.urlRequest)) {
+      _tool = LabTool.streams;
+      _paneShown = false;
+      _finding = false;
+      // Not under the page's build: the filter field listens.
+      if (_find.text.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _find.clear();
+        });
+      }
+    }
   }
 
   Widget _page(LabTool tool) => switch (tool) {
     LabTool.streams => LabStreams(
       actions: widget.actions,
       recent: _recent,
+      urlRequest: widget.urlRequest,
       hasGlobalUserAgent: widget.hasGlobalUserAgent,
       filter: widget.initialTab == StreamTab.chapters
           ? LabFilter.chapters
@@ -183,7 +200,6 @@ class _LabBoardState extends State<LabBoard> {
       final streams = _tool == LabTool.streams && !pane;
       return PageFrame(
         title: 'Lab',
-        onBack: PhoneMoreScope.maybeOf(context),
         scrollable: false,
         maxWidth: beside ? Breakpoints.full : Breakpoints.wide,
         actions: [
@@ -205,7 +221,7 @@ class _LabBoardState extends State<LabBoard> {
           padding: const EdgeInsets.only(bottom: 4),
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
+            clipBehavior: context.layout.isCompact ? Clip.none : Clip.hardEdge,
             child: _tabs(pane: pane, beside: beside),
           ),
         ),
@@ -285,29 +301,24 @@ class _LabBoardState extends State<LabBoard> {
   Widget build(BuildContext context) {
     _visited.add(_tool);
     if (widget.stacked) return _column(context);
-    return LayoutBuilder(
-      builder: (context, page) {
-        final side = _side ?? page.maxWidth >= 1000;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _toolbar(side),
-            Container(height: 1, color: Tokens.line),
-            Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: _tools()),
-                  if (side) ...[
-                    Container(width: 1, color: Tokens.line),
-                    SizedBox(width: kLabSideWidth - 1, child: _panel()),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        );
-      },
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _toolbar(_side),
+        Container(height: 1, color: Tokens.line),
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: _tools()),
+              if (_side) ...[
+                Container(width: 1, color: Tokens.line),
+                SizedBox(width: kLabSideWidth - 1, child: _panel()),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 

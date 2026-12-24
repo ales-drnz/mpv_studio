@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/console/board/command_line.dart';
 import 'package:mpv_studio/features/stream/http_options.dart';
+import 'package:mpv_studio/features/stream/lab/lab_parts.dart';
 import 'package:mpv_studio/features/stream/widgets/http_options_panel.dart';
 import 'package:mpv_studio/features/stream/widgets/stream_form.dart';
-import 'package:mpv_studio/ui/widgets/custom_url_bar.dart';
 
 import '../support/layout_harness.dart';
 
@@ -48,7 +48,7 @@ void main() {
       Scaffold(
         body: Column(
           children: [
-            CustomUrlBar(onPlay: (_) {}),
+            LabUrlField(onPlay: (_) {}, onQueue: (_) {}),
             BoardCommandField(
               controller: command,
               focus: focus,

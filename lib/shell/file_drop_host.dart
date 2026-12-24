@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:desktop_drop/desktop_drop.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../ui/tokens.dart';
@@ -18,7 +21,39 @@ class FileDropHost extends StatefulWidget {
   State<FileDropHost> createState() => FileDropHostState();
 }
 
-class FileDropHostState extends State<FileDropHost> {
+class FileDropHostState extends State<FileDropHost>
+    with WidgetsBindingObserver {
+  static bool get _mobile =>
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+
+  /// A computer always has something to drag from; a phone or a tablet only
+  /// with another app beside this one.
+  bool _ready = !_mobile;
+
+  @override
+  void initState() {
+    super.initState();
+    if (kIsWeb || !_mobile) return;
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_look());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// The window changed size: another app may have come beside, or gone.
+  @override
+  void didChangeMetrics() => unawaited(_look());
+
+  Future<void> _look() async {
+    final beside = await DesktopDrop.instance.isBesideAnotherApp();
+    if (mounted && beside != _ready) setState(() => _ready = beside);
+  }
+
   bool _over = false;
   int _busy = 0;
   Future<void> _last = Future.value();
@@ -44,7 +79,7 @@ class FileDropHostState extends State<FileDropHost> {
     child: Stack(
       fit: StackFit.passthrough,
       children: [
-        widget.child,
+        DropReady(ready: _ready, child: widget.child),
         if (_over)
           Positioned.fill(
             child: IgnorePointer(child: ColoredBox(color: Tokens.accentWash)),
@@ -63,4 +98,18 @@ class FileDropHostState extends State<FileDropHost> {
       ],
     ),
   );
+}
+
+/// Whether files can be dragged onto the window just now, for the texts
+/// that offer it.
+class DropReady extends InheritedWidget {
+  const DropReady({super.key, required this.ready, required super.child});
+
+  final bool ready;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DropReady>()?.ready ?? false;
+
+  @override
+  bool updateShouldNotify(DropReady old) => old.ready != ready;
 }

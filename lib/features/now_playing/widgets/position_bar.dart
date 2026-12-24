@@ -9,17 +9,15 @@ import '../../../util/duration_format.dart';
 import '../../../util/reactive.dart';
 import '../playback_scope.dart';
 import '../transport_actions.dart';
-import '../../../util/track_length.dart';
+import 'waveform/waveform_viewport.dart';
 
-/// The chapters as a lane of named blocks, each as wide as its share of
-/// the track, the current one in the accent: one click seeks to a
-/// chapter. The wide Now Playing shows it over the waveform in place of
-/// [ChapterBar]'s carousel. Nothing for a track without chapters.
+/// The chapters as a lane of named blocks over the waveform's ruler, each
+/// where its time is in the [view], the current one in the accent: one
+/// click seeks to a chapter. Nothing for a track without chapters.
 class ChapterLane extends StatelessWidget {
-  const ChapterLane({super.key, this.gapBelow = Tokens.s8});
+  const ChapterLane(this.view, {super.key});
 
-  /// The space under the lane.
-  final double gapBelow;
+  final WaveformViewport view;
 
   @override
   Widget build(BuildContext context) {
@@ -30,50 +28,57 @@ class ChapterLane extends StatelessWidget {
       initial: player.state.file.chapters,
       builder: (context, chapters) {
         if (chapters.isEmpty) return const SizedBox.shrink();
-        return Live<Duration>(
-          stream: player.lengthChanges,
-          initial: player.length,
-          builder: (context, duration) => Live<int?>(
-            stream: player.stream.currentChapter,
-            initial: player.state.playback.currentChapter,
-            builder: (context, current) {
-              final total = duration.inMilliseconds;
-              int share(int i) {
-                if (total <= 0) return 1;
-                final end = i + 1 < chapters.length
-                    ? chapters[i + 1].time.inMilliseconds
-                    : total;
-                return math.max(1, end - chapters[i].time.inMilliseconds);
-              }
-
-              return Padding(
-                padding: EdgeInsets.only(bottom: gapBelow),
-                child: SizedBox(
-                  height: 28,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (var i = 0; i < chapters.length; i++) ...[
-                        if (i > 0) const SizedBox(width: 2),
-                        Expanded(
-                          flex: share(i),
-                          child: _ChapterBlock(
-                            title: chapterTitle(player.state, i),
-                            start: formatDuration(chapters[i].time),
-                            current: i == current,
-                            onTap: () =>
-                                scope.guard(() => player.setChapter(i)),
-                          ),
+        return Live<int?>(
+          stream: player.stream.currentChapter,
+          initial: player.state.playback.currentChapter,
+          builder: (context, current) => Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: SizedBox(
+              height: 26,
+              child: LayoutBuilder(
+                builder: (context, c) => Stack(
+                  clipBehavior: Clip.hardEdge,
+                  children: [
+                    for (final (i, chapter) in chapters.indexed)
+                      ?_place(
+                        from: view.xOf(chapter.time, c.maxWidth),
+                        to: i + 1 < chapters.length
+                            ? view.xOf(chapters[i + 1].time, c.maxWidth) - 2
+                            : c.maxWidth,
+                        width: c.maxWidth,
+                        child: _ChapterBlock(
+                          title: chapterTitle(player.state, i),
+                          start: formatDuration(chapter.time),
+                          current: i == current,
+                          onTap: () => scope.guard(() => player.setChapter(i)),
                         ),
-                      ],
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
-              );
-            },
+              ),
+            ),
           ),
         );
       },
+    );
+  }
+
+  /// The part of a chapter in view, so that its name shows however far
+  /// into it the view starts; nothing for one out of view.
+  Widget? _place({
+    required double from,
+    required double to,
+    required double width,
+    required Widget child,
+  }) {
+    final left = math.max(0.0, from), right = math.min(width, to);
+    if (right <= left) return null;
+    return Positioned(
+      left: left,
+      width: right - left,
+      top: 0,
+      bottom: 0,
+      child: child,
     );
   }
 }
@@ -114,38 +119,45 @@ class _ChapterBlock extends StatelessWidget {
               customBorder: shape,
               child: SizedBox(
                 height: 26,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: Tokens.s8),
-                  child: Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.clip,
-                          softWrap: false,
-                          style: Tokens.label.copyWith(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: fg,
+                // The sliver of a chapter leaving the view has no name.
+                child: LayoutBuilder(
+                  builder: (context, c) => c.maxWidth < 32
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: Tokens.s8,
+                          ),
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.clip,
+                                  softWrap: false,
+                                  style: Tokens.label.copyWith(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: fg,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  start,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.clip,
+                                  softWrap: false,
+                                  style: Tokens.numeric.copyWith(
+                                    fontSize: 10.5,
+                                    color: fg.withValues(alpha: 0.75),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          start,
-                          maxLines: 1,
-                          overflow: TextOverflow.clip,
-                          softWrap: false,
-                          style: Tokens.numeric.copyWith(
-                            fontSize: 10.5,
-                            color: fg.withValues(alpha: 0.75),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
               ),
             ),

@@ -535,6 +535,7 @@ void main() {
       pageFor: (s, _, _) => s != Section.stream
           ? null
           : LibraryBoard(
+              lab: ({required stacked, urlRequest}) => const SizedBox(),
               jellyfin: jellyfin,
               plex: plex,
               actions: StreamActions(player: player, guard: unguarded),
@@ -621,11 +622,11 @@ void main() {
     );
     await pumpBoard(
       tester,
-      section: Section.lab,
+      section: Section.stream,
       palette: Palette.dark,
       dock: false,
       given: player,
-      pageFor: (s, _, _) => s != Section.lab
+      pageFor: (s, _, _) => s != Section.stream
           ? null
           : LabBoard(
               actions: StreamActions(player: player, guard: unguarded),
@@ -1868,8 +1869,6 @@ void main() {
                 favorites: FavoritesController(const {}),
                 resolver: SignedUrlResolver.shared,
                 samba: const SizedBox(),
-                tabs: StreamTab.sources,
-                title: 'Library',
                 initialTab: StreamTab.jellyfin,
               ),
         memory: const {

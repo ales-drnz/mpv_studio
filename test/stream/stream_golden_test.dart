@@ -226,7 +226,11 @@ void main() {
           size,
           'library_songs',
           palette: palette,
-          then: tester.pumpAndSettle,
+          then: () async {
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Songs'));
+            await tester.pumpAndSettle();
+          },
         );
       }, skip: skipGoldens);
 

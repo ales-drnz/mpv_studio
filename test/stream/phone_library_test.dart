@@ -72,6 +72,7 @@ void main() {
         values: memory,
         child: Scaffold(
           body: LibraryBoard(
+            lab: ({required stacked, urlRequest}) => const SizedBox(),
             jellyfin: jf,
             plex: plex,
             actions: StreamActions(player: StreamPlayer(), guard: unguarded),
@@ -97,7 +98,7 @@ void main() {
     expect(find.byType(PhoneSearchBar), findsOneWidget);
     expect(find.text('Search library'), findsOneWidget);
     expect(find.bySemanticsLabel('home-server account'), findsOneWidget);
-    for (final s in ['Jellyfin', 'Plex', 'Samba', 'URL', 'Add']) {
+    for (final s in ['Lab', 'Jellyfin', 'Plex', 'Samba', 'Add']) {
       expect(find.widgetWithText(PhoneSourceChip, s), findsOneWidget);
     }
     for (final v in ['Songs', 'Albums', 'Artists', 'Playlists']) {
@@ -263,6 +264,7 @@ void main() {
           body: ValueListenableBuilder(
             valueListenable: ask,
             builder: (context, a, _) => LibraryBoard(
+              lab: ({required stacked, urlRequest}) => const SizedBox(),
               jellyfin: jf,
               plex: plex,
               actions: StreamActions(player: StreamPlayer(), guard: unguarded),
@@ -298,8 +300,6 @@ void main() {
             favorites: FavoritesController(const {}),
             resolver: SignedUrlResolver.shared,
             samba: const Text('share page'),
-            tabs: StreamTab.sources,
-            title: 'Library',
             initialTab: StreamTab.jellyfin,
           ),
         ),

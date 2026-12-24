@@ -59,7 +59,6 @@ void main() {
       Section.engine,
       Section.settings,
       Section.console,
-      Section.lab,
     ]);
   });
 

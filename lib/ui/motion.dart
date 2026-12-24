@@ -41,6 +41,14 @@ class StudioSprings {
     (StudioRegister.workbench, SpringSpeed.slow) => _spring(300, 0.9),
   };
 
+  /// The spring of the whole of Now Playing, open and closed: it arrives
+  /// without a bounce.
+  static const SpringDescription surface = SpringDescription(
+    mass: 1,
+    stiffness: 300,
+    damping: 35,
+  );
+
   /// A spring for colour and opacity: critically damped, so it never
   /// overshoots, in either register.
   static SpringDescription effects([SpringSpeed speed = SpringSpeed.normal]) =>
@@ -54,13 +62,15 @@ class StudioSprings {
   /// the platform asks for reduced motion. A stage spring overshoots its
   /// target: give it an `AnimationController.unbounded`, or the default
   /// 0 to 1 bounds clip the overshoot. The returned future completes
-  /// when the controller settles.
+  /// when the controller settles. [velocity] is the one it starts at, a
+  /// finger's; by default the one it has.
   static TickerFuture animate(
     BuildContext context,
     AnimationController controller,
     double target,
-    SpringDescription spring,
-  ) {
+    SpringDescription spring, {
+    double? velocity,
+  }) {
     if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
       controller.value = target;
       return TickerFuture.complete();
@@ -70,7 +80,9 @@ class StudioSprings {
         spring,
         controller.value,
         target,
-        controller.velocity,
+        velocity ?? controller.velocity,
+        // Exactly there, not a hair short.
+        snapToEnd: true,
         tolerance: const Tolerance(distance: 0.001, velocity: 0.01),
       ),
     );

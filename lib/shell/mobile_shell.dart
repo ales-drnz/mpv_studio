@@ -5,18 +5,22 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../ui/layout/layout.dart';
+import '../ui/motion.dart';
 import '../ui/tokens.dart';
 import '../ui/glyphs.dart';
+import '../ui/widgets/fade_switch.dart';
 import '../ui/widgets/focus_ring.dart';
 import 'desktop_shell.dart' show SectionTrailing;
+import 'floating_pill.dart';
 import 'phone_more.dart';
+import 'player_sheet.dart';
 import 'section_badge.dart';
 import 'sections.dart';
 import 'snack_clearance.dart';
 
 /// The bottom bar chrome (compact windows): the section body with a bottom
-/// tab bar that stays **pinned** to the screen edge. The soft keyboard
-/// overlays the bar instead of pushing it up: only the body content lifts
+/// tab bar, a pill that floats over it and stays **pinned** near the screen
+/// edge. The soft keyboard overlays the bar instead of pushing it up: only the body content lifts
 /// above the keyboard, so a focused text field (such as the Console input)
 /// stays visible. The root [Scaffold] sets
 /// `resizeToAvoidBottomInset: false`, so this widget owns the keyboard inset.
@@ -26,7 +30,9 @@ import 'snack_clearance.dart';
 /// opens full screen from the mini-player, with neither the bar nor the
 /// mini-player, and its arrow ([onClose], handed to the page as
 /// [CloseNowPlaying]: the page draws it in its own top bar) or Back goes
-/// back to the section it came from. [miniPlayer], when given, floats right
+/// back to the section it came from. The
+/// mini-player grows into it ([PlayerSheet]), and it goes back into the
+/// mini-player, on its own or under the finger, while the bar fades. [miniPlayer], when given, floats right
 /// above the bar and moves with it: the body runs on under it, so the page
 /// shows around and behind its card, and the shell hands its height to the
 /// pages as [FloatingChrome], so they end their content above it.
@@ -64,7 +70,89 @@ class MobileShell extends StatefulWidget {
   State<MobileShell> createState() => _MobileShellState();
 }
 
-class _MobileShellState extends State<MobileShell> {
+class _MobileShellState extends State<MobileShell>
+    with SingleTickerProviderStateMixin
+    implements PlayerDrag {
+  /// How far up Now Playing is.
+  late final AnimationController _rise = AnimationController(
+    vsync: this,
+    value: _fullScreen ? 1 : 0,
+  )..addStatusListener(_risen);
+
+  /// A finger holds it.
+  bool _dragged = false;
+
+  /// The pixels Now Playing goes through, from the mini-player to the top.
+  double _travel = 1;
+
+  /// The mini-player, kept while Now Playing rises out of it or goes back.
+  Widget? _mini;
+
+  /// Let go faster than this (openings a second), it goes where the finger
+  /// was going.
+  static const double _flick = 0.3;
+
+  /// Moved past a tap's jitter, in pixels, it goes on to the other end.
+  static const double _commit = 4;
+
+  /// Where it was when the finger took it.
+  double _heldAt = 0;
+
+  bool get _moving => _rise.value > 0 && _rise.value < 1;
+
+  void _settle([double velocity = 0]) {
+    StudioSprings.animate(
+      context,
+      _rise,
+      _fullScreen ? 1 : 0,
+      StudioSprings.surface,
+      velocity: velocity,
+    );
+    setState(() {});
+  }
+
+  // The bar and the room the body has change at the ends of the move.
+  void _risen(AnimationStatus status) {
+    if (mounted && !_rise.isAnimating) setState(() {});
+  }
+
+  @override
+  void dragBy(double dy) {
+    if (!_dragged) {
+      _dragged = true;
+      _heldAt = _rise.value;
+      // It is open from the first pixel: the page has to be there to rise.
+      if (!_fullScreen) widget.onSelect(Section.nowPlaying);
+    }
+    final before = _moving;
+    _rise.value -= dy / _travel;
+    if (before != _moving) setState(() {});
+  }
+
+  @override
+  void release(double velocity) {
+    if (!_dragged) return;
+    _dragged = false;
+    final close = widget.onClose;
+    _velocity = -velocity / _travel;
+    final moved = _rise.value - _heldAt;
+    final down = _velocity.abs() > _flick
+        ? _velocity < 0
+        : moved.abs() * _travel > _commit
+        ? moved < 0
+        : _heldAt < 0.5;
+    if (down && close != null) {
+      // The section it goes back to brings it down.
+      close();
+    } else {
+      _settle(_velocity);
+      _velocity = 0;
+    }
+  }
+
+  /// The finger's, for the way down.
+  double _velocity = 0;
+
   final GlobalKey _tabBarKey = GlobalKey();
   final GlobalKey _miniKey = GlobalKey();
   // Measured heights of the tab bar (includes the home-indicator inset)
@@ -74,10 +162,9 @@ class _MobileShellState extends State<MobileShell> {
 
   void _measure() {
     if (!mounted) return;
-    final bar = _fullScreen
-        ? 0.0
-        : _tabBarKey.currentContext?.size?.height ?? _tabBarHeight;
-    final mini = widget.miniPlayer == null
+    // Full screen neither is there: they come back as they were.
+    final bar = _tabBarKey.currentContext?.size?.height ?? _tabBarHeight;
+    final mini = _mini == null
         ? 0.0
         : _miniKey.currentContext?.size?.height ?? _miniHeight;
     if (bar != _tabBarHeight || mini != _miniHeight) {
@@ -90,11 +177,21 @@ class _MobileShellState extends State<MobileShell> {
 
   bool get _fullScreen => widget.section == Section.nowPlaying;
 
+  /// The section under Now Playing: its tab stays lit while the bar goes.
+  late Section _tab = _fullScreen ? Section.phoneTabs.first : widget.section;
+
   /// More is open in place of the section's page.
   bool _more = false;
 
+  /// Counts the times More came or went over the same page.
+  int _moreTurns = 0;
+
   void _openMore() {
-    if (!_fullScreen) setState(() => _more = true);
+    if (_fullScreen || _more) return;
+    setState(() {
+      _more = true;
+      _moreTurns++;
+    });
   }
 
   /// Leaves More for [s] (or for the page under it, when null). With
@@ -103,7 +200,13 @@ class _MobileShellState extends State<MobileShell> {
   /// closes More.
   void _leaveMore([Section? s]) {
     final wasMore = _more;
-    if (_more) setState(() => _more = false);
+    if (_more) {
+      setState(() {
+        _more = false;
+        // Another section fades in by itself.
+        if (s == null || s == widget.section) _moreTurns++;
+      });
+    }
     if (s == null) return;
     if (s != widget.section || !wasMore) widget.onSelect(s);
   }
@@ -125,6 +228,7 @@ class _MobileShellState extends State<MobileShell> {
   @override
   void initState() {
     super.initState();
+    _mini = widget.miniPlayer;
     widget.more?.closer = _closeMore;
   }
 
@@ -142,6 +246,7 @@ class _MobileShellState extends State<MobileShell> {
   void dispose() {
     _router?.routerDelegate.removeListener(_routed);
     if (widget.more?.closer == _closeMore) widget.more?.closer = null;
+    _rise.dispose();
     super.dispose();
   }
 
@@ -154,6 +259,18 @@ class _MobileShellState extends State<MobileShell> {
     }
     // Another way to a section (a link, the mini-player) leaves More.
     if (widget.section != old.section) _more = false;
+    if (!_fullScreen) _tab = widget.section;
+    if (widget.miniPlayer != null || !_fullScreen) _mini = widget.miniPlayer;
+    if (_fullScreen != (old.section == Section.nowPlaying) && !_dragged) {
+      _settle(_velocity);
+      _velocity = 0;
+    }
+  }
+
+  /// The tone of the page shown: the rack's is the ground of the panels.
+  Color get _ground {
+    final covered = _more || (_fullScreen && _rise.value == 1);
+    return _tab == Section.effects && !covered ? Tokens.bg : Tokens.surface2;
   }
 
   @override
@@ -164,97 +281,118 @@ class _MobileShellState extends State<MobileShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
 
     final keyboard = MediaQuery.of(context).viewInsets.bottom;
-    // Reserve the keyboard (when up) or the tab bar (when down) at the
-    // bottom, whichever is taller, so the body is never hidden behind
-    // either. The mini-player is not reserved: the body runs on under it,
-    // and the pages end their content above whatever part of it the
-    // keyboard leaves showing.
-    // Full screen, the page keeps clear of the home indicator itself.
-    final bar = _fullScreen
-        ? MediaQuery.viewPaddingOf(context).bottom
-        : _tabBarHeight;
-    final bottomReserve = math.max(keyboard, bar);
-    final mini = widget.miniPlayer == null ? 0.0 : _miniHeight;
-    final floating = math.max(0.0, bar + mini - bottomReserve);
+    final above = MediaQuery.paddingOf(context).top;
+    // Only the keyboard takes room from the body. The bar and the
+    // mini-player float: the page runs on under them, and ends its content
+    // above whatever part of them the keyboard leaves showing.
+    final chrome = !_fullScreen || _rise.value < 1;
+    final mini = _mini == null ? 0.0 : _miniHeight;
+    final floating = math.max(0.0, _tabBarHeight + mini - keyboard);
 
-    // The top and sides are inset normally, but NOT the bottom: the tab bar itself
-    // fills the bottom inset (home indicator) with its own surface so it reads
-    // as continuous to the screen edge.
-    // The board's phone: the whole screen in the chrome tone.
+    // The top and sides are inset, but not the bottom: the page runs on to
+    // the screen's edge, under the pills.
+    final ground = _ground;
     return ColoredBox(
-      color: Tokens.surface2,
+      color: ground,
       child: SafeArea(
         bottom: false,
-        child: Stack(
-          children: [
-            // Body fills the whole area, reserving the bottom for the keyboard
-            // or the tab bar so a bottom-anchored input lifts above the
-            // keyboard while the bar below stays put.
-            Positioned.fill(
-              child: Padding(
-                padding: EdgeInsets.only(bottom: bottomReserve),
-                // Read below the SafeArea, so the consumed top and side
-                // insets stay consumed; the bottom inset belongs to the tab
-                // bar and the keyboard to this shell, so the body sees neither.
-                child: Builder(
-                  builder: (inner) => MediaQuery(
-                    data: MediaQuery.of(inner)
-                        .removePadding(removeBottom: true)
-                        .removeViewInsets(removeBottom: true),
-                    child: CloseNowPlaying(
-                      onClose: widget.onClose,
-                      child: FloatingChrome(
-                        height: floating,
-                        child: Material(
-                          type: MaterialType.transparency,
-                          // More in place: the page stays under it, as it
-                          // was, for Back.
-                          child: PopScope(
-                            canPop: !_more,
-                            onPopInvokedWithResult: (popped, _) {
-                              if (!popped) _leaveMore();
-                            },
-                            child: PhoneMoreScope(
-                              open: _openMore,
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  Offstage(
-                                    offstage: _more,
-                                    child: TickerMode(
-                                      enabled: !_more,
-                                      // No focus, no keyboard, under More.
-                                      child: ExcludeFocus(
-                                        excluding: _more,
-                                        child: widget.body,
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final top = c.maxHeight - _tabBarHeight - mini;
+            _travel = math.max(1, top);
+            return PlayerSheet(
+              progress: _rise,
+              drag: this,
+              // With no mini-player it grows out of the bar.
+              from: Rect.fromLTWH(
+                Tokens.s16,
+                top,
+                math.max(0, c.maxWidth - 2 * Tokens.s16),
+                FloatingPill.height,
+              ),
+              ground: ground,
+              above: above,
+              inset: keyboard > 0
+                  ? 0
+                  : MediaQuery.viewPaddingOf(context).bottom,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  // The body lifts above the keyboard, so an input at its
+                  // foot stays in sight.
+                  Positioned.fill(
+                    child: Padding(
+                      padding: EdgeInsets.only(bottom: keyboard),
+                      // Read below the SafeArea, so the consumed top and side
+                      // insets stay consumed; the bottom inset belongs to the tab
+                      // bar and the keyboard to this shell, so the body sees neither.
+                      child: Builder(
+                        builder: (inner) => MediaQuery(
+                          data: MediaQuery.of(inner)
+                              .removePadding(removeBottom: true)
+                              .removeViewInsets(removeBottom: true),
+                          child: CloseNowPlaying(
+                            onClose: widget.onClose,
+                            child: FloatingChrome(
+                              height: floating,
+                              child: Material(
+                                type: MaterialType.transparency,
+                                // More in place: the page stays under it, as it
+                                // was, for Back.
+                                child: PopScope(
+                                  canPop: !_more,
+                                  onPopInvokedWithResult: (popped, _) {
+                                    if (!popped) _leaveMore();
+                                  },
+                                  child: PhoneMoreScope(
+                                    open: _openMore,
+                                    child: FadeSwitch(
+                                      of: _moreTurns,
+                                      child: Stack(
+                                        fit: StackFit.expand,
+                                        clipBehavior: Clip.none,
+                                        children: [
+                                          Offstage(
+                                            offstage: _more,
+                                            child: TickerMode(
+                                              enabled: !_more,
+                                              // No focus, no keyboard, under More.
+                                              child: ExcludeFocus(
+                                                excluding: _more,
+                                                child: widget.body,
+                                              ),
+                                            ),
+                                          ),
+                                          if (_more)
+                                            // The focus comes here from the page
+                                            // under it: Escape closes More.
+                                            Focus(
+                                              autofocus: true,
+                                              onKeyEvent: (_, e) {
+                                                if (e is KeyDownEvent &&
+                                                    e.logicalKey ==
+                                                        LogicalKeyboardKey
+                                                            .escape) {
+                                                  _leaveMore();
+                                                  return KeyEventResult.handled;
+                                                }
+                                                return KeyEventResult.ignored;
+                                              },
+                                              child: ColoredBox(
+                                                color: Tokens.surface2,
+                                                child: PhoneMore(
+                                                  current: widget.section,
+                                                  onSelect: _leaveMore,
+                                                  notes: widget.moreNotes,
+                                                  trailing: widget.moreTrailing,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
                                       ),
                                     ),
                                   ),
-                                  if (_more)
-                                    // The focus comes here from the page
-                                    // under it: Escape closes More.
-                                    Focus(
-                                      autofocus: true,
-                                      onKeyEvent: (_, e) {
-                                        if (e is KeyDownEvent &&
-                                            e.logicalKey ==
-                                                LogicalKeyboardKey.escape) {
-                                          _leaveMore();
-                                          return KeyEventResult.handled;
-                                        }
-                                        return KeyEventResult.ignored;
-                                      },
-                                      child: ColoredBox(
-                                        color: Tokens.surface2,
-                                        child: PhoneMore(
-                                          current: widget.section,
-                                          onSelect: _leaveMore,
-                                          notes: widget.moreNotes,
-                                          trailing: widget.moreTrailing,
-                                        ),
-                                      ),
-                                    ),
-                                ],
+                                ),
                               ),
                             ),
                           ),
@@ -262,44 +400,81 @@ class _MobileShellState extends State<MobileShell> {
                       ),
                     ),
                   ),
-                ),
-              ),
-            ),
-            // Tab bar pinned to the screen bottom: the keyboard overlays it
-            // instead of pushing it up.
-            if (!_fullScreen)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                // Toasts float above the bar and the mini-player.
-                child: SnackObstacle(
-                  edge: SnackEdge.bottom,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Only its card paints: the page shows around it.
-                      if (widget.miniPlayer != null)
-                        KeyedSubtree(key: _miniKey, child: widget.miniPlayer!),
-                      KeyedSubtree(
-                        key: _tabBarKey,
-                        child: _TabBar(
-                          section: widget.section,
-                          more: _more,
-                          onSelect: _leaveMore,
-                          onMore: _openMore,
+                  // Tab bar pinned to the screen bottom: the keyboard overlays it
+                  // instead of pushing it up.
+                  if (chrome)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      // Toasts float above the bar and the mini-player.
+                      child: SnackObstacle(
+                        edge: SnackEdge.bottom,
+                        child: IgnorePointer(
+                          ignoring: _fullScreen,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // Only its card paints: the page shows around it. It
+                              // goes up with Now Playing, which takes its place.
+                              if (_mini != null)
+                                _Leaving(
+                                  rise: _rise,
+                                  by: () => -_travel,
+                                  child: KeyedSubtree(
+                                    key: _miniKey,
+                                    child: _mini!,
+                                  ),
+                                ),
+                              _Leaving(
+                                rise: _rise,
+                                child: KeyedSubtree(
+                                  key: _tabBarKey,
+                                  child: _TabBar(
+                                    section: _fullScreen
+                                        ? _tab
+                                        : widget.section,
+                                    more: _more,
+                                    onSelect: _leaveMore,
+                                    onMore: _openMore,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
+                    ),
+                ],
               ),
-          ],
+            );
+          },
         ),
       ),
     );
   }
+}
+
+/// A pill at the foot of the screen on its way out as Now Playing opens: it
+/// fades in the first third of the way, and the mini-player goes [by] pixels
+/// meanwhile, with the top of the page that grows out of it.
+class _Leaving extends StatelessWidget {
+  const _Leaving({required this.rise, this.by, required this.child});
+
+  final Animation<double> rise;
+  final ValueGetter<double>? by;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: rise,
+    builder: (context, child) => Transform.translate(
+      offset: Offset(0, (by?.call() ?? 0) * rise.value),
+      child: Opacity(opacity: math.max(0, 1 - rise.value * 3), child: child),
+    ),
+    child: RepaintBoundary(child: child),
+  );
 }
 
 class _TabBar extends StatelessWidget {
@@ -321,62 +496,54 @@ class _TabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The board's bar: 80 high in the chrome tone under a hairline, its
-    // fill running on into the home-indicator inset.
     final bottomInset = MediaQuery.of(context).viewPadding.bottom;
     final inMore = more || Section.phoneMore.contains(section);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(height: 1, child: ColoredBox(color: Tokens.line)),
-        ColoredBox(
-          color: Tokens.surface2,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              Tokens.s8,
-              11,
-              Tokens.s8,
-              math.max(Tokens.s16, bottomInset + Tokens.s4),
-            ),
-            child: Row(
-              children: [
-                for (final (i, s) in Section.phoneTabs.indexed)
-                  Expanded(
-                    child: PhoneTab(
-                      glyph: s.glyph,
-                      label: s.shortLabel,
-                      tooltip: s.title,
-                      active: !more && s == section,
-                      onTap: () => onSelect(s),
-                      semanticsValue: 'Tab ${i + 1} of $_tabCount',
-                    ),
-                  ),
-                Expanded(
-                  child: PhoneTab(
-                    glyph: Glyphs.more,
-                    label: 'More',
-                    active: inMore,
-                    badge: Section.console,
-                    onTap: onMore,
-                    tooltip: 'More sections',
-                    semanticsValue: [
-                      if (!more && inMore) section.title,
-                      'tab $_tabCount of $_tabCount',
-                    ].join(', '),
-                  ),
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        Tokens.s16,
+        0,
+        Tokens.s16,
+        math.max(Tokens.s24, bottomInset),
+      ),
+      child: FloatingPill(
+        padding: Tokens.s4,
+        child: Row(
+          spacing: Tokens.s4,
+          children: [
+            for (final (i, s) in Section.phoneTabs.indexed)
+              Expanded(
+                child: PhoneTab(
+                  glyph: s.glyph,
+                  label: s.shortLabel,
+                  tooltip: s.title,
+                  active: !more && s == section,
+                  onTap: () => onSelect(s),
+                  semanticsValue: 'Tab ${i + 1} of $_tabCount',
                 ),
-              ],
+              ),
+            Expanded(
+              child: PhoneTab(
+                glyph: Glyphs.more,
+                label: 'More',
+                active: inMore,
+                badge: Section.console,
+                onTap: onMore,
+                tooltip: 'More sections',
+                semanticsValue: [
+                  if (!more && inMore) section.title,
+                  'tab $_tabCount of $_tabCount',
+                ].join(', '),
+              ),
             ),
-          ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
 
-/// A tab of the phone's bar: a 64 by 32 pill (the accent while active)
-/// round the icon, the label under it.
+/// A tab of the phone's bar: the icon over its label, in a pill that fills
+/// its share of the bar while active.
 class PhoneTab extends StatefulWidget {
   const PhoneTab({
     super.key,
@@ -414,15 +581,13 @@ class _PhoneTabState extends State<PhoneTab> {
     Widget icon = GlyphIcon(
       widget.glyph,
       size: 20,
-      color: active ? Tokens.onAccent : Tokens.fgDim,
+      color: active ? Tokens.fg : Tokens.fgDim,
     );
     if (widget.badge != null) {
       icon = SectionBadge(section: widget.badge!, child: icon);
     }
-    // The state layer is the indicator's, as in an M3 navigation bar:
-    // the hover and the press tint the 64 by 32 pill, never the column.
     final layer = active
-        ? Tokens.accent
+        ? Tokens.selected
         : _pressed
         ? Tokens.accentWash.withValues(alpha: 0.16)
         : _hovered
@@ -436,36 +601,37 @@ class _PhoneTabState extends State<PhoneTab> {
           onTap: widget.onTap,
           onHover: (h) => setState(() => _hovered = h),
           onHighlightChanged: (p) => setState(() => _pressed = p),
-          customBorder: Tokens.pill,
+          customBorder: Tokens.shape(Tokens.rXl - Tokens.s4),
           overlayColor: const WidgetStatePropertyAll(Colors.transparent),
           splashFactory: NoSplash.splashFactory,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: Tokens.s4,
-            children: [
-              AnimatedContainer(
-                duration: Tokens.motion(context, Tokens.motionMedium),
-                curve: Curves.easeOutCubic,
-                width: 64,
-                height: 32,
-                alignment: Alignment.center,
-                decoration: ShapeDecoration(color: layer, shape: Tokens.pill),
-                child: icon,
-              ),
-              Text(
-                widget.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textScaler: MediaQuery.textScalerOf(
-                  context,
-                ).clamp(maxScaleFactor: 1.3),
-                style: Tokens.label.copyWith(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: active ? Tokens.fg : Tokens.fgDim,
+          child: AnimatedContainer(
+            duration: Tokens.motion(context, Tokens.motionShort),
+            curve: Curves.easeOutCubic,
+            constraints: const BoxConstraints(minHeight: 56),
+            decoration: ShapeDecoration(
+              color: layer,
+              shape: Tokens.shape(Tokens.rXl - Tokens.s4),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              spacing: Tokens.s4,
+              children: [
+                icon,
+                Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textScaler: MediaQuery.textScalerOf(
+                    context,
+                  ).clamp(maxScaleFactor: 1.3),
+                  style: Tokens.label.copyWith(
+                    fontSize: 12,
+                    fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                    color: active ? Tokens.fg : Tokens.fgDim,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

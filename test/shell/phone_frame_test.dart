@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/shell/phone_more.dart';
+import 'package:mpv_studio/shell/floating_pill.dart';
 import 'package:mpv_studio/shell/mobile_shell.dart';
 import 'package:mpv_studio/shell/sections.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
@@ -46,7 +47,7 @@ void main() {
     expect(find.byKey(const ValueKey('mini-progress')), findsOneWidget);
   });
 
-  testWidgets('the mini player is the board card: 64, play 48 by 40', (
+  testWidgets('the mini player is a pill: 64, play a circle of 48', (
     tester,
   ) async {
     await pump(tester, player: demoPlayer());
@@ -54,11 +55,19 @@ void main() {
       of: find.bySemanticsLabel(RegExp(r'^(Play|Pause)$')),
       matching: find.byType(InkWell),
     );
-    expect(tester.getSize(play.first), const Size(48, 40));
+    expect(tester.getSize(play.first), const Size.square(48));
     final progress = find.byKey(const ValueKey('mini-progress'));
     expect(tester.getSize(progress).height, 3);
-    // 8 above the bar, the bar 80 to the screen's foot.
-    expect(tester.getBottomLeft(progress).dy, phone.height - 80 - 8);
+    // 8 between the two pills, 24 under them, 16 at their sides.
+    final pills = find.byType(FloatingPill);
+    final mini = tester.getRect(pills.first);
+    final bar = tester.getRect(pills.last);
+    expect(mini.height, 64);
+    expect(bar.height, 64);
+    expect(bar.top - mini.bottom, 8);
+    expect(phone.height - bar.bottom, 24);
+    expect(bar.left, 16);
+    expect(mini.left, 16);
   });
 
   testWidgets('four tabs, the chrome tone behind the page', (tester) async {

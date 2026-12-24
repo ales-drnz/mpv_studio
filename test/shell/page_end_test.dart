@@ -23,6 +23,7 @@ import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/features/stream/samba/samba_share.dart';
 import 'package:mpv_studio/features/stream/samba/samba_tab.dart';
 import 'package:mpv_studio/features/stream/signed_url_resolver.dart';
+import 'package:mpv_studio/features/stream/library/library_board.dart';
 import 'package:mpv_studio/features/stream/stream_page.dart';
 import 'package:mpv_studio/shell/mobile_shell.dart';
 import 'package:mpv_studio/shell/nav_parts.dart';
@@ -48,7 +49,7 @@ import '../support/layout_harness.dart';
 /// top of the mini-player over the tab bar on a phone), so no card is cut
 /// by the edge or by a line above it, and every page ends the same way.
 /// The scroll views themselves run on to the bottom of the page (on a
-/// phone under the floating mini-player, to the tab bar).
+/// phone under the floating mini-player and tab bar).
 void main() {
   setUpAll(loadStudioFonts);
 
@@ -109,10 +110,10 @@ void main() {
   }
 
   /// Where the scroll views of the page end: the stage panel edge, or the
-  /// top of the tab bar on a phone, under the floating mini-player.
+  /// foot of the screen on a phone, under the floating pills.
   double viewEdgeOf(WidgetTester tester) {
     final bar = find.byWidgetPredicate((w) => '${w.runtimeType}' == '_TabBar');
-    if (bar.evaluate().isNotEmpty) return tester.getRect(bar).top;
+    if (bar.evaluate().isNotEmpty) return tester.getRect(bar).bottom;
     return edgeOf(tester);
   }
 
@@ -125,6 +126,8 @@ void main() {
       // The phone's Effects: the board's page, without a frame.
       : find.byType(EffectsBoard).evaluate().isNotEmpty
       ? find.byType(EffectsBoard)
+      : find.byType(LibraryBoard).evaluate().isNotEmpty
+      ? find.byType(LibraryBoard)
       : find.byType(QueueView);
 
   double gutterOf(WidgetTester tester) =>
@@ -198,6 +201,8 @@ void main() {
     WidgetTester tester,
     String reason, {
     bool mustScroll = true,
+    // The empty line a card keeps under a title that needs only one.
+    double slack = 0,
     Finder? except,
   }) async {
     final edge = edgeOf(tester);
@@ -244,7 +249,7 @@ void main() {
       final gap = edge - contentBottom(tester, find.byWidget(s.widget));
       expect(
         gap,
-        moreOrLessEquals(gutter, epsilon: 1),
+        inInclusiveRange(gutter - 1, gutter + 1 + slack),
         reason: '$reason: the last item ends $gap above the edge',
       );
     }
@@ -406,6 +411,8 @@ void main() {
             tab: StreamTab.jellyfin,
           ),
         );
+        await tester.tap(find.text('Songs'));
+        await tester.pumpAndSettle();
         await expectScrollEnds(tester, 'songs');
       });
 
@@ -423,17 +430,17 @@ void main() {
             tab: StreamTab.plex,
           ),
         );
-        await tester.tap(find.text('Albums'));
+        await tester.tap(find.text('Albums').first);
         // The grid shows a spinner at its end until it asks for the next
         // page, scrolled near it: no settling before the scroll.
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
-        await expectScrollEnds(tester, 'album grid');
-        await tester.drag(find.text('Album 0'), const Offset(0, 3000));
+        await expectScrollEnds(tester, 'album grid', slack: 16);
+        await tester.ensureVisible(find.text('Album 0'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Album 0'));
         await tester.pumpAndSettle();
-        await expectScrollEnds(tester, 'album tracks');
+        await expectScrollEnds(tester, 'album tracks', slack: 16);
       });
 
       testWidgets('samba folder', (tester) async {
@@ -703,10 +710,10 @@ void main() {
         // Clear of the home indicator, as the shell keeps its pages.
         Scaffold(
           body: SafeArea(
-            child: PhoneWelcome(
+            child: WelcomeStage(
               onOpenFiles: () {},
               onOpenFolder: () {},
-              onServer: (_) {},
+              onServer: () {},
               onDemo: () {},
             ),
           ),
@@ -714,20 +721,26 @@ void main() {
         size: s.size,
         input: input,
         padding: insets,
-        // Large text, so the page has to scroll.
-        textScale: 2,
+        // Very large text, so a short page has to scroll.
+        textScale: 4,
       );
-      final gutter = tester.element(find.byType(PhoneWelcome)).layout.gutter;
+      final gutter = tester.element(find.byType(WelcomeStage)).layout.gutter;
       final scrollable = find.descendant(
-        of: find.byType(PhoneWelcome),
+        of: find.byType(WelcomeStage),
         matching: find.byType(Scrollable),
       );
       final scroll = tester.state<ScrollableState>(scrollable);
-      expect(scroll.position.maxScrollExtent, greaterThan(0));
+      final scrolls = scroll.position.maxScrollExtent > 0;
       await scrollToEnd(tester, scroll);
       final gap = s.height - insets.bottom - contentBottom(tester, scrollable);
-      // It ends on the Library's note, the gutter under it.
-      expect(gap, moreOrLessEquals(gutter, epsilon: 1));
+      // It ends on the ways in, the gutter under them; a tall screen holds
+      // it whole, with more.
+      expect(
+        gap,
+        scrolls
+            ? moreOrLessEquals(gutter, epsilon: 1)
+            : greaterThanOrEqualTo(gutter),
+      );
     });
   }
 }

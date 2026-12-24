@@ -50,7 +50,7 @@ void main() {
     expect(tester.widget<PhoneTab>(tab('Queue')).active, isFalse);
     // The page under it waits, hidden.
     expect(find.byType(DemoPage), findsNothing);
-    for (final t in ['Engine', 'Console', 'Lab', 'Settings', 'Theme']) {
+    for (final t in ['Engine', 'Console', 'Settings', 'Theme']) {
       expect(find.text(t), findsOneWidget);
     }
     expect(

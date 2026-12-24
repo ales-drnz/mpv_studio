@@ -6,6 +6,7 @@ import 'package:mpv_studio/features/now_playing/phone/phone_now_playing.dart';
 import 'package:mpv_studio/features/now_playing/widgets/volume_control.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_meter.dart';
 import 'package:mpv_studio/shell/mobile_shell.dart';
+import 'package:mpv_studio/shell/player_sheet.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
 import 'package:mpv_studio/ui/tokens.dart';
 
@@ -13,6 +14,17 @@ import '../support/layout_harness.dart';
 import 'playback_fake.dart';
 import 'playback_harness.dart';
 import '../support/finders.dart';
+
+class _Drag implements PlayerDrag {
+  double moved = 0;
+  double? released;
+
+  @override
+  void dragBy(double dy) => moved += dy;
+
+  @override
+  void release(double velocity) => released = velocity;
+}
 
 /// The phone's Now Playing as the design board draws it.
 void main() {
@@ -24,12 +36,18 @@ void main() {
     PlaybackFake player, {
     Size size = const Size(412, 915),
     VoidCallback? onClose,
+    PlayerDrag? drag,
   }) => pumpStudio(
     tester,
     Scaffold(
-      body: CloseNowPlaying(
-        onClose: onClose,
-        child: NowPlayingPage(player: player),
+      body: PlayerSheet(
+        progress: kAlwaysCompleteAnimation,
+        drag: drag ?? _Drag(),
+        ground: Tokens.surface2,
+        child: CloseNowPlaying(
+          onClose: onClose,
+          child: NowPlayingPage(player: player),
+        ),
       ),
     ),
     size: size,
@@ -72,9 +90,15 @@ void main() {
     expectNoOverflow(tester);
   });
 
-  testWidgets('the arrow and a swipe down close it', (tester) async {
+  testWidgets('the arrow closes it, a drag down moves it', (tester) async {
     var closed = 0;
-    await pumpPhone(tester, playingTrack(), onClose: () => closed++);
+    final drag = _Drag();
+    await pumpPhone(
+      tester,
+      playingTrack(),
+      onClose: () => closed++,
+      drag: drag,
+    );
     await tester.tap(find.bySemanticsLabel('Close Now Playing'));
     expect(closed, 1);
     await tester.fling(
@@ -85,7 +109,8 @@ void main() {
       1000,
     );
     await tester.pumpAndSettle();
-    expect(closed, 2);
+    expect(drag.moved, greaterThan(200));
+    expect(drag.released, greaterThan(300));
   });
 
   testWidgets('the shell draws no arrow of its own over the page', (
@@ -231,15 +256,15 @@ void main() {
     expect(find.text('100% Live.flac'), findsOneWidget);
   });
 
-  testWidgets('a small phone scrolls it; a pull past the top closes it', (
+  testWidgets('a small phone scrolls it; a pull at the top moves it', (
     tester,
   ) async {
-    var closed = 0;
+    final drag = _Drag();
     await pumpPhone(
       tester,
       playingTrack(),
       size: const Size(320, 480),
-      onClose: () => closed++,
+      drag: drag,
     );
     await tester.pumpAndSettle();
     final cover = find.byWidgetPredicate(
@@ -261,12 +286,13 @@ void main() {
       tester.state<ScrollableState>(scroll).position.pixels,
       lessThan(down),
     );
-    expect(closed, 0);
-    // At the top, a pull down closes it.
+    expect(drag.moved, 0);
+    // At the top, a pull down moves it.
     await tester.drag(scroll, const Offset(0, 400));
     await tester.drag(cover, const Offset(0, 300));
     await tester.pumpAndSettle();
-    expect(closed, greaterThan(0));
+    expect(drag.moved, greaterThan(200));
+    expect(tester.state<ScrollableState>(scroll).position.pixels, 0);
   });
 
   testWidgets('A-B lights only once A is set', (tester) async {

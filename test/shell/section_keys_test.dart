@@ -33,7 +33,7 @@ void main() {
     expect(page?.section, Section.queue);
   });
 
-  testWidgets('Ctrl+1 to 8 follow the sidebar, top to bottom', (tester) async {
+  testWidgets('Ctrl+1 to 7 follow the sidebar, top to bottom', (tester) async {
     await pumpShell(tester, size: const Size(1440, 900));
     const digits = [
       LogicalKeyboardKey.digit1,
@@ -43,7 +43,6 @@ void main() {
       LogicalKeyboardKey.digit5,
       LogicalKeyboardKey.digit6,
       LogicalKeyboardKey.digit7,
-      LogicalKeyboardKey.digit8,
     ];
     final order = [
       Section.nowPlaying,
@@ -52,7 +51,6 @@ void main() {
       Section.effects,
       Section.engine,
       Section.console,
-      Section.lab,
       Section.settings,
     ];
     // The sidebar shows them in this order, top to bottom.

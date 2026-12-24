@@ -20,7 +20,7 @@ import 'snack_clearance.dart';
 import 'status_notes.dart';
 
 /// The navigation behaviour of the app around the routed section bodies
-/// ([navigationShell]): section switching (also Ctrl+1 to Ctrl+8, which
+/// ([navigationShell]): section switching (also Ctrl+1 to Ctrl+7, which
 /// put the focus in the page), the re-tap of the active section, the
 /// system back button and Escape, and the root [Scaffold] that hosts
 /// SnackBars. The chrome itself is [ShellFrame].
@@ -282,7 +282,7 @@ class _StudioShellState extends State<StudioShell> {
   void _closeNowPlaying() => _shell.goBranch(_cameFrom.index);
 
   /// Escape closes the open section's detail when nothing below took it.
-  /// (Ctrl+1 to Ctrl+8, Cmd on Apple platforms, are section commands.)
+  /// (Ctrl+1 to Ctrl+7, Cmd on Apple platforms, are section commands.)
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final keys = HardwareKeyboard.instance;
@@ -311,7 +311,6 @@ class _StudioShellState extends State<StudioShell> {
     LogicalKeyboardKey.digit5,
     LogicalKeyboardKey.digit6,
     LogicalKeyboardKey.digit7,
-    LogicalKeyboardKey.digit8,
   ];
 
   Section get _section => Section.values[_shell.currentIndex];

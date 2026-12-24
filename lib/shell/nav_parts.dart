@@ -588,21 +588,8 @@ Future<Section?> openMorePage(
   required Section current,
   required List<Section> sections,
 }) => Navigator.of(context, rootNavigator: true).push(
-  PageRouteBuilder<Section>(
+  MaterialPageRoute<Section>(
     settings: const RouteSettings(name: 'more'),
-    transitionDuration: Tokens.motion(context, Tokens.motionLong),
-    reverseTransitionDuration: Tokens.motion(context, Tokens.motionMedium),
-    pageBuilder: (context, _, _) =>
-        MorePage(current: current, sections: sections),
-    transitionsBuilder: (context, animation, _, child) => FadeTransition(
-      opacity: animation,
-      child: SlideTransition(
-        position: Tween(
-          begin: const Offset(0.08, 0),
-          end: Offset.zero,
-        ).chain(CurveTween(curve: Curves.easeOutCubic)).animate(animation),
-        child: child,
-      ),
-    ),
+    builder: (context) => MorePage(current: current, sections: sections),
   ),
 );

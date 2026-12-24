@@ -104,6 +104,7 @@ class LabStreams extends StatefulWidget {
     this.hasGlobalUserAgent = _none,
     this.filter = LabFilter.all,
     this.filterRequest,
+    this.urlRequest,
     this.stacked = false,
     this.find,
     this.finding = false,
@@ -125,6 +126,9 @@ class LabStreams extends StatefulWidget {
   /// The filter to show; a new [filterRequest] sets it again.
   final LabFilter filter;
   final Object? filterRequest;
+
+  /// A new one puts the focus in the address field.
+  final Object? urlRequest;
 
   static bool _none() => false;
 
@@ -189,6 +193,7 @@ class _LabStreamsState extends State<LabStreams> {
 
   Widget _field() => LabUrlField(
     shortcut: true,
+    focusRequest: widget.urlRequest,
     stacked: widget.stacked,
     onPlay: (url) => _send(url, widget.actions.play),
     onQueue: (url) => _send(url, (m) => widget.actions.enqueue([m])),
@@ -256,7 +261,10 @@ class _LabStreamsState extends State<LabStreams> {
             ],
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              clipBehavior: Clip.none,
+              // Out to the edge of a phone, never past a pane.
+              clipBehavior: context.layout.isCompact
+                  ? Clip.none
+                  : Clip.hardEdge,
               child: Row(spacing: 6, children: _chips(all)),
             ),
             if (rows.isEmpty)

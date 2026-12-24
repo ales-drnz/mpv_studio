@@ -1,6 +1,7 @@
 part of 'phone_now_playing.dart';
 
-/// Track info on a phone, as the design board draws it: a page of its own
+/// Track info on a phone or a tablet, as the design board draws it: a page
+/// of its own
 /// (never a sheet) with the back arrow, the title, Copy and a menu; the
 /// cover, the title and the format chips; then the side panel's cards
 /// (Source, Loudness, Output, Stream) at the phone's size, the stream's
@@ -75,6 +76,50 @@ class _PhoneTrackInfoState extends State<PhoneTrackInfo> {
     }
   }
 
+  /// The stream's card has its actions under the address.
+  Widget _card(InfoCard c) => InfoCardView(
+    c,
+    phone: true,
+    actions: c.box == null
+        ? null
+        : Row(
+            spacing: 8,
+            children: [
+              InfoButton(
+                glyph: Glyphs.copy,
+                label: 'Copy location',
+                tonal: true,
+                onTap: _copyLocation,
+              ),
+              InfoButton(
+                glyph: Glyphs.queue,
+                label: 'Show in queue',
+                onTap: _showInQueue,
+              ),
+            ],
+          ),
+  );
+
+  /// The cards one under the other, or in two columns on a tablet.
+  Widget _columns(List<Widget> cards) => LayoutBuilder(
+    builder: (context, c) {
+      Widget column(Iterable<Widget> of) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [...of],
+      );
+      if (c.maxWidth < 640) return column(cards);
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Expanded(child: column(cards.take(2))),
+          Expanded(child: column(cards.skip(2))),
+        ],
+      );
+    },
+  );
+
   @override
   Widget build(BuildContext context) {
     final bottom = MediaQuery.viewPaddingOf(context).bottom;
@@ -144,31 +189,7 @@ class _PhoneTrackInfoState extends State<PhoneTrackInfo> {
                     padding: EdgeInsets.fromLTRB(12, 0, 12, bottom + 16),
                     children: [
                       _InfoHead(player: _player),
-                      for (final (i, c) in cards.indexed) ...[
-                        if (i > 0) const SizedBox(height: 8),
-                        InfoCardView(
-                          c,
-                          phone: true,
-                          actions: c.box == null
-                              ? null
-                              : Row(
-                                  spacing: 8,
-                                  children: [
-                                    InfoButton(
-                                      glyph: Glyphs.copy,
-                                      label: 'Copy location',
-                                      tonal: true,
-                                      onTap: _copyLocation,
-                                    ),
-                                    InfoButton(
-                                      glyph: Glyphs.queue,
-                                      label: 'Show in queue',
-                                      onTap: _showInQueue,
-                                    ),
-                                  ],
-                                ),
-                        ),
-                      ],
+                      _columns([for (final c in cards) _card(c)]),
                     ],
                   ),
                 ),

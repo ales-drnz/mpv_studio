@@ -76,6 +76,7 @@ class DockInfoState extends State<DockInfo> {
       ..add(s.currentAo.listen(rebuild))
       ..add(s.audioDevice.listen(rebuild))
       ..add(s.audioBitrate.listen(rebuild))
+      ..add(s.fileSize.listen(rebuild))
       ..add(s.metadata.listen(rebuild))
       ..add(s.currentAudioTrack.listen(rebuild))
       ..add(s.playlist.listen(rebuild))
@@ -107,6 +108,13 @@ class DockInfoState extends State<DockInfo> {
     if (hz == null || hz <= 0) return Tokens.noValue;
     final k = hz / 1000;
     return '${k == k.roundToDouble() ? k.round() : k} kHz';
+  }
+
+  static String _size(int bytes) {
+    final mib = bytes / (1024 * 1024);
+    return mib >= 1
+        ? '${mib.toStringAsFixed(1)} MiB'
+        : '${(bytes / 1024).toStringAsFixed(1)} KiB';
   }
 
   static String _minus(double v, int digits) =>
@@ -212,6 +220,7 @@ class DockInfoState extends State<DockInfo> {
                 ? Tokens.noValue
                 : '${_grouped((kbps / 1000).round())} kbps',
           ),
+          if (st.file.fileSize > 0) ('Size', _size(st.file.fileSize)),
         ],
         box: null,
       ),
@@ -237,6 +246,11 @@ class DockInfoState extends State<DockInfo> {
                 ? Tokens.noValue
                 : '${_minus(20 * math.log(peak) / math.ln10, 1)} dBTP',
           ),
+          if (scan?.samplePeak case final sample? when sample > 0)
+            (
+              'Sample peak',
+              '${_minus(20 * math.log(sample) / math.ln10, 1)} dBFS',
+            ),
           ('ReplayGain', rg.isEmpty ? Tokens.noValue : rg.join(metaSeparator)),
         ],
         box: null,

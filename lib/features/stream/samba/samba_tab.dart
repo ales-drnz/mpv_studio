@@ -15,7 +15,6 @@ import '../widgets/reference_list.dart';
 import '../widgets/stream_form.dart';
 import '../widgets/stream_row.dart';
 import '../widgets/stream_states.dart';
-import '../widgets/stream_tab_scope.dart';
 import 'samba_login_store.dart';
 import 'samba_share.dart';
 
@@ -303,7 +302,7 @@ class _SambaTabState extends State<SambaTab> {
     }
     if (_connection == null) return _signIn();
     return PopScope(
-      canPop: _path.isEmpty || !StreamTabScope.isActive(context),
+      canPop: _path.isEmpty,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _up();
       },

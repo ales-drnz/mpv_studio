@@ -24,8 +24,7 @@ enum Section {
   effects('Effects', 'Effects', Icons.tune_outlined, '/effects', tab: true),
   engine('Engine', 'Engine', Icons.memory_rounded, '/engine'),
   settings('Settings', 'Settings', Icons.settings_outlined, '/settings'),
-  console('Console', 'Console', Icons.terminal_rounded, '/console'),
-  lab('Lab', 'Lab', Icons.science_outlined, '/lab');
+  console('Console', 'Console', Icons.terminal_rounded, '/console');
 
   const Section(
     this.title,
@@ -58,7 +57,6 @@ enum Section {
     engine => Glyphs.engine,
     settings => Glyphs.settings,
     console => Glyphs.console,
-    lab => Glyphs.lab,
   };
 
   /// Route location for this section's branch in the app [GoRouter]. The
@@ -75,13 +73,13 @@ enum Section {
   NavGroup get navGroup => switch (this) {
     nowPlaying || queue || stream => NavGroup.listen,
     effects => NavGroup.process,
-    engine || console || lab => NavGroup.tools,
+    engine || console => NavGroup.tools,
     settings => NavGroup.system,
   };
 
   /// The sections in the sidebar's order: what plays, where it comes
   /// from and what comes next, then processing, the tools, and Settings
-  /// at the foot. Ctrl+1 to Ctrl+8 follow it too.
+  /// at the foot. Ctrl+1 to Ctrl+7 follow it too.
   static const List<Section> sidebar = [
     nowPlaying,
     stream,
@@ -89,7 +87,6 @@ enum Section {
     effects,
     engine,
     console,
-    lab,
     settings,
   ];
 
@@ -104,7 +101,7 @@ enum Section {
   static const List<Section> phoneTabs = [stream, queue, effects];
 
   /// The sections of a phone's More page.
-  static const List<Section> phoneMore = [engine, settings, console, lab];
+  static const List<Section> phoneMore = [engine, settings, console];
 
   /// The sections with a tab in the rail of a low window, in order.
   static List<Section> get tabs => [

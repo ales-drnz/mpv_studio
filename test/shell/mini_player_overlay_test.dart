@@ -8,7 +8,7 @@ import '../support/demo_page.dart';
 import '../support/layout_harness.dart';
 
 /// On a phone the mini-player floats over the page: the page runs on
-/// under it to the tab bar, so rows show around and behind its card, and
+/// under it and the bar's pill, so rows show around and behind its card, and
 /// still ends its content the gutter above it.
 void main() {
   setUpAll(loadStudioFonts);
@@ -92,7 +92,8 @@ void main() {
     final context = tester.element(find.text('Row 0'));
     final centred = PageEnd.centred(context);
     final floating = PageEnd.floatingOf(context);
-    expect(floating, tester.getRect(find.byType(MiniPlayer)).height);
+    // The mini-player and the bar under it, to the foot of the screen.
+    expect(floating, 915 - tester.getRect(find.byType(MiniPlayer)).top);
     expect(centred.bottom - centred.top, floating);
   });
 

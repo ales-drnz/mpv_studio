@@ -13,7 +13,12 @@ const double kFullScale = 32767 / 32768;
 /// since [resetMax]. Feed it every sample once, in order ([add]); let time
 /// pass without sound through [silence].
 class ChannelMeter {
-  ChannelMeter({this.minDb = -60}) : peak = LevelFollower(minDb: minDb);
+  ChannelMeter({this.minDb = -60, this.truePeak = true})
+    : peak = LevelFollower(minDb: minDb);
+
+  /// Whether the true peak is measured, which takes most of the work; else
+  /// [maxTruePeakDb] is the sample peak.
+  final bool truePeak;
 
   /// The time the RMS averages over, in blocks of [_blockSecs]: the 300 ms
   /// of a VU meter, as a plain window so that a steady tone reads exactly.
@@ -25,32 +30,25 @@ class ChannelMeter {
   /// 0 dBFS on the RMS and on the peak alike.
   static final double _sine = 10 * math.log(2) / math.ln10;
 
-  /// The four phases of the interpolator of ITU-R BS.1770, annex 2; the
-  /// last two are the first two backwards.
-  static final List<Float64List> _phases = () {
-    const a = [
-      0.0017089843750, 0.0109863281250, -0.0196533203125, 0.0332031250000, //
-      -0.0594482421875, 0.1373291015625, 0.9721679687500, -0.1022949218750,
-      0.0476074218750, -0.0266113281250, 0.0148925781250, -0.0083007812500,
-    ];
-    const b = [
-      -0.0291748046875, 0.0292968750000, -0.0517578125000, 0.0891113281250, //
-      -0.1665039062500, 0.4650878906250, 0.7797851562500, -0.2003173828125,
-      0.1015625000000, -0.0582275390625, 0.0330810546875, -0.0189208984375,
-    ];
-    return [
-      Float64List.fromList(a),
-      Float64List.fromList(b),
-      Float64List.fromList(b.reversed.toList()),
-      Float64List.fromList(a.reversed.toList()),
-    ];
-  }();
+  /// The first two phases of the interpolator of ITU-R BS.1770, annex 2;
+  /// the other two are these backwards.
+  static const double _a0 = 0.0017089843750, _a1 = 0.0109863281250;
+  static const double _a2 = -0.0196533203125, _a3 = 0.0332031250000;
+  static const double _a4 = -0.0594482421875, _a5 = 0.1373291015625;
+  static const double _a6 = 0.9721679687500, _a7 = -0.1022949218750;
+  static const double _a8 = 0.0476074218750, _a9 = -0.0266113281250;
+  static const double _a10 = 0.0148925781250, _a11 = -0.0083007812500;
+  static const double _b0 = -0.0291748046875, _b1 = 0.0292968750000;
+  static const double _b2 = -0.0517578125000, _b3 = 0.0891113281250;
+  static const double _b4 = -0.1665039062500, _b5 = 0.4650878906250;
+  static const double _b6 = 0.7797851562500, _b7 = -0.2003173828125;
+  static const double _b8 = 0.1015625000000, _b9 = -0.0582275390625;
+  static const double _b10 = 0.0330810546875, _b11 = -0.0189208984375;
   static const int _taps = 12;
 
-  /// The most the interpolator can raise a peak by.
-  static final double _mostGain = _phases
-      .map((p) => p.fold(0.0, (s, c) => s + c.abs()))
-      .reduce(math.max);
+  /// The most the interpolator can raise a peak by: the sizes of the second
+  /// phase's factors, summed.
+  static const double _mostGain = 2.0228271484375;
 
   final double minDb;
 
@@ -62,8 +60,9 @@ class ChannelMeter {
   int _block = 0;
   int _rate = 0;
 
-  /// The samples before the next one, for the interpolator.
-  Float64List _line = Float64List(_taps - 1);
+  /// The samples before the next one, the newest last, for the
+  /// interpolator.
+  final Float64List _line = Float64List(_taps - 1);
 
   double _maxPeak = 0, _maxTrue = 0;
   bool _clipped = false;
@@ -122,7 +121,11 @@ class ChannelMeter {
     peak.push(top);
     if (top > _maxPeak) _maxPeak = top;
     if (top >= kFullScale) _clipped = true;
-    _addTrue(samples, channels, channel, from, frames, top);
+    // From 176.4 kHz the samples are as close as the interpolator would
+    // set them.
+    if (truePeak && sampleRate < 176400) {
+      _addTrue(samples, channels, channel, from, frames, top);
+    }
   }
 
   void _addTrue(
@@ -133,39 +136,76 @@ class ChannelMeter {
     int frames,
     double top,
   ) {
-    const kept = _taps - 1;
-    final n = frames - from;
     var before = 0.0;
-    for (final v in _line) {
-      if (v.abs() > before) before = v.abs();
+    for (var i = 0; i < _taps - 1; i++) {
+      final v = _line[i].abs();
+      if (v > before) before = v;
     }
-    // From 176.4 kHz the samples are as close as the interpolator would
-    // set them. Below, a part that could not beat the highest is passed.
-    if (_rate < 176400 && math.max(top, before) * _mostGain > _maxTrue) {
-      final x = Float64List(kept + n)..setRange(0, kept, _line);
-      for (var i = 0, at = from * channels + channel; i < n; i++) {
-        x[kept + i] = s[at];
-        at += channels;
-      }
-      for (final p in _phases) {
-        for (var i = 0; i < n; i++) {
-          var y = 0.0;
-          for (var k = 0; k < _taps; k++) {
-            y += p[k] * x[i + kept - k];
-          }
-          if (y < 0) y = -y;
-          if (y > _maxTrue) _maxTrue = y;
-        }
-      }
-      _line = Float64List.sublistView(x, n);
-      return;
+    // A part that could not beat the highest is passed.
+    if (math.max(top, before) * _mostGain > _maxTrue) {
+      _interpolate(s, channels, from * channels + channel, frames - from);
     }
-    final next = Float64List(kept);
-    for (var i = 0; i < kept; i++) {
-      final j = n - kept + i;
-      next[i] = j < 0 ? _line[n + i] : s[(from + j) * channels + channel];
+    // The last samples, for the next part.
+    final n = frames - from;
+    final fresh = math.min(n, _taps - 1), old = _taps - 1 - fresh;
+    for (var i = 0; i < old; i++) {
+      _line[i] = _line[i + fresh];
     }
-    _line = next;
+    for (var i = 0; i < fresh; i++) {
+      _line[old + i] = s[(frames - fresh + i) * channels + channel];
+    }
+  }
+
+  /// Raises the highest true peak by the [n] samples from [at] on. The
+  /// samples under the interpolator move through local variables: this runs
+  /// for every sample played, and reading them from a list each time takes
+  /// several times as long.
+  void _interpolate(Float32List s, int channels, int at, int n) {
+    var top = _maxTrue;
+    // x0 is the newest.
+    var x0 = _line[10], x1 = _line[9], x2 = _line[8], x3 = _line[7];
+    var x4 = _line[6], x5 = _line[5], x6 = _line[4], x7 = _line[3];
+    var x8 = _line[2], x9 = _line[1], x10 = _line[0], x11 = 0.0;
+    for (var i = 0; i < n; i++) {
+      x11 = x10;
+      x10 = x9;
+      x9 = x8;
+      x8 = x7;
+      x7 = x6;
+      x6 = x5;
+      x5 = x4;
+      x4 = x3;
+      x3 = x2;
+      x2 = x1;
+      x1 = x0;
+      x0 = s[at];
+      at += channels;
+      final a =
+          (_a0 * x0 + _a1 * x1 + _a2 * x2 + _a3 * x3) +
+          (_a4 * x4 + _a5 * x5 + _a6 * x6 + _a7 * x7) +
+          (_a8 * x8 + _a9 * x9 + _a10 * x10 + _a11 * x11);
+      final b =
+          (_b0 * x0 + _b1 * x1 + _b2 * x2 + _b3 * x3) +
+          (_b4 * x4 + _b5 * x5 + _b6 * x6 + _b7 * x7) +
+          (_b8 * x8 + _b9 * x9 + _b10 * x10 + _b11 * x11);
+      final c =
+          (_b11 * x0 + _b10 * x1 + _b9 * x2 + _b8 * x3) +
+          (_b7 * x4 + _b6 * x5 + _b5 * x6 + _b4 * x7) +
+          (_b3 * x8 + _b2 * x9 + _b1 * x10 + _b0 * x11);
+      final d =
+          (_a11 * x0 + _a10 * x1 + _a9 * x2 + _a8 * x3) +
+          (_a7 * x4 + _a6 * x5 + _a5 * x6 + _a4 * x7) +
+          (_a3 * x8 + _a2 * x9 + _a1 * x10 + _a0 * x11);
+      if (a > top) top = a;
+      if (-a > top) top = -a;
+      if (b > top) top = b;
+      if (-b > top) top = -b;
+      if (c > top) top = c;
+      if (-c > top) top = -c;
+      if (d > top) top = d;
+      if (-d > top) top = -d;
+    }
+    _maxTrue = top;
   }
 
   double _rest = 0;
@@ -202,7 +242,7 @@ class ChannelMeter {
   void reset() {
     peak.reset();
     _clearWindow();
-    _line = Float64List(_taps - 1);
+    _line.fillRange(0, _line.length, 0);
   }
 
   /// Forgets the highest levels and the clip.

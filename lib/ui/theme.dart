@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'layout/window_class.dart';
+import 'page_transition.dart';
 import 'tokens.dart';
 
 /// The Material theme of the "Expressive tonal" direction, built from a
@@ -170,6 +171,13 @@ class AppTheme {
         errorBorder: fieldBorder(p.red),
         focusedErrorBorder: fieldBorder(p.red),
         errorStyle: Tokens.label.copyWith(color: p.red),
+      ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.linux: StudioPageTransition(),
+          TargetPlatform.macOS: StudioPageTransition(),
+          TargetPlatform.windows: StudioPageTransition(),
+        },
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,

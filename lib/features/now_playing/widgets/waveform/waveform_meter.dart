@@ -18,6 +18,7 @@ import 'waveform_controls.dart';
 import 'waveform_envelope.dart';
 import 'waveform_menu.dart';
 import 'waveform_pan.dart';
+import 'waveform_ruler.dart';
 import 'waveform_viewport.dart';
 import '../../../../util/track_length.dart';
 
@@ -112,7 +113,8 @@ class WaveformController extends ChangeNotifier {
 /// playhead moves through the view and the view itself moves only when the
 /// user scrolls.
 ///
-/// Tap or drag to seek; on touch a single tap seeks once a double tap is
+/// Tap or drag, on the bars or on the ruler, to seek; on touch a single
+/// tap seeks once a double tap is
 /// ruled out, and a double tap on either half skips 10 s. Right-click or
 /// long press opens the menu (seek, loop points, chapters). The wheel and
 /// trackpad pan the view; the pill and two fingers zoom it. Fills its
@@ -120,8 +122,9 @@ class WaveformController extends ChangeNotifier {
 class WaveformMeter extends StatefulWidget {
   const WaveformMeter({super.key, this.controller, this.lane});
 
-  /// What sits between the ruler and the bars (the chapter lane).
-  final Widget? lane;
+  /// What sits over the ruler, along the same time axis (the chapter
+  /// lane).
+  final Widget Function(WaveformViewport view)? lane;
 
   /// Drives the zoom from outside; with it the meter reports its zoom.
   final WaveformController? controller;
@@ -229,8 +232,15 @@ class _WaveformMeterState extends State<WaveformMeter>
     setState(() {});
   }
 
-  /// A quarter of a pixel of the screen.
-  double get _step => 0.25 / (MediaQuery.maybeDevicePixelRatioOf(context) ?? 1);
+  /// How many pixels the playhead moves in a second.
+  double get _speed => _width * _rate / _view.visibleSecs;
+
+  /// A quarter of a pixel of the screen, or 12 ms of a playhead that is
+  /// faster: a screen of 120 or 144 Hz shows every other frame of it.
+  double get _step => math.max(
+    0.25 / (MediaQuery.maybeDevicePixelRatioOf(context) ?? 1),
+    _speed.isFinite ? _speed * 0.012 : 0,
+  );
 
   Timer? _slow;
 
@@ -242,8 +252,7 @@ class _WaveformMeterState extends State<WaveformMeter>
       if (_ticker?.isActive ?? false) _ticker!.stop();
       return;
     }
-    final speed = _width * _rate / _view.visibleSecs;
-    final wait = _step / speed;
+    final wait = _step / _speed;
     if (_view.live || !wait.isFinite || wait < 0.03) {
       _startFrames();
       return;
@@ -346,6 +355,7 @@ class _WaveformMeterState extends State<WaveformMeter>
 
   /// The envelope's paths, built once a view and size, not every frame.
   final _envelope = WaveEnvelopeCache();
+  final _labels = RulerLabels();
 
   @override
   void onSubscribe() {
@@ -454,6 +464,7 @@ class _WaveformMeterState extends State<WaveformMeter>
     _pan.stop();
     _slow?.cancel();
     _ticker?.dispose();
+    _labels.dispose();
     super.dispose();
   }
 
@@ -646,18 +657,47 @@ class _WaveformMeterState extends State<WaveformMeter>
                       _dragging = false;
                     })
                   : null,
-              child: CustomPaint(
-                size: Size.infinite,
-                painter: BoardWavePainter(
-                  view: _view,
-                  position: _dragging ? _dragPos : _livePos(),
-                  palette: Tokens.palette,
-                  hoverX: canSeek && !_dragging ? _hoverX : null,
-                  abA: _abA,
-                  abB: _abB,
-                  dpr: dpr,
-                  cache: _envelope,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Redrawn when the view moves, not with the playhead.
+                  RepaintBoundary(
+                    child: SizedBox(
+                      height: WaveformRulerPainter.height,
+                      child: CustomPaint(
+                        painter: WaveformRulerPainter(
+                          view: _view,
+                          palette: Tokens.palette,
+                          labels: _labels,
+                          abA: _abA,
+                          abB: _abB,
+                          dpr: dpr,
+                          // The waveform of a live stream is what is held.
+                          cached:
+                              _player.state.network.demuxerViaNetwork &&
+                                  !_view.live
+                              ? _cached
+                              : const [],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: CustomPaint(
+                      size: Size.infinite,
+                      painter: BoardWavePainter(
+                        view: _view,
+                        position: _dragging ? _dragPos : _livePos(),
+                        palette: Tokens.palette,
+                        hoverX: canSeek && !_dragging ? _hoverX : null,
+                        abA: _abA,
+                        abB: _abB,
+                        dpr: dpr,
+                        cache: _envelope,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -689,25 +729,17 @@ class _WaveformMeterState extends State<WaveformMeter>
     if (end > Duration.zero) _guard(() => _player.seek(end));
   }
 
-  /// The ruler, the lane, then the bars with room for
-  /// the playhead's triangle above them; the scrollbar once zoomed in.
+  /// The lane as last built, and the view it was built for: the playhead
+  /// moves on without it.
+  Widget? _lane;
+  WaveformViewport? _laneView;
+
+  /// The lane, then the ruler standing on the bars; the scrollbar once
+  /// zoomed in.
   Widget _body(BuildContext context, bool touch, Widget scrollBar) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      SizedBox(
-        height: BoardRulerPainter.height,
-        child: CustomPaint(
-          painter: BoardRulerPainter(
-            view: _view,
-            palette: Tokens.palette,
-            cached: _player.state.network.demuxerViaNetwork
-                ? _cached
-                : const [],
-          ),
-        ),
-      ),
-      if (widget.lane case final lane?)
-        Padding(padding: const EdgeInsets.only(top: 6), child: lane),
+      ?_lane,
       // The slider around it speaks for it.
       Expanded(child: ExcludeSemantics(child: _envelopeCanvas(context, touch))),
       // Always there on a live stream, whose cache soon outgrows the
@@ -751,6 +783,11 @@ class _WaveformMeterState extends State<WaveformMeter>
         final at = _livePos().inMicroseconds / 1e6 - _view.originSecs;
         _view = _view.scrollTo(at - _view.visibleSecs * 0.1);
       }
+    }
+    if (widget.lane case final lane?) {
+      if (_lane == null || _laneView != _view) _lane = lane(_laneView = _view);
+    } else {
+      _lane = null;
     }
     final controller = widget.controller;
     if (controller != null) {

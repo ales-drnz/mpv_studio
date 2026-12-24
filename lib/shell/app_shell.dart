@@ -34,8 +34,7 @@ import '../ui/widgets/meta_line.dart';
 /// adds the mini-player, the keyboard shortcuts (any device with keys),
 /// readable playback errors as SnackBars ([PlaybackNoticeHost]), and takes
 /// files dropped anywhere on the window into the queue ([FileDropHost]).
-/// The bodies live in a single keep-alive IndexedStack built by the
-/// router, so player subscriptions (and the Now Playing visualizers)
+/// The bodies live in a single keep-alive stack built by the router, so player subscriptions (and the Now Playing visualizers)
 /// survive section switches.
 class AppShell extends StatelessWidget {
   final StatefulNavigationShell navigationShell;

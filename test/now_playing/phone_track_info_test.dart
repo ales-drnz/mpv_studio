@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/now_playing/phone/phone_now_playing.dart';
-import 'package:mpv_studio/features/now_playing/widgets/info_sheet.dart';
 import 'package:mpv_studio/shell/dock_info.dart';
 import 'package:mpv_studio/shell/sections.dart';
 
@@ -52,7 +51,6 @@ void main() {
   testWidgets('a phone opens the board page', (tester) async {
     await open(tester);
     expect(find.byType(PhoneTrackInfo), findsOneWidget);
-    expect(find.byType(TrackInfoPage), findsNothing);
     expect(find.byType(BottomSheet), findsNothing);
     expect(find.text('Paper Lanterns'), findsWidgets);
     expect(find.text('FLAC'), findsWidgets);
@@ -145,16 +143,17 @@ void main() {
     await settleSnack(tester);
   });
 
-  testWidgets('a tablet has the sections side by side', (tester) async {
-    await pumpPlayback(tester, playingTrack(), size: studioSize('800x1280'));
-    await tester.tap(find.bySemanticsLabel('More actions'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Track info'));
-    await tester.pumpAndSettle();
-    expect(find.byType(PhoneTrackInfo), findsNothing);
+  testWidgets('a tablet has the same page, in two columns', (tester) async {
+    await open(tester, size: '800x1280');
+    expect(find.byType(PhoneTrackInfo), findsOneWidget);
+    final source = tester.getRect(find.text('Source'));
+    final output = tester.getRect(find.text('Output'));
+    expect(output.top, source.top);
+    expect(output.left, greaterThan(source.left + 300));
+    expectNoOverflow(tester);
   });
 
-  for (final size in ['320x568', '360x640', '412x915']) {
+  for (final size in ['320x568', '360x640', '412x915', '800x1280']) {
     testWidgets('no overflow at $size', (tester) async {
       await open(tester, size: size);
       expect(find.byType(PhoneTrackInfo), findsOneWidget);

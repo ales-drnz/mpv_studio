@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/stream/http_options.dart';
+import 'package:mpv_studio/features/stream/library/phone_library.dart';
 import 'package:mpv_studio/features/stream/stream_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -25,8 +25,10 @@ void main() {
     tester,
   ) async {
     final player = StreamPlayer();
-    int shown() =>
-        tester.widget<IndexedStack>(find.byKey(StreamView.tabsKey)).index!;
+    String shown() => tester
+        .widgetList<PhoneSourceChip>(find.byType(PhoneSourceChip))
+        .singleWhere((c) => c.on)
+        .label;
     Future<void> show(StreamTab tab, Object? request) async {
       await pumpAt(
         tester,
@@ -37,20 +39,20 @@ void main() {
     }
 
     await show(StreamTab.plex, null);
-    expect(shown(), StreamTab.plex.index);
+    expect(shown(), 'Plex');
 
     final first = Object();
     await show(StreamTab.jellyfin, first);
-    expect(shown(), StreamTab.jellyfin.index);
+    expect(shown(), 'Jellyfin');
 
     // The user moves on; a rebuild with the same request keeps their tab.
     await tester.tap(find.text('Plex').first);
     await tester.pumpAndSettle();
     await show(StreamTab.jellyfin, first);
-    expect(shown(), StreamTab.plex.index);
+    expect(shown(), 'Plex');
 
     // Asking for the same tab again is a new request and moves the page.
     await show(StreamTab.jellyfin, Object());
-    expect(shown(), StreamTab.jellyfin.index);
+    expect(shown(), 'Jellyfin');
   });
 }

@@ -8,6 +8,7 @@ import 'package:mpv_studio/features/stream/favorites_controller.dart';
 import 'package:mpv_studio/features/stream/http_options.dart';
 import 'package:mpv_studio/features/stream/lab/lab_board.dart';
 import 'package:mpv_studio/features/stream/lab/lab_parts.dart';
+import 'package:mpv_studio/features/stream/lab/lab_side.dart';
 import 'package:mpv_studio/features/stream/lab/lab_streams.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/features/stream/signed_url_resolver.dart';
@@ -68,9 +69,6 @@ void main() {
                 ServerKind.plex: p,
               }),
               resolver: resolver,
-              tabs: StreamTab.tools,
-              title: 'Lab',
-              memoryKey: 'labTab',
               initialTab: tab,
               tabRequest: request,
               labRecent: LabRecent(),
@@ -418,7 +416,7 @@ void main() {
   ) async {
     await pump(
       tester,
-      size: const Size(1024, 700),
+      size: const Size(1260, 700),
       memory: {'labColumn.Host': 280.0, 'labColumn.Codec': 240.0},
     );
     expectNoOverflow(tester);
@@ -467,6 +465,22 @@ void main() {
     expect(memory['labLogColumn.Outcome'], 90);
     // The edges' double-click timer.
     await tester.pump(kDoubleTapTimeout);
+  });
+
+  testWidgets('Ctrl U comes to the URL field from anywhere in the Library', (
+    tester,
+  ) async {
+    for (final tab in [StreamTab.jellyfin, StreamTab.resolver]) {
+      await pump(tester, tab: tab, request: Object());
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyU);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      final field = tester.widget<EditableText>(
+        hinted('Paste a URL: http, https, HLS, a playlist'),
+      );
+      expect(field.focusNode.hasFocus, isTrue, reason: tab.name);
+    }
   });
 
   testWidgets('Ctrl U focuses the URL field', (tester) async {
@@ -611,11 +625,26 @@ void main() {
     expect(find.text('Probe'), findsOneWidget);
   });
 
-  testWidgets('below 1000 the side panel starts closed', (tester) async {
+  testWidgets('without room for the board, one column of tabs', (tester) async {
     await pump(tester, size: const Size(960, 800));
     expect(find.byType(LabBoard), findsOneWidget);
-    expect(find.text('Probe'), findsNothing);
-    expect(find.byTooltip('Show the side panel'), findsOneWidget);
+    expect(find.byTooltip('Hide the side panel'), findsNothing);
+    await tester.tap(find.text('Probe'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<LabSide>(find.byType(LabSide)).bare, isTrue);
+    expectNoOverflow(tester);
+  });
+
+  testWidgets('a tool stays alive while another source shows', (tester) async {
+    await pump(tester, tab: StreamTab.pcm, request: Object());
+    final lab = tester.state(find.byType(LabBoard));
+    await tester.tap(find.text('Jellyfin'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LabBoard), findsNothing);
+    await tester.tap(find.text('Lab').first);
+    await tester.pumpAndSettle();
+    expect(tester.state(find.byType(LabBoard)), same(lab));
+    expect(find.text('Frequency'), findsOneWidget);
   });
 
   testWidgets('Resolver: the log as a table, the retry renewed', (
@@ -699,9 +728,12 @@ void main() {
     testWidgets('every tool fits ${size.width.round()} wide', (tester) async {
       for (final tab in [StreamTab.lab, StreamTab.resolver, StreamTab.pcm]) {
         await pump(tester, size: size, tab: tab, request: Object());
-        await tester.tap(find.byTooltip(RegExp('side panel')));
-        await tester.pump();
         expectNoOverflow(tester, reason: '${tab.name} at $size');
+        final toggle = find.byTooltip('Hide the side panel');
+        if (toggle.evaluate().isEmpty) continue;
+        await tester.tap(toggle);
+        await tester.pump();
+        expectNoOverflow(tester, reason: '${tab.name} at $size, no panel');
       }
     });
   }
@@ -786,9 +818,7 @@ void main() {
                 ServerKind.plex: p,
               }),
               resolver: SignedUrlResolver(),
-              tabs: StreamTab.tools,
-              title: 'Lab',
-              memoryKey: 'labTab',
+              initialTab: StreamTab.lab,
               labRecent: LabRecent(),
             ),
           ),

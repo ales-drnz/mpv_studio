@@ -318,12 +318,14 @@ class PageHeader extends StatelessWidget {
       constraints: BoxConstraints(minHeight: layout.minTap),
       child: Row(
         children: [
-          if (onBack != null)
+          if (onBack != null) ...[
             IconButton(
               onPressed: onBack,
               tooltip: 'Back',
               icon: GlyphIcon(Glyphs.back, size: 20, color: Tokens.fg),
             ),
+            const SizedBox(width: Tokens.s8),
+          ],
           if (title != null)
             Expanded(
               child: Semantics(
@@ -353,7 +355,7 @@ class PageHeader extends StatelessWidget {
           // The back chevron is one tap target wide (the theme's button
           // size); the caption starts under the title, past it.
           padding: EdgeInsetsDirectional.only(
-            start: onBack != null ? layout.minTap : 0,
+            start: onBack != null ? layout.minTap + Tokens.s8 : 0,
             bottom: Tokens.s4,
           ),
           child: Text(

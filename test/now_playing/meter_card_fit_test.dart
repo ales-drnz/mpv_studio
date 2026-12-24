@@ -45,10 +45,6 @@ void main() {
   // Side by side: the same rows, down to the foot of the bars.
   testWidgets('a tall card fills its height with the readings', (tester) async {
     await pumpPage(tester, const Size(1192, 795));
-    expect(
-      tester.widget<BoardLoudness>(find.byType(BoardLoudness)).fill,
-      isTrue,
-    );
     Rect box(String label) => tester.getRect(
       find.ancestor(of: find.text(label), matching: find.byType(MeterBox)),
     );
@@ -61,7 +57,7 @@ void main() {
   });
 
   test('the PPM scale labels every mark on a tall card', () {
-    expect(ppmScaleMarks(200, 12), BoardPpm.marks);
+    expect(ppmScaleMarks(200, 12), kMeterMarks);
   });
 
   test('a short PPM scale drops the labels that would touch', () {

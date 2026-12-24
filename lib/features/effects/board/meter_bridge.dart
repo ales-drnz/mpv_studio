@@ -68,6 +68,8 @@ class MeterBridge extends StatefulWidget {
 }
 
 class _MeterBridgeState extends State<MeterBridge> {
+  static const double _width = 216;
+
   bool _file = true;
 
   /// The bars' height: 206, less in a low window, down to 110.
@@ -82,7 +84,18 @@ class _MeterBridgeState extends State<MeterBridge> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.phone) return _build(context);
+    // Its figures change all the time, the board around them does not.
+    return SizedBox(
+      width: widget.phone
+          ? null
+          : _width + (_scrolls ? Tokens.scrollGutter : 0),
+      child: RepaintBoundary(
+        child: widget.phone ? _build(context) : _fitted(context),
+      ),
+    );
+  }
+
+  Widget _fitted(BuildContext context) {
     return LayoutBuilder(
       builder: (context, c) {
         final rest = MediaQuery.textScalerOf(context).scale(_rest);
@@ -277,7 +290,7 @@ class _MeterBridgeState extends State<MeterBridge> {
         );
 
     final column = Container(
-      width: widget.phone ? null : 216,
+      width: widget.phone ? null : _width,
       padding: const EdgeInsets.all(12),
       decoration: ShapeDecoration(
         color: Tokens.surface,
@@ -390,7 +403,6 @@ class _MeterBridgeState extends State<MeterBridge> {
       levels: [s?.left ?? -60, s?.right ?? -60],
       peaks: s == null ? null : [s.holdLeft, s.holdRight],
       clips: s == null ? null : [s.holdLeft >= -0.1, s.holdRight >= -0.1],
-      labels: false,
       barWidth: 12,
       gap: 3,
     );

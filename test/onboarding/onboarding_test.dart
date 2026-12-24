@@ -23,8 +23,6 @@ class WelcomeApp {
   final StudioFakePlayer player;
 }
 
-const _title = 'Start with\nsome music.';
-
 /// The router with placeholder pages, the Library behind the phone's
 /// welcome gate as the app has it, at [size], launched as the app
 /// launches.
@@ -94,13 +92,12 @@ void main() {
   ) async {
     final app = await pumpWelcome(tester);
     expect(_at(app), Section.stream.path);
-    expect(find.text(_title), findsOneWidget);
-    expect(find.byType(PhoneWelcome), findsOneWidget);
+    expect(find.byType(WelcomeStage), findsOneWidget);
     // In place, in the Library's page: no route over the shell.
     expect(
       find.descendant(
         of: find.byType(Scaffold),
-        matching: find.byType(PhoneWelcome),
+        matching: find.byType(WelcomeStage),
       ),
       findsOneWidget,
     );
@@ -114,7 +111,7 @@ void main() {
     expect(_at(app), Section.nowPlaying.path);
     app.router.go(Section.stream.path);
     await tester.pumpAndSettle();
-    expect(find.text(_title), findsNothing);
+    expect(find.byType(WelcomeStage), findsNothing);
     expect(find.text('page stream'), findsOneWidget);
   });
 
@@ -122,7 +119,7 @@ void main() {
     final app = await pumpWelcome(tester);
     app.settings.recordOnboarded(true);
     await tester.pumpAndSettle();
-    expect(find.text(_title), findsNothing);
+    expect(find.byType(WelcomeStage), findsNothing);
     expect(find.text('page stream'), findsOneWidget);
     // The settings write after a pause.
     await tester.pump(const Duration(seconds: 1));
@@ -130,7 +127,7 @@ void main() {
 
   testWidgets('open files queues them and plays', (tester) async {
     final app = await pumpWelcome(tester, picked: ['/m/a.flac', '/m/b.mp3']);
-    await tester.tap(find.text('Open audio files'));
+    await tester.tap(find.text('Open files'));
     await tester.pumpAndSettle();
     expect(app.player.calls.single, startsWith('openAll'));
   });
@@ -141,7 +138,7 @@ void main() {
       pick: () async =>
           throw PlatformException(code: 'busy', message: 'Picker busy'),
     );
-    await tester.tap(find.text('Open audio files'));
+    await tester.tap(find.text('Open files'));
     await tester.pumpAndSettle();
     expect(
       find.text('Could not open the file picker: Picker busy'),
@@ -153,7 +150,7 @@ void main() {
 
   testWidgets('the demo plays at once', (tester) async {
     final app = await pumpWelcome(tester);
-    await tester.tap(find.text('Try a demo stream'));
+    await tester.tap(find.text('Demo'));
     await tester.pumpAndSettle();
     expect(
       app.player.calls.single,
@@ -161,14 +158,14 @@ void main() {
     );
   });
 
-  testWidgets('the button of a server opens the Library on it', (tester) async {
+  testWidgets('Server opens the Library on its servers', (tester) async {
     final app = await pumpWelcome(tester);
-    await tester.ensureVisible(find.text('Plex'));
-    await tester.tap(find.text('Plex'));
+    await tester.ensureVisible(find.text('Server'));
+    await tester.tap(find.text('Server'));
     await tester.pumpAndSettle();
-    expect(_at(app), '/stream?tab=plex');
+    expect(_at(app), welcomeServers);
     // The sign in shows.
-    expect(find.text(_title), findsNothing);
+    expect(find.byType(WelcomeStage), findsNothing);
     expect(find.text('page stream'), findsOneWidget);
     // A choice ends the first run: the welcome does not come back.
     expect(app.settings.onboarded, isTrue);
@@ -176,7 +173,7 @@ void main() {
     await tester.pumpAndSettle();
     app.router.go(Section.stream.path);
     await tester.pumpAndSettle();
-    expect(find.text(_title), findsNothing);
+    expect(find.byType(WelcomeStage), findsNothing);
     // The settings write after a pause.
     await tester.pump(const Duration(seconds: 1));
   });
@@ -189,17 +186,17 @@ void main() {
     unawaited(showOnboarding(tester.element(find.text('page settings'))));
     await tester.pumpAndSettle();
     expect(_at(app), Section.stream.path);
-    expect(find.text(_title), findsOneWidget);
+    expect(find.byType(WelcomeStage), findsOneWidget);
     await tester.ensureVisible(find.text('Back to the library'));
     await tester.tap(find.text('Back to the library'));
     await tester.pumpAndSettle();
-    expect(find.text(_title), findsNothing);
+    expect(find.byType(WelcomeStage), findsNothing);
     expect(WelcomeRequest.shown.value, isFalse);
   });
 
   testWidgets('on a desktop the first launch moves nowhere', (tester) async {
     final app = await pumpWelcome(tester, size: '1440x900');
-    expect(find.text(_title), findsNothing);
+    expect(find.byType(WelcomeStage), findsNothing);
     expect(find.text('page nowPlaying'), findsOneWidget);
     expect(app.settings.onboarded, isFalse);
   });
@@ -216,14 +213,14 @@ void main() {
       expect(WelcomeRequest.shown.value, isTrue);
       expect(find.text('page nowPlaying'), findsOneWidget);
       // No route of its own: Now Playing draws it.
-      expect(find.text(_title), findsNothing);
+      expect(find.byType(WelcomeStage), findsNothing);
     });
   }
 
   for (final size in ['320x568', '360x640', '412x915']) {
     testWidgets('no overflow at $size', (tester) async {
       await pumpWelcome(tester, size: size);
-      expect(find.text(_title), findsOneWidget);
+      expect(find.byType(WelcomeStage), findsOneWidget);
       expectNoOverflow(tester, reason: size);
     });
   }

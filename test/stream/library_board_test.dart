@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/stream/favorites_controller.dart';
-import 'package:mpv_studio/features/stream/widgets/url_entry.dart'
-    show UrlEntry;
 import 'package:mpv_studio/features/stream/library/library_board.dart';
 import 'package:mpv_studio/features/stream/library/server_board.dart';
 import 'package:mpv_studio/features/stream/library/server_cover.dart';
@@ -21,7 +19,7 @@ import '../support/finders.dart';
 
 /// The desktop Library of the design board: the sources column with the
 /// open server's views and counts, the order, the quick filters, the
-/// quality kept between launches, the account and its sign out, Open URL.
+/// quality kept between launches, the account and its sign out.
 void main() {
   setUpAll(loadStudioFonts);
 
@@ -79,6 +77,7 @@ void main() {
         values: memory,
         child: Scaffold(
           body: LibraryBoard(
+            lab: ({required stacked, urlRequest}) => const SizedBox(),
             jellyfin: jf,
             plex: plex,
             actions: StreamActions(player: player, guard: unguarded),
@@ -216,14 +215,13 @@ void main() {
     expect((card.center.dy - panel.center.dy).abs(), lessThan(1));
   });
 
-  testWidgets('Ctrl+U opens the address bar', (tester) async {
+  testWidgets('Ctrl+U opens the Lab', (tester) async {
     await pump(tester);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyU);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
-    expect(find.text('Open URL'), findsOneWidget);
-    expect(memory['librarySource'], 'url');
+    expect(memory['librarySource'], 'lab');
   });
 
   test('the quality round-trips through its memory line', () {
@@ -324,17 +322,5 @@ void main() {
     final cover = tester.getRect(find.byType(ServerCover).last);
     expect(play.top, greaterThan(cover.bottom));
     expect(play.left, cover.left);
-  });
-
-  testWidgets('Open URL heads its page level with Sources', (tester) async {
-    await pump(tester);
-    await tester.tap(find.text('Open URL…'));
-    await tester.pumpAndSettle();
-    final title = tester.getCenter(find.text('Open URL'));
-    final sources = tester.getCenter(find.text('Sources'));
-    expect(title.dy, moreOrLessEquals(sources.dy, epsilon: 0.5));
-    // The field where a server's filters start, under its 64 toolbar.
-    final field = tester.getRect(find.byType(UrlEntry));
-    expect(field.top, 68);
   });
 }

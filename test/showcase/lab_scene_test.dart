@@ -114,7 +114,7 @@ void main() {
       player,
       scene: scene,
       size: desktopShowcaseSize,
-      section: Section.lab,
+      section: Section.stream,
       page: (s) => LabBoard(
         actions: StreamActions(player: player, guard: unguarded),
         resolver: SignedUrlResolver(),
