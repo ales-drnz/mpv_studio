@@ -8,8 +8,9 @@ import '../../ui/widgets/studio_snack.dart';
 import '../onboarding/onboarding.dart';
 import 'favorites_controller.dart';
 import 'lab/lab_board.dart';
-import 'lab/lab_parts.dart' show LabRecent;
+import 'lab/lab_recent.dart';
 import 'library/library_board.dart';
+import 'library/library_source.dart';
 import 'media_server.dart';
 import 'samba/samba_tab.dart'
     if (dart.library.js_interop) 'samba/samba_tab_web.dart';
@@ -154,7 +155,6 @@ class StreamView extends StatelessWidget {
         tabRequest: tool == null ? null : tabRequest,
         recent: labRecent,
       ),
-      hasGlobalUserAgent: hasGlobalUserAgent,
       onManage: (_) => GoRouter.maybeOf(context)?.go(Section.settings.path),
       requested: asked?.source,
       request: tabRequest,

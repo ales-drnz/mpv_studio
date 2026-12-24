@@ -1,6 +1,5 @@
 import '../../ui/studio_icon.dart';
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -12,56 +11,10 @@ import '../../ui/widgets/controls.dart';
 import '../../ui/widgets/controls/board_rows.dart';
 import '../../ui/widgets/state_pill.dart';
 import 'lab/lab_parts.dart' show LabToggle, labControl;
+import 'pcm_feed.dart';
+export 'pcm_feed.dart' show LivePcm, OpenLivePcm;
 import 'stream_actions.dart';
 import '../../ui/widgets/meta_line.dart';
-
-/// A live PCM input as the Live PCM tab drives it: the part of a
-/// [PcmSource] it uses, so a test can stand in for the engine.
-abstract class LivePcm {
-  /// Completes when the input can take more audio (see [PcmSource.ready]).
-  Future<void> get ready;
-
-  /// Queues a chunk of samples.
-  void add(Uint8List chunk);
-
-  /// Ends the input once the buffered audio has played.
-  Future<void> close();
-
-  /// Stops it at once.
-  void abort();
-
-  /// The audio waiting for the player.
-  Duration get buffered;
-
-  /// Whether the player is through with it (it stopped, or it drained).
-  bool get isDone;
-}
-
-/// Opens a live input of [format] as the player's only entry.
-typedef OpenLivePcm =
-    Future<LivePcm> Function(
-      PcmFormat format, {
-      required bool lowLatency,
-      required Map<String, Object?> extras,
-    });
-
-class _KitPcm implements LivePcm {
-  _KitPcm(this._source);
-  final PcmSource _source;
-
-  @override
-  Future<void> get ready => _source.ready;
-  @override
-  void add(Uint8List chunk) => _source.add(chunk);
-  @override
-  Future<void> close() => _source.close();
-  @override
-  void abort() => _source.abort();
-  @override
-  Duration get buffered => _source.buffered;
-  @override
-  bool get isDone => _source.isDone;
-}
 
 /// The Live PCM tab: test signals made in Dart and played as they are
 /// made, through `openPcmStream`. Nothing is a file: the samples go to the
@@ -86,12 +39,6 @@ class PcmTab extends StatefulWidget {
   /// Opens the input; the player's `openPcmStream` by default.
   final OpenLivePcm? open;
 
-  /// The format of the samples.
-  static const PcmFormat format = PcmFormat(sampleRate: 48000, channels: 2);
-
-  /// The audio made per chunk.
-  static const Duration chunk = Duration(milliseconds: 20);
-
   /// How far ahead of the player the tab makes audio: changes are heard
   /// within it.
   static const Duration ahead = Duration(milliseconds: 250);
@@ -101,10 +48,10 @@ class PcmTab extends StatefulWidget {
 }
 
 class _PcmTabState extends State<PcmTab> {
-  final _generator = ToneGenerator(sampleRate: PcmTab.format.sampleRate);
-  LivePcm? _source;
+  final _feed = PcmFeed();
   bool _lowLatency = false;
-  bool _starting = false;
+
+  /// Reads the buffered audio again while the input plays.
   Timer? _refresh;
 
   PlayerApi get _player => widget.actions.player;
@@ -113,7 +60,7 @@ class _PcmTabState extends State<PcmTab> {
     PcmFormat format, {
     required bool lowLatency,
     required Map<String, Object?> extras,
-  }) async => _KitPcm(
+  }) async => EnginePcm(
     await _player.openPcmStream(
       format,
       play: true,
@@ -123,95 +70,54 @@ class _PcmTabState extends State<PcmTab> {
     ),
   );
 
-  static String _hz(double hz) => hz >= 1000
-      ? '${(hz / 1000).toStringAsFixed(hz >= 10000 ? 0 : 1)} kHz'
-      : '${hz.round()} Hz';
+  void _start() => _feed.start(
+    () => widget.actions.guard(
+      () => (widget.open ?? _open)(
+        PcmFeed.format,
+        lowLatency: _lowLatency,
+        // The signal changes while it plays: the entry names the kind
+        // of source, not the first signal.
+        extras: {'title': 'Live PCM', 'artist': 'Test signal'},
+      ),
+    ),
+  );
 
-  Future<void> _start() async {
-    if (_starting) return;
-    setState(() => _starting = true);
-    try {
-      final open = widget.open ?? _open;
-      final source = await widget.actions.guard(
-        () => open(
-          PcmTab.format,
-          lowLatency: _lowLatency,
-          // The signal changes while it plays: the entry names the kind
-          // of source, not the first signal.
-          extras: {'title': 'Live PCM', 'artist': 'Test signal'},
-        ),
-      );
-      if (source == null) return;
-      if (!mounted) {
-        // Gone while the input opened (on the web it waits for the
-        // engine's module): nobody would feed it.
-        source.abort();
-        return;
-      }
-      setState(() => _source = source);
+  @override
+  void initState() {
+    super.initState();
+    _feed.addListener(_fed);
+  }
+
+  void _fed() {
+    if (!_feed.playing) {
+      _refresh?.cancel();
+      _refresh = null;
+    } else {
       // The buffered readout, while the tab is the one on screen.
-      _refresh = Timer.periodic(const Duration(milliseconds: 200), (_) {
-        if (mounted && TickerMode.valuesOf(context).enabled) setState(() {});
+      _refresh ??= Timer.periodic(const Duration(milliseconds: 200), (_) {
+        if (TickerMode.valuesOf(context).enabled) setState(() {});
       });
-      unawaited(_feed(source));
-    } finally {
-      if (mounted) setState(() => _starting = false);
     }
-  }
-
-  /// Makes audio while [source] is the tab's and the player reads it,
-  /// staying [PcmTab.ahead] in front of the player.
-  Future<void> _feed(LivePcm source) async {
-    while (identical(_source, source) && !source.isDone) {
-      await source.ready;
-      if (!identical(_source, source) || source.isDone) break;
-      source.add(_generator.next(PcmTab.chunk));
-    }
-    if (identical(_source, source) && mounted) _stopped();
-  }
-
-  void _stopped() {
-    _refresh?.cancel();
-    setState(() => _source = null);
-  }
-
-  void _stop() {
-    final source = _source;
-    if (source == null) return;
-    _source = null;
-    source.abort();
-    _stopped();
+    setState(() {});
   }
 
   @override
   void dispose() {
     _refresh?.cancel();
-    _source?.abort();
+    _feed.dispose();
     super.dispose();
   }
 
-  /// 20 ms of what the generator makes now, the left channel, -1 to 1.
-  List<double> _preview() {
-    final g = _generator;
-    final copy = ToneGenerator(sampleRate: PcmTab.format.sampleRate)
-      ..kind = g.kind
-      ..frequency = g.frequency
-      ..levelDb = g.levelDb;
-    final bytes = copy.next(const Duration(milliseconds: 20));
-    final samples = bytes.buffer.asInt16List(
-      bytes.offsetInBytes,
-      bytes.lengthInBytes ~/ 2,
-    );
-    return [for (var i = 0; i < samples.length; i += 2) samples[i] / 32767];
-  }
+  static String _hz(double hz) => hz >= 1000
+      ? '${(hz / 1000).toStringAsFixed(hz >= 10000 ? 0 : 1)} kHz'
+      : '${hz.round()} Hz';
 
   @override
   Widget build(BuildContext context) {
-    final source = _source;
-    final playing = source != null && !source.isDone;
-    final g = _generator;
+    final playing = _feed.playing;
+    final g = _feed.generator;
     final tone = g.kind == ToneKind.sine || g.kind == ToneKind.pulses;
-    final f = PcmTab.format;
+    const f = PcmFeed.format;
     final fmt = [
       'PCM ${f.encoding.name.replaceAll('le', '')}',
       '${f.sampleRate ~/ 1000} kHz',
@@ -271,7 +177,11 @@ class _PcmTabState extends State<PcmTab> {
                 Positioned.fill(
                   child: CustomPaint(
                     key: const ValueKey('pcm-scope'),
-                    painter: _Scope(_preview(), Tokens.accent, Tokens.line),
+                    painter: _Scope(
+                      _feed.preview(),
+                      Tokens.accent,
+                      Tokens.line,
+                    ),
                   ),
                 ),
                 Positioned(
@@ -332,12 +242,12 @@ class _PcmTabState extends State<PcmTab> {
           children: [
             playing
                 ? FilledButton.icon(
-                    onPressed: _stop,
+                    onPressed: _feed.stop,
                     icon: const StudioIcon(Icons.stop_rounded),
                     label: const Text('Stop'),
                   )
                 : FilledButton.icon(
-                    onPressed: _starting ? null : _start,
+                    onPressed: _feed.starting ? null : _start,
                     icon: const StudioIcon(Icons.play_arrow_rounded),
                     label: const Text('Play live'),
                   ),
@@ -356,7 +266,7 @@ class _PcmTabState extends State<PcmTab> {
             if (playing && !stacked)
               Flexible(
                 child: Text(
-                  'Buffered ${source.buffered.inMilliseconds} ms',
+                  'Buffered ${_feed.buffered.inMilliseconds} ms',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Tokens.numeric.copyWith(
@@ -375,7 +285,7 @@ class _PcmTabState extends State<PcmTab> {
             Padding(
               padding: const EdgeInsets.only(left: 4, top: 4),
               child: Text(
-                'Buffered ${source.buffered.inMilliseconds} ms',
+                'Buffered ${_feed.buffered.inMilliseconds} ms',
                 style: Tokens.numeric.copyWith(
                   fontSize: 12.5,
                   color: Tokens.fgDim,

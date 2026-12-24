@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/stream/favorites_controller.dart';
 import 'package:mpv_studio/features/stream/library/library_board.dart';
-import 'package:mpv_studio/features/stream/library/server_board.dart';
+import 'package:mpv_studio/features/stream/library/board_toolbar.dart';
 import 'package:mpv_studio/features/stream/library/server_cover.dart';
 import 'package:mpv_studio/features/stream/library/stream_options.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';

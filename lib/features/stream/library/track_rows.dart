@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../ui/tokens.dart';
+import '../../../util/duration_format.dart';
 import '../favorites_controller.dart';
 import '../media_server.dart';
 import '../stream_actions.dart';
@@ -45,16 +46,6 @@ Media serverMedia(
   if (pl.index < 0 || pl.index >= pl.items.length) return ('', '');
   final ex = pl.items[pl.index].extras;
   return ((ex?['serverId'] as String?) ?? '', (ex?['server'] as String?) ?? '');
-}
-
-/// `m:ss`, or `h:mm:ss` from an hour up.
-String formatTrackLength(Duration d) {
-  final s = (d.inSeconds % 60).toString().padLeft(2, '0');
-  if (d.inHours > 0) {
-    final m = (d.inMinutes % 60).toString().padLeft(2, '0');
-    return '${d.inHours}:$m:$s';
-  }
-  return '${d.inMinutes}:$s';
 }
 
 /// A server track row: title over artist and album, the favourite star and
@@ -121,7 +112,7 @@ class ServerTrackRow extends StatelessWidget {
             builder: (context) => Padding(
               padding: const EdgeInsets.only(right: Tokens.s8),
               child: Text(
-                formatTrackLength(track.duration),
+                formatDuration(track.duration),
                 style: Tokens.numeric.copyWith(
                   color: StreamRow.onCurrent(context)
                       ? Tokens.onAccentContainer

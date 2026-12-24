@@ -13,7 +13,8 @@ import '../signed_url_resolver.dart';
 import '../stream_actions.dart';
 import '../widgets/reference_list.dart' show PlaylistBuilder, playingOrigin;
 import 'lab_parts.dart';
-import 'lab_streams.dart';
+import 'lab_stream_row.dart';
+import 'lab_table.dart';
 
 /// What the log calls an outcome: a signed link handed out on a retry
 /// renewed an expired one.
