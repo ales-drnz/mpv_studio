@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/stream/pcm_feed.dart';
 import 'package:mpv_studio/features/stream/pcm_tab.dart';
 import 'package:mpv_studio/features/stream/stream_actions.dart';
 import 'package:mpv_studio/studio/playback_issues.dart';
@@ -81,7 +82,7 @@ void main() {
     expect(sent?['title'], 'Live PCM');
     // Fed up to the quarter of a second ahead, then held.
     expect(fake.buffered, greaterThanOrEqualTo(PcmTab.ahead));
-    expect(fake.buffered, lessThan(PcmTab.ahead + PcmTab.chunk * 2));
+    expect(fake.buffered, lessThan(PcmTab.ahead + PcmFeed.chunk * 2));
     expect(find.text('Stop'), findsOneWidget);
 
     await tester.tap(find.text('Stop'));
