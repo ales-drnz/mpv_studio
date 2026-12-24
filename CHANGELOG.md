@@ -1,3 +1,27 @@
+## [0.5.8] - 24-12-2026
+
+**Added**
+- On iPads, files dragged from another app beside MPV Studio are added to the queue.
+
+**Changed**
+- A section that was opened once uses almost nothing while another one is on screen, so the meters and the battery cost less over a long session.
+- A queue of thousands of tracks opens again in about half the time.
+- Large covers take less graphics memory.
+- The spectrum rests while the app is minimised.
+- With nothing to measure, the loudness in Effects and the figures of Engine show a small dash in line with their unit.
+
+**Fixed**
+- The Console no longer shows the password of an address in its log, its watched values, its reference and its history.
+- The presets of the noise reduction load their model, which also comes back after a restart.
+- After an undo, Redo stays available when the file of an effect is gone.
+- The Lossless and Hi-res filters no longer use the album formats of the account that was signed in before.
+- On a Samba share, Retry reads the folder that failed, and the arrow goes back up from it.
+- The buttons beside a slider in Settings stop at its ends.
+- "Reset all settings" keeps its Cancel and confirm buttons in a narrow window.
+- The chapter marks on the seek line change with the track, even when both have the same number of chapters.
+- On a pause, the playhead of the waveform stops where it is drawn.
+- In the Console, the link from the reference to Settings works after a command, and the list of watched properties opens again when it is empty.
+
 ## [0.5.7] - 24-12-2026
 
 **Added**
