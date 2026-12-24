@@ -363,34 +363,28 @@ class _RowContent extends StatelessWidget {
           padding: footer == null
               ? const EdgeInsets.fromLTRB(8, 8, 16, 8)
               : const EdgeInsets.fromLTRB(8, 8, 16, 10),
-          child: footer != null
-              ? Column(
+          child: !narrow && footer == null
+              ? head
+              : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     head,
-                    Padding(
-                      padding: const EdgeInsets.only(left: 28, top: 10),
-                      child: footer,
-                    ),
-                  ],
-                )
-              : narrow
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 8,
-                  children: [
-                    head,
-                    Padding(
-                      padding: const EdgeInsets.only(left: 28),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerRight,
-                        child: SizedBox(width: 320, child: controls),
+                    if (narrow)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 28, top: 8),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: SizedBox(width: 320, child: controls),
+                        ),
                       ),
-                    ),
+                    if (footer != null)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 28, top: 10),
+                        child: footer,
+                      ),
                   ],
-                )
-              : head,
+                ),
         );
       },
     );

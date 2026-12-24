@@ -7,12 +7,15 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../features/engine/engine_format.dart';
 import '../ui/glyphs.dart';
 import '../ui/tokens.dart';
-import '../ui/widgets/mono_text.dart';
-import '../shell/command_palette.dart' show KeyCap;
-import 'status_notes.dart';
 import '../ui/widgets/focus_ring.dart';
-import '../util/media_labels.dart' show driverLabel;
+import '../ui/widgets/key_cap.dart';
 import '../ui/widgets/meta_line.dart';
+import '../ui/widgets/mono_text.dart';
+import '../util/apple_platform.dart';
+import 'signal_path.dart';
+import 'status_notes.dart';
+
+export 'signal_path.dart' show engineLine;
 
 /// The status bar at the foot of a wide window: the engine's state at a
 /// glance, always in view, so nothing a professional user watches hides
@@ -23,27 +26,6 @@ import '../ui/widgets/meta_line.dart';
 /// output gets and the audio driver), the network cache ahead of the
 /// playhead when a stream is cached, and on the right the count of new
 /// errors in the log, which opens the Console ([onShowLog]).
-/// The engine in a line, as the phone's More says it: mpv's version,
-/// the output with its rate, the filters on ("mpv 0.40", "AAudio 48 kHz",
-/// "3 filters"), joined with [metaSeparator].
-String engineLine(PlayerState state, int filters) {
-  final mpv = RegExp(
-    r'\d+\.\d+',
-  ).firstMatch(state.versions.mpvVersion)?.group(0);
-  final ao = state.output.currentAo;
-  final hz = state.output.audioOutParams.sampleRate;
-  return [
-    if (mpv != null) 'mpv $mpv',
-    if (ao.isNotEmpty)
-      [
-        driverLabel(ao),
-        if (hz != null && hz > 0)
-          '${_StudioStatusBarState._rateK(hz).replaceAll('k', '')} kHz',
-      ].join(' '),
-    if (filters > 0) filters == 1 ? '1 filter' : '$filters filters',
-  ].join(metaSeparator);
-}
-
 class StudioStatusBar extends StatefulWidget {
   const StudioStatusBar({
     super.key,
@@ -123,7 +105,7 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
     }
 
     void cache(Object? _) {
-      if (_cacheAhead(widget.player.state) != _cacheSaid) rebuild(null);
+      if (cacheAhead(widget.player.state) != _cacheSaid) rebuild(null);
     }
 
     _subs
@@ -146,32 +128,6 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
     _subs.clear();
   }
 
-  /// The cache ahead of the playhead, in seconds, when the stream is
-  /// cached from the network, or where a lost connection stands; null
-  /// otherwise.
-  String? _cacheAhead(PlayerState state) {
-    final wait = state.network.wait;
-    if (wait.phase == NetworkWaitPhase.givenUp) return 'connection lost';
-    if (wait.phase != NetworkWaitPhase.none) return 'reconnecting';
-    final cache = state.network.demuxerCacheState;
-    if (cache.rawInputRate == null) return null;
-    final at = state.playback.position;
-    for (final r in cache.seekableRanges) {
-      if (r.start <= at && at <= r.end) {
-        return cache.eofCached
-            ? 'cached to the end'
-            : 'cache ${EngineFormat.seconds(r.end - at)}';
-      }
-    }
-    return cache.underrun ? 'cache empty' : null;
-  }
-
-  static String _rateK(int? hz) {
-    if (hz == null || hz <= 0) return '';
-    final k = hz / 1000;
-    return k == k.roundToDouble() ? '${k.round()}k' : '${k}k';
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = widget.player.state;
@@ -182,32 +138,11 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
       AudioOutputState.failed => Tokens.red,
       AudioOutputState.closed => Tokens.trackOff,
     };
-    final src = state.file.audioParams;
-    final out = state.output.audioOutParams;
-    final codec = (src.codecName ?? src.codec)?.toUpperCase();
-    final filters = widget.activeFilters?.call() ?? 0;
-    final driver = state.output.currentAo;
-    final path = <String>[
-      if (codec != null || (src.sampleRate ?? 0) > 0)
-        [?codec, _rateK(src.sampleRate)].where((e) => e.isNotEmpty).join(' '),
-      // The decoded samples, as the filters get them, then the device
-      // with the rate it runs at.
-      if (src.format case final f? when f != Format.auto)
-        [
-          f.mpvValue,
-          _rateK(src.sampleRate),
-        ].where((e) => e.isNotEmpty).join(' '),
-      if (filters > 0) filters == 1 ? '1 filter' : '$filters filters',
-      if (driver.isNotEmpty)
-        [
-          driverLabel(driver),
-          _rateK(out.sampleRate),
-        ].where((e) => e.isNotEmpty).join(' '),
-    ];
+    final path = signalPath(state, widget.activeFilters?.call() ?? 0);
     // No file: the engine's own state instead of a signal path.
-    final noFile = codec == null && (src.sampleRate ?? 0) <= 0;
+    final noFile = !hasSignal(state);
     final mpv = state.versions.mpvVersion;
-    final cache = _cacheSaid = _cacheAhead(state);
+    final cache = _cacheSaid = cacheAhead(state);
     final style = Tokens.numeric.copyWith(fontSize: 11.5, color: Tokens.fgDim);
     // Segments split by hairlines, as the board draws them.
     Widget seg(Widget child, {bool first = false}) => Row(
@@ -269,18 +204,8 @@ class _StudioStatusBarState extends State<StudioStatusBar> {
                                 if (mpv.isNotEmpty) mpv,
                               ]),
                             ),
-                            if (driver.isNotEmpty)
-                              seg(
-                                Text(
-                                  [
-                                    driverLabel(driver),
-                                    _rateK(out.sampleRate),
-                                    if (out.format case final f?
-                                        when f != Format.auto)
-                                      f.mpvValue,
-                                  ].where((e) => e.isNotEmpty).join(' '),
-                                ),
-                              ),
+                            if (openOutput(state) case final out?)
+                              seg(Text(out)),
                           ] else
                             Flexible(
                               child: seg(
@@ -421,9 +346,7 @@ class _NoteView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final undo = note.onUndo;
-    final apple =
-        defaultTargetPlatform == TargetPlatform.macOS ||
-        defaultTargetPlatform == TargetPlatform.iOS;
+    final apple = onApple;
     return Semantics(
       liveRegion: true,
       container: true,

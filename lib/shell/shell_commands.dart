@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -8,8 +7,9 @@ import '../features/now_playing/transport_actions.dart';
 import '../studio/playback_issues.dart';
 import '../ui/commands.dart';
 import '../ui/glyphs.dart';
-import 'playback_shortcuts.dart';
 import '../ui/widgets/meta_line.dart';
+import '../util/apple_platform.dart';
+import 'playback_shortcuts.dart';
 
 /// The playback commands for the palette: what the playback keys do,
 /// with those keys shown but not bound here ([PlaybackShortcuts] keeps
@@ -244,9 +244,7 @@ List<StudioCommand> loudnessCommands({
   bool Function()? consoleShown,
   bool Function()? metersShown,
 }) {
-  final apple =
-      defaultTargetPlatform == TargetPlatform.macOS ||
-      defaultTargetPlatform == TargetPlatform.iOS;
+  final apple = onApple;
   String mode(ReplayGain m) => switch (m) {
     ReplayGain.track => 'track',
     ReplayGain.album => 'album',

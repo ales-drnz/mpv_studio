@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../util/apple_platform.dart';
 import 'glyphs.dart';
 import 'palette_model.dart';
 import 'undo.dart';
@@ -349,10 +349,7 @@ class _CommandAction extends Action<_CommandKeyIntent> {
 /// How [activator] reads in a tooltip, a menu or the palette: "Ctrl+K",
 /// "Ctrl+Shift+Z", or on Apple platforms "⌘K", "⇧⌘Z".
 String shortcutLabel(SingleActivator activator, {bool? apple}) {
-  final mac =
-      apple ??
-      (defaultTargetPlatform == TargetPlatform.macOS ||
-          defaultTargetPlatform == TargetPlatform.iOS);
+  final mac = apple ?? onApple;
   final key = _keyName(activator.trigger);
   if (mac) {
     return [

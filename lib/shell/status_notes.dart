@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../ui/undo.dart';
+import '../util/apple_platform.dart';
 
 /// A short note at the right end of the status bar ("Removed 2 tracks
 /// from the queue"), with an Undo when the change can be taken back.
@@ -137,9 +137,7 @@ class StatusNoteShortcuts extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final apple =
-        defaultTargetPlatform == TargetPlatform.macOS ||
-        defaultTargetPlatform == TargetPlatform.iOS;
+    final apple = onApple;
     return Shortcuts(
       shortcuts: {
         SingleActivator(LogicalKeyboardKey.keyZ, control: !apple, meta: apple):

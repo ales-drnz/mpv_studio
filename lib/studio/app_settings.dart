@@ -8,9 +8,11 @@ import '../audio/spectrum.dart';
 import '../features/effects/effects_codec.dart';
 import '../features/queue/queue_controller.dart';
 import 'control_steps.dart';
+import 'engine_options_text.dart';
 import 'engine_setting.dart';
 import 'saved_queue.dart';
 import 'settings_store.dart';
+import 'spectrum_ranges.dart';
 import 'studio_log.dart';
 
 part 'app_settings_sync.dart';
@@ -232,47 +234,26 @@ class AppSettings {
 
   /// Extra mpv options written with `setRawProperty` on every launch, in
   /// order, as name and value.
-  List<(String, String)> get rawOptions {
-    final raw = _store['rawOptions'];
-    if (raw is! List) return const [];
-    return [
-      for (final e in raw)
-        if (e is List && e.length == 2 && e[0] is String && e[1] is String)
-          (e[0] as String, e[1] as String),
-    ];
-  }
+  List<EngineOption> get rawOptions => readEngineOptions(_store['rawOptions']);
 
-  void recordRawOptions(List<(String, String)> options) => _snap('rawOptions', [
+  void recordRawOptions(List<EngineOption> options) => _snap('rawOptions', [
     for (final (name, value) in options) [name, value],
   ]);
 
   /// The engine options as the editor last applied them, comments and
   /// blank lines kept; written out from [rawOptions] when those changed
   /// another way (an undo, a reset).
-  String get rawOptionsText {
-    final text = _store['rawOptionsText'];
-    final options = rawOptions;
-    String line((String, String) o) => '${o.$1}=${o.$2}';
-    final listed = [for (final o in options) line(o)];
-    if (text is String) {
-      final kept = [
-        for (final l in text.split('\n'))
-          if (l.trim().isNotEmpty && !l.trim().startsWith('#'))
-            l.trim().replaceFirst(RegExp(r'\s*=\s*'), '='),
-      ];
-      if (listEquals(kept, listed)) return text;
-    }
-    return listed.join('\n');
-  }
+  String get rawOptionsText =>
+      engineOptionsText(_store['rawOptionsText'], rawOptions);
 
   /// Records [text] as the editor shows it and [options], what it sets.
-  void recordRawOptionsText(String text, List<(String, String)> options) {
+  void recordRawOptionsText(String text, List<EngineOption> options) {
     _snap('rawOptionsText', text);
     recordRawOptions(options);
   }
 
   /// The options the running player was given ([applyTo]); null before.
-  List<(String, String)>? _launchedRawOptions;
+  List<EngineOption>? _launchedRawOptions;
 
   /// Whether the engine options changed since the player started: they
   /// apply when it starts again.
@@ -349,32 +330,20 @@ class AppSettings {
     ),
   );
 
-  SpectrumSettings get spectrumSettings {
-    // A range the spectrum's dialog cannot show (a hand-edited blob) falls
-    // back whole: a floor from -120, a ceiling to 0, 10 dB apart at least.
-    // So does the old default, -100 to -30: it cut off all above -30 dB.
-    final old =
-        specMinDb == -100 && specMaxDb == -30 && !_bool('specFull', false);
-    final floorOk =
-        !old &&
-        specMinDb >= -120 &&
-        specMaxDb <= 0 &&
-        specMaxDb - specMinDb >= 10;
-    // Likewise for the ends of the frequency axis.
-    final bandsOk =
-        specLowHz >= 10 && specHighHz <= 24000 && specHighHz >= specLowHz * 2;
-    return SpectrumSettings(
+  SpectrumSettings get spectrumSettings => withUsableRanges(
+    SpectrumSettings(
       window: specWindow,
       fftSize: specFft,
       bandCount: specBands,
-      bandLowHz: bandsOk ? specLowHz : 20,
-      bandHighHz: bandsOk ? specHighHz : 20000,
+      bandLowHz: specLowHz,
+      bandHighHz: specHighHz,
       attackSmoothing: specAttack,
       releaseSmoothing: specRelease,
-      minDb: floorOk ? specMinDb : kSpectrumFloorDb,
-      maxDb: floorOk ? specMaxDb : kSpectrumCeilingDb,
-    );
-  }
+      minDb: specMinDb,
+      maxDb: specMaxDb,
+    ),
+    chosen: _bool('specFull', false),
+  );
 
   // ---- OS media session -------------------------------------------------
   // The full capability set, in the order the Session page shows them.

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +11,7 @@ import '../ui/layout/adaptive_menu.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets/edge_hairline.dart';
 import '../ui/widgets/key_cap.dart';
+import '../util/apple_platform.dart';
 import 'palette_rows.dart';
 import 'palette_search.dart';
 
@@ -20,11 +20,7 @@ export 'palette_search.dart' show paletteCommandId;
 
 /// The palette's own shortcut: Ctrl+K, Cmd+K on Apple platforms.
 SingleActivator get paletteShortcut =>
-    SingleActivator(LogicalKeyboardKey.keyK, control: !_apple, meta: _apple);
-
-bool get _apple =>
-    defaultTargetPlatform == TargetPlatform.macOS ||
-    defaultTargetPlatform == TargetPlatform.iOS;
+    SingleActivator(LogicalKeyboardKey.keyK, control: !onApple, meta: onApple);
 
 /// Hosts the command palette over [child], as the design board draws
 /// it: it opens from the sidebar's "Search or run…" field (where it was
@@ -393,8 +389,8 @@ class _CommandPaletteHostState extends State<CommandPaletteHost> {
               const SingleActivator(LogicalKeyboardKey.tab): _nextGroup,
               SingleActivator(
                 LogicalKeyboardKey.enter,
-                control: !_apple,
-                meta: _apple,
+                control: !onApple,
+                meta: onApple,
               ): () =>
                   _activate(_search.index, alt: true),
             },
