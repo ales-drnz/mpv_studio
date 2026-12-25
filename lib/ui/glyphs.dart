@@ -457,6 +457,9 @@ abstract final class Glyphs {
     GlyphPath('M2 15h5l3-6h4l3 6h5'),
     GlyphPath('M7 15h2M12 15h2'),
   ]);
+
+  /// Two sides at one level.
+  static const matchLevel = Glyph([GlyphPath('M5 8h14M5 16h14')]);
   static const reset = Glyph([
     GlyphPath('M3 12a9 9 0 1 0 3-6.7L3 8'),
     GlyphPath('M3 3v5h5'),

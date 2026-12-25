@@ -430,6 +430,27 @@ abstract final class SettingsCatalog {
     'Every point, or bands of a fraction of an octave',
     keywords: ['bands', 'octave', 'resolution', 'visualizer'],
   );
+  static const spectrumTilt = SettingEntry(
+    'spectrumTilt',
+    SettingsSections.visualizer,
+    'Spectrum tilt',
+    'In dB per octave, around 1 kHz; at 0 the levels are the true ones',
+    keywords: ['slope', 'pink', 'octave', 'visualizer'],
+  );
+  static const spectrumHold = SettingEntry(
+    'spectrumHold',
+    SettingsSections.visualizer,
+    'Hold spectrum peaks',
+    'Keeps the highest level at each frequency, until cleared',
+    keywords: ['peak', 'maximum', 'visualizer'],
+  );
+  static const spectrogramScale = SettingEntry(
+    'spectrogramScale',
+    SettingsSections.visualizer,
+    'Spectrogram scale',
+    'Linear shows where a lossy codec cuts',
+    keywords: ['log', 'logarithmic', 'frequency', 'visualizer'],
+  );
   static const coverArt = SettingEntry(
     'coverArt',
     SettingsSections.coverArt,
@@ -1017,6 +1038,9 @@ abstract final class SettingsCatalog {
     fftSize,
     spectrumChannels,
     spectrumDetail,
+    spectrumTilt,
+    spectrumHold,
+    spectrogramScale,
     spectrumRise,
     spectrumFall,
     spectrumFloor,

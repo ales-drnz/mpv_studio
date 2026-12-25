@@ -2,9 +2,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../audio/output_view.dart';
 import '../../audio/spectrum.dart';
 import '../../studio/playback_issues.dart';
 import '../../studio/player_scope.dart';
+import '../effects/rack_controller.dart';
 
 /// What the Playback page and its widgets work with: the [player], the
 /// [guard] every player call goes through, and the app services they read
@@ -19,6 +21,9 @@ class PlaybackScope extends InheritedWidget {
     this.loudnessSeed,
     this.onAddMeter,
     this.spectrumView,
+    this.outputView,
+    this.rack,
+    this.targetLufs = _usualTarget,
     required super.child,
   });
 
@@ -35,6 +40,9 @@ class PlaybackScope extends InheritedWidget {
       loudnessSeed: () => studio.normalizer.lastScan,
       onAddMeter: () => studio.rack.setMeter(true),
       spectrumView: studio.settings.spectrumView,
+      outputView: studio.settings.outputView,
+      rack: studio.rack,
+      targetLufs: () => studio.normalizer.targetLufs,
       child: child,
     );
   }
@@ -57,6 +65,18 @@ class PlaybackScope extends InheritedWidget {
   /// The channels and the detail of the spectrum; written to change them.
   final ValueNotifier<SpectrumView>? spectrumView;
 
+  /// Which picture of the sound shows, and how; written to change it.
+  final ValueNotifier<OutputView>? outputView;
+
+  /// The user's effect chain, to tell a change of it from what the app
+  /// adds after it for a comparison.
+  final RackController? rack;
+
+  /// The loudness aimed at, in LUFS.
+  final double Function() targetLufs;
+
+  static double _usualTarget() => -16;
+
   static PlaybackScope of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<PlaybackScope>();
     assert(scope != null, 'No PlaybackScope above this widget');
@@ -68,5 +88,7 @@ class PlaybackScope extends InheritedWidget {
       old.player != player ||
       old.guard != guard ||
       old.failed != failed ||
-      old.spectrumView != spectrumView;
+      old.spectrumView != spectrumView ||
+      old.outputView != outputView ||
+      old.rack != rack;
 }

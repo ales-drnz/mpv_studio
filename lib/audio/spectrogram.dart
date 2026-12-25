@@ -8,7 +8,7 @@ import 'package:flutter/foundation.dart';
 /// A level is a byte, half a dB a step from −127 dBFS; [none] where
 /// nothing was measured.
 class Spectrogram extends ChangeNotifier {
-  Spectrogram({this.columns = 1600, this.rows = 512})
+  Spectrogram({this.columns = 800, this.rows = 512})
     : log = Uint8List(columns * rows)..fillRange(0, columns * rows, none),
       linear = Uint8List(columns * rows)..fillRange(0, columns * rows, none);
 
@@ -39,6 +39,18 @@ class Spectrogram extends ChangeNotifier {
   late final _log = Float64List(rows), _linear = Float64List(rows);
   bool _fresh = false;
   double _waiting = 0;
+
+  /// The first column of each break still held.
+  final gaps = <int>[];
+
+  /// How many seconds of sound column [c] is before the end.
+  double ago(int c) {
+    var empty = 0;
+    for (final g in gaps) {
+      if (g + gapColumns > c) empty += g + gapColumns - math.max(g, c);
+    }
+    return (_end - c - empty) * step.inMicroseconds / 1e6;
+  }
 
   /// Takes a reading over [seconds] of sound: the levels in dBFS from the
   /// lowest frequency up, log-spaced and evenly spaced.
@@ -81,6 +93,9 @@ class Spectrogram extends ChangeNotifier {
     if (_end == _first) return;
     final last = ((_end - 1) % columns) * rows;
     if (log[last] == none) return;
+    gaps
+      ..removeWhere((g) => g + gapColumns <= start)
+      ..add(_end);
     for (var i = 0; i < gapColumns; i++) {
       final at = (_end % columns) * rows;
       log.fillRange(at, at + rows, none);
@@ -93,6 +108,7 @@ class Spectrogram extends ChangeNotifier {
   void clear() {
     // The count goes on, so a painter knows its old columns are gone.
     _first = _end;
+    gaps.clear();
     _fresh = false;
     _waiting = 0;
     notifyListeners();

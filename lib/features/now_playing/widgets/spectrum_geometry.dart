@@ -39,8 +39,7 @@ class SpectrumGeometry {
   double xOf(int i, int n) => padL + plotW * (i + 0.5) / n;
   double yOf(double level) => padT + plotH * (1 - level.clamp(0.0, 1.0));
 
-  double _dbOf(double level) =>
-      floorDb + level.clamp(0.0, 1.0) * (ceilingDb - floorDb);
+  double _dbOf(double level) => floorDb + level * (ceilingDb - floorDb);
 
   /// The levels to mark: every 12 dB, or more where the plot is low.
   List<int> get marks {
@@ -57,6 +56,23 @@ class SpectrumGeometry {
     ];
   }
 
+  /// The level in [bands] at frequency [f], between its two nearest.
+  double at(Float32List bands, double f) {
+    final n = bands.length;
+    final at = (math.log(f / lowHz) / _span * n - 0.5).clamp(0.0, n - 1.0);
+    final i = math.min(at.floor(), n - 2);
+    return bands[i] + (bands[i + 1] - bands[i]) * (at - i);
+  }
+
+  /// That level in dB; the higher of the two for the [peak] of a tone,
+  /// which stands between them.
+  double dbAt(Float32List bands, double f, {bool peak = false}) {
+    if (!peak) return _dbOf(at(bands, f));
+    final n = bands.length;
+    final i = (math.log(f / lowHz) / _span * n - 0.5).floor().clamp(0, n - 2);
+    return _dbOf(math.max(bands[i], bands[i + 1]));
+  }
+
   /// The frequency and the level at [hover], else of the loudest point.
   (double, double)? reading(
     Float32List? bands,
@@ -67,9 +83,7 @@ class SpectrumGeometry {
     final n = bands.length;
     if (hover != null) {
       final f = freqAt(hover.dx);
-      final at = (math.log(f / lowHz) / _span * n - 0.5).clamp(0.0, n - 1.0);
-      final i = math.min(at.floor(), n - 2);
-      return (f, _dbOf(bands[i] + (bands[i + 1] - bands[i]) * (at - i)));
+      return (f, dbAt(bands, f));
     }
     var top = 0;
     for (var i = 1; i < n; i++) {

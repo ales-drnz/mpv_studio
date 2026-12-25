@@ -100,11 +100,13 @@ class LoudnessHistory extends ChangeNotifier {
     }
     if (last == null) {
       runs.add(LoudnessRun());
-    } else if (_why case final why?) {
+    } else if (_why case var why?) {
       var from = last.points.isEmpty ? last.from : last.end;
       if (last.seconds < _least) {
         runs.removeLast();
         from = last.from ?? from;
+        // The seek that starts a track may come after its first reading.
+        if (last.why == LoudnessBreak.track) why = LoudnessBreak.track;
       }
       runs.add(
         runs.isEmpty ? LoudnessRun() : LoudnessRun(why: why, from: from),

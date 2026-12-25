@@ -62,6 +62,17 @@ void main() {
     expect(h.runs.last.detail, isNull);
   });
 
+  test('the seek that ends the start of a track is no jump', () {
+    final h = LoudnessHistory();
+    _play(h, 100, 122);
+    h.breakOff(LoudnessBreak.track);
+    _play(h, 0, 0.2);
+    h.breakOff(LoudnessBreak.jump);
+    _play(h, 0.3, 5);
+    expect(h.runs, hasLength(2));
+    expect(h.runs.last.why, LoudnessBreak.track);
+  });
+
   test('breaks in a row are one', () {
     final h = LoudnessHistory();
     _play(h, 0, 30);

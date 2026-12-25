@@ -7,10 +7,10 @@ import '../../../ui/widgets/meta_line.dart';
 import '../../../util/reactive.dart';
 import '../widgets/board_loudness.dart';
 import '../widgets/board_ppm.dart';
-import '../widgets/board_spectrum.dart';
+import '../widgets/board_sound.dart';
 import '../widgets/meter_parts.dart';
 
-/// The desktop's meters on the phone: the output spectrum, the level with
+/// The desktop's meters on the phone: the pictures of the sound, the level with
 /// its figures, and the loudness, one over the other. The page scrolls to
 /// them where the screen is short.
 class PhoneMeters extends StatelessWidget {
@@ -31,7 +31,10 @@ class PhoneMeters extends StatelessWidget {
       spacing: 8,
       children: [
         card(
-          const SizedBox(height: 168, child: LiveArea(child: BoardSpectrum())),
+          const SizedBox(
+            height: 264,
+            child: LiveArea(child: BoardSound(phone: true)),
+          ),
         ),
         card(const PhoneReadings()),
       ],

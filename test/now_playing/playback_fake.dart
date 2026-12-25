@@ -30,6 +30,9 @@ class PlaybackFake extends FakePlayer {
   /// The live loudness reading, or none.
   Loudness? loudness;
 
+  /// What the meter hands over, over [loudness] when set.
+  Stream<Loudness> Function()? loudnessSource;
+
   @override
   late final PlayerStream stream = PlaybackFakeStream(this);
 
@@ -242,6 +245,7 @@ class PlaybackFakeStream extends FakePlayerStream {
   Stream<PcmFrame> get pcm => _fake.pcmSource?.call() ?? const Stream.empty();
   @override
   Stream<Loudness> get loudnessMeter {
+    if (_fake.loudnessSource case final source?) return source();
     final l = _fake.loudness;
     return l == null ? const Stream.empty() : Stream.value(l);
   }

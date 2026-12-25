@@ -3,18 +3,33 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../../audio/output_view.dart';
 import '../../../audio/spectrum.dart';
 import '../../../ui/widgets/controls.dart';
 import '../../../util/reactive.dart';
 
-/// The spectrum's rise, fall, floor and ceiling.
+/// How the pictures of the sound are drawn: the tilt, the held peaks and
+/// the scale of the spectrogram, then the spectrum's channels, detail,
+/// rise, fall, floor and ceiling.
 class SpectrumSettingsPanel extends StatelessWidget {
-  const SpectrumSettingsPanel({super.key, required this.player, this.view});
+  const SpectrumSettingsPanel({
+    super.key,
+    required this.player,
+    this.view,
+    this.output,
+    this.onClear,
+  });
 
   final PlayerApi player;
 
   /// The channels and the detail, where the app keeps them.
   final ValueNotifier<SpectrumView>? view;
+
+  /// The tilt, the held peaks and the scale.
+  final ValueNotifier<OutputView>? output;
+
+  /// Lets the held peaks go.
+  final VoidCallback? onClear;
 
   @override
   Widget build(BuildContext context) => Live<SpectrumSettings>(
@@ -26,6 +41,53 @@ class SpectrumSettingsPanel extends StatelessWidget {
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (output case final output?)
+            ValueListenableBuilder(
+              valueListenable: output,
+              builder: (context, v, _) => Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SettingTile(
+                    title: 'Tilt',
+                    description:
+                        'In dB per octave. Turns the levels around 1 kHz; '
+                        'at 0 they are the true ones',
+                    below: SegmentedControl<SpectrumTilt>(
+                      selected: v.tilt,
+                      onSelect: (t) => output.value = v.copyWith(tilt: t),
+                      options: [
+                        for (final t in SpectrumTilt.values)
+                          SegmentOption(t, t.label),
+                      ],
+                    ),
+                  ),
+                  SwitchRow(
+                    label: 'Hold peaks',
+                    subtitle: 'The highest level at each frequency',
+                    value: v.hold,
+                    onChanged: (on) => output.value = v.copyWith(hold: on),
+                  ),
+                  if (v.hold && onClear != null)
+                    SettingTile(
+                      title: 'Held peaks',
+                      description: 'They stay until cleared',
+                      trailing: TileButton(label: 'Clear', onPressed: onClear),
+                    ),
+                  SettingTile(
+                    title: 'Spectrogram scale',
+                    description: 'Linear shows where a lossy codec cuts',
+                    below: SegmentedControl<bool>(
+                      selected: v.linear,
+                      onSelect: (l) => output.value = v.copyWith(linear: l),
+                      options: const [
+                        SegmentOption(false, 'Logarithmic'),
+                        SegmentOption(true, 'Linear'),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           if (view case final view?)
             ValueListenableBuilder(
               valueListenable: view,

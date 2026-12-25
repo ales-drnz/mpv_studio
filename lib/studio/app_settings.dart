@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../audio/output_view.dart';
 import '../audio/spectrum.dart';
 import '../features/effects/effects_codec.dart';
 import '../features/queue/queue_controller.dart';
@@ -39,6 +40,15 @@ class AppSettings {
       _store.writeAll({
         'specChannels': v.channels.name,
         'specDetail': v.detail.name,
+      });
+    });
+    outputView.addListener(() {
+      final v = outputView.value;
+      _store.writeAll({
+        'soundView': v.shown.name,
+        'specTilt': v.tilt.name,
+        'specHold': v.hold,
+        'gramLinear': v.linear,
       });
     });
   }
@@ -327,6 +337,17 @@ class AppSettings {
         SpectrumChannels.all,
       ),
       detail: _enum('specDetail', SpectrumDetail.values, SpectrumDetail.full),
+    ),
+  );
+
+  /// Which picture of the sound Now Playing shows and how it is drawn,
+  /// kept as it changes.
+  late final outputView = ValueNotifier(
+    OutputView(
+      shown: _enum('soundView', SoundView.values, SoundView.spectrum),
+      tilt: _enum('specTilt', SpectrumTilt.values, SpectrumTilt.fourHalf),
+      hold: _bool('specHold', true),
+      linear: _bool('gramLinear', false),
     ),
   );
 

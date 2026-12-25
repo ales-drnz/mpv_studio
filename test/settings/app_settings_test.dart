@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/audio/output_view.dart';
+import 'package:mpv_studio/audio/spectrum.dart';
 import 'package:mpv_studio/studio/app_settings.dart';
 import 'package:mpv_studio/studio/settings_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -37,6 +39,21 @@ Future<Map<String, Object?>> _savedBlob() async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('which picture of the sound shows, and how, is kept', () async {
+    final s = await loadSettings(const {});
+    expect(s.outputView.value, const OutputView());
+    const chosen = OutputView(
+      shown: SoundView.stereo,
+      tilt: SpectrumTilt.three,
+      hold: false,
+      linear: true,
+    );
+    s.outputView.value = chosen;
+    await s.dispose();
+    final again = await loadSettings(await _savedBlob());
+    expect(again.outputView.value, chosen);
+  });
 
   group('migration', () {
     test('every 0.2 value survives the load', () async {

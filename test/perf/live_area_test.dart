@@ -92,7 +92,7 @@ void main() {
       await expectStill(tester, player, pcm, [
         find.byType(WaveformMeter),
         find.byType(BoardPpm),
-        find.byType(BoardSpectrum),
+        find.byType(BoardSound),
       ]);
     });
   }

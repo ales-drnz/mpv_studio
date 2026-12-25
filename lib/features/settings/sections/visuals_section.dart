@@ -82,6 +82,43 @@ class VisualizerSection extends StatelessWidget {
               ],
             ),
           ),
+          ValueListenableBuilder(
+            valueListenable: scope.settings.outputView,
+            builder: (context, output, _) => anchoredSegments(
+              scope,
+              SettingsCatalog.spectrumTilt,
+              selected: output.tilt,
+              set: (v) async =>
+                  scope.settings.outputView.value = output.copyWith(tilt: v),
+              options: [
+                for (final t in SpectrumTilt.values) SegmentOption(t, t.label),
+              ],
+            ),
+          ),
+          ValueListenableBuilder(
+            valueListenable: scope.settings.outputView,
+            builder: (context, output, _) => anchoredSwitch(
+              scope,
+              SettingsCatalog.spectrumHold,
+              value: output.hold,
+              set: (v) async =>
+                  scope.settings.outputView.value = output.copyWith(hold: v),
+            ),
+          ),
+          ValueListenableBuilder(
+            valueListenable: scope.settings.outputView,
+            builder: (context, output, _) => anchoredSegments(
+              scope,
+              SettingsCatalog.spectrogramScale,
+              selected: output.linear,
+              set: (v) async =>
+                  scope.settings.outputView.value = output.copyWith(linear: v),
+              options: const [
+                SegmentOption(false, 'Logarithmic'),
+                SegmentOption(true, 'Linear'),
+              ],
+            ),
+          ),
           anchoredSlider(
             scope,
             SettingsCatalog.spectrumRise,

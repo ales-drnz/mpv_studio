@@ -45,11 +45,7 @@ void main() {
         home: Material(
           child: PlaybackScope(
             player: player,
-            child: const SizedBox(
-              width: 700,
-              height: 300,
-              child: BoardSpectrum(),
-            ),
+            child: const SizedBox(width: 700, height: 300, child: BoardSound()),
           ),
         ),
       ),
@@ -97,7 +93,7 @@ void main() {
                   child: const SizedBox(
                     width: 700,
                     height: 300,
-                    child: BoardSpectrum(),
+                    child: BoardSound(),
                   ),
                 ),
               );
@@ -118,12 +114,12 @@ void main() {
 
     // In antiphase, where a mono mix has nothing left.
     await play(-1);
-    expect(reading(), '1.00 kHz · −6.0 dB');
+    expect(reading(), '1.00 kHz · −6.0 dB · hold −6.0');
 
     view.value = const SpectrumView(channels: SpectrumChannels.side);
     await tester.pump();
     await play(-1);
-    expect(reading(), '1.00 kHz · −6.0 dB');
+    expect(reading(), '1.00 kHz · −6.0 dB · hold −6.0');
     expect(find.textContaining('Side', findRichText: true), findsOneWidget);
 
     expect(pcm.hasListener, isTrue);
@@ -154,7 +150,7 @@ void main() {
                   child: SizedBox(
                     width: width,
                     height: 200,
-                    child: const BoardSpectrum(),
+                    child: const BoardSound(),
                   ),
                 ),
               ),

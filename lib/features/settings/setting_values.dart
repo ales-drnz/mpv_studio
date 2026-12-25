@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../audio/output_view.dart';
 import '../../audio/resampler.dart';
 import '../../audio/spectrum.dart';
 import '../../studio/control_steps.dart';
@@ -139,6 +140,19 @@ SettingValue _spectrum<T>(
   (p) => read(p.spectrum),
   fallback,
   (p, v) async => p.setSpectrum(change(p.state.settings.spectrum, v)),
+  format: format,
+);
+
+SettingValue _output<T>(
+  T Function(OutputView o) read,
+  T fallback,
+  OutputView Function(OutputView o, T v) change, {
+  String Function(T v)? format,
+}) => _app<T>(
+  (s) => read(s.settings.outputView.value),
+  fallback,
+  (s, v) =>
+      s.settings.outputView.value = change(s.settings.outputView.value, v),
   format: format,
 );
 
@@ -487,6 +501,24 @@ final Map<String, SettingValue> kSettingValues = {
     (s, v) => s.settings.spectrumView.value = s.settings.spectrumView.value
         .copyWith(detail: v),
     format: (v) => v.label,
+  ),
+  'spectrumTilt': _output<SpectrumTilt>(
+    (o) => o.tilt,
+    const OutputView().tilt,
+    (o, v) => o.copyWith(tilt: v),
+    format: (v) => v.label,
+  ),
+  'spectrumHold': _output<bool>(
+    (o) => o.hold,
+    const OutputView().hold,
+    (o, v) => o.copyWith(hold: v),
+    format: _onOff,
+  ),
+  'spectrogramScale': _output<bool>(
+    (o) => o.linear,
+    const OutputView().linear,
+    (o, v) => o.copyWith(linear: v),
+    format: (v) => v ? 'Linear' : 'Logarithmic',
   ),
   'spectrumRise': _spectrum<double>(
     (x) => x.attackSmoothing,

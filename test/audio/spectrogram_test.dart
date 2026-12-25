@@ -94,6 +94,9 @@ void main() {
     expect(g.end, 2 + Spectrogram.gapColumns);
     expect(g.log[1 * 8], Spectrogram.none);
     expect(g.log[(g.end - 1) * 8], Spectrogram.byteOf(-20));
+    // The break takes no time.
+    expect(g.ago(g.end - 1), closeTo(0.04, 1e-9));
+    expect(g.ago(0), closeTo(0.08, 1e-9));
   });
 
   test('cleared, the old columns are gone', () {
@@ -180,7 +183,8 @@ void main() {
 
     test('comes before the cut: what it lifts off the floor shows', () {
       final [drawn, real, _] = levels(SpectrumTilt.fourHalf, 16000, 1.6e-5);
-      expect(real, -90);
+      // The drawing cuts it off; the reading does not.
+      expect(real, closeTo(-95.9, 0.5));
       expect(drawn, closeTo(-95.9 + 18, 0.5));
     });
   });

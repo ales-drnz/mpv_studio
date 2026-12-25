@@ -5,11 +5,11 @@ import '../../../ui/widgets/meta_line.dart';
 import '../../../util/reactive.dart';
 import 'board_loudness.dart';
 import 'board_ppm.dart';
-import 'board_spectrum.dart';
+import 'board_sound.dart';
 import 'meter_parts.dart';
 
-/// The meter card: the output spectrum, the PPM and the loudness, side
-/// by side, 16 apart, a hairline after the spectrum.
+/// The meter card: the pictures of the sound, the PPM and the loudness, side
+/// by side, 16 apart, a hairline after the picture.
 class MeterCard extends StatelessWidget {
   const MeterCard({super.key});
 
@@ -25,9 +25,9 @@ class MeterCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 16,
         children: [
-          const Expanded(child: LiveArea(child: BoardSpectrum())),
+          const Expanded(child: LiveArea(child: BoardSound())),
           Container(width: 1, color: Tokens.line),
-          // The figures beside the bars where the spectrum keeps its room.
+          // The figures beside the bars where the picture keeps its room.
           if (card.maxWidth >= 720)
             const SizedBox(
               width: BoardPpm.wideWidth,
