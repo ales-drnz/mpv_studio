@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../audio/pcm_analysis.dart';
 import '../features/stream/server_loudness.dart';
 import 'app_settings.dart';
 import 'playback_issues.dart';
@@ -108,7 +109,7 @@ class LoudnessNormalizer extends ChangeNotifier {
     // Off, the stage is the user's: nothing is written to it.
     if (_enabled) {
       if (scan?.state == LoudnessScanState.ready) {
-        _apply(_gainFor(scan!.integrated!, scan.truePeak ?? scan.samplePeak));
+        _apply(_scanGain(scan!));
       } else if (scan?.state != LoudnessScanState.scanning) {
         // No measurement, or an unmeasurable source. The scanning ticks are
         // skipped so volume-gain is not re-applied on every poll.
@@ -132,6 +133,17 @@ class LoudnessNormalizer extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The gain by the engine's own scan, whose peaks are linear. A track that
+  /// never rose above the silence gate has no loudness to go by: unity.
+  double _scanGain(LoudnessScan scan) {
+    if (scan.gatedBlockCount == 0) return 0;
+    final peak = scan.truePeak ?? scan.samplePeak;
+    return _gainFor(
+      scan.integrated!,
+      peak == null ? null : amplitudeToDb(peak),
+    );
+  }
+
   /// The gain by the server's own measure of the current entry; unity
   /// without one. With no peak to stop a boost at, there is none.
   double _serverGain() {
@@ -143,8 +155,8 @@ class LoudnessNormalizer extends ChangeNotifier {
   }
 
   /// The gain that takes a track of [integrated] LUFS to the target. A
-  /// boost stops where the track's [peak] would pass [ceilingDbtp], and the
-  /// whole stays inside the volume gain's own limits, as mpv applies it.
+  /// boost stops where the track's [peak], in dB, would pass [ceilingDbtp], and
+  /// the whole stays inside the volume gain's own limits, as mpv applies it.
   double _gainFor(double integrated, double? peak) {
     var gain = targetLufs - integrated;
     if (gain > 0 && peak != null) {

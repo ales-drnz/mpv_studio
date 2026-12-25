@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -45,10 +46,12 @@ class _ScanStream extends FakeStudioStream {
   Stream<double> get volumeGain => _p.gains.stream;
 }
 
-LoudnessScan _scan(double integrated, double truePeak) => LoudnessScan(
+/// A finished scan with a true peak of [dbtp], told as the engine tells it:
+/// linear, 1 at full scale.
+LoudnessScan _scan(double integrated, double dbtp) => LoudnessScan(
   state: LoudnessScanState.ready,
   integrated: integrated,
-  truePeak: truePeak,
+  truePeak: math.pow(10, dbtp / 20).toDouble(),
 );
 
 void main() {
@@ -92,11 +95,45 @@ void main() {
       'loudnessTargetLufs': -14.0,
     });
     player.scans.add(_scan(-24, -5)); // wants +10, has 4 to the ceiling
-    expect(n.appliedGainDb, 4);
+    expect(n.appliedGainDb, closeTo(4, 1e-9));
     player.scans.add(_scan(-20, 0.4)); // already over: no boost
     expect(n.appliedGainDb, 0);
     player.scans.add(_scan(-9, 0.4));
     expect(n.appliedGainDb, -5);
+  });
+
+  test('the peak of a scan is linear, true or by the sample', () async {
+    final (player, _, n) = await open({
+      'loudnessNormalization': true,
+      'loudnessTargetLufs': -14.0,
+    });
+    // Half of full scale is -6.02 dB: 5.02 to the ceiling.
+    player.scans.add(
+      const LoudnessScan(
+        state: LoudnessScanState.ready,
+        integrated: -30,
+        truePeak: 0.5,
+      ),
+    );
+    expect(n.appliedGainDb, closeTo(5.02, 0.01));
+    player.scans.add(
+      const LoudnessScan(
+        state: LoudnessScanState.ready,
+        integrated: -30,
+        samplePeak: 0.25,
+      ),
+    );
+    expect(n.appliedGainDb, closeTo(11.04, 0.01));
+    // Silence has no peak, and nothing to raise.
+    player.scans.add(
+      const LoudnessScan(
+        state: LoudnessScanState.ready,
+        integrated: -70,
+        truePeak: 0,
+        gatedBlockCount: 0,
+      ),
+    );
+    expect(n.appliedGainDb, 0);
   });
 
   test('the gain shown is the one the limits let through', () async {
