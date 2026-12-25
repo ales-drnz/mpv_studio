@@ -291,18 +291,16 @@ class LoudnessHistoryPainter extends CustomPainter {
       canvas
         ..drawPath(wash, Paint()..color = palette.accentWash)
         ..drawPath(trace((p) => p.momentary), _stroke(_Line.momentary, palette))
-        ..drawPath(short, _stroke(_Line.shortTerm, palette))
-        // Apart from the line it runs along.
+        // Apart from the momentary, which it runs through.
         ..drawPath(
           whole,
           _stroke(_Line.integrated, palette)
             ..color = palette.surface
             ..strokeWidth = 4,
         )
-        ..drawPath(
-          _dashed(whole, 1.5, 3.5),
-          _stroke(_Line.integrated, palette),
-        );
+        ..drawPath(_dashed(whole, 1.5, 3.5), _stroke(_Line.integrated, palette))
+        // Last: on an even sound the others run over it.
+        ..drawPath(short, _stroke(_Line.shortTerm, palette));
     }
     _breaks(canvas, placed, w, bottom);
     canvas.restore();

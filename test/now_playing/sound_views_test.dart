@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -186,6 +187,36 @@ String? _reading(WidgetTester tester) => tester
     ?.text;
 
 void main() {
+  test('the short-term line stays whole along an even sound', () async {
+    // The readings within half a dB, as a steady track reads.
+    final history = LoudnessHistory();
+    for (var i = 0; i < 400; i++) {
+      history.add(
+        const Loudness(momentary: -20, shortTerm: -20.4, integrated: -20),
+        Duration(milliseconds: i * 100),
+      );
+    }
+    final recorder = ui.PictureRecorder();
+    LoudnessHistoryPainter(
+      history,
+      target: () => -14,
+      phone: false,
+      palette: Palette.dark,
+      scaler: TextScaler.noScaling,
+    ).paint(Canvas(recorder), const Size(600, 150));
+    final image = await recorder.endRecording().toImage(600, 150);
+    final data = (await image.toByteData())!;
+    var whole = 0;
+    for (var x = 500; x < 590; x++) {
+      var most = 0;
+      for (var y = 0; y < 150; y++) {
+        most = math.max(most, data.getUint8((y * 600 + x) * 4));
+      }
+      if (most > 215) whole++;
+    }
+    expect(whole, 90);
+  });
+
   setUpAll(loadStudioFonts);
 
   final source = SpectrumLevels.debugSource;
