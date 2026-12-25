@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -103,6 +105,73 @@ WaveColumns waveColumns(
   return WaveColumns(lo: lo, hi: hi, rms: rms, has: has, columnWidth: 1 / dpr);
 }
 
+/// A picture of meshes laid over each other.
+///
+/// The JavaScript build would stop for a second to take it from the
+/// graphics card, so there its pixels are worked out here, a few
+/// milliseconds at a time between the frames, and [image] is null until
+/// they are ready. The WebAssembly one would stop as long to hand such
+/// pixels over, and keeps what the graphics card drew.
+class _Still {
+  _Still(this._layers, this._rows, double dpr, {required bool drawn}) {
+    drawn ? _draw(dpr) : _work();
+  }
+
+  final List<(WaveMesh, Color)> _layers;
+  final int _rows;
+  late final int _columns = _layers.first.$1.columns;
+  late Uint32List? _pixels = Uint32List(_columns * _rows);
+  int _layer = 0, _slice = 0;
+  Timer? _next;
+  bool _dropped = false;
+
+  ui.Image? image;
+
+  static const int _slotMs = 3;
+
+  void _draw(double dpr) {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)..scale(dpr);
+    for (final (mesh, color) in _layers) {
+      mesh.paint(canvas, color, left: 0, right: double.infinity);
+    }
+    final picture = recorder.endRecording();
+    image = picture.toImageSync(_columns, _rows);
+    picture.dispose();
+  }
+
+  void _work() {
+    final pixels = _pixels!;
+    final clock = Stopwatch()..start();
+    while (_layer < _layers.length) {
+      final (mesh, color) = _layers[_layer];
+      _slice = mesh.fill(pixels, _rows, color.toARGB32(), _slice, 16);
+      if (mesh.isPast(_slice)) {
+        _layer++;
+        _slice = 0;
+      }
+      if (clock.elapsedMilliseconds >= _slotMs) {
+        _next = Timer(const Duration(milliseconds: 4), _work);
+        return;
+      }
+    }
+    ui.decodeImageFromPixels(
+      pixels.buffer.asUint8List(),
+      _columns,
+      _rows,
+      ui.PixelFormat.rgba8888,
+      (made) => _dropped ? made.dispose() : image = made,
+    );
+    _pixels = null;
+  }
+
+  void dispose() {
+    _dropped = true;
+    _next?.cancel();
+    image?.dispose();
+  }
+}
+
 /// The colours of the envelope on one side of the playhead.
 typedef WaveInk = ({Color body, Color peaks});
 
@@ -150,7 +219,7 @@ class WaveEnvelope {
   }
 
   /// The view as a picture in each side's colours, once it stands still.
-  final Map<WaveInk, ui.Image> _stills = {};
+  final Map<WaveInk, _Still> _stills = {};
   int _paints = 0;
 
   /// The frames after which a view counts as still. One that moves is
@@ -160,30 +229,39 @@ class WaveEnvelope {
   /// The widest picture kept, which every graphics card can hold.
   static const int _widest = 8192;
 
-  /// Whether a still view is kept as a picture. Only the WebAssembly build
-  /// gains by it: the JavaScript one carries the pixels back and forth,
-  /// which stops the app for a second, and elsewhere a path is as quick.
+  /// Whether the graphics card draws the picture of a still view.
   @visibleForTesting
-  static bool keepsStills = kIsWasm;
+  static bool drawsStills = kIsWasm;
 
+  /// The picture of the view in [ink], started on once the view is still.
+  /// Only a mesh gains by it: its thousands of triangles go to the graphics
+  /// card again at every frame, and a picture once.
   ui.Image? _still(WaveInk ink, Rect bounds, double dpr) {
-    if (!keepsStills || _paints <= _settled) return null;
-    final w = (bounds.right * dpr).ceil(), h = (bounds.bottom * dpr).ceil();
-    if (w > _widest || h > _widest) return null;
+    final peaks = this.peaks, body = this.body;
+    if (peaks is! WaveMesh || _paints <= _settled) return null;
+    final rows = (bounds.bottom * dpr).ceil();
+    if (peaks.columns > _widest || rows > _widest) return null;
     // A change of theme leaves the old colours behind.
     if (_stills.length > 2 && !_stills.containsKey(ink)) _dropStills();
-    return _stills[ink] ??= _picture(ink, w, h, dpr);
+    final still = _stills[ink] ??= _Still(
+      [
+        if (body is WaveMesh) ...[
+          (peaks, ink.peaks),
+          (body, ink.body),
+        ] else
+          (peaks, ink.body),
+      ],
+      rows,
+      dpr,
+      drawn: drawsStills,
+    );
+    return still.image;
   }
 
-  ui.Image _picture(WaveInk ink, int w, int h, double dpr) {
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder)..scale(dpr);
-    _paintShapes(canvas, ink, 0, double.infinity);
-    final picture = recorder.endRecording();
-    final image = picture.toImageSync(w, h);
-    picture.dispose();
-    return image;
-  }
+  /// Whether a picture stands for the view by now.
+  @visibleForTesting
+  bool get isStill =>
+      _stills.isNotEmpty && _stills.values.every((s) => s.image != null);
 
   /// Paints what shows of the envelope in [clip], a part of [bounds] whose
   /// sides are on physical pixels.

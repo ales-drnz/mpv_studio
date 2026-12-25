@@ -159,6 +159,7 @@ class _BoardSoundState extends State<BoardSound> {
                             levels: readings.levels,
                             hover: _hover,
                             palette: Tokens.palette,
+                            dpr: MediaQuery.devicePixelRatioOf(context),
                           ),
                         ),
                       ),

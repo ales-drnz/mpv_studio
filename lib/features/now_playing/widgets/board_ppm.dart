@@ -145,8 +145,11 @@ class _BoardPpmState extends State<BoardPpm>
           ),
           child: SizedBox(
             width: 26,
-            child: CustomPaint(
-              painter: _PpmScalePainter(Tokens.fgFaint, Tokens.lineRef),
+            // Not drawn again with each figure.
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: _PpmScalePainter(Tokens.fgFaint, Tokens.lineRef),
+              ),
             ),
           ),
         ),

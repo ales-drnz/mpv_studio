@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../../ui/tokens.dart';
 import '../../effects/board/chart_marks.dart' show paintLogGrid;
+import 'polyline.dart';
 import 'spectrum_geometry.dart';
 import 'spectrum_levels.dart';
 
@@ -130,12 +131,14 @@ class SpectrumCurvePainter extends CustomPainter {
     required this.levels,
     required this.hover,
     required this.palette,
+    required this.dpr,
   }) : super(repaint: Listenable.merge([levels, hover]));
 
   final SpectrumGeometry geo;
   final SpectrumLevels levels;
   final ValueNotifier<Offset?> hover;
   final Palette palette;
+  final double dpr;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -144,32 +147,13 @@ class SpectrumCurvePainter extends CustomPainter {
     final bands = levels.bands;
     if (bands == null || bands.length < 2) return;
     final bottom = geo.bottom;
-    final n = bands.length;
-    final line = _line(bands);
     final held = levels.held;
     if (held != null && held.length > 1) {
-      canvas.drawPath(
-        _line(held),
-        Paint()
-          ..color = palette.fgFaint
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1
-          ..strokeJoin = StrokeJoin.round,
-      );
+      _curve(held).paintLine(canvas, palette.fgFaint, 1);
     }
-    final area = Path.from(line)
-      ..lineTo(geo.xOf(n - 1, n), bottom)
-      ..lineTo(geo.xOf(0, n), bottom)
-      ..close();
-    canvas.drawPath(area, Paint()..color = palette.accentWash);
-    canvas.drawPath(
-      line,
-      Paint()
-        ..color = palette.accent
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5
-        ..strokeJoin = StrokeJoin.round,
-    );
+    _curve(bands)
+      ..paintWash(canvas, palette.accentWash, bottom)
+      ..paintLine(canvas, palette.accent, 1.5);
     final at = hover.value;
     if (at == null) return;
     final f = geo.freqAt(at.dx);
@@ -196,18 +180,22 @@ class SpectrumCurvePainter extends CustomPainter {
     canvas.drawCircle(Offset(x, y), 4, Paint()..color = palette.accent);
   }
 
-  Path _line(Float32List levels) {
+  Polyline _curve(Float32List levels) {
     final n = levels.length;
-    final line = Path()..moveTo(geo.xOf(0, n), geo.yOf(levels[0]));
-    for (var i = 1; i < n; i++) {
-      line.lineTo(geo.xOf(i, n), geo.yOf(levels[i]));
+    final xy = Float32List(n * 2);
+    for (var i = 0; i < n; i++) {
+      xy[i * 2] = geo.xOf(i, n);
+      xy[i * 2 + 1] = geo.yOf(levels[i]);
     }
-    return line;
+    return Polyline(xy, dpr);
   }
 
   @override
   bool shouldRepaint(SpectrumCurvePainter old) =>
-      old.geo != geo || old.levels != levels || old.palette != palette;
+      old.geo != geo ||
+      old.levels != levels ||
+      old.palette != palette ||
+      old.dpr != dpr;
 
   @override
   bool shouldRebuildSemantics(SpectrumCurvePainter oldDelegate) => false;

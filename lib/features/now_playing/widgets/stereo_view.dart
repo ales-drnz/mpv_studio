@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../../audio/stereo_field.dart';
 import '../../../ui/chart_text.dart';
 import '../../../ui/tokens.dart';
+import 'polyline.dart';
 import 'sound_feed.dart';
 
 /// A correlation in figures: its sign and two decimals, or a dash where
@@ -105,7 +106,12 @@ class StereoView extends StatelessWidget {
                   Expanded(
                     child: RepaintBoundary(
                       child: CustomPaint(
-                        painter: _TracePainter(stereo, palette, scaler),
+                        painter: _TracePainter(
+                          stereo,
+                          palette,
+                          scaler,
+                          MediaQuery.devicePixelRatioOf(context),
+                        ),
                       ),
                     ),
                   ),
@@ -375,12 +381,13 @@ class _BarPainter extends CustomPainter {
 /// The correlation over the last thirty seconds, with no line where
 /// there was no value.
 class _TracePainter extends CustomPainter {
-  _TracePainter(this.stereo, this.palette, this.scaler)
+  _TracePainter(this.stereo, this.palette, this.scaler, this.dpr)
     : super(repaint: stereo);
 
   final StereoReadings stereo;
   final Palette palette;
   final TextScaler scaler;
+  final double dpr;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -412,46 +419,29 @@ class _TracePainter extends CustomPainter {
         StereoField.traced.inMicroseconds /
         StereoField.traceStep.inMicroseconds;
     final step = (w - left) / total;
-    final line = Path(), wash = Path();
+    // A line for each stretch without a gap.
+    final runs = <List<double>>[];
     var x = w - (trace.length - 1) * step;
-    double? from;
-    void close(double at) {
-      if (from == null) return;
-      wash
-        ..lineTo(at, middle)
-        ..close();
-      from = null;
-    }
-
+    var open = false;
     for (final c in trace) {
-      if (c == null) {
-        close(x - step);
-      } else {
-        final y = middle - c * half;
-        if (from == null) {
-          from = x;
-          line.moveTo(x, y);
-          wash
-            ..moveTo(x, middle)
-            ..lineTo(x, y);
-        } else {
-          line.lineTo(x, y);
-          wash.lineTo(x, y);
-        }
+      if (c != null) {
+        if (!open) runs.add([]);
+        runs.last
+          ..add(x)
+          ..add(middle - c * half);
       }
+      open = c != null;
       x += step;
     }
-    close(x - step);
-    canvas
-      ..drawPath(wash, Paint()..color = palette.accentWash)
-      ..drawPath(
-        line,
-        Paint()
-          ..color = palette.accent
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5
-          ..strokeJoin = StrokeJoin.round,
-      );
+    final lines = [
+      for (final run in runs) Polyline(Float32List.fromList(run), dpr),
+    ];
+    for (final line in lines) {
+      line.paintWash(canvas, palette.accentWash, middle);
+    }
+    for (final line in lines) {
+      line.paintLine(canvas, palette.accent, 1.5);
+    }
     final y = size.height - 4 - tall * 0.8;
     final wide = chartLabelWidth('−00 s', scaler: scaler);
     final every = (w - left) / 3 > wide * 1.6 ? 10 : 30;
@@ -470,7 +460,10 @@ class _TracePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TracePainter old) =>
-      old.stereo != stereo || old.palette != palette || old.scaler != scaler;
+      old.stereo != stereo ||
+      old.palette != palette ||
+      old.scaler != scaler ||
+      old.dpr != dpr;
 
   @override
   bool shouldRebuildSemantics(_TracePainter old) => false;

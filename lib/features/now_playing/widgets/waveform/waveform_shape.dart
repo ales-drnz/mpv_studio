@@ -223,6 +223,62 @@ class WaveMesh extends WaveShape {
     return at <= 0 ? 0 : (at >= 1 ? 1 : at);
   }
 
+  /// Lays the shape in [argb] over [pixels], premultiplied RGBA in rows of
+  /// [columns] and [rows] of them, from slice [first] on and for as many
+  /// columns as [budget]. Returns the slice to go on from.
+  int fill(Uint32List pixels, int rows, int argb, int first, int budget) {
+    final alpha = (argb >>> 24) / 255;
+    final r = argb >> 16 & 0xFF, g = argb >> 8 & 0xFF, b = argb & 0xFF;
+    // [cover] of the ink over [under].
+    int over(int under, double cover) {
+      final a = cover * alpha, rest = 1 - a;
+      int mix(int ink, int shift) =>
+          (ink * a + (under >> shift & 0xFF) * rest).round() << shift;
+      return mix(r, 0) | mix(g, 8) | mix(b, 16) | mix(255, 24);
+    }
+
+    // The last pixel covered whole, which most are like.
+    var under = 0, whole = over(0, 1);
+    var s = first;
+    for (var done = 0; s < _count && done < budget; done++) {
+      final end = _endOf(s), c = _columns[s];
+      // Where the column starts and ends, and between which heights it is
+      // covered whole.
+      var top = double.infinity, bottom = double.negativeInfinity;
+      var from = double.negativeInfinity, to = double.infinity;
+      var parts = 0.0;
+      for (var e = s * _stride; e < end * _stride; e += _stride) {
+        final t0 = _slices[e + 1], t1 = _slices[e + 2];
+        final b0 = _slices[e + 3], b1 = _slices[e + 4];
+        final up = (t0 + t1) / 2, down = (b0 + b1) / 2;
+        final upReach = _reach(t1 - t0), downReach = _reach(b1 - b0);
+        top = math.min(top, up - upReach);
+        from = math.max(from, up + upReach);
+        to = math.min(to, down - downReach);
+        bottom = math.max(bottom, down + downReach);
+        parts += _slices[e];
+      }
+      final w = columnWidth;
+      final last = math.min(rows, (bottom / w).ceil() + 1);
+      for (var y = math.max(0, (top / w).floor() - 1); y < last; y++) {
+        final at = y * columns + c, middle = (y + 0.5) * w;
+        final pixel = pixels[at];
+        if (parts > 0.9999 && middle >= from && middle <= to) {
+          if (pixel != under) whole = over(under = pixel, 1);
+          pixels[at] = whole;
+          continue;
+        }
+        final cover = _cover(s, end, middle);
+        if (cover > 0) pixels[at] = over(pixel, cover);
+      }
+      s = end;
+    }
+    return s;
+  }
+
+  /// Whether [slice] is past the last one.
+  bool isPast(int slice) => slice >= _count;
+
   /// The columns of one mesh. The two sides of the playhead each draw the
   /// meshes they show, so only the one under it is drawn twice.
   static const int _meshColumns = 128;

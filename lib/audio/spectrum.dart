@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:fftea/fftea.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import 'pair_transform.dart';
 import 'pcm_joiner.dart';
 
 /// The floor and the ceiling the spectrum starts with, in dBFS: up to
@@ -184,7 +184,10 @@ class SpectrumAnalyzer {
   int _rate = 0, _channels = 0;
   List<_Pair> _pairs = const [];
   late List<_Layer> _layers;
-  List<_Layer> _evenly = const [];
+
+  /// Where the points and the evenly spaced rows read each layer.
+  late List<_Reading> _logRead;
+  List<_Reading> _evenRead = const [];
 
   /// What the tilt adds at each point.
   late final _tilts = Float64List.fromList([
@@ -256,9 +259,9 @@ class SpectrumAnalyzer {
             0.0,
             1.0,
           );
-    List<_Layer> layers(List<double> edges, List<double> centres) => [
+    List<_Reading> readings(List<double> edges, List<double> centres) => [
       for (var j = 0; j <= deepest; j++)
-        _Layer(
+        _Reading(
           size: n,
           binHz: base / (1 << j) / (2 * n),
           edges: edges,
@@ -269,18 +272,22 @@ class SpectrumAnalyzer {
           ],
         ),
     ];
-    _layers = layers([
+    _logRead = readings([
       for (var i = 0; i <= points; i++) _hz(i.toDouble()),
     ], centres);
     if (linearRows > 0) {
       double even(double at) =>
           low + (_settings.bandHighHz - low) * at / linearRows;
-      _evenly = layers(
+      _evenRead = readings(
         [for (var i = 0; i <= linearRows; i++) even(i.toDouble())],
         [for (var i = 0; i < linearRows; i++) even(i + 0.5)],
       );
     }
-    final window = _settings.window.compute(n);
+    _layers = [
+      for (var j = 0; j <= deepest; j++)
+        _Layer([_logRead[j], if (linearRows > 0) _evenRead[j]]),
+    ];
+    final window = Float64List.fromList(_settings.window.compute(n));
     _pairs = [
       for (
         var c = 0;
@@ -292,7 +299,6 @@ class SpectrumAnalyzer {
           second: c + 1 < _channels ? c + 1 : (_channels == 1 ? 0 : -1),
           halvings: halvings,
           layers: _layers,
-          evenly: _evenly,
           window: window,
           channels: view.channels,
         ),
@@ -302,28 +308,31 @@ class SpectrumAnalyzer {
   }
 
   Float32List _read(double seconds) {
-    for (final l in _layers.followedBy(_evenly)) {
+    for (final l in _layers) {
       l.clear();
     }
     for (final p in _pairs) {
       p.finish();
     }
+    for (final l in _layers) {
+      l.toDb();
+    }
     _db.fillRange(0, points, 0);
     _tops.fillRange(0, points, 0);
-    for (final l in _layers) {
-      l.addTo(_db, _tops);
+    for (var j = 0; j < _layers.length; j++) {
+      _logRead[j].addTo(_layers[j].level, _db, _tops);
     }
     _covered = seconds;
-    _raw = _levels(_layers, _db);
+    _raw = _levels(_logRead, _db);
     if (linearRows > 0) {
       final even = Float64List(linearRows);
-      for (final l in _evenly) {
-        l.addTo(even);
+      for (var j = 0; j < _layers.length; j++) {
+        _evenRead[j].addTo(_layers[j].level, even);
       }
-      _linear = _levels(_evenly, even);
+      _linear = _levels(_evenRead, even);
     }
     final n = _settings.fftSize;
-    final base = _layers.first.binHz * 2 * n;
+    final base = _logRead.first.binHz * 2 * n;
     // The rise and the fall are per hop of the engine's own analysis.
     final hops = (seconds * base * _settings.overlapFactor / n).clamp(0, 64);
     final rise = 1 - math.pow(1 - _settings.attackSmoothing, hops).toDouble();
@@ -355,11 +364,14 @@ class SpectrumAnalyzer {
   }
 
   /// [db] with nothing where no layer reads: over half the sample rate.
-  static Float64List _levels(List<_Layer> layers, Float64List db) =>
-      Float64List.fromList([
-        for (var i = 0; i < db.length; i++)
-          layers.any((l) => l.weights[i] > 0) ? db[i] : double.negativeInfinity,
-      ]);
+  static Float64List _levels(List<_Reading> layers, Float64List db) {
+    final out = Float64List(db.length)
+      ..fillRange(0, db.length, double.negativeInfinity);
+    for (final l in layers) {
+      out.setRange(l.first, l.end, db, l.first);
+    }
+    return out;
+  }
 
   /// The lowest level a reading tells from silence, in dBFS.
   static const double silence = -140;
@@ -369,9 +381,9 @@ class SpectrumAnalyzer {
   double _level(int i, double db, {required bool drawn}) {
     final min = _settings.minDb, range = _settings.maxDb - min;
     if (range <= 0) return 0;
-    return drawn
-        ? ((db + _tilts[i] - min) / range).clamp(0.0, 1.0)
-        : (math.max(db, silence) - min) / range;
+    if (!drawn) return ((db > silence ? db : silence) - min) / range;
+    final to = (db + _tilts[i] - min) / range;
+    return to > 0 ? (to < 1 ? to : 1) : 0;
   }
 
   /// [db], levels in dBFS as [rawDb] has them, in the form [push] gives
@@ -408,53 +420,59 @@ class _Pair {
     required this.first,
     required this.second,
     required int halvings,
-    required this.layers,
-    required List<_Layer> evenly,
-    required Float32List window,
+    required List<_Layer> layers,
+    required Float64List window,
     required SpectrumChannels channels,
   }) : _before = [for (var i = 0; i < halvings; i++) _Halver()],
        _between = [for (var j = 1; j < layers.length; j++) _Halver()],
        _windows = [
-         for (final (j, l) in layers.indexed)
-           _Window(
-             l,
-             evenly.isEmpty ? null : evenly[j],
-             window: window,
-             channels: channels,
-           ),
+         for (final l in layers) _Window(l, window: window, channels: channels),
        ];
 
   /// The channels it reads; [second] is -1 for silence.
   final int first, second;
-  final List<_Layer> layers;
   final List<_Halver> _before, _between;
   final List<_Window> _windows;
-  Float64x2List _input = Float64x2List(0);
+  Float64List _a = Float64List(0), _b = Float64List(0);
 
   void push(Float32List s, int channels, int from, int to) {
     final n = to - from;
-    if (_input.length < n) _input = Float64x2List(n);
-    double read(int i, int c) {
-      if (c < 0) return 0;
-      final v = s[i * channels + c];
-      // An unstable filter's NaN would stay in the windows: silence.
-      return v.isFinite ? v : 0;
+    if (_a.length < n) {
+      _a = Float64List(n);
+      _b = Float64List(n);
     }
-
-    for (var i = 0; i < n; i++) {
-      _input[i] = Float64x2(read(from + i, first), read(from + i, second));
-    }
-    var block = _input;
+    _read(s, channels, first, from, n, _a);
+    if (second >= 0) _read(s, channels, second, from, n, _b);
+    var a = _a, b = _b;
     var length = n;
     for (final h in _before) {
-      length = h.run(block, length);
-      block = h.out;
+      length = h.run(a, b, length);
+      a = h.a;
+      b = h.b;
     }
-    _windows[0].push(block, length);
-    for (final (j, h) in _between.indexed) {
-      length = h.run(block, length);
-      block = h.out;
-      _windows[j + 1].push(block, length);
+    _windows[0].push(a, b, length);
+    for (var j = 0; j < _between.length; j++) {
+      final h = _between[j];
+      length = h.run(a, b, length);
+      a = h.a;
+      b = h.b;
+      _windows[j + 1].push(a, b, length);
+    }
+  }
+
+  static void _read(
+    Float32List s,
+    int channels,
+    int channel,
+    int from,
+    int n,
+    Float64List into,
+  ) {
+    for (var i = 0, at = from * channels + channel; i < n; i++) {
+      final v = s[at];
+      // An unstable filter's NaN would stay in the windows: silence.
+      into[i] = v - v == 0 ? v : 0;
+      at += channels;
     }
   }
 
@@ -509,49 +527,55 @@ class _Halver {
     return t;
   }();
 
-  /// The last samples of the block before, then the new ones.
-  Float64x2List _line = Float64x2List(2 * _reach + 4096);
-  Float64x2List out = Float64x2List(2048);
+  /// The last samples of the block before, then the new ones, of each
+  /// channel.
+  Float64List _lineA = Float64List(2 * _reach + 4096);
+  Float64List _lineB = Float64List(2 * _reach + 4096);
+
+  /// What the last [run] left.
+  Float64List a = Float64List(2048), b = Float64List(2048);
   bool _odd = false;
 
-  /// Takes [n] samples of [block]; how many it left in [out].
-  int run(Float64x2List block, int n) {
+  /// Takes [n] samples of [fromA] and [fromB]; how many it left in [a]
+  /// and [b].
+  int run(Float64List fromA, Float64List fromB, int n) {
     const kept = 2 * _reach;
-    if (_line.length < kept + n) {
-      _line = Float64x2List(kept + n)..setRange(0, kept, _line);
-      out = Float64x2List((n >> 1) + 1);
+    if (_lineA.length < kept + n) {
+      _lineA = Float64List(kept + n)..setRange(0, kept, _lineA);
+      _lineB = Float64List(kept + n)..setRange(0, kept, _lineB);
+      a = Float64List((n >> 1) + 1);
+      b = Float64List((n >> 1) + 1);
     }
-    final line = _line, taps = _taps;
-    line.setRange(kept, kept + n, block);
+    final lineA = _lineA..setRange(kept, kept + n, fromA);
+    final lineB = _lineB..setRange(kept, kept + n, fromB);
+    final toA = a, toB = b, taps = _taps;
     var made = 0;
     for (var i = _odd ? 1 : 0; i < n; i += 2) {
       final c = i + _reach;
-      var sum = line[c].scale(0.5);
-      for (var k = 0, d = 1; k < _pairs; k++, d += 2) {
-        sum += (line[c - d] + line[c + d]).scale(taps[k]);
+      var sumA = 0.5 * lineA[c], sumB = 0.5 * lineB[c];
+      for (var k = 0, l = c - 1, r = c + 1; k < _pairs; k++, l -= 2, r += 2) {
+        final tap = taps[k];
+        sumA += (lineA[l] + lineA[r]) * tap;
+        sumB += (lineB[l] + lineB[r]) * tap;
       }
-      out[made++] = sum;
+      toA[made] = sumA;
+      toB[made++] = sumB;
     }
     if (n.isOdd) _odd = !_odd;
-    for (var i = 0; i < kept; i++) {
-      line[i] = line[n + i];
-    }
+    lineA.setRange(0, kept, lineA, n);
+    lineB.setRange(0, kept, lineB, n);
     return made;
   }
 }
 
 /// The latest samples of one pair in one layer, and their transform.
 class _Window {
-  _Window(
-    this.layer,
-    this.even, {
-    required Float32List window,
-    required this.channels,
-  }) : _weights = window,
-       _ring = Float64x2List(window.length),
-       _buffer = Float64x2List(2 * window.length),
-       _fft = FFT(2 * window.length),
-       _hop = window.length ~/ 2 {
+  _Window(this.layer, {required Float64List window, required this.channels})
+    : _weights = window,
+      _a = Float64List(window.length),
+      _b = Float64List(window.length),
+      _transformer = PairTransform(window.length),
+      _hop = window.length ~/ 2 {
     var sum = 0.0;
     for (final w in window) {
       sum += w;
@@ -561,19 +585,18 @@ class _Window {
   }
 
   final _Layer layer;
-
-  /// The same window read at evenly spaced frequencies.
-  final _Layer? even;
   final SpectrumChannels channels;
-  final Float32List _weights;
-  final Float64x2List _ring, _buffer;
-  final FFT _fft;
+  final Float64List _weights;
+
+  /// The two channels, each a ring.
+  final Float64List _a, _b;
+  final PairTransform _transformer;
   final int _hop;
   late final double _gain;
   int _at = 0, _since = 0;
 
   /// The transforms since the last reading, the strongest of each bin.
-  late final _power = Float64List(math.max(layer.bins, even?.bins ?? 0));
+  late final _power = Float64List(layer.bins);
   bool _fresh = false;
 
   /// How many samples are still to come before the window holds one
@@ -584,14 +607,21 @@ class _Window {
   /// The last whole reading, which stands meanwhile.
   late final _stood = Float64List(_power.length);
 
-  void restart() => _wait = _ring.length + _Halver._reach + 1;
+  void restart() => _wait = _a.length + _Halver._reach + 1;
 
-  void push(Float64x2List block, int n) {
-    for (var i = 0; i < n; i++) {
-      _ring[_at] = block[i];
-      if (++_at == _ring.length) _at = 0;
-      if (_wait > 0) _wait--;
-      if (++_since == _hop) _transform();
+  void push(Float64List a, Float64List b, int n) {
+    final size = _a.length;
+    for (var i = 0; i < n;) {
+      // Up to the end of the ring or to the next transform.
+      final some = math.min(n - i, math.min(size - _at, _hop - _since));
+      _a.setRange(_at, _at + some, a, i);
+      _b.setRange(_at, _at + some, b, i);
+      i += some;
+      _at += some;
+      if (_at == size) _at = 0;
+      _wait = math.max(0, _wait - some);
+      _since += some;
+      if (_since == _hop) _transform();
     }
   }
 
@@ -604,7 +634,6 @@ class _Window {
     }
     _fresh = false;
     layer.take(_power, _gain);
-    even?.take(_power, _gain);
     _power.fillRange(0, _power.length, 0);
   }
 
@@ -612,89 +641,144 @@ class _Window {
     _since = 0;
     if (_wait > 0) return;
     _fresh = true;
-    final n = _ring.length;
-    for (var i = 0, r = _at; i < n; i++) {
-      _buffer[i] = _ring[r].scale(_weights[i]);
-      if (++r == n) r = 0;
-    }
-    _buffer.fillRange(n, 2 * n, Float64x2.zero());
-    _fft.inPlaceFft(_buffer);
-    for (var k = 1; k < _power.length; k++) {
-      final a = _buffer[k], b = _buffer[2 * n - k];
+    final power = _power, bins = power.length;
+    final PairTransform(:re, :im) = _transformer
+      ..run(_a, _b, _at, _weights, bins);
+    final all = channels == SpectrumChannels.all;
+    // How much of each channel the others hear.
+    final (l, r) = switch (channels) {
+      SpectrumChannels.all || SpectrumChannels.left => (1.0, 0.0),
+      SpectrumChannels.right => (0.0, 1.0),
+      SpectrumChannels.mid => (0.5, 0.5),
+      SpectrumChannels.side => (0.5, -0.5),
+    };
+    for (var k = math.max(layer.from, 1), j = re.length - k; k < bins; k++) {
+      final ax = re[k], ay = im[k], bx = re[j], by = im[j];
+      j--;
       // Apart again: the even part is the first channel, the odd one the
-      // second.
-      final lx = (a.x + b.x) / 2, ly = (a.y - b.y) / 2;
-      final rx = (a.y + b.y) / 2, ry = (b.x - a.x) / 2;
-      double square(double x, double y) => x * x + y * y;
-      final p = switch (channels) {
-        SpectrumChannels.all => math.max(square(lx, ly), square(rx, ry)),
-        SpectrumChannels.left => square(lx, ly),
-        SpectrumChannels.right => square(rx, ry),
-        SpectrumChannels.mid => square((lx + rx) / 2, (ly + ry) / 2),
-        SpectrumChannels.side => square((lx - rx) / 2, (ly - ry) / 2),
-      };
-      if (p > _power[k]) _power[k] = p;
+      // second. Both are twice as large here.
+      final lx = ax + bx, ly = ay - by, rx = ay + by, ry = bx - ax;
+      double p;
+      if (all) {
+        p = lx * lx + ly * ly;
+        final other = rx * rx + ry * ry;
+        if (other > p) p = other;
+      } else {
+        final x = l * lx + r * rx, y = l * ly + r * ry;
+        p = x * x + y * y;
+      }
+      p *= 0.25;
+      if (p > power[k]) power[k] = p;
     }
   }
 }
 
-/// One window length: which bins each point reads, and how much it
-/// counts there.
+/// One window length: the levels of its bins, which all its [_Reading]s
+/// share.
 class _Layer {
-  _Layer({
-    required int size,
-    required this.binHz,
-    required List<double> edges,
-    required List<double> centres,
-    required this.weights,
-  }) : _edges = Float64List.fromList([for (final f in edges) f / binHz]),
-       _centres = Float64List.fromList([for (final f in centres) f / binHz]) {
-    final last = weights.lastIndexWhere((w) => w > 0);
-    // Past the last point there are the bins its reading leans on.
-    bins = last < 0 ? 0 : math.min(size, _edges[last + 1].ceil() + 4);
-    _power = Float64List(bins);
-    _level = Float64List(bins);
-  }
+  _Layer(List<_Reading> readings)
+    : from = readings.map((r) => r.lowest).reduce(math.min),
+      bins = readings.map((r) => r.bins).reduce(math.max);
 
-  final double binHz;
-  final List<double> weights;
-  final Float64List _edges, _centres;
-  late final int bins;
-  late final Float64List _power, _level;
+  /// The bins that are read: [from] and up, under [bins].
+  final int from, bins;
+  late final _power = Float64List(bins);
+
+  /// The level of each bin in dB, after [toDb].
+  late final level = Float64List(bins);
 
   void clear() => _power.fillRange(0, bins, 0);
 
   void take(Float64List power, double gain) {
-    for (var k = 0; k < bins; k++) {
+    final into = _power;
+    for (var k = from; k < bins; k++) {
       final p = power[k] * gain;
-      if (p > _power[k]) _power[k] = p;
+      if (p > into[k]) into[k] = p;
     }
   }
 
-  /// Adds what each point reads to [out], and notes in [tops] the exact
-  /// frequency of the tones that peak there.
-  void addTo(Float64List out, [Float64List? tops]) {
-    if (bins < 4) return;
-    for (var k = 0; k < bins; k++) {
-      _level[k] = 10 * math.log(_power[k] + 1e-20) / math.ln10;
+  void toDb() {
+    final power = _power, level = this.level;
+    const scale = 10 / math.ln10;
+    for (var k = from; k < bins; k++) {
+      level[k] = scale * math.log(power[k] + 1e-20);
     }
+  }
+}
+
+/// Which bins of a layer each point of a scale reads, and how much they
+/// count there.
+class _Reading {
+  _Reading({
+    required int size,
+    required this.binHz,
+    required List<double> edges,
+    required List<double> centres,
+    required List<double> weights,
+  }) : _edges = Float64List.fromList([for (final f in edges) f / binHz]),
+       _weights = Float64List.fromList(weights) {
+    first = math.max(0, weights.indexWhere((w) => w > 0));
+    end = weights.lastIndexWhere((w) => w > 0) + 1;
+    // Past the last point there are the bins its reading leans on.
+    bins = end == 0 ? 0 : math.min(size, _edges[end].ceil() + 4);
+    if (bins < 4) {
+      lowest = 0;
+      return;
+    }
+    lowest = (_edges[first].floor() - 2).clamp(0, bins - 4);
+    for (var i = first; i < end; i++) {
+      // The level between two bins, a cubic through the four around.
+      final at = centres[i] / binHz;
+      final k = at.floor().clamp(1, bins - 3);
+      final t = (at - k).clamp(0.0, 1.0);
+      _around[i] = k - 1;
+      _cubic[4 * i] = t * (-1 + t * (2 - t)) / 2;
+      _cubic[4 * i + 1] = 1 + t * t * (3 * t - 5) / 2;
+      _cubic[4 * i + 2] = t * (1 + t * (4 - 3 * t)) / 2;
+      _cubic[4 * i + 3] = t * t * (t - 1) / 2;
+    }
+  }
+
+  final double binHz;
+  final Float64List _edges, _weights;
+
+  /// The points that read this layer: [first] and up, under [end].
+  late final int first, end;
+
+  /// The bins they read: [lowest] and up, under [bins].
+  late final int lowest, bins;
+
+  /// The first of the four bins around each point, and how much each of
+  /// the four counts.
+  late final _around = Int32List(_weights.length);
+  late final _cubic = Float64List(4 * _weights.length);
+
+  /// Adds what each point reads of [level] to [out], and notes in [tops]
+  /// the exact frequency of the tones that peak there.
+  void addTo(Float64List level, Float64List out, [Float64List? tops]) {
+    final edges = _edges, around = _around, cubic = _cubic, bins = this.bins;
+    if (bins < 4) return;
     var next = 1;
-    for (var i = 0; i < weights.length; i++) {
-      final w = weights[i];
-      if (w <= 0) continue;
-      final from = _edges[i], to = _edges[i + 1];
-      var v = _between(_centres[i]);
+    for (var i = first; i < end; i++) {
+      final from = edges[i], to = edges[i + 1];
+      final a = around[i], c = 4 * i;
+      var v =
+          cubic[c] * level[a] +
+          cubic[c + 1] * level[a + 1] +
+          cubic[c + 2] * level[a + 2] +
+          cubic[c + 3] * level[a + 3];
       for (var k = from.ceil(); k <= to && k < bins; k++) {
-        if (_level[k] > v) v = _level[k];
+        if (level[k] > v) v = level[k];
       }
       // A tone between two bins peaks between them: its top belongs to
       // the point that holds its frequency, in each layer the same.
-      if (next < from.floor() - 1) next = from.floor() - 1;
-      if (next < 1) next = 1;
+      final least = from.floor() - 1;
+      if (next < least) next = least;
       for (; next < bins - 1 && next - 1 <= to; next++) {
-        final l = _level[next - 1], m = _level[next], r = _level[next + 1];
+        final l = level[next - 1], m = level[next], r = level[next + 1];
+        if (m < l || m < r) continue;
         final bend = l - 2 * m + r;
-        if (m < l || m < r || bend >= 0) continue;
+        if (bend >= 0) continue;
         final at = next + (l - r) / (2 * bend);
         if (at < from) continue;
         if (at >= to) break;
@@ -704,23 +788,7 @@ class _Layer {
           tops?[i] = at * binHz;
         }
       }
-      out[i] += w * v;
+      out[i] += _weights[i] * v;
     }
-  }
-
-  /// The level between two bins, a cubic through the four around.
-  double _between(double at) {
-    final k = at.floor().clamp(1, bins - 3);
-    final t = (at - k).clamp(0.0, 1.0);
-    final a = _level[k - 1],
-        b = _level[k],
-        c = _level[k + 1],
-        d = _level[k + 2];
-    return b +
-        0.5 *
-            t *
-            (c -
-                a +
-                t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
   }
 }

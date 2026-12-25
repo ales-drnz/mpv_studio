@@ -1,7 +1,7 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -338,65 +338,76 @@ void main() {
     }
   });
 
-  testWidgets('a view that stands still draws the same from its picture', (
-    tester,
-  ) async {
-    WaveEnvelope.keepsStills = true;
-    addTearDown(() => WaveEnvelope.keepsStills = false);
-    final noise = math.Random(3);
-    final w = wave(2000, 60, (_) {
-      final hi = noise.nextDouble();
-      return (-hi / 2, hi, hi / 4);
-    });
-    for (final (dpr, size) in [
-      (1.0, const Size(700, 90)),
-      (1.5, const Size(2301, 101)),
-    ]) {
-      final env = buildWaveEnvelope(
-        w,
-        viewStart: 0,
-        visibleSecs: 60,
-        width: size.width,
-        top: 4,
-        height: size.height - 4,
-        dpr: dpr,
-        mesh: true,
-      );
-      Future<Uint8List> frame(double playedX) async {
-        final rec = ui.PictureRecorder();
-        paintWaveEnvelope(
-          Canvas(rec)..scale(dpr),
-          env,
-          bounds: Rect.fromLTRB(0, 4, size.width, size.height),
-          playedX: playedX,
-          dpr: dpr,
-          played: (
-            body: const Color(0xFFFFFFFF),
-            peaks: const Color(0x73FFFFFF),
-          ),
-          rest: (body: const Color(0x809098A0), peaks: const Color(0x389098A0)),
-          unknown: Paint(),
-        );
-        final img = await rec.endRecording().toImage(
-          (size.width * dpr).ceil(),
-          (size.height * dpr).ceil(),
-        );
-        return (await img.toByteData())!.buffer.asUint8List();
-      }
+  for (final drawn in [true, false]) {
+    testWidgets(
+      'a view that stands still draws the same from its picture, ${drawn ? 'drawn' : 'worked out'}',
+      (tester) async {
+        WaveEnvelope.drawsStills = drawn;
+        addTearDown(() => WaveEnvelope.drawsStills = kIsWasm);
+        final noise = math.Random(3);
+        final w = wave(2000, 60, (_) {
+          final hi = noise.nextDouble();
+          return (-hi / 2, hi, hi / 4);
+        });
+        for (final (dpr, size) in [
+          (1.0, const Size(700, 90)),
+          (1.5, const Size(2301, 101)),
+        ]) {
+          final env = buildWaveEnvelope(
+            w,
+            viewStart: 0,
+            visibleSecs: 60,
+            width: size.width,
+            top: 4,
+            height: size.height - 4,
+            dpr: dpr,
+            mesh: true,
+          );
+          Future<Uint8List> frame(double playedX) async {
+            final rec = ui.PictureRecorder();
+            paintWaveEnvelope(
+              Canvas(rec)..scale(dpr),
+              env,
+              bounds: Rect.fromLTRB(0, 4, size.width, size.height),
+              playedX: playedX,
+              dpr: dpr,
+              played: (
+                body: const Color(0xFFFFFFFF),
+                peaks: const Color(0x73FFFFFF),
+              ),
+              rest: (
+                body: const Color(0x809098A0),
+                peaks: const Color(0x389098A0),
+              ),
+              unknown: Paint(),
+            );
+            final img = await rec.endRecording().toImage(
+              (size.width * dpr).ceil(),
+              (size.height * dpr).ceil(),
+            );
+            return (await img.toByteData())!.buffer.asUint8List();
+          }
 
-      final first = (await tester.runAsync(() => frame(333.3)))!;
-      for (var i = 0; i < 4; i++) {
-        await tester.runAsync(() => frame(100.0 + i));
-      }
-      final still = (await tester.runAsync(() => frame(333.3)))!;
-      var worst = 0;
-      for (var i = 0; i < first.length; i++) {
-        worst = math.max(worst, (first[i] - still[i]).abs());
-      }
-      expect(worst, lessThanOrEqualTo(2), reason: 'at $dpr');
-      env.dispose();
-    }
-  });
+          final first = (await tester.runAsync(() => frame(333.3)))!;
+          for (var i = 0; i < 4; i++) {
+            await tester.runAsync(() => frame(100.0 + i));
+          }
+          // Made between the frames.
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 600)),
+          );
+          expect(env.isStill, isTrue);
+          final still = (await tester.runAsync(() => frame(333.3)))!;
+          var worst = 0;
+          for (var i = 0; i < first.length; i++) {
+            worst = math.max(worst, (first[i] - still[i]).abs());
+          }
+          expect(worst, lessThanOrEqualTo(2), reason: 'at $dpr');
+          env.dispose();
+        }
+      },
+    );
+  }
 
   group('painters', () {
     // A loud, asymmetric track: up to +0.9, down only to -0.1.

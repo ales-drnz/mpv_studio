@@ -321,11 +321,14 @@ class StudioMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-    child: CustomPaint(
-      size: Size.square(size),
-      painter: _MarkPainter(
-        Theme.of(context).brightness,
-        MediaQuery.devicePixelRatioOf(context),
+    // It makes a picture each time it is painted.
+    child: RepaintBoundary(
+      child: CustomPaint(
+        size: Size.square(size),
+        painter: _MarkPainter(
+          Theme.of(context).brightness,
+          MediaQuery.devicePixelRatioOf(context),
+        ),
       ),
     ),
   );
