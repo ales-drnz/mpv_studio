@@ -17,7 +17,8 @@ import 'showcase_player.dart';
 /// page: the waveform is the seek bar. A click on it seeks, a chapter
 /// jumps from its lane, four clicks close up on the playhead, and an A-B
 /// loop of three seconds is set around it, short enough to see the
-/// playhead come round. Then the loop goes, the whole track is back, and
+/// playhead come round, while the stereo view is opened
+/// under it. Then the loop goes, the whole track is back, and
 /// a seek runs the last frame into the first.
 ///
 /// Rendered by `tool/showcase/render.sh playback`; skipped otherwise.
@@ -104,7 +105,13 @@ void main() {
     await scene.click();
     final b = player.state.playback.abLoopB!;
     expect(b - a, greaterThan(const Duration(seconds: 2)));
-    await scene.wait(5200);
+    await scene.wait(1200);
+    // Meanwhile the picture of the stereo, and back.
+    for (final view in ['Stereo', 'Spectrum']) {
+      await scene.moveOnto(find.text(view));
+      await scene.click();
+      await scene.wait(view == 'Spectrum' ? 500 : 2600);
+    }
 
     // L again clears the loop; the whole track again.
     await scene.press(LogicalKeyboardKey.keyL, label: 'L');

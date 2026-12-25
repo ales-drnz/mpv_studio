@@ -1,3 +1,18 @@
+## [0.6.0] - 25-12-2026
+
+**Added**
+- Now Playing shows the sound in four views: Spectrum, Spectrogram, Stereo and Loudness.
+- The spectrum can hold its peaks, and can be tilted by 3 or 4.5 dB per octave to follow the balance of music.
+- The spectrogram shows the sound heard in the last seconds, on a logarithmic or linear scale.
+- The stereo view shows the width of the sound and the correlation of the two channels over the last 600 ms.
+- The loudness view draws the momentary, short-term and integrated loudness against the target, with a gap wherever the measure starts over.
+- "Match level" in Effects plays the chain and its bypass at the same measured loudness, and also the A and B of a stage.
+- "Hold to listen" plays only the frequencies that a band of an equalizer, a bass or a treble works on, for as long as you hold it.
+- The transport bar says "Band" while a single band is heard.
+
+**Fixed**
+- Loudness normalisation raises quiet tracks to the target.
+
 ## [0.5.9] - 24-12-2026
 
 **Added**

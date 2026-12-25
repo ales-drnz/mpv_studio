@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../../audio/output_view.dart';
 import '../../shell/mobile_shell.dart';
 import '../../shell/sections.dart';
 import '../../shell/ui_memory.dart';
@@ -57,6 +58,7 @@ class NowPlayingPage extends StatelessWidget {
     this.player,
     this.guard = unguarded,
     this.failed,
+    this.outputView,
     this.onOpenFiles,
     this.onOpenStream,
     this.pickFiles,
@@ -78,6 +80,9 @@ class NowPlayingPage extends StatelessWidget {
 
   /// The failed queue entries, with [player].
   final ValueListenable<Set<Media>>? failed;
+
+  /// Which picture of the sound shows, where a test hands the player.
+  final ValueNotifier<OutputView>? outputView;
 
   /// Replaces opening the file picker (tests).
   final VoidCallback? onOpenFiles;
@@ -103,6 +108,7 @@ class NowPlayingPage extends StatelessWidget {
         player: given,
         guard: guard,
         failed: failed,
+        outputView: outputView,
         child: body,
       );
     }

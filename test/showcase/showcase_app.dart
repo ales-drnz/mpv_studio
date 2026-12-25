@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mpv_studio/audio/output_view.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
 import 'package:mpv_studio/features/now_playing/now_playing_page.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_meter.dart';
@@ -69,6 +70,8 @@ Future<ShowcaseApp> pumpShowcaseApp(
     initial: palette.isDark ? ThemeMode.dark : ThemeMode.light,
   );
   addTearDown(theme.dispose);
+  final outputView = ValueNotifier(const OutputView());
+  addTearDown(outputView.dispose);
   final router = createAppRouter(
     shell: (navigationShell) => PlaybackShortcuts(
       player: player,
@@ -113,6 +116,7 @@ Future<ShowcaseApp> pumpShowcaseApp(
         ? NowPlayingPage(
             player: player,
             favorites: FavoritesController(const {}),
+            outputView: outputView,
             onOpenFiles: () {},
             onOpenStream: () {},
           )

@@ -274,7 +274,7 @@ class ShowcasePlayer extends QueueFakePlayer {
     if (!pcmBlocks && _taps.isEmpty) {
       _pcm.add(ShowcaseSong.levels(t));
     } else {
-      _feedBlocks(t, dt);
+      _feedBlocks(t, dt, pos);
     }
     final read = _reading(t);
     _loudness.add(
@@ -294,7 +294,10 @@ class ShowcasePlayer extends QueueFakePlayer {
     channels: 2,
   );
 
-  void _feedBlocks(double t, Duration dt) {
+  /// The sound of [dt] of the song at [t], stamped with the position in
+  /// the track, [pos]: the song runs at the track's length.
+  void _feedBlocks(double t, Duration dt, Duration pos) {
+    final at = pos.inMicroseconds / 1e6;
     final n = (dt.inMicroseconds * 48000 / 1e6).round();
     final dry = ShowcaseSong.block(t, n);
     // Stage by stage: each one's input is what the one before gave.
@@ -308,12 +311,12 @@ class ShowcasePlayer extends QueueFakePlayer {
         seen[filter] = instance + 1;
         if (filter == AudioFilter.ebur128) _follow(dry, sound);
         if (!effect.enabled) continue;
-        _taps[(filter, instance, TapSide.pre)]?.add(_frame(sound, t));
-        _taps[(filter, instance, TapSide.post)]?.add(_frame(after, t));
+        _taps[(filter, instance, TapSide.pre)]?.add(_frame(sound, at));
+        _taps[(filter, instance, TapSide.post)]?.add(_frame(after, at));
       }
       sound = after;
     }
-    _pcm.add(_frame(sound, t));
+    _pcm.add(_frame(sound, at));
   }
 
   /// What the chain does to the level at the meter stage, in dB: over

@@ -11,6 +11,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/effects/board/effects_board.dart';
 import 'package:mpv_studio/features/effects/chain_library.dart';
 import 'package:mpv_studio/features/effects/effects_page.dart';
+import 'package:mpv_studio/features/effects/level_match.dart';
 import 'package:mpv_studio/features/effects/rack_catalog.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
 import 'package:mpv_studio/features/effects/rack_environment.dart';
@@ -41,9 +42,21 @@ Widget effectsPage(
     pcm: player.stream.pcm,
     spectrum: player.state.settings.spectrum,
     loudness: player.stream.loudnessMeter,
-    child: SignalChainView(rack: rack, chains: chains, signal: signal),
+    child: SignalChainView(
+      rack: rack,
+      chains: chains,
+      signal: signal,
+      match: _matches[rack] ??= LevelMatch(
+        rack,
+        (filter, instance, side) =>
+            player.stream.tap(filter, instance: instance, side: side),
+      ),
+    ),
   );
 }
+
+/// The match of each scene's rack, made with its first page.
+final _matches = Expando<LevelMatch>();
 
 /// A chain to start from: an equalizer, a compressor and the meter.
 const List<AudioEffect> showcaseChain = [
@@ -72,12 +85,13 @@ const List<AudioEffect> _boardChain = [
 
 /// The scene's length: an A-B loop as long replays the same stretch of
 /// the song, so the meters on the last frame run into the first's.
-const Duration _loop = Duration(milliseconds: 16000);
+const Duration _loop = Duration(milliseconds: 21400);
 
 /// The Effects showcase (imgs/effects.gif), on the design board's page:
 /// the sound is dragged while it plays. The bass shelf's node sweeps in
 /// an arc over the live spectrum; the compressor's threshold comes down
-/// and the level bends under it; the bypass says what they both do; a
+/// and the level bends under it; the chain and its bypass are compared
+/// at one loudness; a
 /// stage is found by name and goes in with Enter. Undo takes it all back,
 /// where the scene began.
 ///
@@ -214,14 +228,20 @@ void main() {
     await scene.wait(450);
     await scene.moveTo(compAt(-18, -30));
     await scene.drag(compAt(-30, -30), ms: 900);
-    await scene.wait(700);
+    await scene.wait(300);
 
-    // The bypass, on and off.
+    // The chain and its bypass at one loudness: measured, then compared.
+    final match = find.byKey(const ValueKey('rack-match'));
+    await scene.moveOnto(match);
+    await scene.click();
+    await scene.wait(3900);
     await scene.moveOnto(find.byKey(const ValueKey('rack-bypass')));
     await scene.click();
-    await scene.wait(650);
+    await scene.wait(900);
     await scene.click();
-    await scene.wait(250);
+    await scene.wait(500);
+    await scene.moveOnto(match);
+    await scene.click();
 
     // A stage by its name, in with Enter.
     await scene.moveOnto(find.bySemanticsLabel('Add stage'));

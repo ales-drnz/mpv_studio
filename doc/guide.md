@@ -21,9 +21,11 @@ The first time, the window has one large shape that opens your files, or takes t
 The cover and the title are at the top, with the format, the rate, the channels and the loudness of the track. Below them:
 
 - **Waveform**: this is the seekbar. You can zoom it, set an A-B loop with a number of repeats, and see the chapters above it. A track from the network fills in as it is decoded.
-- **Spectrum**: a precise curve in real time, for all the channels or for one.
+- **Spectrum**: a precise curve in real time, for all the channels or for one. It can hold its peaks until you clear them, and be tilted by 3 or 4.5 dB per octave around 1 kHz, so that music looks level. The tilt is always written beside it, and at 0 the curve shows the true levels.
+- **Spectrogram**: the sound you just heard, with time from left to right and the frequencies from bottom to top, on a logarithmic or linear scale. The lighter the grey, the louder the sound.
+- **Stereo**: how wide the sound is, and the correlation of the two channels over the last 600 ms. At +1 the channels are the same, and under 0 they cancel each other in mono. In silence there is no value.
 - **Level**: the average level (RMS) and the sample peak of the two channels on one bar, with clip lights. On desktop, figures beside it give the highest peak, the highest true peak and the RMS. The highest levels stay until the next track or a click.
-- **Loudness**: momentary, short-term and integrated, live.
+- **Loudness**: momentary, short-term and integrated, live. Its view draws them over time with the target. The measure starts over at a jump, a new track or a change of the chain, and the drawing has a gap there.
 
 Speed and pitch are in the transport bar, with presets from 0.5x to 2x. The keys 0 to 9 go to the start and to each tenth of the track.
 
@@ -98,6 +100,8 @@ Effects are a chain of stages that you build while the music plays. Each stage h
 - **Convolution** plays the sound through a recorded room, yours or one of those in the app. **Headphones** places stereo, 5.1 or 7.1 speakers around your head.
 - On desktop the main parameters are knobs: drag up or down, hold Shift for a fine turn, double-click to reset, or type the value.
 - Drag a node of the equalizer over the live spectrum, start from a preset, or compare two versions with A/B.
+- **Match level** compares fairly, since the louder of two sounds seems the better one. It measures the loudness before and after the chain, on the same few seconds, and plays the louder side lower: the chain or its bypass, and the A or the B of a stage. The figure in dB is what it takes off, and a dash means that it is still measuring. Your volume and your chain stay as they are.
+- **Hold to listen** plays only the frequencies that a band works on, after the whole chain, for as long as you hold the button, Space or Enter. It is never saved with the chain.
 - Every change can be undone (Ctrl+Z) and redone (Ctrl+Shift+Z). Save a chain by name, or bypass it to hear the track without effects.
 
 ---
