@@ -31,7 +31,7 @@ class ServerLibraryState extends ChangeNotifier {
   /// Whether [formats] covers the whole library.
   bool formatsReady = false;
 
-  /// Whether reading [formats] failed (they stay empty until a restart).
+  /// Whether the last reading of [formats] failed.
   bool formatsFailed = false;
 
   Timer? _timer;
@@ -65,34 +65,72 @@ class ServerLibraryState extends ChangeNotifier {
     formats = const {};
     formatsReady = false;
     formatsFailed = false;
+    _skip = 0;
+    _failures = 0;
     _notify();
     start();
   }
 
+  bool get _missing => counts == null || info == null || !formatsReady;
+
+  /// The session [_load] is reading for.
+  int? _loading;
+
+  /// How many readings in a row left something out, and how many answers
+  /// of the server to let pass before the next one.
+  int _failures = 0;
+  int _skip = 0;
+
+  /// Reads what is still missing: all of it at the start, and what a
+  /// server that was off, or too slow, could not say then.
   Future<void> _load() async {
     final session = _session;
+    if (_loading == session) return;
+    _loading = session;
+    await _read(session);
+    if (_loading != session) return;
+    _loading = null;
+    if (!_missing) return;
+    _skip = (1 << _failures) - 1;
+    if (_failures < 5) _failures++;
+  }
+
+  /// Reads the formats again after they failed, at once.
+  void retryFormats() {
+    if (!formatsFailed || !server.isConnected) return;
+    formatsFailed = false;
+    unawaited(_load());
+  }
+
+  Future<void> _read(int session) async {
     bool still() => session == _session;
-    try {
-      final c = await server.fetchCounts();
-      if (!still()) return;
-      counts = c;
-      _notify();
-    } catch (e) {
-      _log('counts', e);
+    if (counts == null) {
+      try {
+        final c = await server.fetchCounts();
+        if (!still()) return;
+        counts = c;
+        _notify();
+      } catch (e) {
+        _log('counts', e);
+      }
     }
-    try {
-      final i = await server.fetchInfo();
-      if (!still()) return;
-      info = i;
-      _notify();
-    } catch (e) {
-      _log('info', e);
+    if (info == null) {
+      try {
+        final i = await server.fetchInfo();
+        if (!still()) return;
+        info = i;
+        _notify();
+      } catch (e) {
+        _log('info', e);
+      }
     }
+    if (formatsReady) return;
     try {
       final f = await server.fetchAlbumFormats();
       if (!still()) return;
       formats = f;
       formatsReady = true;
+      formatsFailed = false;
       _notify();
     } catch (e) {
       _log('formats', e);
@@ -111,9 +149,18 @@ class ServerLibraryState extends ChangeNotifier {
       if (session != _session) return;
       latency = l;
       unreachable = false;
+      if (_missing && _loading != session) {
+        if (_skip > 0) {
+          _skip--;
+        } else {
+          unawaited(_load());
+        }
+      }
     } catch (_) {
       if (session != _session) return;
       unreachable = true;
+      _skip = 0;
+      _failures = 0;
     }
     checkedAt = DateTime.now();
     _notify();

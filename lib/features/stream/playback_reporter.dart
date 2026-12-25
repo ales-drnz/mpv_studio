@@ -228,6 +228,10 @@ class PlaybackReporter {
       level: LogLevel.v,
     );
     _readDuration();
+    final Playlist(:items, :index) = _player.state.playback.playlist;
+    if (index >= 0 && index < items.length) {
+      server.playing(_itemId!, items[index].uri);
+    }
     server.reportStart(_itemId!, duration: _duration);
     _restartTimer();
   }

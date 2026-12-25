@@ -543,6 +543,10 @@ abstract class MediaServer {
   // Each report carries the track's [duration], zero while the player does
   // not know it: Plex counts no play reported without it.
 
+  /// The entry about to be reported plays [url]: what the next reports of
+  /// [itemId] are about, whatever [streamUrl] gave for it since.
+  void playing(String itemId, String url) {}
+
   /// Playback of [itemId] has started.
   Future<void> reportStart(String itemId, {required Duration duration});
 

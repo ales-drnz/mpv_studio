@@ -263,6 +263,8 @@ class LibraryBrowse extends ChangeNotifier {
 
   Future<void> _formatsRead() {
     if (_state.formatsReady) return Future.value();
+    // Asked for again (Retry): so are the formats.
+    _state.retryFormats();
     if (_state.formatsFailed) return Future.error(const _FormatsUnread());
     return (_formatsWait ??= Completer<void>()).future;
   }

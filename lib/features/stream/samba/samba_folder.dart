@@ -1,3 +1,4 @@
+import 'package:dart_smb2/dart_smb2.dart' show Smb2ErrorType, Smb2Exception;
 import 'package:flutter/material.dart';
 
 import '../../../ui/layout/layout.dart';
@@ -92,14 +93,20 @@ class SambaFolder extends StatelessWidget {
     }
     final error = browser.listError;
     if (error != null) {
-      final kind = classifySambaError(error);
+      // One folder closed to this user, in a share that is open: the login
+      // is good and stays.
+      final closed =
+          error is Smb2Exception && error.type == Smb2ErrorType.accessDenied;
+      final kind = closed ? FailureKind.other : classifySambaError(error);
       return StreamMessage(
         icon: kind == FailureKind.network
             ? Icons.wifi_off_rounded
             : Icons.error_outline_rounded,
         error: true,
         title: 'Could not read this folder',
-        message: describeFailure(kind, error),
+        message: closed
+            ? 'This user may not open it.'
+            : describeFailure(kind, error),
         actionLabel: kind == FailureKind.auth ? 'Sign in again' : 'Retry',
         onAction: kind == FailureKind.auth
             ? browser.disconnect

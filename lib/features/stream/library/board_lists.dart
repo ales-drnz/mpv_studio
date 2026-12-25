@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
 
 import '../../../ui/layout/layout.dart';
+import '../../../ui/tokens.dart';
 import '../widgets/stream_states.dart';
 import 'filling_grid.dart';
 import 'phone_library.dart';
@@ -37,23 +38,77 @@ class BoardGrid<T> extends StatelessWidget {
       if (items.isEmpty) {
         return StreamMessage(icon: Icons.album_outlined, title: empty);
       }
-      return NotificationListener<ScrollUpdateNotification>(
-        onNotification: (n) {
-          if (n.metrics.extentAfter < 600 &&
-              state.hasNextPage &&
-              !state.isLoading) {
-            fetchNextPage();
-          }
-          return false;
-        },
-        child: SingleChildScrollView(
-          padding: PhoneTiles.of(context)
-              ? PageEnd.padding(context, top: 8).copyWith(left: 16, right: 16)
-              : PageEnd.padding(context, top: 12).copyWith(left: 24, right: 24),
-          child: FillingGrid(children: [for (final i in items) tile(i)]),
+      bool more(ScrollMetrics metrics) {
+        // A page that failed waits for its Retry.
+        if (metrics.axis == Axis.vertical &&
+            metrics.extentAfter < 600 &&
+            state.hasNextPage &&
+            !state.isLoading &&
+            state.error == null) {
+          fetchNextPage();
+        }
+        return false;
+      }
+
+      // A window larger than what is there scrolls nothing: looked at once
+      // it is laid out, and again when the window changes.
+      return NotificationListener<ScrollMetricsNotification>(
+        onNotification: (n) => n.depth == 0 && more(n.metrics),
+        child: NotificationListener<ScrollUpdateNotification>(
+          onNotification: (n) => n.depth == 0 && more(n.metrics),
+          child: SingleChildScrollView(
+            padding: PhoneTiles.of(context)
+                ? PageEnd.padding(context, top: 8).copyWith(left: 16, right: 16)
+                : PageEnd.padding(
+                    context,
+                    top: 12,
+                  ).copyWith(left: 24, right: 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Builder(
+                  builder: (inside) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (!inside.mounted) return;
+                      more(Scrollable.of(inside).position);
+                    });
+                    return FillingGrid(
+                      children: [for (final i in items) tile(i)],
+                    );
+                  },
+                ),
+                if (state.error != null) _MoreFailed(onRetry: fetchNextPage),
+              ],
+            ),
+          ),
         ),
       );
     },
+  );
+}
+
+/// Under a list whose next page could not be read.
+class _MoreFailed extends StatelessWidget {
+  const _MoreFailed({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 24),
+    child: Semantics(
+      liveRegion: true,
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        runSpacing: 8,
+        children: [
+          Text('Could not load the rest', style: Tokens.label),
+          StreamButton(label: 'Retry', onPressed: onRetry),
+        ],
+      ),
+    ),
   );
 }
 
@@ -84,6 +139,8 @@ class BoardRows<T> extends StatelessWidget {
         firstPageProgressIndicatorBuilder: (_) => const StreamLoading(),
         newPageProgressIndicatorBuilder: (_) => const StreamLoading(),
         firstPageErrorIndicatorBuilder: (_, e) => error(e),
+        newPageErrorIndicatorBuilder: (_, _) =>
+            _MoreFailed(onRetry: fetchNextPage),
         noItemsFoundIndicatorBuilder: (_) =>
             StreamMessage(icon: Icons.album_outlined, title: empty),
       ),

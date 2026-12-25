@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart' show LogLevel;
 
@@ -19,6 +21,13 @@ class FavoritesController extends ChangeNotifier {
   /// never a newer one made while it was in flight.
   final Map<String, int> _writes = {};
 
+  /// What the server last took, by key: what a refusal goes back to.
+  final Map<String, bool> _taken = {};
+
+  /// The last write of each key still on its way: the next one waits, so
+  /// they reach the server in order.
+  final Map<String, Future<void>> _sending = {};
+
   static String _key(ServerKind kind, String id) => '${kind.name}:$id';
 
   /// The favourite state for a track if it's been toggled this session,
@@ -28,17 +37,25 @@ class FavoritesController extends ChangeNotifier {
 
   /// Sets the favourite state for [id] on [kind]: shows it at once
   /// (optimistic), then writes it to the server. When the server refuses,
-  /// the previous state comes back (unless a newer toggle came since) and
+  /// the state it last took comes back (unless a newer toggle came since) and
   /// this returns false; it never throws.
   Future<bool> setFavorite(ServerKind kind, String id, bool value) async {
     final key = _key(kind, id);
-    final had = _overrides.containsKey(key);
-    final before = _overrides[key];
     final write = _writes[key] = (_writes[key] ?? 0) + 1;
     _overrides[key] = value;
     notifyListeners();
     try {
-      await _servers[kind]?.setFavorite(id, value);
+      final before = _sending[key];
+      Future<void> send() async => _servers[kind]?.setFavorite(id, value);
+      final sent = before == null ? send() : before.then((_) => send());
+      final settled = sent.then((_) {}, onError: (_) {});
+      _sending[key] = settled;
+      try {
+        await sent;
+      } finally {
+        if (_sending[key] == settled) unawaited(_sending.remove(key));
+      }
+      _taken[key] = value;
       return true;
     } catch (e) {
       StudioLog.write(
@@ -46,8 +63,8 @@ class FavoritesController extends ChangeNotifier {
         level: LogLevel.warn,
       );
       if (_writes[key] != write) return false;
-      if (had) {
-        _overrides[key] = before!;
+      if (_taken[key] case final taken?) {
+        _overrides[key] = taken;
       } else {
         _overrides.remove(key);
       }

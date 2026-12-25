@@ -1,8 +1,32 @@
 ## [0.6.2] - 25-12-2026
 
+**Changed**
+- Updated mpv_audio_kit to 0.9.5 and dart_smb2 to 0.7.7.
+
 **Fixed**
 - The spectrum and the spectrogram move below 1 kHz with tracks at 88.2 kHz and above, where they stood still.
 - A zoomed waveform stays where it is scrolled while the track plays, and follows the playhead again once it comes into view, after a seek, or when Follow is pressed.
+- The queue of the last session comes back at launch, where it had been emptied on the way.
+- An effects chain that the engine refuses at launch stays saved.
+- A stage that the engine refuses when the bypass ends leaves the chain bypassed, with every edit in place, where the whole chain could be switched off.
+- Levels, spectrum and spectrogram count every sample once at high sample rates, after a pause and when frames come late.
+- The levels of a stage show the loudest of all the channels, not the first two alone.
+- One faulty sample no longer leaves the meters blank.
+- The notice of a track that cannot play names that track, and not the one before it.
+- The notice of a radio that stops, with "Play again", shows for every radio.
+- The playhead of the waveform waits during a slow seek or a slow start.
+- The seek line moves on after a drag that ends while the next track loads.
+- The library loads all of its items in a large window, and offers "Retry" when the next ones cannot be read.
+- The counts and the formats of a server that was off at launch are read once it is back.
+- Jellyfin is told which transcode is playing when a track is queued more than once.
+- Signing in to a Samba share right after leaving another keeps the new login.
+- A Samba folder closed to the user says so and keeps the login.
+- Two adds at the same moment both reach the queue, and Undo puts each track back in its place.
+- "Remove duplicates" keeps the copy that plays.
+- Folders with links to other files or folders add what the links point to.
+- A star that the server refuses goes back to what the server has.
+- Turning Resume off also deletes the saved queue.
+- On desktop, a settings file cut short by a crash no longer stops the app from starting: the last good copy takes its place.
 
 ## [0.6.1] - 25-12-2026
 

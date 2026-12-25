@@ -163,17 +163,17 @@ class SambaBrowser extends ChangeNotifier {
       _entries = null;
       _listError = null;
     });
-    // A dead connection (the usual reason to sign in again) may refuse to
-    // close; the saved login goes either way.
-    try {
-      await share?.disconnect();
-    } catch (e) {
-      _warn('disconnect failed', e);
-    }
+    // The login goes first: a dead connection (the usual reason to sign in
+    // again) closes late or refuses to, and by then another may be saved.
     try {
       await store.clear();
     } catch (e) {
       _warn('saved login not cleared', e);
+    }
+    try {
+      await share?.disconnect();
+    } catch (e) {
+      _warn('disconnect failed', e);
     }
   }
 

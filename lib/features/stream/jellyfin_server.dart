@@ -52,6 +52,26 @@ class JellyfinServer extends MediaServer {
   // queue cannot grow it without limit. An item is here only while its
   // latest URL is a transcode, which the reports also tell.
   final Map<String, String> _playSessionByItem = {};
+
+  /// The item that plays, and the session of its transcode, read from the
+  /// address it plays: null for a direct play.
+  ({String item, String? session})? _playing;
+
+  @override
+  void playing(String itemId, String url) => _playing = (
+    item: itemId,
+    session: Uri.tryParse(url)?.queryParameters.entries
+        .where((e) => e.key.toLowerCase() == 'playsessionid')
+        .firstOrNull
+        ?.value,
+  );
+
+  /// The transcode session the reports of [itemId] are about.
+  String? _sessionOf(String itemId) => switch (_playing) {
+    (:final item, :final session) when item == itemId => session,
+    _ => _playSessionByItem[itemId],
+  };
+
   int _sessionSeq = 0;
   String _nextSession() =>
       'mpv-${DateTime.now().microsecondsSinceEpoch}-${_sessionSeq++}';
@@ -644,7 +664,7 @@ class JellyfinServer extends MediaServer {
         'reportStart',
         (c) => c.playback.start(
           itemId: itemId,
-          playSessionId: _playSessionByItem[itemId],
+          playSessionId: _sessionOf(itemId),
           method: _method(itemId),
         ),
       );
@@ -661,13 +681,12 @@ class JellyfinServer extends MediaServer {
       itemId: itemId,
       position: position,
       isPaused: paused,
-      playSessionId: _playSessionByItem[itemId],
+      playSessionId: _sessionOf(itemId),
       method: _method(itemId),
     ),
   );
 
-  JellyfinPlayMethod _method(String itemId) =>
-      _playSessionByItem.containsKey(itemId)
+  JellyfinPlayMethod _method(String itemId) => _sessionOf(itemId) != null
       ? JellyfinPlayMethod.transcode
       : JellyfinPlayMethod.directPlay;
 
@@ -685,7 +704,7 @@ class JellyfinServer extends MediaServer {
     (c) => c.playback.stopped(
       itemId: itemId,
       position: position,
-      playSessionId: _playSessionByItem[itemId],
+      playSessionId: _sessionOf(itemId),
     ),
   );
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart' show LogLevel;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -23,6 +25,19 @@ class SambaLoginStore {
   static final shared = SambaLoginStore();
 
   final SecretStore _secrets;
+
+  /// A keychain that never answers must not hold up the share.
+  static const _timeout = Duration(seconds: 15);
+
+  /// The last write, for the next one to wait for: two at once would mix
+  /// one login with another.
+  Future<void> _writing = Future.value();
+
+  Future<void> _inTurn(Future<void> Function() write) {
+    final done = _writing.then((_) => write());
+    _writing = done.then((_) {}, onError: (_) {});
+    return done;
+  }
 
   /// The password when the keychain could not keep it, for this session.
   String? _sessionPassword;
@@ -64,7 +79,9 @@ class SambaLoginStore {
   }
 
   /// Saves [login], so the tab reconnects on the next launch.
-  Future<void> save(SambaLogin login) async {
+  Future<void> save(SambaLogin login) => _inTurn(() => _save(login));
+
+  Future<void> _save(SambaLogin login) async {
     final p = await SharedPreferences.getInstance();
     await p.setString(_kHost, login.host);
     await p.setString(_kShare, login.share);
@@ -79,7 +96,9 @@ class SambaLoginStore {
   }
 
   /// Forgets the saved login, the password included.
-  Future<void> clear() async {
+  Future<void> clear() => _inTurn(_clear);
+
+  Future<void> _clear() async {
     final p = await SharedPreferences.getInstance();
     for (final k in [_kHost, _kShare, _kUser, _kDomain, _kOldPass]) {
       await p.remove(k);
@@ -90,7 +109,7 @@ class SambaLoginStore {
 
   Future<void> _keep(String password) async {
     try {
-      await _secrets.write(passwordKey, password);
+      await _secrets.write(passwordKey, password).timeout(_timeout);
       _sessionPassword = null;
       keychainUnavailable.value = false;
     } catch (e) {
@@ -101,7 +120,7 @@ class SambaLoginStore {
 
   Future<String> _password() async {
     try {
-      final stored = await _secrets.read(passwordKey);
+      final stored = await _secrets.read(passwordKey).timeout(_timeout);
       return stored ?? _sessionPassword ?? '';
     } catch (e) {
       _failed('not read', e);
@@ -111,7 +130,7 @@ class SambaLoginStore {
 
   Future<void> _delete() async {
     try {
-      await _secrets.delete(passwordKey);
+      await _secrets.delete(passwordKey).timeout(_timeout);
     } catch (e) {
       _failed('not deleted', e);
     }
