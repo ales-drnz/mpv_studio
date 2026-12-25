@@ -13,11 +13,17 @@ class PcmJoiner {
   int _length = 0, _channels = 0, _rate = 0;
   Duration _at = Duration.zero;
 
+  /// Whether the last frame does not go on from the one before it: sound
+  /// was missed between the two, or the track jumped.
+  bool get broke => _broke;
+  bool _broke = false;
+
   /// The index of the first sample (per channel) of [f] that the frame
   /// before did not hold; 0 when all of it is new.
   int firstNew(PcmFrame f) {
     final frames = f.channels < 1 ? 0 : f.samples.length ~/ f.channels;
     final from = _find(f, frames);
+    _broke = from == 0 && _length > 0;
     final length = frames * f.channels;
     if (_last.length < length) _last = Float32List(length);
     _last.setRange(0, length, f.samples);

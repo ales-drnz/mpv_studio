@@ -48,6 +48,44 @@ int _row(Uint8List of, int column) {
 }
 
 void main() {
+  test('sound missed for a moment draws nothing of its own', () {
+    // A page held up for 200 ms: the tone goes on with a hole in it.
+    for (final late in [0.2, 0.2137]) {
+      var worst = -200.0;
+      var end = 4096;
+      final a = SpectrumAnalyzer(
+        const SpectrumSettings(fftSize: 2048, bandLowHz: 20, bandHighHz: 20000),
+        linearRows: 512,
+      );
+      for (var i = 0; i < 90; i++) {
+        final s = Float32List(4096);
+        for (var k = 0; k < 4096; k++) {
+          s[k] = 0.5 * math.sin(2 * math.pi * 997 * (end - 4096 + k) / _rate);
+        }
+        final read = a.push(
+          PcmFrame(
+            samples: s,
+            timestamp: Duration(microseconds: (end / _rate * 1e6).round()),
+            sampleRate: _rate,
+            channels: 1,
+          ),
+        );
+        if (read != null && i > 20) {
+          // Well above the tone and well below it.
+          for (final r in [100, 200, 300]) {
+            worst = math.max(worst, a.linearDb[r]);
+          }
+          worst = math.max(worst, a.rawDb[a.points ~/ 8]);
+        }
+        end += 1584;
+        if (i == 40) end += (late * _rate).round();
+        // Back, as a seek.
+        if (i == 65) end -= _rate;
+      }
+      expect(worst, lessThan(-90));
+    }
+  });
+
   test('a tone is at its frequency and its level, on both scales', () {
     const hz = 5000.0;
     final g = _heard(1, (t) => 0.5 * math.sin(2 * math.pi * hz * t));

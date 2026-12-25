@@ -79,11 +79,15 @@ class StageLegend extends StatelessWidget {
             Expanded(
               child: Semantics(
                 liveRegion: true,
-                child: Text(
-                  '${ListenButton.hint}, after the chain',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Tokens.caption.copyWith(color: Tokens.amber),
+                child: LayoutBuilder(
+                  builder: (context, box) => Text(
+                    box.maxWidth < MediaQuery.textScalerOf(context).scale(300)
+                        ? ListenButton.hint
+                        : '${ListenButton.hint}, after the chain',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Tokens.caption.copyWith(color: Tokens.amber),
+                  ),
                 ),
               ),
             ),

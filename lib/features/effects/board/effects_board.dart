@@ -736,7 +736,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
   }
 
   /// The ports, with the gain that matches the levels before the volume.
-  RackPorts get _ports {
+  RackPorts _ports(double width) {
     final ports = widget.signal.ports;
     final match = widget.match;
     if (match == null || !match.on) return ports;
@@ -747,7 +747,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
       output: [
         'match ${matchDb(match.lowering)}',
         'volume',
-        ?ports.outputRate,
+        if (widget.phone || width >= 320) ?ports.outputRate,
       ].join(' → '),
       rate: ports.rate,
     );
@@ -765,7 +765,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
     stages: rack.chain.stages,
     selected: selected,
     levels: _levels.stages,
-    ports: _ports,
+    ports: _ports(width),
     meterReading: _levels.shortTerm,
     onSelect: onSelect,
     onPower: _power,

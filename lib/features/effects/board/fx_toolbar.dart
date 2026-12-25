@@ -82,8 +82,8 @@ class EffectsToolbar extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         // A narrow page: the two at the end keep their icons and switches.
-        final brief =
-            box.maxWidth < MediaQuery.textScalerOf(context).scale(1140);
+        final room = box.maxWidth / MediaQuery.textScalerOf(context).scale(1);
+        final brief = room < 1140;
         return SizedBox(
           height: 56,
           child: Padding(
@@ -137,7 +137,7 @@ class EffectsToolbar extends StatelessWidget {
                         last: false,
                         outer: 20,
                       ),
-                      brief: brief,
+                      brief: room < 1000,
                     ),
                     _BypassToggle(
                       on: chain.bypass,

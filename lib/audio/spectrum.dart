@@ -215,6 +215,7 @@ class SpectrumAnalyzer {
     final from = _joiner.firstNew(f);
     if (from >= frames) return null;
     for (final p in _pairs) {
+      if (_joiner.broke) p.restart();
       p.push(f.samples, f.channels, from, frames);
     }
     _pending += frames - from;
@@ -457,6 +458,13 @@ class _Pair {
     }
   }
 
+  /// What comes next does not go on from what came.
+  void restart() {
+    for (final w in _windows) {
+      w.restart();
+    }
+  }
+
   void finish() {
     for (final w in _windows) {
       w.finish();
@@ -568,16 +576,32 @@ class _Window {
   late final _power = Float64List(math.max(layer.bins, even?.bins ?? 0));
   bool _fresh = false;
 
+  /// How many samples are still to come before the window holds one
+  /// stretch of sound. Two stretches in one would read as a click that
+  /// nobody heard.
+  int _wait = 0;
+
+  /// The last whole reading, which stands meanwhile.
+  late final _stood = Float64List(_power.length);
+
+  void restart() => _wait = _ring.length + _Halver._reach + 1;
+
   void push(Float64x2List block, int n) {
     for (var i = 0; i < n; i++) {
       _ring[_at] = block[i];
       if (++_at == _ring.length) _at = 0;
+      if (_wait > 0) _wait--;
       if (++_since == _hop) _transform();
     }
   }
 
   void finish() {
     if (!_fresh) _transform();
+    if (_fresh) {
+      _stood.setAll(0, _power);
+    } else {
+      _power.setAll(0, _stood);
+    }
     _fresh = false;
     layer.take(_power, _gain);
     even?.take(_power, _gain);
@@ -586,6 +610,7 @@ class _Window {
 
   void _transform() {
     _since = 0;
+    if (_wait > 0) return;
     _fresh = true;
     final n = _ring.length;
     for (var i = 0, r = _at; i < n; i++) {
