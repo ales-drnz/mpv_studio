@@ -9,6 +9,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../../../../studio/playback_issues.dart';
 import '../../../../ui/layout/layout.dart';
 import '../../../../util/reactive.dart';
+import '../../../../util/sound_gate.dart';
 import '../../../../util/track_length.dart';
 import '../../playback_scope.dart';
 import '../double_tap_seek.dart';
@@ -152,6 +153,13 @@ class _WaveformMeterState extends State<WaveformMeter>
     setState(() {});
   }
 
+  /// Whether a playback that is in [state] goes nowhere: an empty cache, a
+  /// lost connection, a browser that holds the sound.
+  static bool _waits(MpvPlaybackState state) =>
+      state == MpvPlaybackState.buffering ||
+      state == MpvPlaybackState.loading ||
+      SoundGate.held;
+
   @override
   void onSubscribe() {
     final scope = PlaybackScope.of(context);
@@ -169,6 +177,8 @@ class _WaveformMeterState extends State<WaveformMeter>
     _abA = s.playback.abLoopA;
     _abB = s.playback.abLoopB;
     _cached = s.network.demuxerCacheState.seekableRanges;
+    var state = s.playbackState;
+    if (_waits(state)) playhead.setStalled(true, s.playback.position);
     if (s.playback.playWhenReady) _pace();
 
     void update(VoidCallback change) {
@@ -203,15 +213,19 @@ class _WaveformMeterState extends State<WaveformMeter>
     });
     listen(stream.abLoopA, (v) => update(() => _abA = v));
     listen(stream.abLoopB, (v) => update(() => _abB = v));
-    listen(stream.playbackState, (state) {
-      final stalled =
-          state == MpvPlaybackState.buffering ||
-          state == MpvPlaybackState.loading;
+    void wait() {
+      final stalled = _waits(state);
       if (stalled == playhead.stalled) return;
       playhead.setStalled(stalled, _player.state.playback.position);
       _pace();
       update(() {});
+    }
+
+    listen(stream.playbackState, (now) {
+      state = now;
+      wait();
     });
+    listen(SoundGate.changes, (_) => wait());
     listen(stream.playWhenReady, (v) {
       playhead.setPlaying(v);
       _pace();

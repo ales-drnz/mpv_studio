@@ -7,6 +7,7 @@ import '../../../ui/widgets/empty_state.dart';
 import '../../../util/media_labels.dart';
 import '../../../util/network_wait.dart';
 import '../../../util/reactive.dart';
+import '../../../util/sound_gate.dart';
 import '../playback_scope.dart';
 import '../transport_actions.dart';
 
@@ -182,7 +183,7 @@ class PlaybackBanners extends StatelessWidget {
 }
 
 /// In a browser, a banner while the page's sound waits for the user's
-/// first click or key (MpvAudioKit.needsUserGesture); the next one
+/// first click or key ([SoundGate]); the next one
 /// starts it. Never on the other platforms.
 class SoundGestureBanner extends StatelessWidget {
   const SoundGestureBanner({super.key, this.stream, this.initial});
@@ -194,8 +195,8 @@ class SoundGestureBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Live<bool>(
-      stream: stream ?? MpvAudioKit.needsUserGestureStream,
-      initial: initial ?? MpvAudioKit.needsUserGesture,
+      stream: stream ?? SoundGate.changes,
+      initial: initial ?? SoundGate.held,
       builder: (context, waits) => !waits
           ? const SizedBox.shrink()
           : Padding(

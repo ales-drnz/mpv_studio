@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/util/sound_gate.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/board_wave_painter.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_meter.dart';
 import 'package:mpv_studio/shell/playback_shortcuts.dart';
@@ -99,6 +102,44 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.textContaining(lost), findsNothing);
+  });
+
+  testWidgets('the playhead stands still until the browser lets the sound go', (
+    tester,
+  ) async {
+    final clock = _HandClock();
+    WaveformMeter.debugStopwatch = () => clock;
+    addTearDown(() => WaveformMeter.debugStopwatch = Stopwatch.new);
+    final changes = StreamController<bool>.broadcast();
+    addTearDown(changes.close);
+    SoundGate.debugHeld = true;
+    SoundGate.debugChanges = changes.stream;
+    addTearDown(() {
+      SoundGate.debugHeld = null;
+      SoundGate.debugChanges = null;
+    });
+    final player = playingTrack()..emit((s) => s.copyWith(playWhenReady: true));
+    await pumpPlayback(tester, player, size: studioSize('1440x900'));
+    Duration head() => tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((w) => w.painter)
+        .whereType<BoardWavePainter>()
+        .single
+        .position;
+    final at = player.state.playback.position;
+    player.emitExtra((p) => p.playbackState = MpvPlaybackState.playing);
+    await tester.pump();
+    clock.at = const Duration(seconds: 8);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(head(), at);
+
+    // The first click: on from there.
+    SoundGate.debugHeld = false;
+    changes.add(false);
+    await tester.pump();
+    clock.at = const Duration(seconds: 2);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(head(), at + const Duration(seconds: 2));
   });
 
   // An empty cache is buffering; a track the network holds is loading.
