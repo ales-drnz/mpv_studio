@@ -154,10 +154,13 @@ class _WaveformMeterState extends State<WaveformMeter>
   }
 
   /// Whether a playback that is in [state] goes nowhere: an empty cache, a
-  /// lost connection, a browser that holds the sound.
-  static bool _waits(MpvPlaybackState state) =>
+  /// lost connection, a browser that holds the sound. One that [wants] to
+  /// play and stands paused is on its way through a seek or opens its
+  /// output.
+  static bool _waits(MpvPlaybackState state, {required bool wants}) =>
       state == MpvPlaybackState.buffering ||
       state == MpvPlaybackState.loading ||
+      (wants && state == MpvPlaybackState.paused) ||
       SoundGate.held;
 
   @override
@@ -178,7 +181,10 @@ class _WaveformMeterState extends State<WaveformMeter>
     _abB = s.playback.abLoopB;
     _cached = s.network.demuxerCacheState.seekableRanges;
     var state = s.playbackState;
-    if (_waits(state)) playhead.setStalled(true, s.playback.position);
+    var wants = s.playback.playWhenReady;
+    if (_waits(state, wants: wants)) {
+      playhead.setStalled(true, s.playback.position);
+    }
     if (s.playback.playWhenReady) _pace();
 
     void update(VoidCallback change) {
@@ -220,7 +226,7 @@ class _WaveformMeterState extends State<WaveformMeter>
     listen(stream.abLoopA, (v) => update(() => _abA = v));
     listen(stream.abLoopB, (v) => update(() => _abB = v));
     void wait() {
-      final stalled = _waits(state);
+      final stalled = _waits(state, wants: wants);
       if (stalled == playhead.stalled) return;
       playhead.setStalled(stalled, _player.state.playback.position);
       _pace();
@@ -233,7 +239,9 @@ class _WaveformMeterState extends State<WaveformMeter>
     });
     listen(SoundGate.changes, (_) => wait());
     listen(stream.playWhenReady, (v) {
+      wants = v;
       playhead.setPlaying(v);
+      wait();
       _pace();
       update(() {});
     });
@@ -392,7 +400,9 @@ class _WaveformMeterState extends State<WaveformMeter>
               onHorizontalDragCancel: () {
                 if (_motion.dragging) _endDrag();
               },
-              onHorizontalDragEnd: canSeek ? (_) => _endDrag() : null,
+              onHorizontalDragEnd: (_) {
+                if (_motion.dragging) _endDrag();
+              },
               child: WaveformPicture(
                 view: _motion.view,
                 position: _motion.shown,

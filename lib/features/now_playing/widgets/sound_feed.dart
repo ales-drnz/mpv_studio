@@ -226,7 +226,12 @@ class _SoundFeedState extends State<SoundFeed> {
       _readings
         .._last = a.rawDb
         .._set(a, bands, a.trueLevels!, loudest: a.loudestHz);
-      _readings.spectrogram.add(a.rawDb, a.linearDb, a.covered);
+      _readings.spectrogram.add(
+        a.rawDb,
+        a.linearDb,
+        a.covered,
+        missed: a.missed,
+      );
     });
   }
 

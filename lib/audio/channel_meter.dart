@@ -91,13 +91,15 @@ class ChannelMeter {
   }
 
   /// Takes channel [channel] of the interleaved [samples] from the frame
-  /// [from] on.
+  /// [from] on. [broke] says that they do not go on from the ones before:
+  /// between the two there is no level to read.
   void add(
     Float32List samples, {
     required int channels,
     required int channel,
     required int sampleRate,
     int from = 0,
+    bool broke = false,
   }) {
     if (channels < 1 || sampleRate <= 0) return;
     if (sampleRate != _rate) {
@@ -124,7 +126,7 @@ class ChannelMeter {
     // From 176.4 kHz the samples are as close as the interpolator would
     // set them.
     if (truePeak && sampleRate < 176400) {
-      _addTrue(samples, channels, channel, from, frames, top);
+      _addTrue(samples, channels, channel, from, frames, top, broke: broke);
     }
   }
 
@@ -134,8 +136,16 @@ class ChannelMeter {
     int channel,
     int from,
     int frames,
-    double top,
-  ) {
+    double top, {
+    required bool broke,
+  }) {
+    if (broke) {
+      if (frames - from < _taps) return _line.fillRange(0, _line.length, 0);
+      for (var i = 0; i < _taps - 1; i++) {
+        _line[i] = s[(from + i) * channels + channel];
+      }
+      from += _taps - 1;
+    }
     var before = 0.0;
     for (var i = 0; i < _taps - 1; i++) {
       final v = _line[i].abs();

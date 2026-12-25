@@ -1,6 +1,7 @@
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import 'channel_meter.dart';
+import 'pcm_analysis.dart';
 import 'pcm_joiner.dart';
 
 /// The two channels of a level meter, fed the frames of the player's tap,
@@ -51,6 +52,7 @@ class StereoMeter {
   void add(PcmFrame f, {required Duration position}) {
     if (f.channels < 1) return;
     final from = _joiner.firstNew(f);
+    final samples = finiteSamples(f.samples), broke = _joiner.broke;
     if (_newTrack) {
       resetMax();
       if (_started && position > Duration.zero) _heardAt ??= f.timestamp;
@@ -58,18 +60,20 @@ class StereoMeter {
       _newTrack = heard == null || f.timestamp - heard < _joint;
     }
     left.add(
-      f.samples,
+      samples,
       channels: f.channels,
       channel: 0,
       sampleRate: f.sampleRate,
       from: from,
+      broke: broke,
     );
     right.add(
-      f.samples,
+      samples,
       channels: f.channels,
       channel: f.channels > 1 ? 1 : 0,
       sampleRate: f.sampleRate,
       from: from,
+      broke: broke,
     );
     final passed = (f.timestamp - _at).inMicroseconds / 1e6;
     _at = f.timestamp;

@@ -53,8 +53,25 @@ class Spectrogram extends ChangeNotifier {
   }
 
   /// Takes a reading over [seconds] of sound: the levels in dBFS from the
-  /// lowest frequency up, log-spaced and evenly spaced.
-  void add(Float64List logDb, Float64List linearDb, double seconds) {
+  /// lowest frequency up, log-spaced and evenly spaced. [missed] seconds
+  /// went by unread before it: they keep their room on the time axis, empty
+  /// from a column's width up.
+  void add(
+    Float64List logDb,
+    Float64List linearDb,
+    double seconds, {
+    double missed = 0,
+  }) {
+    final width = step.inMicroseconds / 1e6;
+    if (missed >= width) {
+      _fresh = false;
+      _waiting += missed;
+      for (; _waiting >= width; _waiting -= width) {
+        _empty();
+      }
+    } else {
+      seconds += missed;
+    }
     if (!_fresh) {
       _log.fillRange(0, rows, double.negativeInfinity);
       _linear.fillRange(0, rows, double.negativeInfinity);
@@ -63,7 +80,6 @@ class Spectrogram extends ChangeNotifier {
     _keep(logDb, _log);
     _keep(linearDb, _linear);
     _waiting += seconds;
-    final width = step.inMicroseconds / 1e6;
     if (_waiting < width) return;
     // A reading that covers more than a column fills them all.
     for (; _waiting >= width; _waiting -= width) {
@@ -97,12 +113,16 @@ class Spectrogram extends ChangeNotifier {
       ..removeWhere((g) => g + gapColumns <= start)
       ..add(_end);
     for (var i = 0; i < gapColumns; i++) {
-      final at = (_end % columns) * rows;
-      log.fillRange(at, at + rows, none);
-      linear.fillRange(at, at + rows, none);
-      _end++;
+      _empty();
     }
     notifyListeners();
+  }
+
+  void _empty() {
+    final at = (_end % columns) * rows;
+    log.fillRange(at, at + rows, none);
+    linear.fillRange(at, at + rows, none);
+    _end++;
   }
 
   void clear() {

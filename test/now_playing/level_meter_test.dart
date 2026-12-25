@@ -13,14 +13,25 @@ import 'playback_fake.dart';
 void main() {
   /// Frame [i] of a tone, 1584 samples on from the one before and
   /// overlapping it, as the engine hands them over.
+  ///
+  /// A new level starts after the samples handed over already.
+  var sent = 0, changed = 0;
+  var level = (0.0, 0.0), older = (0.0, 0.0);
   PcmFrame frame(int i, double left, double right) {
     const held = 4096;
+    final first = i * 1584;
+    if (level != (left, right)) {
+      (older, level) = (level, (left, right));
+      changed = sent;
+    }
     final s = Float32List(2 * held);
     for (var k = 0; k < held; k++) {
       final v = math.sin(2 * math.pi * 1000 * (i * 1584 + k) / 48000);
-      s[2 * k] = left * v;
-      s[2 * k + 1] = right * v;
+      final (l, r) = first + k < changed ? older : level;
+      s[2 * k] = l * v;
+      s[2 * k + 1] = r * v;
     }
+    sent = first + held;
     return PcmFrame(
       samples: s,
       timestamp: Duration(microseconds: 1000000 + i * 33000),
@@ -34,6 +45,8 @@ void main() {
   late PlaybackFake player;
 
   Future<void> pumpMeter(WidgetTester tester) async {
+    sent = changed = 0;
+    level = older = (0.0, 0.0);
     pcm = StreamController<PcmFrame>.broadcast();
     restarts = StreamController<void>.broadcast();
     addTearDown(pcm.close);
@@ -107,7 +120,7 @@ void main() {
     await play(tester, 10, 40, 0.1, 0.1);
     expect(find.textContaining('−6.0'), findsNWidgets(2));
     // The step of this signal goes above its samples.
-    expect(find.textContaining('−5.6'), findsNWidgets(2));
+    expect(find.textContaining('−5.8'), findsNWidgets(2));
     expect(find.textContaining('−20.0'), findsNWidgets(2));
   });
 

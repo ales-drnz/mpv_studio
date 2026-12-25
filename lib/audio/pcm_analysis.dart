@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
@@ -14,13 +15,24 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 double amplitudeToDb(double amp, {double floorDb = -120}) =>
     amp <= 1e-9 ? floorDb : 20 * (math.log(amp) / math.ln10);
 
+/// [s] with silence in place of what is no number or endless, as an
+/// unstable filter gives: one such sample would stay in every average.
+Float32List finiteSamples(Float32List s) {
+  var none = 0.0;
+  for (var i = 0; i < s.length; i++) {
+    none += s[i] * 0;
+  }
+  if (none == 0) return s;
+  return Float32List.fromList([for (final v in s) v - v == 0 ? v : 0]);
+}
+
 /// Largest absolute sample (0..1) across every channel of [f].
 double framePeak(PcmFrame f) {
   var peak = 0.0;
   final s = f.samples;
   for (var i = 0; i < s.length; i++) {
     final a = s[i].abs();
-    if (a > peak) peak = a;
+    if (a > peak && a.isFinite) peak = a;
   }
   return peak.toDouble();
 }
@@ -37,9 +49,9 @@ double framePeak(PcmFrame f) {
   var l = 0.0, r = 0.0;
   for (var i = 0; i + 1 < s.length; i += ch) {
     final al = s[i].abs();
-    if (al > l) l = al;
+    if (al > l && al.isFinite) l = al;
     final ar = s[i + 1].abs();
-    if (ar > r) r = ar;
+    if (ar > r && ar.isFinite) r = ar;
   }
   return (left: l.toDouble(), right: r.toDouble());
 }

@@ -41,6 +41,28 @@ class _TransportSeekRowState extends State<TransportSeekRow> {
     widget.guard(() => _player.seek(at));
   }
 
+  /// The entry a drag began on: it seeks no other.
+  Media? _dragOn;
+
+  Media? get _entry {
+    final Playlist(:items, :index) = _player.state.playback.playlist;
+    return index >= 0 && index < items.length ? items[index] : null;
+  }
+
+  void _hold(double share) => setState(() {
+    if (_drag == null) _dragOn = _entry;
+    _drag = share;
+  });
+
+  /// Ends a drag, with a seek when the track it was on still plays.
+  void _letGo(Duration? total) {
+    final to = _drag;
+    if (to == null) return;
+    setState(() => _drag = null);
+    if (total == null || total <= Duration.zero || _dragOn != _entry) return;
+    _seekTo(to, total);
+  }
+
   @override
   Widget build(BuildContext context) {
     final time = Tokens.numeric.copyWith(fontSize: 11.5, color: Tokens.fgDim);
@@ -103,16 +125,11 @@ class _TransportSeekRowState extends State<TransportSeekRow> {
                                       ),
                                 onHorizontalDragUpdate: ms <= 0
                                     ? null
-                                    : (d) => setState(
-                                        () => _drag = at(d.localPosition.dx),
-                                      ),
-                                onHorizontalDragEnd: ms <= 0
-                                    ? null
-                                    : (_) {
-                                        final to = _drag;
-                                        setState(() => _drag = null);
-                                        if (to != null) _seekTo(to, total);
-                                      },
+                                    : (d) => _hold(at(d.localPosition.dx)),
+                                // Always there: the track may end, and
+                                // take its length along, during a drag.
+                                onHorizontalDragEnd: (_) => _letGo(total),
+                                onHorizontalDragCancel: () => _letGo(null),
                                 child: MouseRegion(
                                   cursor: ms <= 0
                                       ? MouseCursor.defer

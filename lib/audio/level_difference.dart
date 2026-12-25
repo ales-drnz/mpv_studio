@@ -24,7 +24,8 @@ class LevelDifference {
 
   bool get ready => _value != null;
 
-  /// The two sides never cover the same passage.
+  /// The two sides never cover the same passage, or never a whole tenth of
+  /// it: at some rates the taps miss a part of each.
   bool get hopeless => _value == null && _heard >= _hopeless && _shared == 0;
   int _heard = 0, _shared = 0;
 
@@ -43,8 +44,8 @@ class LevelDifference {
     var counted = 0;
     var before = 0.0, after = 0.0;
     for (final MapEntry(:key, value: o) in _out.tenths.entries) {
-      if (!o.whole) continue;
       _heard++;
+      if (!o.whole) continue;
       final i = _in.tenths[key];
       if (i == null || !i.whole) continue;
       _shared++;

@@ -20,13 +20,13 @@ class SideLevels {
   Float32List? bands;
   Duration _at = Duration.zero;
 
-  double get level => left > right ? left : right;
-  double get hold => holdLeft > holdRight ? holdLeft : holdRight;
+  /// The loudest of all the channels, the centre and the surrounds too.
+  double level = floor, hold = floor;
 
   /// Up at once, so a transient reads its own level; down as a meter
   /// falls, by the time of the audio.
   void _push(PcmFrame f, [SpectrumAnalyzer? analyzer]) {
-    final p = channelPeaks(f);
+    final p = channelPeaks(f), loudest = framePeak(f);
     final passed = (f.timestamp - _at).inMicroseconds / 1e6;
     _at = f.timestamp;
     // A seek or a new track turns the clock back.
@@ -37,9 +37,18 @@ class SideLevels {
     );
     left = follow(left, p.left);
     right = follow(right, p.right);
+    level = follow(level, loudest);
     if (left > holdLeft) holdLeft = left;
     if (right > holdRight) holdRight = right;
+    if (level > hold) hold = level;
     if (analyzer?.push(f) case final b?) bands = b;
+  }
+
+  /// The held peaks start over.
+  void resetHolds() {
+    holdLeft = left;
+    holdRight = right;
+    hold = level;
   }
 }
 
@@ -121,11 +130,7 @@ class StageLevels extends ChangeNotifier {
     _detector.push(f, e);
     _detected = true;
     if (_detector.deepest < drop) drop = _detector.deepest;
-    final p = channelPeaks(f);
-    history.add((
-      amplitudeToDb(p.left > p.right ? p.left : p.right),
-      _detector.deepest,
-    ));
+    history.add((amplitudeToDb(framePeak(f)), _detector.deepest));
     if (history.length > historyLength) history.removeAt(0);
   }
 
@@ -134,8 +139,7 @@ class StageLevels extends ChangeNotifier {
   /// The held peaks start over.
   void resetHolds() {
     for (final s in [pre, post]) {
-      s.holdLeft = s.left;
-      s.holdRight = s.right;
+      s.resetHolds();
     }
     drop = 0;
     notifyListeners();
@@ -164,9 +168,7 @@ class StreamLevels extends ChangeNotifier {
   late final StreamSubscription<PcmFrame> _sub;
 
   void resetHolds() {
-    side
-      ..holdLeft = side.left
-      ..holdRight = side.right;
+    side.resetHolds();
     notifyListeners();
   }
 

@@ -1,14 +1,19 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../audio/dynamics.dart';
-import '../../audio/pcm_analysis.dart' show amplitudeToDb;
+import '../../audio/pcm_analysis.dart' show amplitudeToDb, finiteSamples;
+import '../../audio/pcm_joiner.dart';
 
 /// The detector of a dynamics filter and the gain it asks for, run on the
 /// samples that go in, as FFmpeg runs them.
 class StageDetector {
   double _state = 0;
+
+  /// Two frames in a row overlap: the detector hears each sample once.
+  final _joiner = PcmJoiner();
 
   /// What the filter's detector reads, in dB before its input gain; and
   /// the gain it asks for now, 0 or below.
@@ -18,9 +23,12 @@ class StageDetector {
   double deepest = 0;
 
   void push(PcmFrame f, AudioEffect e) {
-    final s = f.samples;
     final ch = f.channels;
-    if (ch < 1 || s.isEmpty) return;
+    if (ch < 1 || f.samples.isEmpty) return;
+    final s = Float32List.sublistView(
+      finiteSamples(f.samples),
+      _joiner.firstNew(f) * ch,
+    );
     final fs = f.sampleRate.toDouble();
     double rate(double ms) => math.min(1, 4000 / (ms * fs));
     switch (e) {

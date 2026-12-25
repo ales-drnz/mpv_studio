@@ -34,6 +34,28 @@ class _WavySeekState extends State<WavySeek> {
   void _seekTo(double share, Duration total) =>
       widget.guard(() => _player.seek(total * share.clamp(0.0, 1.0)));
 
+  /// The entry a drag began on: it seeks no other.
+  Media? _dragOn;
+
+  Media? get _entry {
+    final Playlist(:items, :index) = _player.state.playback.playlist;
+    return index >= 0 && index < items.length ? items[index] : null;
+  }
+
+  void _hold(double share) => setState(() {
+    if (_drag == null) _dragOn = _entry;
+    _drag = share;
+  });
+
+  /// Ends a drag, with a seek when the track it was on still plays.
+  void _letGo(Duration? total) {
+    final to = _drag;
+    if (to == null) return;
+    setState(() => _drag = null);
+    if (total == null || total <= Duration.zero || _dragOn != _entry) return;
+    _seekTo(to, total);
+  }
+
   @override
   Widget build(BuildContext context) {
     final time = Tokens.numeric.copyWith(
@@ -86,16 +108,11 @@ class _WavySeekState extends State<WavySeek> {
                               : (d) => _seekTo(at(d.localPosition.dx), total),
                           onHorizontalDragUpdate: ms <= 0
                               ? null
-                              : (d) => setState(
-                                  () => _drag = at(d.localPosition.dx),
-                                ),
-                          onHorizontalDragEnd: ms <= 0
-                              ? null
-                              : (_) {
-                                  final to = _drag;
-                                  setState(() => _drag = null);
-                                  if (to != null) _seekTo(to, total);
-                                },
+                              : (d) => _hold(at(d.localPosition.dx)),
+                          // Always there: the track may end, and
+                          // take its length along, during a drag.
+                          onHorizontalDragEnd: (_) => _letGo(total),
+                          onHorizontalDragCancel: () => _letGo(null),
                           // The wave rises when it plays and lies down in
                           // pause.
                           child: TweenAnimationBuilder<double>(

@@ -179,6 +179,10 @@ class SpectrumAnalyzer {
   double get covered => _covered;
   double _covered = 0;
 
+  /// How much went by unread before it, in seconds.
+  double get missed => _missed;
+  double _missed = 0, _missing = 0;
+
   /// The least audio between two analyses, in seconds: a screen shows no
   /// more, however often frames come.
   static const double _every = 0.02;
@@ -220,6 +224,9 @@ class SpectrumAnalyzer {
     final frames = f.samples.length ~/ f.channels;
     final from = _joiner.firstNew(f);
     if (from >= frames) return null;
+    if (_joiner.broke) {
+      _missing += math.max(0, _joiner.elapsed - frames / _rate);
+    }
     for (final p in _pairs) {
       if (_joiner.broke) p.restart();
       p.push(f.samples, f.channels, from, frames);
@@ -236,6 +243,7 @@ class SpectrumAnalyzer {
     _channels = f.channels;
     _shown = _trueShown = _true = null;
     _pending = 0;
+    _missing = 0;
     // A high rate is halved to 44.1 or 48 kHz first, while that keeps the
     // highest frequency shown.
     var halvings = 0;
@@ -326,6 +334,8 @@ class SpectrumAnalyzer {
       _logRead[j].addTo(_layers[j].level, _db, _tops);
     }
     _covered = seconds;
+    _missed = _missing;
+    _missing = 0;
     _raw = _levels(_logRead, _db);
     if (linearRows > 0) {
       final even = Float64List(linearRows);
