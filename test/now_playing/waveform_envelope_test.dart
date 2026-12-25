@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/board_wave_painter.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_envelope.dart';
+import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_shape.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_viewport.dart';
 import 'package:mpv_studio/ui/palette.dart';
 
@@ -37,6 +38,9 @@ WaveformData wave(
   );
 }
 
+/// The outline of a shape drawn as a path.
+Path outline(WaveShape shape) => (shape as WavePath).path;
+
 void main() {
   // A quiet passage is one pixel tall, and rounding made its limits cross.
   test('a passage thinner than a pixel draws at any height', () {
@@ -53,7 +57,7 @@ void main() {
             height: h,
             dpr: dpr,
           );
-          expect(env.body!.getBounds().isFinite, isTrue);
+          expect(outline(env.body!).getBounds().isFinite, isTrue);
         }
       }
     }
@@ -134,11 +138,11 @@ void main() {
       );
       expect(env.perBin, isFalse);
       expect(env.body, isNull);
-      expect(env.peaks.contains(Offset(50, yOf(0.75))), isTrue);
-      expect(env.peaks.contains(Offset(50, yOf(-0.15))), isTrue);
+      expect(outline(env.peaks).contains(Offset(50, yOf(0.75))), isTrue);
+      expect(outline(env.peaks).contains(Offset(50, yOf(-0.15))), isTrue);
       // A mirrored drawing would fill down to -0.8.
-      expect(env.peaks.contains(Offset(50, yOf(-0.5))), isFalse);
-      expect(env.peaks.contains(Offset(50, yOf(0.85))), isFalse);
+      expect(outline(env.peaks).contains(Offset(50, yOf(-0.5))), isFalse);
+      expect(outline(env.peaks).contains(Offset(50, yOf(0.85))), isFalse);
     });
 
     test('full scale reaches the lane, inside its margin', () {
@@ -151,7 +155,7 @@ void main() {
         top: 0,
         height: 100,
       );
-      final b = env.peaks.getBounds();
+      final b = outline(env.peaks).getBounds();
       expect(b.top, closeTo(2, 1e-6));
       expect(b.bottom, closeTo(98, 1e-6));
     });
@@ -166,7 +170,7 @@ void main() {
         top: 0,
         height: 100,
       );
-      final b = env.body!.getBounds();
+      final b = outline(env.body!).getBounds();
       // Up to +0.4, but down only to the -0.1 trough.
       expect(b.top, closeTo(yOf(0.4), 1e-4));
       expect(b.bottom, closeTo(yOf(-0.1), 1e-4));
@@ -192,11 +196,11 @@ void main() {
       expect(env.perBin, isTrue);
       // Halfway between the centres the edge is halfway, 0.5: a step
       // would be at 0.2 or 0.8 there.
-      expect(env.peaks.contains(Offset(500, yOf(0.45))), isTrue);
-      expect(env.peaks.contains(Offset(500, yOf(0.55))), isFalse);
+      expect(outline(env.peaks).contains(Offset(500, yOf(0.45))), isTrue);
+      expect(outline(env.peaks).contains(Offset(500, yOf(0.55))), isFalse);
       // At a centre, the bin's own values.
-      expect(env.peaks.contains(Offset(550, yOf(0.78))), isTrue);
-      expect(env.peaks.contains(Offset(550, yOf(-0.12))), isFalse);
+      expect(outline(env.peaks).contains(Offset(550, yOf(0.78))), isTrue);
+      expect(outline(env.peaks).contains(Offset(550, yOf(-0.12))), isFalse);
     });
 
     test('zoomed in, bins not decoded yet break the shape', () {
@@ -215,8 +219,8 @@ void main() {
         top: 0,
         height: 100,
       );
-      expect(env.peaks.contains(Offset(550, yOf(0.3))), isFalse);
-      expect(env.peaks.contains(Offset(450, yOf(0.3))), isTrue);
+      expect(outline(env.peaks).contains(Offset(550, yOf(0.3))), isFalse);
+      expect(outline(env.peaks).contains(Offset(450, yOf(0.3))), isTrue);
       expect(env.unknown.getBounds().left, closeTo(500, 1e-6));
       expect(env.unknown.getBounds().right, closeTo(600, 1e-6));
     });
@@ -238,6 +242,160 @@ void main() {
     expect(cache.builds, 1);
     at(1);
     expect(cache.builds, 2);
+  });
+
+  test('a level edge of the mesh covers exactly its part of a pixel', () {
+    final w = wave(400, 10, (_) => (-0.313, 0.771, null), withRms: false);
+    final env = buildWaveEnvelope(
+      w,
+      viewStart: 0,
+      visibleSecs: 10,
+      width: 100,
+      top: 0,
+      height: 100,
+      mesh: true,
+    );
+    final peaks = env.peaks as WaveMesh;
+    // Up to 50 - 0.771 * 48 = 12.992, down to 50 + 0.313 * 48 = 65.024.
+    expect(peaks.coverAt(9, 11.5), 0);
+    expect(peaks.coverAt(9, 12.5), closeTo(0.008, 1e-5));
+    expect(peaks.coverAt(9, 13.5), closeTo(1, 1e-5));
+    expect(peaks.coverAt(9, 65.5), closeTo(0.024, 1e-5));
+    expect(peaks.coverAt(9, 66.5), 0);
+  });
+
+  group('the mesh of the web looks like the path', () {
+    final noise = math.Random(7);
+    // Loud and ragged, with quiet stretches: bins far from their neighbours.
+    final ragged = wave(2000, 60, (i) {
+      final loud = i % 400 < 300 ? 1.0 : 0.03;
+      final hi = loud * (0.2 + 0.8 * noise.nextDouble());
+      final lo = -loud * (0.2 + 0.8 * noise.nextDouble());
+      return (lo, hi, 0.4 * math.min(hi, -lo));
+    }, filled: (i) => i < 900 || i > 1000);
+
+    for (final (name, dpr, visible, from) in [
+      ('zoomed out', 1.0, 60.0, 0.0),
+      ('on a phone', 3.0, 60.0, 0.0),
+      ('at 4K, a bin wider than a pixel', 4.5, 60.0, 0.0),
+      ('zoomed in', 1.5, 4.0, 25.03),
+      ('zoomed in far', 2.0, 0.4, 10.007),
+    ]) {
+      testWidgets(name, (tester) async {
+        const size = Size(600, 120);
+        // The lane starts off the pixel grid, as it can in the app.
+        const top = 4.3;
+        final w = (size.width * dpr).toInt(), h = (size.height * dpr).toInt();
+        const ink = Color(0x73D08040);
+        Future<Uint8List> draw(void Function(Canvas) paint) async {
+          final rec = ui.PictureRecorder();
+          final canvas = Canvas(rec)..scale(dpr);
+          paint(canvas);
+          final img = await rec.endRecording().toImage(w, h);
+          return (await img.toByteData())!.buffer.asUint8List();
+        }
+
+        final now = buildWaveEnvelope(
+          ragged,
+          viewStart: from,
+          visibleSecs: visible,
+          width: size.width,
+          top: top,
+          height: size.height - top,
+          dpr: dpr,
+          mesh: true,
+        );
+        final then = buildWaveEnvelope(
+          ragged,
+          viewStart: from,
+          visibleSecs: visible,
+          width: size.width,
+          top: top,
+          height: size.height - top,
+          dpr: dpr,
+        );
+        for (final (shape, path) in [
+          (now.peaks, then.peaks),
+          (now.body!, then.body!),
+        ]) {
+          final a = (await tester.runAsync(
+            () => draw((c) => shape.paint(c, ink)),
+          ))!;
+          final b = (await tester.runAsync(
+            () => draw((c) => path.paint(c, ink)),
+          ))!;
+          var worst = 0, sum = 0;
+          for (var i = 0; i < a.length; i++) {
+            final d = (a[i] - b[i]).abs();
+            worst = math.max(worst, d);
+            sum += d;
+          }
+          // The outline's own cover is rounded to an eighth or so.
+          expect(worst, lessThanOrEqualTo(20));
+          expect(sum / a.length, lessThan(0.15));
+        }
+      });
+    }
+  });
+
+  testWidgets('a view that stands still draws the same from its picture', (
+    tester,
+  ) async {
+    WaveEnvelope.keepsStills = true;
+    addTearDown(() => WaveEnvelope.keepsStills = false);
+    final noise = math.Random(3);
+    final w = wave(2000, 60, (_) {
+      final hi = noise.nextDouble();
+      return (-hi / 2, hi, hi / 4);
+    });
+    for (final (dpr, size) in [
+      (1.0, const Size(700, 90)),
+      (1.5, const Size(2301, 101)),
+    ]) {
+      final env = buildWaveEnvelope(
+        w,
+        viewStart: 0,
+        visibleSecs: 60,
+        width: size.width,
+        top: 4,
+        height: size.height - 4,
+        dpr: dpr,
+        mesh: true,
+      );
+      Future<Uint8List> frame(double playedX) async {
+        final rec = ui.PictureRecorder();
+        paintWaveEnvelope(
+          Canvas(rec)..scale(dpr),
+          env,
+          bounds: Rect.fromLTRB(0, 4, size.width, size.height),
+          playedX: playedX,
+          dpr: dpr,
+          played: (
+            body: const Color(0xFFFFFFFF),
+            peaks: const Color(0x73FFFFFF),
+          ),
+          rest: (body: const Color(0x809098A0), peaks: const Color(0x389098A0)),
+          unknown: Paint(),
+        );
+        final img = await rec.endRecording().toImage(
+          (size.width * dpr).ceil(),
+          (size.height * dpr).ceil(),
+        );
+        return (await img.toByteData())!.buffer.asUint8List();
+      }
+
+      final first = (await tester.runAsync(() => frame(333.3)))!;
+      for (var i = 0; i < 4; i++) {
+        await tester.runAsync(() => frame(100.0 + i));
+      }
+      final still = (await tester.runAsync(() => frame(333.3)))!;
+      var worst = 0;
+      for (var i = 0; i < first.length; i++) {
+        worst = math.max(worst, (first[i] - still[i]).abs());
+      }
+      expect(worst, lessThanOrEqualTo(2), reason: 'at $dpr');
+      env.dispose();
+    }
   });
 
   group('painters', () {

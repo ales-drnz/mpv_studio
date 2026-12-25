@@ -1,9 +1,11 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import 'waveform_shape.dart';
 import 'waveform_viewport.dart';
 
 /// The envelope of the view, one physical pixel column at a time: for
@@ -101,38 +103,128 @@ WaveColumns waveColumns(
   return WaveColumns(lo: lo, hi: hi, rms: rms, has: has, columnWidth: 1 / dpr);
 }
 
-/// The envelope of a view as paths, in logical pixels: [peaks] fills from
-/// each moment's max down to its min, [body] from plus to minus its RMS
-/// (inside the peaks; null without RMS), [unknown] is the baseline under
-/// bins not decoded yet.
+/// The colours of the envelope on one side of the playhead.
+typedef WaveInk = ({Color body, Color peaks});
+
+/// The envelope of a view, in logical pixels: [peaks] fills from each
+/// moment's max down to its min, [body] from plus to minus its RMS (inside
+/// the peaks; null without RMS), [unknown] is the baseline under bins not
+/// decoded yet.
 ///
-/// Zoomed out, where a physical pixel covers one bin or more, the paths
-/// run column by column through [waveColumns]. Zoomed in, where a bin is
-/// wider than a pixel, each bin is a point at its centre joined to the
-/// next by a straight segment: the measured values, nothing made up
-/// between them, and no staircase.
-@immutable
+/// Zoomed out, where a physical pixel covers one bin or more, the shapes
+/// take their columns from [waveColumns]. Zoomed in, where a bin is wider
+/// than a pixel, each bin is a point at its centre joined to the next by a
+/// straight segment: the measured values, nothing made up between them,
+/// and no staircase.
 class WaveEnvelope {
-  const WaveEnvelope({
+  WaveEnvelope({
     required this.peaks,
     required this.body,
     required this.unknown,
     required this.perBin,
   });
 
-  final Path peaks;
-  final Path? body;
+  final WaveShape peaks;
+  final WaveShape? body;
   final Path unknown;
 
   /// Whether the view is zoomed past one bin a pixel (joined bin points).
   final bool perBin;
 
-  static final empty = WaveEnvelope(
-    peaks: Path(),
+  static WaveEnvelope get empty => WaveEnvelope(
+    peaks: WavePath(),
     body: null,
     unknown: Path(),
     perBin: false,
   );
+
+  void _paintShapes(Canvas canvas, WaveInk ink, double left, double right) {
+    final b = body;
+    peaks.paint(
+      canvas,
+      b == null ? ink.body : ink.peaks,
+      left: left,
+      right: right,
+    );
+    b?.paint(canvas, ink.body, left: left, right: right);
+  }
+
+  /// The view as a picture in each side's colours, once it stands still.
+  final Map<WaveInk, ui.Image> _stills = {};
+  int _paints = 0;
+
+  /// The frames after which a view counts as still. One that moves is
+  /// another envelope at every frame, and never gets that far.
+  static const int _settled = 3;
+
+  /// The widest picture kept, which every graphics card can hold.
+  static const int _widest = 8192;
+
+  /// Whether a still view is kept as a picture. Only the WebAssembly build
+  /// gains by it: the JavaScript one carries the pixels back and forth,
+  /// which stops the app for a second, and elsewhere a path is as quick.
+  @visibleForTesting
+  static bool keepsStills = kIsWasm;
+
+  ui.Image? _still(WaveInk ink, Rect bounds, double dpr) {
+    if (!keepsStills || _paints <= _settled) return null;
+    final w = (bounds.right * dpr).ceil(), h = (bounds.bottom * dpr).ceil();
+    if (w > _widest || h > _widest) return null;
+    // A change of theme leaves the old colours behind.
+    if (_stills.length > 2 && !_stills.containsKey(ink)) _dropStills();
+    return _stills[ink] ??= _picture(ink, w, h, dpr);
+  }
+
+  ui.Image _picture(WaveInk ink, int w, int h, double dpr) {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)..scale(dpr);
+    _paintShapes(canvas, ink, 0, double.infinity);
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(w, h);
+    picture.dispose();
+    return image;
+  }
+
+  /// Paints what shows of the envelope in [clip], a part of [bounds] whose
+  /// sides are on physical pixels.
+  void _paint(Canvas canvas, Rect clip, Rect bounds, WaveInk ink, double dpr) {
+    if (clip.width <= 0) return;
+    final still = _still(ink, bounds, dpr);
+    if (still != null) {
+      final from = Rect.fromLTRB(
+        clip.left * dpr,
+        0,
+        math.min(clip.right * dpr, still.width.toDouble()),
+        still.height.toDouble(),
+      );
+      canvas.drawImageRect(
+        still,
+        from,
+        Rect.fromLTRB(from.left / dpr, 0, from.right / dpr, from.bottom / dpr),
+        // A pixel to a pixel.
+        Paint()..filterQuality = FilterQuality.none,
+      );
+      return;
+    }
+    canvas
+      ..save()
+      ..clipRect(clip);
+    _paintShapes(canvas, ink, clip.left, clip.right);
+    canvas.restore();
+  }
+
+  void _dropStills() {
+    for (final still in _stills.values) {
+      still.dispose();
+    }
+    _stills.clear();
+  }
+
+  void dispose() {
+    _dropStills();
+    peaks.dispose();
+    body?.dispose();
+  }
 }
 
 /// The y of a sample value [v] in `[-1, 1]` on a lane centred at [mid]
@@ -142,7 +234,7 @@ double _y(double v, double mid, double half) => mid - v.clamp(-1.0, 1.0) * half;
 /// Builds the [WaveEnvelope] of [wave] in a [width] wide lane from [top]
 /// down [height] pixels, viewing [visibleSecs] from absolute second
 /// [viewStart], at [dpr]. Full scale sits [margin] pixels inside the
-/// lane's edges.
+/// lane's edges. The shapes are meshes with [mesh], and paths without.
 WaveEnvelope buildWaveEnvelope(
   WaveformData wave, {
   required double viewStart,
@@ -152,6 +244,7 @@ WaveEnvelope buildWaveEnvelope(
   required double height,
   double dpr = 1,
   double margin = 2,
+  bool mesh = kIsWeb,
 }) {
   final bins = wave.bins;
   final durSecs = wave.duration.inMicroseconds / 1e6;
@@ -165,34 +258,19 @@ WaveEnvelope buildWaveEnvelope(
   final pxPerSec = width / visibleSecs;
   final binSecs = durSecs / bins;
   final binPhysPx = binSecs * pxPerSec * dpr;
-  final peaks = Path(), unknown = Path();
-  final body = wave.rms == null ? null : Path();
+  final columns = (width * dpr).ceil();
+  WaveShape shape() => mesh ? WaveMesh(px, columns) : WavePath();
+  final peaks = shape(), unknown = Path();
+  final body = wave.rms == null ? null : shape();
 
   // A run of drawable points: x, the max's and min's y, the RMS body's
-  // top and bottom y. One polygon a run: the top edge left to right, the
-  // bottom edge back.
+  // top and bottom y.
   final xs = <double>[], ys = <double>[], yl = <double>[];
   final bt = <double>[], bb = <double>[];
   void flush() {
     if (xs.isEmpty) return;
-    peaks.moveTo(xs.first, ys.first);
-    for (var k = 1; k < xs.length; k++) {
-      peaks.lineTo(xs[k], ys[k]);
-    }
-    for (var k = xs.length - 1; k >= 0; k--) {
-      peaks.lineTo(xs[k], yl[k]);
-    }
-    peaks.close();
-    if (body != null) {
-      body.moveTo(xs.first, bt.first);
-      for (var k = 1; k < xs.length; k++) {
-        body.lineTo(xs[k], bt[k]);
-      }
-      for (var k = xs.length - 1; k >= 0; k--) {
-        body.lineTo(xs[k], bb[k]);
-      }
-      body.close();
-    }
+    peaks.addRun(xs, ys, yl);
+    body?.addRun(xs, bt, bb);
     xs.clear();
     ys.clear();
     yl.clear();
@@ -337,7 +415,7 @@ double envelopeStart(WaveformViewport view, double width, double dpr) {
   return bin < column ? (at / column).round() * column : at;
 }
 
-/// Keeps the last [WaveEnvelope] built, so the paths are made once for a
+/// Keeps the last [WaveEnvelope] built, so its shapes are made once for a
 /// view and a size and the playhead's frames only paint them. Held by the
 /// meter's state across its painters.
 class WaveEnvelopeCache {
@@ -347,7 +425,7 @@ class WaveEnvelopeCache {
   double _dpr = double.nan, _margin = double.nan;
   WaveEnvelope? _envelope;
 
-  /// How many times the paths were built: for tests.
+  /// How many times the envelope was built: for tests.
   @visibleForTesting
   int builds = 0;
 
@@ -381,6 +459,7 @@ class WaveEnvelopeCache {
     _height = height;
     _dpr = dpr;
     _margin = margin;
+    _envelope?.dispose();
     return _envelope = buildWaveEnvelope(
       wave,
       viewStart: viewStart,
@@ -392,22 +471,25 @@ class WaveEnvelopeCache {
       margin: margin,
     );
   }
+
+  void dispose() {
+    _envelope?.dispose();
+    _envelope = null;
+  }
 }
 
-/// Paints [env] with the part left of [playedX] in the played paints and
-/// the rest in the upcoming ones: the paths stay as they are, only the
-/// clip moves with the playhead. Without an RMS body the peaks take the
-/// body's paint.
+/// Paints [env] with the part left of [playedX] in the [played] colours and
+/// the rest in the [rest] ones: the shapes stay as they are, only the split
+/// moves with the playhead. Without an RMS body the peaks take the body's
+/// colour.
 void paintWaveEnvelope(
   Canvas canvas,
   WaveEnvelope env, {
   required Rect bounds,
   required double playedX,
   required double dpr,
-  required Paint playedBody,
-  required Paint playedPeaks,
-  required Paint restBody,
-  required Paint restPeaks,
+  required WaveInk played,
+  required WaveInk rest,
   required Paint unknown,
 }) {
   canvas.drawPath(env.unknown, unknown);
@@ -416,30 +498,21 @@ void paintWaveEnvelope(
     bounds.left,
     bounds.right,
   );
-  void side(Rect clip, Paint bodyPaint, Paint peakPaint) {
-    if (clip.width <= 0) return;
-    canvas
-      ..save()
-      ..clipRect(clip);
-    final b = env.body;
-    if (b == null) {
-      canvas.drawPath(env.peaks, bodyPaint);
-    } else {
-      canvas
-        ..drawPath(env.peaks, peakPaint)
-        ..drawPath(b, bodyPaint);
-    }
-    canvas.restore();
-  }
-
-  side(
-    Rect.fromLTRB(bounds.left, bounds.top, split, bounds.bottom),
-    playedBody,
-    playedPeaks,
-  );
-  side(
-    Rect.fromLTRB(split, bounds.top, bounds.right, bounds.bottom),
-    restBody,
-    restPeaks,
-  );
+  env._paints++;
+  final Rect(:left, :top, :right, :bottom) = bounds;
+  env
+    .._paint(
+      canvas,
+      Rect.fromLTRB(left, top, split, bottom),
+      bounds,
+      played,
+      dpr,
+    )
+    .._paint(
+      canvas,
+      Rect.fromLTRB(split, top, right, bottom),
+      bounds,
+      rest,
+      dpr,
+    );
 }

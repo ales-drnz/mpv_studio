@@ -144,10 +144,14 @@ class BoardWavePainter extends CustomPainter {
         bounds: Rect.fromLTRB(0, top, w, h),
         playedX: playedX,
         dpr: dpr,
-        playedBody: Paint()..color = palette.accent,
-        playedPeaks: Paint()..color = palette.accent.withValues(alpha: 0.45),
-        restBody: Paint()..color = rest.withValues(alpha: 0.5),
-        restPeaks: Paint()..color = rest.withValues(alpha: 0.22),
+        played: (
+          body: palette.accent,
+          peaks: palette.accent.withValues(alpha: 0.45),
+        ),
+        rest: (
+          body: rest.withValues(alpha: 0.5),
+          peaks: rest.withValues(alpha: 0.22),
+        ),
         unknown: Paint()..color = palette.line,
       );
     } else {

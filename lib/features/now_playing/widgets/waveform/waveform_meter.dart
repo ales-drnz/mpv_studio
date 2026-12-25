@@ -238,6 +238,7 @@ class _WaveformMeterState extends State<WaveformMeter>
     _slow?.cancel();
     _ticker?.dispose();
     _labels.dispose();
+    _envelope.dispose();
     super.dispose();
   }
 
