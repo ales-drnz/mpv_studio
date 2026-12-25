@@ -186,6 +186,7 @@ extension AppSettingsSync on AppSettings {
   /// value as it changes. Call once, after [applyTo].
   void attach(PlayerApi p) {
     watchQueue(p);
+    var first = true;
     final s = p.stream;
     _subs.addAll([
       s.volume.listen((v) => _snap('volume', v)),
@@ -284,7 +285,11 @@ extension AppSettingsSync on AppSettings {
         }
       }),
       s.audioEffects.listen((v) {
-        if (!holdEffects) recordEffects(v);
+        // The first is what the player holds now: empty when it refused the
+        // chain at launch, which stays saved until the user changes it.
+        final refused = first && v.isEmpty;
+        first = false;
+        if (!holdEffects && !refused) recordEffects(v);
       }),
     ]);
   }

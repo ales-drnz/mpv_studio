@@ -59,10 +59,18 @@ class PlaybackSnapshot {
     if (opened != null &&
         await opened &&
         player.state.playback.playlist.index == at &&
+        _holds(player) &&
         await _seekable(player)) {
       await player.seek(position);
     }
-    if (playing) await player.play();
+    if (playing && _holds(player)) await player.play();
+  }
+
+  /// Whether [player] still has this queue: the user may have opened
+  /// something else meanwhile. An empty one was not reported yet.
+  bool _holds(PlayerApi player) {
+    final now = player.state.playback.playlist.items;
+    return now.isEmpty || listEquals(now, queue);
   }
 
   /// Whether the open entry can seek. The core is asked when the state

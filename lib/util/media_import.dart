@@ -177,18 +177,51 @@ bool isPlaylistPath(String path) =>
 
 /// Recursively lists audio files under [dirPath], sorted by path, without
 /// holding the UI up. Tolerates unreadable entries (permissions, broken
-/// links).
+/// links). A linked file or folder counts too, unless the scan has what it
+/// points to already: a link may lead back up.
 Future<List<String>> scanAudioFolder(String dirPath) async {
   final dir = Directory(dirPath);
   if (!await dir.exists()) return const [];
   final out = <String>[];
-  final entries = dir
-      .list(recursive: true, followLinks: false)
-      // Partial results are fine.
-      .handleError((Object _) {}, test: (e) => e is FileSystemException);
-  await for (final entity in entries) {
-    if (entity is File && isAudioPath(entity.path)) out.add(entity.path);
+  // What was listed, by its own path, and the links to look at after it.
+  final seen = <String>{}, links = <Link>[];
+  // Lists [folder], whose own path is [real].
+  Future<void> list(Directory folder, String real) async {
+    seen.add(real);
+    final entries = folder
+        .list(recursive: true, followLinks: false)
+        // Partial results are fine.
+        .handleError((Object _) {}, test: (e) => e is FileSystemException);
+    await for (final entity in entries) {
+      final own = '$real${entity.path.substring(folder.path.length)}';
+      if (entity is Link) {
+        links.add(entity);
+      } else if (seen.add(own) && entity is File && isAudioPath(entity.path)) {
+        out.add(entity.path);
+      }
+    }
+  }
+
+  await list(dir, await _realPath(dirPath) ?? dirPath);
+  for (var i = 0; i < links.length; i++) {
+    final path = links[i].path, real = await _realPath(path);
+    if (real == null || seen.contains(real)) continue;
+    if (await FileSystemEntity.isDirectory(path)) {
+      await list(Directory(path), real);
+    } else if (isAudioPath(path)) {
+      seen.add(real);
+      out.add(path);
+    }
   }
   out.sort();
   return out;
+}
+
+/// Where [path] is once its links are followed; null for a broken one.
+Future<String?> _realPath(String path) async {
+  try {
+    return await File(path).resolveSymbolicLinks();
+  } on FileSystemException {
+    return null;
+  }
 }

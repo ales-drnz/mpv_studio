@@ -167,8 +167,15 @@ class QueueEdits extends ChangeNotifier {
   /// Removes the entry at [index] with an undo that also brings back the
   /// ones removed just before. Returns whether it went.
   Future<bool> removeAt(int index) {
-    // One at a time: each removal reads the queue the last one left.
-    final done = _removing.then((_) => _removeNow(index));
+    // One at a time: each removal reads the queue the last one left. A
+    // second press on a row meant the entry it showed, not the next one.
+    final items = _items;
+    final meant = index >= 0 && index < items.length ? items[index] : null;
+    final done = _removing.then<bool>(
+      (_) => index < _items.length && _items[index] == meant
+          ? _removeNow(index)
+          : false,
+    );
     _removing = done.then((_) {}, onError: (_) {});
     return done;
   }
@@ -184,11 +191,13 @@ class QueueEdits extends ChangeNotifier {
     // it, else the one before.
     final selectedAt = _selected?.resolve(items);
     final neighbour = index + 1 < items.length ? index + 1 : index - 1;
+    // Counted before it goes: the message of the one before may leave
+    // meanwhile, and must not forget what this one brings back too.
+    final said = ++_removalsSaid;
     final count = await queue.removeForUndo(index);
     if (count == null) return false;
     if (_disposed) return true;
     if (selectedAt == index) select(items, neighbour < 0 ? null : neighbour);
-    final said = ++_removalsSaid;
     final from = namesQueue() ? ' from the queue' : '';
     say(
       count == 1 ? 'Removed "$title"$from' : 'Removed $count tracks$from',

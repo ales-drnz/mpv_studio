@@ -4,6 +4,9 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'settings_file.dart'
+    if (dart.library.js_interop) 'settings_file_web.dart';
+
 /// The JSON blob behind [AppSettings], kept in [SharedPreferences] under
 /// one key. Reads are typed with a default; writes are debounced and
 /// notify the listeners when a value actually changed.
@@ -24,7 +27,7 @@ class SettingsStore extends ChangeNotifier {
   /// Loads the persisted blob (empty on first run, or when it is corrupt),
   /// migrated to the current [settingsSchema].
   static Future<SettingsStore> load() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await _open();
     final raw = prefs.getString(key);
     var data = <String, Object?>{};
     if (raw != null && raw.isNotEmpty) {
@@ -38,22 +41,64 @@ class SettingsStore extends ChangeNotifier {
     return SettingsStore(prefs, migrateSettings(data));
   }
 
+  /// The preferences. On Linux and Windows they are one file, written over
+  /// in place: when the last write was cut short (a power cut, a full disk)
+  /// the copy of the last good start takes its place, or none does.
+  static Future<SharedPreferences> _open() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      unawaited(keepGoodSettings());
+      return prefs;
+    } on FormatException {
+      await setDamagedSettingsAside();
+      try {
+        return await SharedPreferences.getInstance();
+      } on FormatException {
+        await setDamagedSettingsAside();
+        return SharedPreferences.getInstance();
+      }
+    }
+  }
+
   final SharedPreferences _prefs;
   final Map<String, Object?> _data;
   final Duration debounce;
+
+  /// The values of [writeLater], made when they are read or saved.
+  final _later = <String, Object? Function()>{};
   Timer? _saveTimer;
 
   /// The raw value under [k], for the typed getters of [AppSettings].
-  Object? operator [](String k) => _data[k];
+  Object? operator [](String k) {
+    _settle();
+    return _data[k];
+  }
 
   bool containsKey(String k) => _data.containsKey(k);
 
   /// Every value, copied: what [replaceAll] puts back.
-  Map<String, Object?> copy() =>
-      jsonDecode(jsonEncode(_data)) as Map<String, Object?>;
+  Map<String, Object?> copy() {
+    _settle();
+    return jsonDecode(jsonEncode(_data)) as Map<String, Object?>;
+  }
+
+  /// Records under [k] what [value] gives once it is needed: for what
+  /// changes often and takes long to write out. Nobody is notified.
+  void writeLater(String k, Object? Function() value) {
+    _later[k] = value;
+    _saveSoon();
+  }
+
+  void _settle() {
+    if (_later.isEmpty) return;
+    final later = Map.of(_later);
+    _later.clear();
+    later.forEach((k, value) => _data[k] = value());
+  }
 
   /// Drops every value and writes [values] in their place.
   void replaceAll(Map<String, Object?> values) {
+    _later.clear();
     _data
       ..clear()
       ..addAll(values);
@@ -92,6 +137,9 @@ class SettingsStore extends ChangeNotifier {
   /// Records [value] under [k]; saves (debounced) and notifies only when
   /// it changed. JSON values (lists, maps) compare by content.
   void write(String k, Object? value) {
+    // JSON has no such number, and one would stop every save.
+    if (value is double && !value.isFinite) return;
+    _later.remove(k);
     final old = _data[k];
     final same = value is List || value is Map
         ? jsonEncode(old) == jsonEncode(value)
@@ -114,20 +162,26 @@ class SettingsStore extends ChangeNotifier {
 
   /// Drops every value except the [keep] keys (and the schema version).
   void clear({Set<String> keep = const {}}) {
+    _settle();
     _data.removeWhere((k, _) => k != schemaKey && !keep.contains(k));
     _changed();
   }
 
   void _changed() {
+    _saveSoon();
+    notifyListeners();
+  }
+
+  void _saveSoon() {
     _saveTimer?.cancel();
     _saveTimer = Timer(debounce, flush);
-    notifyListeners();
   }
 
   /// Writes the blob now, cancelling a pending debounced save.
   Future<void> flush() async {
     _saveTimer?.cancel();
     _saveTimer = null;
+    _settle();
     await _prefs.setString(key, jsonEncode(_data));
   }
 

@@ -6,6 +6,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../util/media_labels.dart';
 import '../util/network_wait.dart';
 import '../util/redact.dart';
+import '../util/track_length.dart';
 import 'playback_notice.dart';
 
 export 'playback_notice.dart';
@@ -45,7 +46,9 @@ class PlaybackIssues {
     this.retry,
     this.retryNetwork,
     NetworkWait Function()? networkWait,
-  }) : _networkWait = networkWait {
+    Playlist Function()? queueNow,
+  }) : _networkWait = networkWait,
+       _queueNow = queueNow {
     _subs = [
       playlist.listen(_onPlaylist),
       endFile.listen(_onEndFile),
@@ -84,7 +87,8 @@ class PlaybackIssues {
     endFile: player.stream.endFile,
     playlist: player.stream.playlist,
     loaded: player.stream.seekCompleted,
-    duration: player.stream.duration,
+    duration: player.lengthChanges,
+    queueNow: () => player.state.playback.playlist,
     completed: player.stream.completed,
     networkWait: () => player.state.network.wait,
     retryNetwork: player.retry,
@@ -155,6 +159,10 @@ class PlaybackIssues {
   /// Where the player's network recovery stands.
   final NetworkWait Function()? _networkWait;
 
+  /// The queue as the player has it: the current entry moves there before
+  /// the playlist stream says so.
+  final Playlist Function()? _queueNow;
+
   /// The length of the entry mpv is on: zero for a live stream.
   Duration _length = Duration.zero;
 
@@ -183,7 +191,9 @@ class PlaybackIssues {
     if (event.reason == MpvEndFileReason.eof &&
         event.readError == true &&
         ended != null &&
-        _isLive(ended, event.duration ?? Duration.zero)) {
+        (_isLive(ended, event.duration ?? Duration.zero) ||
+            // A radio's duration is what it cached: see [TrackLength].
+            (ended == entry && _isLive(ended, _length)))) {
       _liveStopped(ended);
       return;
     }
@@ -192,9 +202,10 @@ class PlaybackIssues {
     // player tries it again.
     final wait = _networkWait?.call() ?? NetworkWait.none;
     if (wait.phase != NetworkWaitPhase.none) return;
-    _lastFailed = entry;
-    if (entry != null && !_failed.value.contains(entry)) {
-      _failed.value = {..._failed.value, entry};
+    // The playlist may still be on the entry before the one that failed.
+    _lastFailed = ended;
+    if (ended != null && !_failed.value.contains(ended)) {
+      _failed.value = {..._failed.value, ended};
     }
   }
 
@@ -232,6 +243,7 @@ class PlaybackIssues {
   }
 
   void _onLoaded() {
+    if (_queueNow case final now?) _onPlaylist(now());
     final entry = _current;
     if (entry == null) return;
     if (_failed.value.contains(entry)) {

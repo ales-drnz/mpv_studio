@@ -50,10 +50,11 @@ String m3uOf(List<Media> items) {
     final ms = m.extras?['durationMs'];
     if (title is String && title.isNotEmpty) {
       final secs = ms is int ? (ms / 1000).round() : -1;
+      // One line each: a break would start an entry of its own.
       final name = artist is String && artist.isNotEmpty
           ? '$artist - $title'
           : title;
-      out.writeln('#EXTINF:$secs,$name');
+      out.writeln('#EXTINF:$secs,${name.replaceAll(RegExp(r'[\r\n]+'), ' ')}');
     }
     out.writeln(m.uri);
   }
@@ -136,7 +137,29 @@ class QueueController {
   ///
   /// One file [picked] by the user, on an empty queue, brings the audio of
   /// its folder along when Settings asks for it, and plays first.
-  Future<void> enqueue(List<String> paths, {bool picked = false}) async {
+  Future<void> enqueue(List<String> paths, {bool picked = false}) {
+    // One add at a time: the next one finds what the last one queued.
+    final done = _enqueuing.then((_) => _enqueue(paths, picked: picked));
+    _enqueuing = done.then((_) {}, onError: (_) {});
+    return done;
+  }
+
+  Future<void> _enqueuing = Future.value();
+
+  /// Waits for the queue to show what a call just did to it: the engine
+  /// reports it a moment after the call.
+  Future<void> _until(bool Function() shown) async {
+    if (shown()) return;
+    try {
+      await player.stream.playlist
+          .firstWhere((_) => shown())
+          .timeout(const Duration(milliseconds: 500));
+    } on Object {
+      // Never reported, or the player is gone: what is there counts.
+    }
+  }
+
+  Future<void> _enqueue(List<String> paths, {required bool picked}) async {
     if (paths.isEmpty) return;
     var index = 0;
     if (picked &&
@@ -153,7 +176,11 @@ class QueueController {
     try {
       final medias = [for (final p in paths) mediaFor(p)];
       if (_items.isEmpty) {
-        await guard(() => player.openAll(medias, play: true, index: index));
+        final ok = await guard(() async {
+          await player.openAll(medias, play: true, index: index);
+          return true;
+        });
+        if (ok == true) await _until(() => _items.isNotEmpty);
         return;
       }
       for (final m in medias) {
@@ -276,12 +303,14 @@ class QueueController {
   /// failed (the entry stays).
   Future<Media?> remove(int index) async {
     if (index < 0 || index >= _items.length) return null;
-    final media = _items[index];
+    final media = _items[index], length = _items.length;
     final ok = await guard(() async {
       await player.remove(index);
       return true;
     });
-    return ok == null ? null : media;
+    if (ok == null) return null;
+    await _until(() => _items.length < length);
+    return media;
   }
 
   /// The entries [removeForUndo] took since the last undo toast went,
@@ -321,13 +350,13 @@ class QueueController {
   void forgetRemovals() => _removals.clear();
 
   /// Puts [media] back at [index] after a [remove].
-  Future<void> restore(Media media, int index) => guard(() async {
-    // The appended entry lands at the current length, unless the queue
-    // changes elsewhere between the add and the move.
-    final last = _items.length;
-    await player.add(media);
-    if (index < last) await player.move(last, index);
-  });
+  Future<void> restore(Media media, int index) async {
+    final length = _items.length;
+    await guard(
+      () => index < length ? player.insert(index, media) : player.add(media),
+    );
+    await _until(() => _items.length > length);
+  }
 
   /// Moves the entry at [from] so that it ends up at index [to].
   Future<void> move(int from, int to) {
@@ -389,12 +418,13 @@ class QueueController {
   ) async {
     final n = _items.length;
     final cur = player.state.playback.playlist.index;
-    final sel = picked.where((i) => i >= 0 && i < n).toSet().toList()..sort();
-    if (target == QueueMoveTarget.afterCurrent) sel.remove(cur);
+    final wanted = picked.where((i) => i >= 0 && i < n).toSet();
+    if (target == QueueMoveTarget.afterCurrent) wanted.remove(cur);
+    final sel = wanted.toList()..sort();
     if (sel.isEmpty) return null;
     final rest = [
       for (var i = 0; i < n; i++)
-        if (!sel.contains(i)) i,
+        if (!wanted.contains(i)) i,
     ];
     final List<int> order;
     switch (target) {
@@ -417,11 +447,14 @@ class QueueController {
     ].every((e) => e)) {
       return null;
     }
+    final before = _items;
+    final after = [for (final i in order) before[i]];
     await _reorder(order);
     final back = _inverse(order);
-    final length = order.length;
     return () async {
-      if (_items.length != length) return;
+      if (!listEquals(_items, after)) {
+        return _notify(QueueSnapshot.changedMessage);
+      }
       await _reorder(back);
     };
   }
@@ -447,9 +480,15 @@ class QueueController {
       for (var i = 0; i < items.length; i++)
         if (which(i, items[i])) (i, items[i]),
     ];
-    for (final (i, _) in gone.reversed) {
-      await guard(() => player.remove(i));
+    final kept = <(int, Media)>{};
+    for (final entry in gone.reversed) {
+      final ok = await guard(() async {
+        await player.remove(entry.$1);
+        return true;
+      });
+      if (ok == null) kept.add(entry);
     }
+    gone.removeWhere(kept.contains);
     return (
       gone.length,
       () async {
@@ -460,10 +499,12 @@ class QueueController {
     );
   }
 
-  /// Removes the entries that appear earlier in the queue too.
+  /// Removes the entries that are in the queue already, each but the first
+  /// or the one that plays.
   Future<(int, Future<void> Function())> removeDuplicates() {
-    final seen = <String>{};
-    return removeWhere((_, m) => !seen.add(m.uri));
+    final at = player.state.playback.playlist.index;
+    final seen = <String>{if (at >= 0 && at < _items.length) _items[at].uri};
+    return removeWhere((i, m) => i != at && !seen.add(m.uri));
   }
 
   /// Adds a stream or a file by its address.

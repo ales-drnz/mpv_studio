@@ -101,6 +101,10 @@ class RackController extends ChangeNotifier {
   /// The last chain mpv accepted, to go back to on a refusal.
   late RackChain _accepted;
 
+  /// Whether that chain was accepted with every stage off, so nothing is
+  /// known of the stages themselves.
+  bool _acceptedMuted = false;
+
   bool _bypass = false;
   String? _error;
 
@@ -416,7 +420,7 @@ class RackController extends ChangeNotifier {
   void _push() {
     _dirty = false;
     _hold();
-    final sent = _chain;
+    final sent = _chain, muted = _bypass;
     final seq = ++_seq;
     _inFlight++;
     _engine
@@ -426,6 +430,7 @@ class RackController extends ChangeNotifier {
             if (seq > _acceptedSeq) {
               _acceptedSeq = seq;
               _accepted = sent;
+              _acceptedMuted = muted;
             }
             _refused = 0;
             // The problem is behind: a chain sent after it played.
@@ -437,16 +442,19 @@ class RackController extends ChangeNotifier {
           onError: (Object e) {
             if (_disposed) return;
             _refused++;
+            // Edited while bypassed, and refused when it had to play: the
+            // edits stay and so does the bypass, for the user to mend it.
+            final stays = _acceptedMuted && !_bypass;
+            final after = stays
+                ? 'It stays bypassed.'
+                : 'Back to the last chain that played.';
             if (e is MpvCommandException) {
-              _error =
-                  'mpv refused the chain (${e.message}). '
-                  'Back to the last chain that played.';
+              _error = 'mpv refused the chain (${e.message}). $after';
             } else if (e is PlayerDisposedException) {
               return;
             } else if (e is ImpulseResponseException) {
               _error =
-                  'A response file cannot be opened (${e.message}). '
-                  'Back to the last chain that played.';
+                  'A response file cannot be opened (${e.message}). $after';
             } else {
               _error = 'The chain could not be applied: $e';
             }
@@ -456,7 +464,12 @@ class RackController extends ChangeNotifier {
               _throttleTimer?.cancel();
               _throttleTimer = null;
               _dirty = false;
-              _chain = _accepted;
+              if (stays) {
+                _bypass = true;
+                _hold();
+              } else {
+                _chain = _accepted;
+              }
               if (_held) _onRecord?.call(_chain.effects);
             }
             notifyListeners();

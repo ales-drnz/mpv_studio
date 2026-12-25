@@ -196,7 +196,9 @@ class QueueDetails {
     Stream<MpvFileEndedEvent> endFile = const Stream.empty(),
     Stream<PlayerError> errors = const Stream.empty(),
     bool Function()? waitsForNetwork,
+    Playlist Function()? queueNow,
   }) : _snapshot = snapshot,
+       _queueNow = queueNow,
        _waitsForNetwork = waitsForNetwork {
     _subs = [
       playlist.listen(_onPlaylist),
@@ -228,11 +230,16 @@ class QueueDetails {
     ),
     endFile: player.stream.endFile,
     errors: player.stream.error,
+    queueNow: () => player.state.playback.playlist,
     waitsForNetwork: () =>
         player.state.network.wait.phase != NetworkWaitPhase.none,
   );
 
   final LoadedSnapshot Function() _snapshot;
+
+  /// The queue as the player has it: the current entry moves there before
+  /// the playlist stream says so.
+  final Playlist Function()? _queueNow;
 
   /// Whether the player holds the current entry for the network.
   final bool Function()? _waitsForNetwork;
@@ -280,6 +287,7 @@ class QueueDetails {
   }
 
   void _onLoaded() {
+    if (_queueNow case final now?) _onPlaylist(now());
     final entry = _current;
     if (entry == null) return;
     _loaded = true;
@@ -320,15 +328,15 @@ class QueueDetails {
     switch (event.reason) {
       case MpvEndFileReason.eof:
         end = cut ? EntryEnd.cut : EntryEnd.ended;
-        entry = _playing;
+        entry = _playing == null ? null : event.media ?? _playing;
       // The last entry stays open at its end: a cut stream there ends
       // later, as a stop.
       case MpvEndFileReason.stop:
         end = cut ? EntryEnd.cut : EntryEnd.stopped;
-        entry = _playing;
+        entry = _playing == null ? null : event.media ?? _playing;
       case MpvEndFileReason.error:
         end = EntryEnd.failed;
-        entry = _loaded ? _playing : _current;
+        entry = event.media ?? (_loaded ? _playing : _current);
       case MpvEndFileReason.quit || MpvEndFileReason.redirect:
         return;
     }

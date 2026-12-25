@@ -283,7 +283,11 @@ class AppSettings {
   bool get normalizeDownmix => _bool('normalizeDownmix', false);
   String get demuxerCacheDir => _string('demuxerCacheDir', '');
 
-  void recordResumePlayback(bool v) => _snap('resumePlayback', v);
+  void recordResumePlayback(bool v) {
+    _snap('resumePlayback', v);
+    if (!v) _snap('queue', null);
+  }
+
   void recordWatchLaterDir(String v) => _snap('watchLaterDir', v);
   void recordForceSeekable(bool v) => _snap('forceSeekable', v);
   void recordNormalizeDownmix(bool v) => _snap('normalizeDownmix', v);
@@ -522,11 +526,20 @@ class AppSettings {
 
   /// Keeps the queue as it changes, for the next launch.
   /// Only with Resume on: off, nothing is kept and what was is dropped.
+  ///
+  /// The player starts out empty and says so: the queue of the last session
+  /// stays until this one has a queue of its own.
   void watchQueue(PlayerApi p) {
+    var queued = false;
     _subs.add(
-      p.stream.playlist.listen(
-        (q) => _snap('queue', resumePlayback ? encodeQueue(q) : null),
-      ),
+      p.stream.playlist.listen((q) {
+        if (q.items.isNotEmpty) queued = true;
+        if (!resumePlayback) {
+          _snap('queue', null);
+        } else if (queued) {
+          _store.writeLater('queue', () => encodeQueue(q));
+        }
+      }),
     );
   }
 
