@@ -20,8 +20,10 @@ Ours, not upstream:
   a `content://` address.
 - iOS: `ios/`, which upstream does not have.
 - `DesktopDrop.isBesideAnotherApp`, on both.
+- Web: a drop of text or of a link ends with no files. Upstream throws, so the
+  app never hears that the drag is over.
 
-So going back to pub.dev also needs these three upstream, or somewhere of
+So going back to pub.dev also needs these four upstream, or somewhere of
 their own.
 
 Removed from the copy: `example/`.

@@ -100,11 +100,13 @@ class DesktopDropWeb {
 
       final items = event.dataTransfer!.items;
 
-      Future.wait(List.generate(items.length, (index) {
-        final item = items[index];
-        final entry = item.webkitGetAsEntry()!;
-        return _entryToWebDropItem(entry);
-      })).then((webItems) {
+      // Text, a link or an image of a page has no entry: only files do.
+      final entries = [
+        for (var i = 0; i < items.length; i++) items[i].webkitGetAsEntry(),
+      ];
+      Future.wait(
+        entries.nonNulls.map(_entryToWebDropItem),
+      ).then((webItems) {
         channel.invokeMethod(
           "performOperation_web",
           webItems.map((e) => e.toJson()).toList(),

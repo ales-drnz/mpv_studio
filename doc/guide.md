@@ -175,7 +175,7 @@ A few things are not available:
 
 - **Samba**, because a web page cannot open an SMB connection.
 - **`http://` addresses**, because the browser blocks them on an HTTPS page. Use the `https://` address of the server. Only your own computer is allowed: `localhost`, `127.0.0.1` and `::1`.
-- **Add folder**. Pick or drop the files instead.
+- **Add folder**. Drop the folder on the window instead, or pick its files.
 
 ---
 

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 
@@ -38,10 +39,14 @@ const Set<String> kAudioExtensions = {
 const List<String> kAudioUtis = <String>['public.audio'];
 
 /// Whether [path] looks like a playable audio file by extension.
-bool isAudioPath(String path) {
-  final dot = path.lastIndexOf('.');
-  if (dot < 0 || dot == path.length - 1) return false;
-  return kAudioExtensions.contains(path.substring(dot + 1).toLowerCase());
+bool isAudioPath(String path) => kAudioExtensions.contains(_extension(path));
+
+/// The extension of [path] or of the file behind a `blob:` URL, in lower
+/// case and without its dot; empty when there is none.
+String _extension(String path) {
+  final name = _webFileNames[path] ?? path;
+  final dot = name.lastIndexOf('.');
+  return dot < 0 ? '' : name.substring(dot + 1).toLowerCase();
 }
 
 /// The file names of the files picked or dropped in the browser, by their
@@ -75,8 +80,8 @@ Future<List<String>> pickAudioFiles() async {
 
 /// The path of a picked or dropped file, remembering its name on the web,
 /// where the path is a `blob:` URL of the page that mpv_audio_kit opens.
-String _pickedPath(XFile file) {
-  if (kIsWeb) _webFileNames[file.path] = file.name;
+String _pickedPath(XFile file, {bool web = kIsWeb}) {
+  if (web) _webFileNames[file.path] = file.name;
   return file.path;
 }
 
@@ -90,9 +95,12 @@ Future<String?> pickFolderPath() =>
 /// Expands a set of dropped paths into playable audio files: directories
 /// are scanned recursively, plain files kept if they look like audio.
 /// Order is preserved; duplicates are dropped.
-Future<List<String>> resolveDroppedPaths(Iterable<String> paths) async {
-  // Browser drops are files only, already kept to audio.
-  if (kIsWeb) return paths.toSet().toList();
+Future<List<String>> resolveDroppedPaths(
+  Iterable<String> paths, {
+  bool web = kIsWeb,
+}) async {
+  // The folders of a browser drop are open already.
+  if (web) return paths.where(isAudioPath).toSet().toList();
   final out = <String>[];
   final seen = <String>{};
   void addPath(String p) {
@@ -109,14 +117,32 @@ Future<List<String>> resolveDroppedPaths(Iterable<String> paths) async {
   return out;
 }
 
-/// The paths of the files of a drop. In the browser a drop gives files
-/// only, each with its name and a `blob:` URL; those keep only audio.
-List<String> droppedFilePaths(Iterable<XFile> files) {
-  if (!kIsWeb) return [for (final f in files) f.path];
-  return [
-    for (final f in files)
-      if (isAudioPath(f.name)) _pickedPath(f),
-  ];
+/// The paths of what was dropped. A `blob:` URL cannot be listed later, so
+/// in the browser a folder gives the files in it, sorted by path as
+/// [scanAudioFolder] does; an empty one gives itself.
+List<String> droppedFilePaths(Iterable<DropItem> items, {bool web = kIsWeb}) {
+  if (!web) return [for (final i in items) i.path];
+  final out = <String>[];
+  for (final item in items) {
+    final files = _filesIn(item, item.name).toList()
+      ..sort((a, b) => a.$1.compareTo(b.$1));
+    out.addAll([
+      for (final (_, file) in files) _pickedPath(file, web: true),
+      if (files.isEmpty) item.path,
+    ]);
+  }
+  return out;
+}
+
+/// The files of [item] through every level, each with its path under [at].
+Iterable<(String, DropItem)> _filesIn(DropItem item, String at) sync* {
+  if (item is! DropItemDirectory) {
+    yield (at, item);
+    return;
+  }
+  for (final child in item.children) {
+    yield* _filesIn(child, '$at/${child.name}');
+  }
 }
 
 /// Whether the app can list the folder of a picked file: a phone hands
@@ -146,16 +172,8 @@ Future<List<String>> audioBeside(String path) async {
 }
 
 /// Whether [path] names a playlist file, which opens with Load playlist.
-bool isPlaylistPath(String path) {
-  final dot = path.lastIndexOf('.');
-  if (dot < 0) return false;
-  return const {
-    'm3u',
-    'm3u8',
-    'pls',
-    'cue',
-  }.contains(path.substring(dot + 1).toLowerCase());
-}
+bool isPlaylistPath(String path) =>
+    const {'m3u', 'm3u8', 'pls', 'cue'}.contains(_extension(path));
 
 /// Recursively lists audio files under [dirPath], sorted by path, without
 /// holding the UI up. Tolerates unreadable entries (permissions, broken

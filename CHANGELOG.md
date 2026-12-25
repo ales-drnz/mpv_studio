@@ -1,3 +1,10 @@
+## [0.6.1] - 25-12-2026
+
+**Fixed**
+- On the web, a folder dropped on the window adds the audio in it, through every level.
+- On the web, a drop with no audio says so.
+- On the web, text or a link dragged over the window no longer leaves it dimmed.
+
 ## [0.6.0] - 25-12-2026
 
 **Added**

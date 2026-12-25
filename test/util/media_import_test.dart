@@ -1,8 +1,25 @@
 import 'dart:io';
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/util/duration_format.dart';
 import 'package:mpv_studio/util/media_import.dart';
+
+/// A browser names a file apart from its address, which has no name.
+class _WebFile extends DropItemFile {
+  _WebFile(this.name) : super('blob:x/$name-id');
+
+  @override
+  final String name;
+}
+
+class _WebFolder extends DropItemDirectory {
+  _WebFolder(this.name, List<DropItem> children)
+    : super('blob:x/$name-id', children);
+
+  @override
+  final String name;
+}
 
 void main() {
   test('a duration reads m:ss, or h:mm:ss past the hour', () {
@@ -49,5 +66,48 @@ void main() {
       ]),
       ['${dir.path}/sub/a.flac', '${dir.path}/b.mp3'],
     );
+  });
+
+  group('a drop in the browser', () {
+    DropItem file(String name) => _WebFile(name);
+    DropItem folder(String name, List<DropItem> children) =>
+        _WebFolder(name, children);
+
+    Future<List<String>> resolved(List<DropItem> items) =>
+        resolveDroppedPaths(droppedFilePaths(items, web: true), web: true);
+
+    test('gives its audio, and that of its folders sorted', () async {
+      expect(
+        await resolved([
+          file('z.flac'),
+          folder('Album', [
+            file('b.mp3'),
+            folder('CD1', [file('2.flac'), file('1.flac')]),
+            file('cover.jpg'),
+            file('a.mp3'),
+          ]),
+          file('notes.txt'),
+        ]),
+        [
+          'blob:x/z.flac-id',
+          'blob:x/1.flac-id',
+          'blob:x/2.flac-id',
+          'blob:x/a.mp3-id',
+          'blob:x/b.mp3-id',
+        ],
+      );
+      expect(baseNameNoExt('blob:x/1.flac-id'), '1');
+    });
+
+    test('of nothing playable still says what was dropped', () async {
+      final text = droppedFilePaths([file('notes.txt')], web: true);
+      expect(text, hasLength(1));
+      expect(await resolveDroppedPaths(text, web: true), isEmpty);
+      final empty = droppedFilePaths([folder('Empty', [])], web: true);
+      expect(empty, hasLength(1));
+      expect(await resolveDroppedPaths(empty, web: true), isEmpty);
+      final list = droppedFilePaths([file('mix.m3u')], web: true);
+      expect(list.any(isPlaylistPath), isTrue);
+    });
   });
 }
