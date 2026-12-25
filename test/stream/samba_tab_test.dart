@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dart_smb2/dart_smb2.dart' show Smb2ErrorType, Smb2Exception;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/stream/samba/samba_login_store.dart';
@@ -64,6 +65,24 @@ void main() {
     expect(find.text('Connect to Samba'), findsOneWidget);
     expect(await store.load(), isNull);
     expect(secrets.values, isEmpty);
+  });
+
+  testWidgets('a folder closed to the user keeps the login', (tester) async {
+    final share = await pumpSaved(tester);
+    share.gates['Jazz'] = Completer()
+      ..future.ignore()
+      ..completeError(
+        const Smb2Exception('denied', type: Smb2ErrorType.accessDenied),
+      );
+    await tester.tap(find.text('Jazz'));
+    await tester.pumpAndSettle();
+    expect(find.text('This user may not open it.'), findsOneWidget);
+    expect(find.text('Sign in again'), findsNothing);
+    share.gates.remove('Jazz');
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('blue'), findsOneWidget);
+    expect((await store.load())?.host, 'nas.local');
   });
 
   testWidgets('the connections rest in the background, and wake after', (
