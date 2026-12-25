@@ -11,6 +11,7 @@ import '../rack_catalog.dart';
 import '../rack_edits.dart' show placeText;
 import 'ab_switch.dart';
 import 'fx_parts.dart';
+import 'match_toggle.dart' show matchDb;
 import 'stage_preset_button.dart';
 import 'stage_text.dart';
 
@@ -28,7 +29,12 @@ class InspectorHeader extends StatelessWidget {
     required this.onSlot,
     required this.onPower,
     required this.onMenu,
+    this.levels,
   });
+
+  /// How much A and B are lowered to play at one level; null while they
+  /// are not matched or there is no B yet.
+  final (double?, double?)? levels;
 
   final AudioEffect effect;
 
@@ -106,6 +112,15 @@ class InspectorHeader extends StatelessWidget {
                 effect: e,
                 from: preset,
                 onPick: onPreset,
+              ),
+            if (levels case (final a, final b) when box.maxWidth >= 480)
+              MetaLine(
+                ['A ${matchDb(a)}', 'B ${matchDb(b)}'],
+                maxLines: 1,
+                style: Tokens.numeric.copyWith(
+                  fontSize: 11.5,
+                  color: Tokens.fgDim,
+                ),
               ),
             AbSwitch(slot: slot, onSlot: onSlot),
             FxIconButton(

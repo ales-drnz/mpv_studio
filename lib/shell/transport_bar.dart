@@ -165,6 +165,16 @@ class _Right extends StatelessWidget {
               final on = rack.chain.stages
                   .where((s) => s.effect.enabled)
                   .length;
+              // A band plays alone, for as long as its button is held.
+              if (rack.band != null) {
+                return const BarChip(
+                  icon: Glyphs.headphones,
+                  label: 'Band',
+                  tooltip: 'Only one band of an equalizer plays',
+                  alert: true,
+                  onTap: null,
+                );
+              }
               return BarChip(
                 icon: Glyphs.effects,
                 label: rack.bypass

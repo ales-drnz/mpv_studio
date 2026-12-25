@@ -130,9 +130,69 @@ class RackController extends ChangeNotifier {
   /// shows when the rack edits one stage at a time.
   int? get focused => _expanded.isEmpty ? null : _expanded.last;
 
-  /// The list the engine plays for the current state.
-  List<AudioEffect> get engineChain =>
+  /// The user's stages as the engine plays them for the current state.
+  List<AudioEffect> get playedChain =>
       _bypass ? _chain.bypassed : _chain.effects;
+
+  /// The list the engine plays: [playedChain], then the app's own [tail].
+  List<AudioEffect> get engineChain => [...playedChain, ...tail];
+
+  // ---- The app's own stages --------------------------------------------
+
+  /// What the app plays after the user's chain to compare or to listen,
+  /// never a part of it: not shown as a stage, not saved, not a step of
+  /// the history.
+  List<AudioEffect> get tail => [?_band, ?_trim?.call()];
+
+  /// The band listened to alone, as the filter that lets it through.
+  AudioEffect? get band => _band;
+  AudioEffect? _band;
+
+  /// Lets only [filter]'s band through, after the chain; null for all.
+  void listenTo(AudioEffect? filter) {
+    if (filter == _band) return;
+    _band = filter;
+    notifyListeners();
+    pushTail();
+  }
+
+  /// The gain that ends the chain while two sides are compared, asked for
+  /// at every write, so it lands with the change it belongs to.
+  set trim(AudioEffect? Function()? next) {
+    _trim = next;
+    pushTail();
+  }
+
+  AudioEffect? Function()? _trim;
+
+  /// Sends the [tail] as it is now. A drag waiting for its release takes
+  /// it along then.
+  void pushTail() {
+    if (_disposed || (_dirty && _throttleTimer == null)) return;
+    if (_inFlight == 0 && listEquals(_engine.current, engineChain)) return;
+    _push();
+  }
+
+  /// Whether the engine plays something other than the user's chain:
+  /// what is saved is then the rack's word, not the engine's.
+  bool _held = false;
+
+  void _hold() {
+    final now = _bypass || tail.isNotEmpty;
+    if (now && !_held) {
+      _held = true;
+      _onHold?.call(true);
+    }
+    if (_held) _onRecord?.call(_chain.effects);
+  }
+
+  /// Gives the saving back once the engine plays the chain itself.
+  void _release() {
+    if (!_held || _bypass || tail.isNotEmpty) return;
+    _onRecord?.call(_chain.effects);
+    _held = false;
+    _onHold?.call(false);
+  }
 
   // ---- Edits ----------------------------------------------------------
 
@@ -143,17 +203,17 @@ class RackController extends ChangeNotifier {
     if (old == null) return;
     final next = _chain.replace(id, effect);
     if (live && !changesLive(old, effect)) {
-      _hold(next);
+      _wait(next);
     } else {
       _set(next, live: live);
     }
   }
 
   /// Shows [next] and keeps it for [flush] without sending it.
-  void _hold(RackChain next) {
+  void _wait(RackChain next) {
     if (next == _chain) return;
     _chain = next;
-    if (_bypass) _onRecord?.call(_chain.effects);
+    if (_held) _onRecord?.call(_chain.effects);
     _throttleTimer?.cancel();
     _throttleTimer = null;
     _dirty = true;
@@ -276,8 +336,6 @@ class RackController extends ChangeNotifier {
   void setBypass(bool on) {
     if (on == _bypass) return;
     _bypass = on;
-    _onHold?.call(on);
-    if (on) _onRecord?.call(_chain.effects);
     _throttleTimer?.cancel();
     _throttleTimer = null;
     notifyListeners();
@@ -330,7 +388,7 @@ class RackController extends ChangeNotifier {
   void _set(RackChain next, {bool live = false}) {
     if (next == _chain) return;
     _chain = next;
-    if (_bypass) _onRecord?.call(_chain.effects);
+    if (_held) _onRecord?.call(_chain.effects);
     notifyListeners();
     if (live) {
       _dirty = true;
@@ -357,6 +415,7 @@ class RackController extends ChangeNotifier {
 
   void _push() {
     _dirty = false;
+    _hold();
     final sent = _chain;
     final seq = ++_seq;
     _inFlight++;
@@ -368,6 +427,7 @@ class RackController extends ChangeNotifier {
               _acceptedSeq = seq;
               _accepted = sent;
             }
+            _refused = 0;
             // The problem is behind: a chain sent after it played.
             if (_error != null && seq > _errorSeq && !_disposed) {
               _error = null;
@@ -376,6 +436,7 @@ class RackController extends ChangeNotifier {
           },
           onError: (Object e) {
             if (_disposed) return;
+            _refused++;
             if (e is MpvCommandException) {
               _error =
                   'mpv refused the chain (${e.message}). '
@@ -396,7 +457,7 @@ class RackController extends ChangeNotifier {
               _throttleTimer = null;
               _dirty = false;
               _chain = _accepted;
-              if (_bypass) _onRecord?.call(_chain.effects);
+              if (_held) _onRecord?.call(_chain.effects);
             }
             notifyListeners();
           },
@@ -414,15 +475,41 @@ class RackController extends ChangeNotifier {
     if (_disposed || _inFlight > 0 || _throttleTimer != null || _dirty) {
       return;
     }
-    if (listEquals(fx, engineChain)) return;
+    if (listEquals(fx, engineChain)) {
+      _release();
+      return;
+    }
     // Changed elsewhere. While bypassed the engine plays a copy, so the
     // rack's chain stays as the user left it.
-    if (_bypass) return;
-    _chain = _chain.reconcile(fx);
-    _accepted = _chain;
-    _expanded.removeWhere((id) => _chain.stage(id) == null);
-    notifyListeners();
+    final own = _withoutTail(fx);
+    if (!_bypass && !listEquals(own, _chain.effects)) {
+      _chain = _chain.reconcile(own);
+      _accepted = _chain;
+      _expanded.removeWhere((id) => _chain.stage(id) == null);
+      if (_held) _onRecord?.call(_chain.effects);
+      notifyListeners();
+    }
+    // The app's own stages went with the change, or are behind it. Not
+    // over and over when mpv refuses them.
+    if (_refused < 2 && !listEquals(_tailOf(fx), tail)) _push();
   }
+
+  /// How many writes in a row mpv refused.
+  int _refused = 0;
+
+  /// The stages at the end of [fx] that are the app's own.
+  List<AudioEffect> _tailOf(List<AudioEffect> fx) {
+    final mine = tail;
+    final from = fx.length - mine.length;
+    if (from < 0) return const [];
+    for (final (i, e) in mine.indexed) {
+      if (fx[from + i].filter != e.filter) return const [];
+    }
+    return fx.sublist(from);
+  }
+
+  List<AudioEffect> _withoutTail(List<AudioEffect> fx) =>
+      fx.sublist(0, fx.length - _tailOf(fx).length);
 
   @override
   void dispose() {

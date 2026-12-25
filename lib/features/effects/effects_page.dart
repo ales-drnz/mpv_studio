@@ -14,6 +14,7 @@ import '../../util/reactive.dart';
 import '../settings/setting_anchor.dart';
 import 'board/effects_board.dart';
 import 'chain_library.dart';
+import 'level_match.dart';
 import 'rack_controller.dart';
 import 'rack_environment.dart';
 import 'rack_history.dart';
@@ -60,6 +61,7 @@ class EffectsPage extends StatelessWidget {
           builder: (context, signal) => SignalChainView(
             rack: rack,
             signal: signal,
+            match: PlayerScope.matchOf(context),
             chains: MemoryChainLibrary(
               initial: settings.savedChains,
               onChanged: settings.recordSavedChains,
@@ -156,7 +158,11 @@ class SignalChainView extends StatefulWidget {
     required this.rack,
     this.chains,
     this.signal = const BoardSignal(),
+    this.match,
   });
+
+  /// Plays the sides of a comparison at one loudness; null without it.
+  final LevelMatch? match;
 
   @override
   State<SignalChainView> createState() => _SignalChainViewState();
@@ -258,6 +264,7 @@ class _SignalChainViewState extends State<SignalChainView> {
                 history: _history.stack,
                 chains: widget.chains,
                 signal: widget.signal,
+                match: widget.match,
                 addingAt: _adding,
                 onCloseAdd: _stopAdding,
                 onAdd: (i) => _add(index: i),

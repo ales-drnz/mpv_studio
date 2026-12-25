@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../features/console/console_log.dart';
+import '../features/effects/level_match.dart';
 import '../features/effects/rack_controller.dart';
 import '../features/engine/engine_session.dart';
 import '../features/queue/queue_details.dart';
@@ -63,6 +64,15 @@ class MpvStudio {
   /// bypass, shared by the Effects page, the mini-player toggle and the
   /// Engine panel.
   final RackController rack;
+
+  /// Plays the chain, its bypass, A and B at one loudness while they are
+  /// compared. Off at each launch.
+  late final LevelMatch match = LevelMatch(
+    rack,
+    (filter, instance, side) =>
+        player.stream.tap(filter, instance: instance, side: side),
+    tracks: player.stream.path.distinct(),
+  );
 
   /// What the engine did since the start, for the Engine page.
   final EngineSession engineSession;
@@ -252,6 +262,7 @@ class MpvStudio {
     issues.dispose();
     queueDetails.dispose();
     engineSession.dispose();
+    match.dispose();
     rack.dispose();
     await settings.dispose();
     StudioLog.detach(consoleLog);

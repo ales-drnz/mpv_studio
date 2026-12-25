@@ -8,9 +8,18 @@ import '../../../util/media_labels.dart' show driverLabel;
 /// "2 ch" and "float" set apart, and "→ volume → PipeWire 48k".
 @immutable
 class RackPorts {
-  const RackPorts({this.input, this.inputDetail, this.output, this.rate});
+  const RackPorts({
+    this.input,
+    this.inputDetail,
+    this.output,
+    this.outputRate,
+    this.rate,
+  });
 
   final String? input, inputDetail, output;
+
+  /// The output's rate alone, "48k".
+  final String? outputRate;
 
   /// The rate the filters run at, in Hz.
   final int? rate;
@@ -21,10 +30,11 @@ class RackPorts {
       other.input == input &&
       other.inputDetail == inputDetail &&
       other.output == output &&
+      other.outputRate == outputRate &&
       other.rate == rate;
 
   @override
-  int get hashCode => Object.hash(input, inputDetail, output, rate);
+  int get hashCode => Object.hash(input, inputDetail, output, outputRate, rate);
 }
 
 /// What the board shows of the signal around the chain: the ports, the
@@ -93,6 +103,7 @@ RackPorts rackPortsOf(PlayerState s) {
             '→ volume → ${driverLabel(ao)}',
             if (outRate > 0) '${k(outRate)}k',
           ].join(' '),
+    outputRate: ao.isEmpty || outRate <= 0 ? null : '${k(outRate)}k',
     rate: playing && rate > 0 ? rate : null,
   );
 }

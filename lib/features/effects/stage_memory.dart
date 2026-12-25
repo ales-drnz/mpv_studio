@@ -20,6 +20,14 @@ class StageMemory {
   /// Which of A (0) and B (1) stage [id] plays.
   int slotOf(int id) => _ab[id]?.$1 ?? 0;
 
+  /// The setting of stage [id] that waits, once it has been compared.
+  AudioEffect? waitingOf(int id) => _ab[id]?.$2;
+
+  /// Every setting that waits, with its stage.
+  Iterable<(int, AudioEffect)> get waiting => [
+    for (final MapEntry(:key, :value) in _ab.entries) (key, value.$2),
+  ];
+
   /// The preset stage [id] last took, if any.
   String? presetOf(int id) => _presets[id];
 

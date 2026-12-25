@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/effects/rack_controller.dart';
 import 'package:mpv_studio/features/now_playing/widgets/cover_art_view.dart';
 import 'package:mpv_studio/shell/mini_player.dart';
 import 'package:mpv_studio/shell/status_notes.dart';
 import 'package:mpv_studio/shell/studio_status_bar.dart';
 import 'package:mpv_studio/ui/glyphs.dart';
 
+import '../support/fake_engine.dart';
 import '../support/fake_player.dart';
 import '../support/layout_harness.dart';
 
@@ -18,6 +20,7 @@ void main() {
     WidgetTester tester, {
     double width = 1300,
     FakePlayer? given,
+    RackController? rack,
   }) async {
     final player = given ?? demoPlayer();
     await pumpStudio(
@@ -29,6 +32,7 @@ void main() {
             width: width,
             child: MiniPlayer(
               player: player,
+              rack: rack,
               variant: MiniPlayerVariant.bar,
               onOpen: () {},
             ),
@@ -45,6 +49,20 @@ void main() {
     expect(find.bySemanticsLabel('Speed and pitch'), findsOneWidget);
     expect(find.bySemanticsLabel('Volume'), findsOneWidget);
     expectNoOverflow(tester);
+  });
+
+  testWidgets('a band listened to alone shows in the bar', (tester) async {
+    final rack = RackController(FakeEngine(const [BassEffect(gain: 4)]));
+    addTearDown(rack.dispose);
+    await pumpBar(tester, rack: rack);
+    expect(find.text('FX 1'), findsOneWidget);
+    rack.listenTo(const LowpassEffect(frequency: 120));
+    await tester.pump();
+    expect(find.text('Band'), findsOneWidget);
+    expect(find.text('FX 1'), findsNothing);
+    rack.listenTo(null);
+    await tester.pump();
+    expect(find.text('FX 1'), findsOneWidget);
   });
 
   testWidgets('a narrow bar keeps to the transport', (tester) async {

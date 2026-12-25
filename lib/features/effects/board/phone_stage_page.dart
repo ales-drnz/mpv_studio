@@ -9,6 +9,8 @@ import '../rack_chain.dart';
 import '../rack_edits.dart' show placeText;
 import 'ab_switch.dart';
 import 'fx_parts.dart';
+import 'listen_button.dart';
+import 'match_toggle.dart' show matchDb;
 import 'stage_preset_button.dart';
 
 /// A stage on the phone, on a page of its own: the header and the preset
@@ -27,7 +29,17 @@ class PhoneStagePage extends StatefulWidget {
     required this.onPreset,
     required this.onSlot,
     required this.inspector,
+    this.matched,
+    this.listening = false,
+    this.onListen,
   });
+
+  /// How much A and B are lowered to play at one level.
+  final (double?, double?)? matched;
+
+  /// The band in hand plays alone; null for a stage with no bands.
+  final bool listening;
+  final ValueChanged<bool>? onListen;
 
   /// The stages to swipe through, and the one on show.
   final List<RackStage> shown;
@@ -102,21 +114,54 @@ class _PhoneStagePageState extends State<PhoneStagePage> {
       curve: Curves.easeOutCubic,
     );
     // The preset and A/B: a row of their own, in the head of a low window.
-    final tools = Row(
-      spacing: 8,
-      children: [
-        if (presets.isNotEmpty)
-          Flexible(
-            child: StagePresetButton(
-              presets: presets,
-              effect: e,
-              from: widget.preset,
-              height: 34,
-              onPick: widget.onPreset,
-            ),
-          ),
-        AbSwitch(slot: widget.slot, onSlot: widget.onSlot, height: 34),
-      ],
+    final tools = LayoutBuilder(
+      builder: (context, box) {
+        final brief =
+            box.maxWidth <
+            MediaQuery.textScalerOf(context).scale(presets.isEmpty ? 240 : 330);
+        return Row(
+          spacing: 8,
+          children: [
+            if (presets.isNotEmpty)
+              Flexible(
+                child: StagePresetButton(
+                  presets: presets,
+                  effect: e,
+                  from: widget.preset,
+                  height: 34,
+                  onPick: widget.onPreset,
+                ),
+              ),
+            AbSwitch(slot: widget.slot, onSlot: widget.onSlot, height: 34),
+            if (widget.matched case (final a, final b))
+              Flexible(
+                child: Text(
+                  widget.slot == 0 ? 'A ${matchDb(a)}' : 'B ${matchDb(b)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.clip,
+                  softWrap: false,
+                  style: Tokens.numeric.copyWith(
+                    fontSize: 11.5,
+                    color: Tokens.fgDim,
+                  ),
+                ),
+              ),
+            if (widget.onListen case final listen?) ...[
+              if (presets.isEmpty) const Spacer(),
+              Flexible(
+                flex: 0,
+                child: ListenButton(
+                  key: ValueKey('listen-${open.id}'),
+                  on: widget.listening,
+                  onListen: listen,
+                  height: 34,
+                  brief: brief,
+                ),
+              ),
+            ],
+          ],
+        );
+      },
     );
     final low = context.layout.isShort;
     return Column(

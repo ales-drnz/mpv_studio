@@ -141,7 +141,7 @@ class BoardLevels {
   /// switched off emits nothing). With none, bypassed or not, the
   /// output is the input, and the bridge reads it there.
   void _syncInput(RackEnvironment env) {
-    final playing = _rack.engineChain;
+    final playing = _rack.playedChain;
     final at = playing.indexWhere((e) => e.enabled && e.filter != null);
     final first = at < 0
         ? null

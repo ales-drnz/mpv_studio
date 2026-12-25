@@ -4,6 +4,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../../../ui/tokens.dart';
 import '../stage_curve.dart';
 import 'fx_parts.dart';
+import 'listen_button.dart';
 import 'stage_graph.dart';
 import 'stage_levels.dart';
 
@@ -17,7 +18,15 @@ class StageLegend extends StatelessWidget {
     required this.levels,
     required this.range,
     required this.onRange,
+    this.listening = false,
+    this.onListen,
   });
+
+  /// The band in hand plays alone: said in place of the legend.
+  final bool listening;
+
+  /// Plays it alone, and all again; null for a stage with no bands.
+  final ValueChanged<bool>? onListen;
 
   final AudioEffect effect;
   final StageLevels? levels;
@@ -45,6 +54,7 @@ class StageLegend extends StatelessWidget {
     Widget row(List<Widget> legend, [Widget? end]) => SizedBox(
       height: 28,
       child: Row(
+        spacing: 8,
         children: [
           // The legend gives way in a narrow panel, the control stays.
           Expanded(
@@ -60,6 +70,28 @@ class StageLegend extends StatelessWidget {
         ],
       ),
     );
+    if (listening) {
+      return SizedBox(
+        height: 28,
+        child: Row(
+          spacing: 8,
+          children: [
+            Expanded(
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  '${ListenButton.hint}, after the chain',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Tokens.caption.copyWith(color: Tokens.amber),
+                ),
+              ),
+            ),
+            _tools(),
+          ],
+        ),
+      );
+    }
     switch (stageView(e)) {
       case StageView.response:
         final second = stageSecond(e);
@@ -80,7 +112,7 @@ class StageLegend extends StatelessWidget {
               ),
             ),
           ..._spectrumLegend(),
-        ], _rangePick());
+        ], _tools());
       case StageView.spectrum:
         return row(_spectrumLegend());
       case StageView.transfer:
@@ -145,6 +177,19 @@ class StageLegend extends StatelessWidget {
       ),
     ),
   ];
+
+  Widget _tools() => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 8,
+    children: [
+      if (onListen case final listen?)
+        // The same button whatever the row says: it is being held.
+        ListenButton(key: _listen, on: listening, onListen: listen),
+      _rangePick(),
+    ],
+  );
+
+  static final _listen = GlobalKey(debugLabel: 'listen');
 
   Widget _rangePick() => FxSegments<double>(
     label: 'Display range',

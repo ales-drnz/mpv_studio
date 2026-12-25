@@ -82,7 +82,11 @@ class BarChip extends StatelessWidget {
     this.on = false,
     this.open = false,
     this.mono = false,
+    this.alert = false,
   });
+
+  /// Something out of the ordinary plays: in amber.
+  final bool alert;
 
   final Glyph icon;
   final String label;
@@ -94,7 +98,9 @@ class BarChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = open
+    final fg = alert
+        ? Tokens.bg
+        : open
         ? Tokens.onAccent
         : on
         ? Tokens.onAccentContainer
@@ -113,7 +119,9 @@ class BarChip extends StatelessWidget {
         child: FocusRing(
           shape: Tokens.shape(10),
           child: Material(
-            color: open
+            color: alert
+                ? Tokens.amber
+                : open
                 ? Tokens.accent
                 : on
                 ? Tokens.accentContainer

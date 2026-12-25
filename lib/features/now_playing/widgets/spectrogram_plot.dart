@@ -476,7 +476,7 @@ class _ScalePainter extends CustomPainter {
           bar.right,
           math.min(bar.top + y + 1, bar.bottom),
         ),
-        paint..color = Color.fromARGB(255, g, g, g),
+        paint..color = Tokens.grey(g),
       );
     }
     for (final db in const [-6, -90, -48, -24, -72]) {

@@ -242,7 +242,7 @@ class _SoundFeedState extends State<SoundFeed> {
     if (player == null) return;
     final h = _readings.loudness;
     if (h.runs.isNotEmpty) h.breakOff(LoudnessBreak.away);
-    _chain = _scope?.rack?.engineChain ?? player.state.settings.audioEffects;
+    _chain = _scope?.rack?.playedChain ?? player.state.settings.audioEffects;
     var path = player.state.file.path;
     _history
       ..add(
@@ -272,7 +272,7 @@ class _SoundFeedState extends State<SoundFeed> {
   List<AudioEffect> _chain = const [];
 
   void _onRack() {
-    if (_recorded != null) _onChain(_scope!.rack!.engineChain);
+    if (_recorded != null) _onChain(_scope!.rack!.playedChain);
   }
 
   /// A change the running filters do not take starts the meter over.

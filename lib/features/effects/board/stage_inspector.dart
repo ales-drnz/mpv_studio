@@ -5,6 +5,7 @@ import '../../../generated/filter_catalog.dart';
 import '../../../ui/glyphs.dart';
 import '../../../ui/layout/layout.dart';
 import '../../../ui/tokens.dart';
+import '../band_zone.dart';
 import '../rack_catalog.dart';
 import '../stage_items.dart';
 import '../stage_presets.dart';
@@ -15,6 +16,7 @@ import 'advanced_row.dart';
 import 'fx_parts.dart';
 import 'inspector_header.dart';
 import 'item_editor.dart';
+import 'listen_button.dart';
 import 'param_grid.dart';
 import 'stage_display.dart';
 import 'stage_graph.dart';
@@ -52,7 +54,22 @@ class StageInspector extends StatefulWidget {
     this.phone = false,
     this.previous,
     this.next,
+    this.matched,
+    this.listening = false,
+    this.onListen,
+    this.onItem,
   });
+
+  /// How much A and B are lowered to play at one level.
+  final (double?, double?)? matched;
+
+  /// The band in hand plays alone; [onListen] plays it so, for the filter
+  /// that lets it through, and all again for null.
+  final bool listening;
+  final ValueChanged<BandZone?>? onListen;
+
+  /// The band, point or repeat taken in hand.
+  final ValueChanged<int>? onItem;
 
   /// The phone's page, as the design board draws it: no header (the page
   /// holds it, still while the stages swipe), the display the width with
@@ -107,6 +124,16 @@ class _StageInspectorState extends State<StageInspector> {
 
   AudioEffect get e => widget.effect;
 
+  BandZone? get _zone =>
+      bandZone(e, item: _item, fs: widget.levels?.rate ?? kCurveRate);
+
+  void _take(int i) {
+    if (i < 0 || i == _item) return;
+    setState(() => _item = i);
+    widget.onItem?.call(i);
+    if (widget.listening) widget.onListen?.call(_zone);
+  }
+
   StageItems? get _items =>
       stageItems(e, channels: widget.levels?.channels ?? 2);
 
@@ -116,6 +143,12 @@ class _StageInspectorState extends State<StageInspector> {
     if (old.effect.filter != e.filter) {
       _range = null;
       _item = 0;
+    }
+    // The band moves while it is listened to: its zone goes with it.
+    if (widget.listening && old.effect != e) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.listening) widget.onListen?.call(_zone);
+      });
     }
   }
 
@@ -206,6 +239,10 @@ class _StageInspectorState extends State<StageInspector> {
                 levels: widget.levels,
                 range: _range,
                 onRange: (v) => setState(() => _range = v),
+                listening: widget.listening,
+                onListen: widget.onListen == null || _zone == null
+                    ? null
+                    : (on) => widget.onListen!(on ? _zone : null),
               ),
             ],
             if (_items case final items?) ...[
@@ -295,6 +332,7 @@ class _StageInspectorState extends State<StageInspector> {
     onSlot: widget.onSlot,
     onPower: widget.onPower,
     onMenu: widget.onMenu,
+    levels: widget.matched,
   );
 
   /// What an off stage waits for: the settings it cannot run without.
@@ -329,7 +367,20 @@ class _StageInspectorState extends State<StageInspector> {
         : PhoneStageDisplay(graphic: graphic, effect: e, levels: widget.levels);
     final own = _ownEditor();
     final controls = <Widget>[
-      if (widget.previous != null || widget.next != null)
+      if (widget.listening)
+        SizedBox(
+          height: 28,
+          child: Center(
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                ListenButton.hint,
+                style: Tokens.caption.copyWith(color: Tokens.amber),
+              ),
+            ),
+          ),
+        )
+      else if (widget.previous != null || widget.next != null)
         _Neighbours(previous: widget.previous, next: widget.next),
       ?own,
       if (_items case final items?) _itemEditor(items),
@@ -397,9 +448,8 @@ class _StageInspectorState extends State<StageInspector> {
       onChange: widget.onChange,
       onEnd: widget.onEnd,
       selected: _item,
-      onSelect: (i) {
-        if (i >= 0 && i != _item) setState(() => _item = i);
-      },
+      onSelect: _take,
+      zone: widget.listening ? _zone : null,
       loudness: widget.loudness,
       tapInstance: widget.tapInstance,
     );
@@ -418,7 +468,7 @@ class _StageInspectorState extends State<StageInspector> {
     effect: e,
     items: items,
     selected: _item,
-    onSelect: (i) => setState(() => _item = i),
+    onSelect: _take,
     onEdit: (next) {
       widget.onChange(next);
       widget.onEnd();

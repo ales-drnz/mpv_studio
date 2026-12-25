@@ -6,6 +6,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart' show SpectrumSettings;
 
 import '../../../audio/spectrum.dart';
 import '../../../ui/tokens.dart';
+import '../band_zone.dart';
 import '../stage_curve.dart';
 import 'chart_marks.dart';
 import 'handle_area.dart';
@@ -44,6 +45,7 @@ class BoardEqGraph extends StatelessWidget {
     this.spectrum,
     this.compact = false,
     this.enabled = true,
+    this.zone,
   });
 
   final double Function(double hz)? response;
@@ -77,6 +79,9 @@ class BoardEqGraph extends StatelessWidget {
   /// The small graph of the rack's foot: tighter margins, smaller labels.
   final bool compact;
   final bool enabled;
+
+  /// The zone listened to alone: lit, the rest veiled.
+  final BandZone? zone;
 
   /// The width from which the spectrum's own scale has its room.
   static const double axisFrom = 420;
@@ -553,6 +558,7 @@ class _EqPainter extends CustomPainter {
           ..strokeWidth = geo.compact ? 1.8 : 2.2,
       );
     }
+    if (g.zone case final z?) _paintZone(canvas, z);
     canvas.restore();
     if (g.nodes.isEmpty) return;
     final held = g.selected.clamp(0, g.nodes.length - 1);
@@ -580,10 +586,40 @@ class _EqPainter extends CustomPainter {
       3,
     );
     paintHandle(canvas, p, name: n.name, enabled: g.enabled);
+    if (g.zone case final z?) {
+      paintReading(canvas, geo.plot, p, [z.label], color: palette.amber);
+      return;
+    }
     paintReading(canvas, geo.plot, p, [
       nodeHz(n.hz),
       if (n.db case final db?) nodeDb(db),
     ]);
+  }
+
+  void _paintZone(Canvas canvas, BandZone z) {
+    double x(double? hz, double end) =>
+        hz == null ? end : geo.x(hz.clamp(_fMin, _fMax));
+    final plot = geo.plot;
+    final a = x(z.low, plot.left), b = x(z.high, plot.right);
+    // The display's own ground, over all that is not heard.
+    final veil = Paint()
+      ..color = (palette.isDark ? palette.surface2 : palette.bg).withValues(
+        alpha: 0.6,
+      );
+    canvas
+      ..drawRect(Rect.fromLTRB(plot.left, plot.top, a, plot.bottom), veil)
+      ..drawRect(Rect.fromLTRB(b, plot.top, plot.right, plot.bottom), veil)
+      ..drawRect(
+        Rect.fromLTRB(a, plot.top, b, plot.bottom),
+        Paint()..color = palette.amber.withValues(alpha: 0.18),
+      );
+    final edge = Paint()
+      ..color = palette.amber
+      ..strokeWidth = 1.5;
+    for (final (hz, at) in [(z.low, a), (z.high, b)]) {
+      if (hz == null || hz < _fMin || hz > _fMax) continue;
+      canvas.drawLine(Offset(at, plot.top), Offset(at, plot.bottom), edge);
+    }
   }
 
   @override

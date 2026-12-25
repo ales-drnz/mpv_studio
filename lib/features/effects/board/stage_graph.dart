@@ -3,6 +3,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../audio/pcm_analysis.dart' show amplitudeToDb;
 import '../../../util/reactive.dart';
+import '../band_zone.dart';
 import '../rack_catalog.dart';
 import '../widgets/equalizer.dart';
 import '../widgets/loudness_gauge.dart';
@@ -99,7 +100,11 @@ class StageGraph extends StatelessWidget {
     this.onSelect,
     this.loudness,
     this.tapInstance = 0,
+    this.zone,
   });
+
+  /// The zone of the band listened to alone, if any.
+  final BandZone? zone;
 
   final AudioEffect effect;
   final StageLevels? levels;
@@ -219,6 +224,7 @@ class StageGraph extends StatelessWidget {
         enabled: e.enabled,
         levels: l,
         spectrum: spectrum,
+        zone: zone,
         onSelect: onSelect,
         onNode: nodes.isEmpty && !adds
             ? null

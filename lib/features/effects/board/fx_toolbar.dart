@@ -27,7 +27,11 @@ class ChainControls {
     required this.onBypass,
     this.naming,
     this.wrapChains,
+    this.match,
   });
+
+  /// The "Match level" control, in the shape and the size it is given.
+  final Widget Function({ShapeBorder? shape, bool wide, bool brief})? match;
 
   /// The chain's name ("Untitled chain" for none).
   final String name;
@@ -50,8 +54,8 @@ class ChainControls {
   /// Hangs the chains popover on the chain bar.
   final Widget Function(Widget bar)? wrapChains;
 
-  Widget _bar({bool phone = false}) =>
-      (wrapChains ?? (w) => w)(_ChainBar(this, phone: phone));
+  Widget _bar({bool phone = false, double name = 232}) =>
+      (wrapChains ?? (w) => w)(_ChainBar(this, phone: phone, width: name));
 }
 
 /// The Effects toolbar as the design board draws it: the title and the
@@ -75,65 +79,94 @@ class EffectsToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mono = Tokens.numeric.copyWith(fontSize: 11.5, color: Tokens.fgFaint);
-    return SizedBox(
-      height: 56,
-      child: Padding(
-        padding: const EdgeInsets.only(left: 24, right: 16),
-        child: Row(
-          spacing: 8,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  'Effects',
-                  style: Tokens.heading.copyWith(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
+    return LayoutBuilder(
+      builder: (context, box) {
+        // A narrow page: the two at the end keep their icons and switches.
+        final brief =
+            box.maxWidth < MediaQuery.textScalerOf(context).scale(1140);
+        return SizedBox(
+          height: 56,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 24, right: 16),
+            child: Row(
+              spacing: 8,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      'Effects',
+                      style: Tokens.heading.copyWith(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: MetaLine.text(
+                    count,
+                    style: mono,
+                    overflow: TextOverflow.clip,
+                  ),
+                ),
+                chain._bar(name: brief && chain.match != null ? 150 : 232),
+                _SaveSplit(onSave: onSave, onSaveAs: onSaveAs),
+                const Spacer(),
+                FxIconButton(
+                  key: const ValueKey('rack-undo'),
+                  glyph: Glyphs.undoFx,
+                  tooltip: chain.undoLabel,
+                  onTap: chain.onUndo,
+                ),
+                FxIconButton(
+                  key: const ValueKey('rack-redo'),
+                  glyph: Glyphs.redo,
+                  tooltip: chain.redoLabel,
+                  onTap: chain.onRedo,
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 2,
+                  children: [
+                    ?chain.match?.call(
+                      shape: connectedSegmentShape(
+                        first: true,
+                        last: false,
+                        outer: 20,
+                      ),
+                      brief: brief,
+                    ),
+                    _BypassToggle(
+                      on: chain.bypass,
+                      onTap: chain.onBypass,
+                      iconOnly: brief && chain.match != null,
+                      shape: chain.match == null
+                          ? null
+                          : connectedSegmentShape(
+                              first: false,
+                              last: true,
+                              outer: 20,
+                            ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: MetaLine.text(
-                count,
-                style: mono,
-                overflow: TextOverflow.clip,
-              ),
-            ),
-            chain._bar(),
-            _SaveSplit(onSave: onSave, onSaveAs: onSaveAs),
-            const Spacer(),
-            FxIconButton(
-              key: const ValueKey('rack-undo'),
-              glyph: Glyphs.undoFx,
-              tooltip: chain.undoLabel,
-              onTap: chain.onUndo,
-            ),
-            FxIconButton(
-              key: const ValueKey('rack-redo'),
-              glyph: Glyphs.redo,
-              tooltip: chain.redoLabel,
-              onTap: chain.onRedo,
-            ),
-            Container(
-              width: 1,
-              height: 24,
-              margin: const EdgeInsets.symmetric(horizontal: 4),
-              color: Tokens.line2,
-            ),
-            _BypassToggle(on: chain.bypass, onTap: chain.onBypass),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
 
 class _ChainBar extends StatelessWidget {
-  const _ChainBar(this.chain, {required this.phone});
+  const _ChainBar(this.chain, {required this.phone, required this.width});
+
+  /// The name's width, where it does not take what there is.
+  final double width;
 
   final ChainControls chain;
 
@@ -189,7 +222,7 @@ class _ChainBar extends StatelessWidget {
     final inner = Tokens.shape(6);
     final Widget middle = naming != null
         ? Container(
-            width: phone ? null : 232,
+            width: phone ? null : width,
             height: phone ? 40 : 36,
             padding: const EdgeInsets.only(left: 14, right: 8),
             decoration: ShapeDecoration(
@@ -211,7 +244,7 @@ class _ChainBar extends StatelessWidget {
             label: dirty ? 'Chain: $name, unsaved changes' : 'Chain: $name',
             onTap: chain.onChains,
             child: Container(
-              width: phone ? null : 232,
+              width: phone ? null : width,
               height: phone ? 40 : 36,
               padding: const EdgeInsets.only(left: 14, right: 8),
               child: Row(
@@ -336,7 +369,10 @@ class _BypassToggle extends StatelessWidget {
     required this.on,
     required this.onTap,
     this.iconOnly = false,
-  });
+    ShapeBorder? shape,
+  }) : _shape = shape;
+
+  final ShapeBorder? _shape;
 
   /// The phone's: 40 high, the icon and the switch, no word.
   final bool iconOnly;
@@ -347,7 +383,7 @@ class _BypassToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fg = on ? Tokens.amber : Tokens.onTonal;
-    final shape = StadiumBorder();
+    final shape = _shape ?? const StadiumBorder();
     return Semantics(
       key: const ValueKey('rack-bypass'),
       button: true,
@@ -371,7 +407,7 @@ class _BypassToggle extends StatelessWidget {
               child: Opacity(
                 opacity: onTap == null ? 0.55 : 1,
                 child: Container(
-                  height: iconOnly ? 40 : 36,
+                  height: 40,
                   padding: iconOnly
                       ? const EdgeInsets.symmetric(horizontal: 10)
                       : const EdgeInsets.only(left: 14, right: 8),
@@ -491,6 +527,11 @@ class PhoneEffectsToolbar extends StatelessWidget {
           ),
         ),
       ),
+      if (chain.match case final match?)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: match(wide: true),
+        ),
     ],
   );
 }

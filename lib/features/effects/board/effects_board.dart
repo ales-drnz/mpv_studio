@@ -11,14 +11,17 @@ import '../../../ui/tokens.dart';
 import '../../../ui/undo.dart';
 import '../../../ui/widgets/meta_line.dart';
 import '../../../ui/widgets/studio_popover.dart';
+import '../band_zone.dart';
 import '../chain_library.dart';
 import '../chain_name.dart';
 import '../impulse_stages.dart';
+import '../level_match.dart';
 import '../rack_catalog.dart';
 import '../rack_chain.dart';
 import '../rack_controller.dart';
 import '../rack_edits.dart';
 import '../rack_environment.dart';
+import '../stage_curve.dart' show kCurveRate;
 import '../stage_memory.dart';
 import '../stage_presets.dart';
 import '../widgets/chain_panel.dart';
@@ -27,6 +30,7 @@ import 'board_levels.dart';
 import 'board_signal.dart';
 import 'empty_rack.dart';
 import 'fx_toolbar.dart';
+import 'match_toggle.dart';
 import 'meter_bridge.dart';
 import 'naming_field.dart';
 import 'phone_stage_browser.dart';
@@ -54,7 +58,11 @@ class EffectsBoard extends StatefulWidget {
     this.chains,
     this.signal = const BoardSignal(),
     this.phone = false,
+    this.match,
   });
+
+  /// Plays the sides of a comparison at one loudness; null without it.
+  final LevelMatch? match;
 
   /// The phone's page, as the design board draws it: the bars, the rack
   /// the width with the browser in place, a stage's inspector on a page
@@ -107,6 +115,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
     _levels = BoardLevels(rack);
     _name = ChainName(rack, widget.chains);
     _memory = StageMemory(rack.chain);
+    widget.match?.alternates = _alternates;
     widget.chains?.addListener(_onLibrary);
     rack.addListener(_onRack);
     if (widget.addingAt != null) {
@@ -117,6 +126,46 @@ class _EffectsBoardState extends State<EffectsBoard> {
     _nameFocus.addListener(() {
       if (!_nameFocus.hasFocus && _naming) setState(() => _naming = false);
     });
+  }
+
+  /// The chains A and B of the stages can still turn to.
+  List<List<AudioEffect>> _alternates() => [
+    for (final (id, other) in _memory.waiting)
+      rack.chain.replace(id, other).effects,
+  ];
+
+  /// The stage whose band plays alone, while its button is held.
+  int? _listening;
+
+  /// The band in hand of each stage, for the phone's head.
+  final _items = <int, int>{};
+
+  void _listen(int id, BandZone? zone) {
+    if (zone == null && _listening != id) return;
+    final now = zone == null ? null : id;
+    if (now != _listening) setState(() => _listening = now);
+    rack.listenTo(zone?.filter);
+  }
+
+  /// All plays again: the stage left the page, or the page the screen.
+  void _stopListening() {
+    if (_listening == null) return;
+    _listening = null;
+    // Not in the middle of a build.
+    scheduleMicrotask(() {
+      if (_listening == null) rack.listenTo(null);
+    });
+  }
+
+  /// How much A and B of stage [id] are lowered; null while the levels
+  /// are not matched, or with no B yet.
+  (double?, double?)? _matched(int id) {
+    final match = widget.match;
+    final other = _memory.waitingOf(id);
+    if (match == null || !match.on || other == null) return null;
+    final now = match.loweringOf(rack.chain.effects);
+    final then = match.loweringOf(rack.chain.replace(id, other).effects);
+    return _memory.slotOf(id) == 0 ? (now, then) : (then, now);
   }
 
   /// What the board keeps beside the rack follows it; the page itself
@@ -142,6 +191,10 @@ class _EffectsBoardState extends State<EffectsBoard> {
       widget.chains?.addListener(_onLibrary);
       _name.library = widget.chains;
     }
+    if (old.match != widget.match) {
+      old.match?.alternates = null;
+      widget.match?.alternates = _alternates;
+    }
     if (old.rack != widget.rack) {
       old.rack.removeListener(_onRack);
       rack.addListener(_onRack);
@@ -155,6 +208,8 @@ class _EffectsBoardState extends State<EffectsBoard> {
   void dispose() {
     widget.chains?.removeListener(_onLibrary);
     rack.removeListener(_onRack);
+    widget.match?.alternates = null;
+    _stopListening();
     _levels.dispose();
     _goneTimer?.cancel();
     _browser?.dispose();
@@ -401,7 +456,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
         ? RackEnvironment.maybeOf(context)
         : null;
     return ListenableBuilder(
-      listenable: Listenable.merge([rack, widget.history]),
+      listenable: Listenable.merge([rack, widget.history, ?widget.match]),
       builder: (context, _) {
         final shown = rack.chain.shown;
         // The stage in the inspector: the one opened last, else the first.
@@ -409,6 +464,10 @@ class _EffectsBoardState extends State<EffectsBoard> {
             shown.where((s) => s.id == rack.focused).firstOrNull ??
             shown.firstOrNull;
         _levels.sync(env, selected?.id);
+        if (env == null ||
+            (widget.phone ? _open : selected?.id) != _listening) {
+          _stopListening();
+        }
         return widget.phone
             ? _phone(context, shown, env)
             : _desktop(shown, selected, env);
@@ -511,6 +570,12 @@ class _EffectsBoardState extends State<EffectsBoard> {
     );
   }
 
+  BandZone? _zoneOf(RackStage s) => bandZone(
+    s.effect,
+    item: _items[s.id] ?? 0,
+    fs: _levels.of(s.id)?.rate ?? kCurveRate,
+  );
+
   Widget _phone(
     BuildContext context,
     List<RackStage> shown,
@@ -539,6 +604,11 @@ class _EffectsBoardState extends State<EffectsBoard> {
             onMenu: (at) => _menu(open.id, at),
             onPreset: (p) => _takePreset(open, p),
             onSlot: (s) => _slot(open.id, s),
+            matched: _matched(open.id),
+            listening: _listening == open.id,
+            onListen: _zoneOf(open) == null
+                ? null
+                : (on) => _listen(open.id, on ? _zoneOf(open) : null),
             inspector: (stage, at, {previous, next}) => _inspector(
               stage,
               at,
@@ -651,7 +721,35 @@ class _EffectsBoardState extends State<EffectsBoard> {
           ? 'Redo'
           : 'Redo: ${history.nextRedo!.label}',
       bypass: rack.bypass,
+      match: switch (widget.match) {
+        null => null,
+        final m => ({shape, wide = false, brief = false}) => MatchToggle(
+          match: m,
+          rack: rack,
+          shape: shape ?? const StadiumBorder(),
+          wide: wide,
+          brief: brief,
+        ),
+      },
       onBypass: rack.canBypass ? () => rack.setBypass(!rack.bypass) : null,
+    );
+  }
+
+  /// The ports, with the gain that matches the levels before the volume.
+  RackPorts get _ports {
+    final ports = widget.signal.ports;
+    final match = widget.match;
+    if (match == null || !match.on) return ports;
+    return RackPorts(
+      input: ports.input,
+      inputDetail: ports.inputDetail,
+      // The driver's name gives its room to the gain.
+      output: [
+        'match ${matchDb(match.lowering)}',
+        'volume',
+        ?ports.outputRate,
+      ].join(' → '),
+      rate: ports.rate,
     );
   }
 
@@ -667,7 +765,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
     stages: rack.chain.stages,
     selected: selected,
     levels: _levels.stages,
-    ports: widget.signal.ports,
+    ports: _ports,
     meterReading: _levels.shortTerm,
     onSelect: onSelect,
     onPower: _power,
@@ -717,6 +815,10 @@ class _EffectsBoardState extends State<EffectsBoard> {
       onSlot: (s) => _slot(id, s),
       previous: previous,
       next: next,
+      matched: _matched(id),
+      listening: _listening == id,
+      onListen: (zone) => _listen(id, zone),
+      onItem: (i) => setState(() => _items[id] = i),
     );
   }
 

@@ -87,6 +87,9 @@ class Tokens {
 
   static Color get green => Palette.active.green;
   static Color get amber => Palette.active.amber;
+
+  /// A plain grey, 0 to 255, for a picture whose lightness is a level.
+  static Color grey(int level) => Color.fromARGB(255, level, level, level);
   static Color get red => Palette.active.red;
 
   /// The one placeholder of a value that is not there (no reading yet,

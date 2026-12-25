@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_studio/features/effects/board/effects_board.dart';
 import 'package:mpv_studio/features/effects/chain_library.dart';
 import 'package:mpv_studio/features/effects/effects_page.dart';
+import 'package:mpv_studio/features/effects/level_match.dart';
 import 'package:mpv_studio/features/effects/rack_controller.dart';
 import 'package:mpv_studio/features/effects/rack_environment.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
@@ -34,10 +36,20 @@ Future<RackController> pumpRack(
   RecordingTaps? taps,
   void Function(RackController rack)? before,
   ChainLibrary? chains,
+  LevelMatch Function(RackController rack)? match,
+  BoardSignal signal = const BoardSignal(),
 }) async {
   final rack = RackController(engine);
   addTearDown(rack.dispose);
+  final matcher = match?.call(rack);
+  if (matcher != null) addTearDown(matcher.dispose);
   before?.call(rack);
+  final page = SignalChainView(
+    rack: rack,
+    chains: chains,
+    match: matcher,
+    signal: signal,
+  );
   await pumpStudio(
     tester,
     Scaffold(
@@ -47,11 +59,8 @@ Future<RackController> pumpRack(
         spectrum: const SpectrumSettings(),
         loudness: const Stream.empty(),
         child: input == InputMode.pointer && size.width >= Breakpoints.expanded
-            ? TransportPresence(
-                barShown: true,
-                child: SignalChainView(rack: rack, chains: chains),
-              )
-            : SignalChainView(rack: rack, chains: chains),
+            ? TransportPresence(barShown: true, child: page)
+            : page,
       ),
     ),
     size: size,

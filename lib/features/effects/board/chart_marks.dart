@@ -115,6 +115,7 @@ void paintReading(
   Offset at,
   List<String> parts, {
   Offset offset = const Offset(18, -30),
+  Color? color,
 }) {
   final palette = Tokens.palette;
   const gap = MetaRule.space;
@@ -151,7 +152,7 @@ void paintReading(
       Offset(tx, y + 15),
       align: TextAlign.left,
       size: 11,
-      color: palette.fg,
+      color: color ?? palette.fg,
     );
     tx += widths[i];
   }

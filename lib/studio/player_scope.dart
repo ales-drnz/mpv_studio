@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../features/console/console_log.dart';
+import '../features/effects/level_match.dart';
 import '../features/effects/rack_controller.dart';
 import '../features/engine/engine_session.dart';
 import '../features/queue/queue_details.dart';
@@ -49,6 +50,9 @@ class PlayerScope extends InheritedWidget {
 
   /// The Signal chain rack, whose bypass is the app's FX bypass.
   static RackController rackOf(BuildContext context) => _scope(context).rack;
+
+  /// The comparison of the chain, its bypass, A and B at one loudness.
+  static LevelMatch matchOf(BuildContext context) => _scope(context).match;
 
   /// The connected server of the given [kind].
   static MediaServer serverOf(BuildContext context, ServerKind kind) =>
