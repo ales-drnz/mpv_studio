@@ -76,6 +76,45 @@ class SpectrumView {
   int get hashCode => Object.hash(channels, detail);
 }
 
+/// How much a spectrum is tilted, in dB for each octave above 1 kHz (and
+/// down below it): music falls towards the highs, and a tilt lays it
+/// level. 0 is the true levels.
+enum SpectrumTilt {
+  none(0, '0'),
+  three(3, '3'),
+  fourHalf(4.5, '4.5 dB/oct');
+
+  const SpectrumTilt(this.perOctave, this.label);
+  final double perOctave;
+  final String label;
+
+  /// What it adds at [hz], in dB.
+  double at(double hz) =>
+      perOctave == 0 ? 0 : perOctave * math.log(hz / 1000) / math.ln2;
+}
+
+/// The highest level at each point of a spectrum, in dBFS and with no
+/// tilt, until it is cleared.
+class SpectrumHold {
+  Float64List? _db;
+
+  /// Null while nothing is held.
+  Float64List? get db => _db;
+
+  void take(Float64List levels) {
+    final held = _db;
+    if (held == null || held.length != levels.length) {
+      _db = Float64List.fromList(levels);
+      return;
+    }
+    for (var i = 0; i < held.length; i++) {
+      if (levels[i] > held[i]) held[i] = levels[i];
+    }
+  }
+
+  void clear() => _db = null;
+}
+
 /// The spectrum the app draws, computed from the samples themselves.
 ///
 /// * Each channel has its own transform: a sound on one side reads its
@@ -99,6 +138,8 @@ class SpectrumAnalyzer {
     this._settings, {
     this.view = const SpectrumView(),
     this.points = 1024,
+    this.tilt = SpectrumTilt.none,
+    this.linearRows = 0,
   });
 
   final SpectrumSettings _settings;
@@ -106,6 +147,30 @@ class SpectrumAnalyzer {
 
   /// How many levels the full detail has.
   final int points;
+
+  /// Added to the levels before they are cut to the range.
+  final SpectrumTilt tilt;
+
+  /// How many evenly spaced levels [linearDb] has; none by default.
+  final int linearRows;
+
+  /// The levels of the last reading in dBFS, neither smoothed, tilted nor
+  /// cut, [points] of them; minus infinity where there is nothing.
+  Float64List get rawDb => _raw;
+  Float64List _raw = Float64List(0);
+
+  /// The same at [linearRows] frequencies evenly spaced.
+  Float64List get linearDb => _linear;
+  Float64List _linear = Float64List(0);
+
+  /// The last reading as [push] gives it but with no tilt.
+  Float32List? get trueLevels => _true;
+  Float32List? _true;
+  Float32List? _trueShown;
+
+  /// How much sound the last reading covers, in seconds.
+  double get covered => _covered;
+  double _covered = 0;
 
   /// The least audio between two analyses, in seconds: a screen shows no
   /// more, however often frames come.
@@ -115,6 +180,8 @@ class SpectrumAnalyzer {
   int _rate = 0, _channels = 0;
   List<_Pair> _pairs = const [];
   late List<_Layer> _layers;
+  List<_Layer> _evenly = const [];
+  late Float64List _tilts;
   late Float64List _db;
   late Float64List _tops;
   Float32List? _shown;
@@ -146,7 +213,7 @@ class SpectrumAnalyzer {
   void _build(PcmFrame f) {
     _rate = f.sampleRate;
     _channels = f.channels;
-    _shown = null;
+    _shown = _trueShown = _true = null;
     _pending = 0;
     // A high rate is halved to 44.1 or 48 kHz first, while that keeps the
     // highest frequency shown.
@@ -176,12 +243,12 @@ class SpectrumAnalyzer {
             0.0,
             1.0,
           );
-    _layers = [
+    List<_Layer> layers(List<double> edges, List<double> centres) => [
       for (var j = 0; j <= deepest; j++)
         _Layer(
           size: n,
           binHz: base / (1 << j) / (2 * n),
-          edges: [for (var i = 0; i <= points; i++) hz(i.toDouble())],
+          edges: edges,
           centres: centres,
           weights: [
             for (final f in centres)
@@ -189,6 +256,18 @@ class SpectrumAnalyzer {
           ],
         ),
     ];
+    _layers = layers([
+      for (var i = 0; i <= points; i++) hz(i.toDouble()),
+    ], centres);
+    if (linearRows > 0) {
+      double even(double at) =>
+          low + (_settings.bandHighHz - low) * at / linearRows;
+      _evenly = layers(
+        [for (var i = 0; i <= linearRows; i++) even(i.toDouble())],
+        [for (var i = 0; i < linearRows; i++) even(i + 0.5)],
+      );
+    }
+    _tilts = Float64List.fromList([for (final f in centres) tilt.at(f)]);
     final window = _settings.window.compute(n);
     _pairs = [
       for (
@@ -201,6 +280,7 @@ class SpectrumAnalyzer {
           second: c + 1 < _channels ? c + 1 : (_channels == 1 ? 0 : -1),
           halvings: halvings,
           layers: _layers,
+          evenly: _evenly,
           window: window,
           channels: view.channels,
         ),
@@ -210,7 +290,7 @@ class SpectrumAnalyzer {
   }
 
   Float32List _read(double seconds) {
-    for (final l in _layers) {
+    for (final l in _layers.followedBy(_evenly)) {
       l.clear();
     }
     for (final p in _pairs) {
@@ -221,34 +301,75 @@ class SpectrumAnalyzer {
     for (final l in _layers) {
       l.addTo(_db, _tops);
     }
-    final min = _settings.minDb;
-    final range = _settings.maxDb - min;
+    _covered = seconds;
+    _raw = _levels(_layers, _db);
+    if (linearRows > 0) {
+      final even = Float64List(linearRows);
+      for (final l in _evenly) {
+        l.addTo(even);
+      }
+      _linear = _levels(_evenly, even);
+    }
     final n = _settings.fftSize;
     final base = _layers.first.binHz * 2 * n;
     // The rise and the fall are per hop of the engine's own analysis.
     final hops = (seconds * base * _settings.overlapFactor / n).clamp(0, 64);
     final rise = 1 - math.pow(1 - _settings.attackSmoothing, hops).toDouble();
     final fall = 1 - math.pow(1 - _settings.releaseSmoothing, hops).toDouble();
-    final before = _shown;
-    final out = Float32List(points);
-    for (var i = 0; i < points; i++) {
-      final to = _layers.any((l) => l.weights[i] > 0) && range > 0
-          ? ((_db[i] - min) / range).clamp(0.0, 1.0)
-          : 0.0;
-      if (before == null) {
-        out[i] = to;
-      } else {
-        final was = before[i];
-        out[i] = was + (to > was ? rise : fall) * (to - was);
+    Float32List smooth(Float32List? before, bool tilted) {
+      final out = Float32List(points);
+      for (var i = 0; i < points; i++) {
+        final to = _share(_raw[i] + (tilted ? _tilts[i] : 0));
+        if (before == null) {
+          out[i] = to;
+        } else {
+          final was = before[i];
+          out[i] = was + (to > was ? rise : fall) * (to - was);
+        }
       }
+      return out;
     }
-    _shown = out;
+
+    final shown = _shown = smooth(_shown, true);
+    // The loudest tone is that of the sound, not of the picture.
+    final out = _trueShown = tilt == SpectrumTilt.none
+        ? shown
+        : smooth(_trueShown, false);
     var top = 0;
     for (var i = 1; i < points; i++) {
       if (out[i] > out[top]) top = i;
     }
     _loudest = out[top] > 0 && _tops[top] > 0 ? _tops[top] : null;
-    return _banded(out);
+    _true = _banded(out);
+    return identical(out, shown) ? _true! : _banded(shown);
+  }
+
+  /// [db] with nothing where no layer reads: over half the sample rate.
+  static Float64List _levels(List<_Layer> layers, Float64List db) =>
+      Float64List.fromList([
+        for (var i = 0; i < db.length; i++)
+          layers.any((l) => l.weights[i] > 0) ? db[i] : double.negativeInfinity,
+      ]);
+
+  /// [db] as a share of the range, cut to it.
+  double _share(double db) {
+    final range = _settings.maxDb - _settings.minDb;
+    return range > 0
+        ? ((db - _settings.minDb) / range).clamp(0.0, 1.0).toDouble()
+        : 0.0;
+  }
+
+  /// [db], [points] levels in dBFS, as [push] would draw them: tilted,
+  /// cut to the range and gathered in bands. Null before a reading, or
+  /// for as many levels as another analysis had.
+  Float32List? shape(Float64List db, {bool tilted = true}) {
+    if (_rate == 0 || db.length != points) return null;
+    return _banded(
+      Float32List.fromList([
+        for (var i = 0; i < points; i++)
+          _share(db[i] + (tilted ? _tilts[i] : 0)),
+      ]),
+    );
   }
 
   /// [full] by fractions of an octave, each at its strongest level.
@@ -276,12 +397,19 @@ class _Pair {
     required this.second,
     required int halvings,
     required this.layers,
+    required List<_Layer> evenly,
     required Float32List window,
     required SpectrumChannels channels,
   }) : _before = [for (var i = 0; i < halvings; i++) _Halver()],
        _between = [for (var j = 1; j < layers.length; j++) _Halver()],
        _windows = [
-         for (final l in layers) _Window(l, window: window, channels: channels),
+         for (final (j, l) in layers.indexed)
+           _Window(
+             l,
+             evenly.isEmpty ? null : evenly[j],
+             window: window,
+             channels: channels,
+           ),
        ];
 
   /// The channels it reads; [second] is -1 for silence.
@@ -395,12 +523,16 @@ class _Halver {
 
 /// The latest samples of one pair in one layer, and their transform.
 class _Window {
-  _Window(this.layer, {required Float32List window, required this.channels})
-    : _weights = window,
-      _ring = Float64x2List(window.length),
-      _buffer = Float64x2List(2 * window.length),
-      _fft = FFT(2 * window.length),
-      _hop = window.length ~/ 2 {
+  _Window(
+    this.layer,
+    this.even, {
+    required Float32List window,
+    required this.channels,
+  }) : _weights = window,
+       _ring = Float64x2List(window.length),
+       _buffer = Float64x2List(2 * window.length),
+       _fft = FFT(2 * window.length),
+       _hop = window.length ~/ 2 {
     var sum = 0.0;
     for (final w in window) {
       sum += w;
@@ -410,6 +542,9 @@ class _Window {
   }
 
   final _Layer layer;
+
+  /// The same window read at evenly spaced frequencies.
+  final _Layer? even;
   final SpectrumChannels channels;
   final Float32List _weights;
   final Float64x2List _ring, _buffer;
@@ -419,7 +554,7 @@ class _Window {
   int _at = 0, _since = 0;
 
   /// The transforms since the last reading, the strongest of each bin.
-  late final _power = Float64List(layer.bins);
+  late final _power = Float64List(math.max(layer.bins, even?.bins ?? 0));
   bool _fresh = false;
 
   void push(Float64x2List block, int n) {
@@ -434,6 +569,7 @@ class _Window {
     if (!_fresh) _transform();
     _fresh = false;
     layer.take(_power, _gain);
+    even?.take(_power, _gain);
     _power.fillRange(0, _power.length, 0);
   }
 
@@ -501,7 +637,7 @@ class _Layer {
 
   /// Adds what each point reads to [out], and notes in [tops] the exact
   /// frequency of the tones that peak there.
-  void addTo(Float64List out, Float64List tops) {
+  void addTo(Float64List out, [Float64List? tops]) {
     if (bins < 4) return;
     for (var k = 0; k < bins; k++) {
       _level[k] = 10 * math.log(_power[k] + 1e-20) / math.ln10;
@@ -529,7 +665,7 @@ class _Layer {
         final top = m - (l - r) * (l - r) / (8 * bend);
         if (top > v) {
           v = top;
-          tops[i] = at * binHz;
+          tops?[i] = at * binHz;
         }
       }
       out[i] += w * v;

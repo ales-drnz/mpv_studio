@@ -44,34 +44,9 @@ double framePeak(PcmFrame f) {
   return (left: l.toDouble(), right: r.toDouble());
 }
 
-/// Phase correlation of the first two channels: +1 mono/correlated, 0
-/// uncorrelated (wide), −1 anti-phase. Mono frames return +1.
-double stereoCorrelation(PcmFrame f) {
-  final s = f.samples;
-  final ch = f.channels;
-  if (ch < 2 || s.length < 2) return 1;
-  var sumLR = 0.0, sumL2 = 0.0, sumR2 = 0.0;
-  final pairs = s.length ~/ ch;
-  for (var p = 0; p < pairs; p++) {
-    final l = s[p * ch];
-    final r = s[p * ch + 1];
-    sumLR += l * r;
-    sumL2 += l * l;
-    sumR2 += r * r;
-  }
-  final denom = math.sqrt(sumL2 * sumR2);
-  return denom > 1e-9 ? (sumLR / denom).clamp(-1.0, 1.0).toDouble() : 1.0;
-}
-
 /// Rotate an L/R sample pair into vectorscope space: `x` = side (width),
 /// `y` = mid (centre). Both roughly in −1..1 for full-scale input.
 ({double x, double y}) midSide(double l, double r) {
   const invSqrt2 = 0.70710678;
   return (x: (l - r) * invSqrt2, y: (l + r) * invSqrt2);
 }
-
-/// One-pole smoothing toward [target] from [previous] by [alpha] (0..1).
-/// Used for per-frame meter ballistics where a fixed coefficient is
-/// enough; time-constant smoothing lives in [emaTowardsTau].
-double emaTowards(double previous, double target, double alpha) =>
-    previous + alpha * (target - previous);

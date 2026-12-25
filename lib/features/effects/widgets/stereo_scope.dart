@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../audio/pcm_analysis.dart';
+import '../../../audio/stereo_field.dart';
 import '../../../ui/chart_text.dart';
 import '../../../ui/tokens.dart';
 import '../rack_environment.dart';
@@ -45,7 +46,10 @@ class _StereoScopeState extends State<StereoScope> {
   final Float32List _ys = Float32List(_capacity);
   int _count = 0;
   int _head = 0;
-  final _corr = ValueNotifier<double>(0);
+
+  /// The correlation over the last 600 ms; null in silence.
+  final _field = StereoField();
+  final _corr = ValueNotifier<double?>(null);
   final _tick = ValueNotifier<int>(0);
 
   Object? _source;
@@ -65,6 +69,8 @@ class _StereoScopeState extends State<StereoScope> {
         : null;
     if (source == _source) return;
     _source = source;
+    _field.clear();
+    _corr.value = null;
     _sub?.cancel();
     _sub = source == null
         ? null
@@ -90,8 +96,9 @@ class _StereoScopeState extends State<StereoScope> {
     final s = f.samples;
     final ch = f.channels;
     if (ch < 2 || s.length < 2) {
-      // Mono: a single vertical line; still update correlation to +1.
-      _corr.value = 1;
+      // Mono: a single vertical line, the two sides alike.
+      _field.add(f);
+      _corr.value = _field.correlation;
       return;
     }
     // Decimate to a bounded number of scatter points per frame so dense
@@ -105,7 +112,8 @@ class _StereoScopeState extends State<StereoScope> {
       _head = (_head + 1) % _capacity;
       if (_count < _capacity) _count++;
     }
-    _corr.value = emaTowards(_corr.value, stereoCorrelation(f), 0.25);
+    _field.add(f);
+    _corr.value = _field.correlation;
     _tick.value++;
   }
 
@@ -159,7 +167,7 @@ class _ScopePainter extends CustomPainter {
   final int Function() count;
   final int Function() head;
   final int capacity;
-  final ValueListenable<double> corr;
+  final ValueListenable<double?> corr;
   final ValueListenable<int> tick;
   final bool enabled;
 
@@ -276,7 +284,9 @@ class _ScopePainter extends CustomPainter {
       RRect.fromRectAndRadius(barRect, Radius.circular(barRect.height / 2)),
       Paint()..color = Tokens.surface3,
     );
-    final c = corr.value;
+    // Silence reads as no value, not as a green "good" 1.00.
+    final value = enabled ? corr.value : null;
+    final c = value ?? 0;
     final mid = barRect.center.dx;
     final half = barRect.width / 2;
     // 0 correlation is dead-centre; +1 (mono) to the right, −1 to the left.
@@ -293,7 +303,7 @@ class _ScopePainter extends CustomPainter {
         Rect.fromLTRB(lo, barRect.top, hi, barRect.bottom),
         Radius.circular(barRect.height / 2),
       ),
-      Paint()..color = enabled && n > 0 ? fillColor : Tokens.fgFaint,
+      Paint()..color = value != null ? fillColor : Tokens.fgFaint,
     );
     canvas.drawLine(
       Offset(mid, barRect.top),
@@ -309,8 +319,7 @@ class _ScopePainter extends CustomPainter {
       Tokens.fgFaint,
       scaler: scaler,
     );
-    // No samples yet reads as no value, not as a green "good" 0.00.
-    final reading = enabled && n > 0;
+    final reading = value != null;
     paintChartLabel(
       canvas,
       reading
