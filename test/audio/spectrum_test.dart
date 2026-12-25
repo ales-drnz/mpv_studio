@@ -121,6 +121,52 @@ void main() {
     });
   }
 
+  // At a high rate the output takes its sound in blocks longer than what the
+  // tap holds: some of it is missed between any two frames.
+  for (final (rate, step) in [(96000, 4864), (192000, 9664)]) {
+    test('no level stands still while sound is missed at $rate Hz', () {
+      final a = SpectrumAnalyzer(
+        const SpectrumSettings(fftSize: 2048, bandLowHz: 20, bandHighHz: 20000),
+      );
+      // Tones from the bass up, all 40 dB lower after a second.
+      const tones = [100.0, 400.0, 1500.0, 9000.0];
+      var end = 4096;
+      Float64List? loud;
+      for (var i = 0; end < 2 * rate; i++, end += step) {
+        final s = Float32List(4096);
+        for (var k = 0; k < 4096; k++) {
+          final at = (end - 4096 + k) / rate;
+          for (final hz in tones) {
+            s[k] += (at < 1 ? 0.2 : 0.002) * math.sin(2 * math.pi * hz * at);
+          }
+        }
+        a.push(
+          PcmFrame(
+            samples: s,
+            timestamp: Duration(microseconds: (end / rate * 1e6).round()),
+            sampleRate: rate,
+            channels: 1,
+          ),
+        );
+        if (end < rate) loud = a.rawDb;
+      }
+      double at(Float64List db, double hz) {
+        final p = a.points * math.log(hz / 20) / math.log(1000);
+        var top = double.negativeInfinity;
+        for (var i = (p * 0.97).floor(); i <= (p * 1.03).ceil(); i++) {
+          top = math.max(top, db[i]);
+        }
+        return top;
+      }
+
+      // At 192 kHz the tap holds two turns of 100 Hz, no more.
+      for (final hz in tones) {
+        expect(at(loud!, hz), closeTo(-13.98, 1.5), reason: '$hz');
+        expect(at(a.rawDb, hz), closeTo(-53.98, 1.5), reason: '$hz later');
+      }
+    });
+  }
+
   test('nothing folds back from above the audible at 96 kHz', () {
     final l = levels(tap([tone(30000)], rate: 96000));
     expect(top(l).$2, lessThan(-80));

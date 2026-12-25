@@ -196,6 +196,12 @@ class _WaveformMeterState extends State<WaveformMeter>
       _motion.seekDone(_player.state.playback.position);
       update(() {});
     });
+    var track = _player.state.playback.playlist.index;
+    listen(stream.playlist, (p) {
+      if (p.index == track) return;
+      track = p.index;
+      update(_motion.rejoin);
+    });
     listen(stream.rate, (r) => update(() => playhead.rate = r));
     listen(stream.demuxerCacheState, (c) {
       _cached = c.seekableRanges;
@@ -242,8 +248,13 @@ class _WaveformMeterState extends State<WaveformMeter>
     }
   }
 
-  void _bind() =>
-      widget.controller?.bind(this, zoom: _zoom, fit: _fit, goLive: _goLive);
+  void _bind() => widget.controller?.bind(
+    this,
+    zoom: _zoom,
+    fit: _fit,
+    goLive: _goLive,
+    rejoin: _rejoin,
+  );
 
   @override
   void dispose() {
@@ -279,6 +290,9 @@ class _WaveformMeterState extends State<WaveformMeter>
 
   void _fit() => setState(_motion.fit);
 
+  /// The view goes to the playhead, wherever a scroll left it.
+  void _rejoin() => setState(_motion.rejoin);
+
   void _goLive() {
     Duration? to;
     setState(() => to = _motion.goLive());
@@ -287,7 +301,7 @@ class _WaveformMeterState extends State<WaveformMeter>
 
   void _pinchMove(PointerMoveEvent e) {
     final next = _pinch.move(e, _motion.view, _motion.width);
-    if (next != null) setState(() => _motion.view = next);
+    if (next != null) setState(() => _motion.pinchTo(next));
   }
 
   void _hover(double? x) {
@@ -474,6 +488,7 @@ class _WaveformMeterState extends State<WaveformMeter>
                 maxStart: view.maxStart,
                 timelineSecs: view.scrollSecs,
                 onChanged: (v) => setState(() => _motion.scrollTo(v)),
+                onHold: _motion.holdScroll,
               ),
             )
           // Its room is always there on a live stream, whose cache soon

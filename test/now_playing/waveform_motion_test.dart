@@ -204,6 +204,60 @@ void main() {
       expect(motion.view.leftRel, 28);
     });
 
+    group('scrolled away from the playhead', () {
+      // The playhead at 10 s; the view 20 s wide.
+      setUp(() => motion.zoom(0.2));
+
+      double follow() {
+        motion.pageOn();
+        return motion.view.leftRel;
+      }
+
+      test('it stays where the scroll left it while the track plays', () {
+        motion.scrollTo(50);
+        expect(follow(), 50);
+        motion.heard(_ms(31000));
+        expect(follow(), 50);
+        motion
+          ..panBy(-100)
+          ..heard(_ms(33000));
+        expect(follow(), closeTo(45, 1e-9), reason: 'the wheel too');
+      });
+
+      test('it follows again once the playhead is in it', () {
+        motion.scrollTo(50);
+        expect(follow(), 50);
+        motion.heard(_ms(60000));
+        expect(follow(), 50);
+        motion.heard(_ms(71000));
+        expect(follow(), 69);
+      });
+
+      test('a seek brings it to the playhead', () {
+        motion.scrollTo(50);
+        expect(follow(), 50);
+        motion.seekDone(_ms(20000));
+        expect(follow(), 18);
+      });
+
+      test('following turned off and on brings it there too', () {
+        motion.scrollTo(50);
+        expect(follow(), 50);
+        motion.rejoin();
+        expect(follow(), 8);
+      });
+
+      test('a scrollbar held still keeps the view as the playhead leaves', () {
+        motion
+          ..holdScroll(true)
+          ..scrollTo(5)
+          ..heard(_ms(30000));
+        expect(follow(), 5);
+        motion.holdScroll(false);
+        expect(follow(), 5);
+      });
+    });
+
     test('a step is a quarter of a pixel, or 12 ms when it is faster', () {
       expect(motion.speed, 4);
       expect(motion.step(2), 0.125);
@@ -253,8 +307,13 @@ void main() {
     final c = WaveformController();
     final first = Object(), second = Object();
     final zoomed = <Object>[];
-    void bind(Object m) =>
-        c.bind(m, zoom: (_) => zoomed.add(m), fit: () {}, goLive: () {});
+    void bind(Object m) => c.bind(
+      m,
+      zoom: (_) => zoomed.add(m),
+      fit: () {},
+      goLive: () {},
+      rejoin: () {},
+    );
     bind(first);
     bind(second);
     c

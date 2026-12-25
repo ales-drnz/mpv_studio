@@ -11,14 +11,17 @@ import 'pcm_joiner.dart';
 const double kSpectrumFloorDb = -90;
 const double kSpectrumCeilingDb = 0;
 
-/// How often to read the output's tap at [rate] Hz so that no sample goes
-/// by unread: it holds the latest 4096. The engine takes 8 ms at least,
-/// enough up to 384 kHz.
-Duration tapInterval(int rate) => Duration(
-  milliseconds: rate <= 96000
-      ? 33
-      : (4096 * 1000 * 0.76 / rate).floor().clamp(8, 33),
-);
+/// How often to read the output's tap at [rate] Hz. It holds the latest 4096
+/// samples and moves on by a block of the output at a time, commonly 21.3 ms:
+/// read this often, two readings share samples and none goes by unread, up to
+/// 96 kHz. Above it a block can be all the tap holds, and it is read as often
+/// as the engine allows.
+Duration tapInterval(int rate) {
+  const block = 1024 / 48000;
+  if (rate <= 48000) return const Duration(milliseconds: 33);
+  final spare = (4096 / rate - block) * 1000;
+  return Duration(milliseconds: (spare * 0.76).floor().clamp(8, 33));
+}
 
 /// Which part of the stereo picture a spectrum shows.
 enum SpectrumChannels {
@@ -604,10 +607,45 @@ class _Window {
   /// nobody heard.
   int _wait = 0;
 
-  /// The last whole reading, which stands meanwhile.
+  /// The samples at the end of the ring that are of one stretch.
+  int get _whole => _a.length - math.min(_wait, _a.length);
+
+  /// How many the stretch before had when sound was missed again. At a high
+  /// rate the output takes blocks longer than its tap holds, and no stretch
+  /// ever fills the window: then each is read at its own length, less finely
+  /// but as it is, and nothing stands still.
+  late int _usual = _a.length;
+
+  /// The least samples worth a reading.
+  static const int _least = 32;
+
+  /// The window over the last [_shortOf] samples alone.
+  late final _short = Float64List(_a.length);
+  int _shortOf = 0;
+  double _shortScale = 1;
+
+  /// The last reading, which stands meanwhile.
   late final _stood = Float64List(_power.length);
 
-  void restart() => _wait = _a.length + _Halver._reach + 1;
+  void restart() {
+    _usual = _whole;
+    _wait = _a.length + _Halver._reach + 1;
+  }
+
+  void _shorten(int n) {
+    if (n == _shortOf) return;
+    _shortOf = n;
+    final size = _a.length;
+    _short.fillRange(0, size, 0);
+    var all = 0.0, sum = 0.0;
+    for (var i = 0; i < n; i++) {
+      sum += _short[size - n + i] = _weights[(i + 0.5) * size ~/ n];
+    }
+    for (final w in _weights) {
+      all += w;
+    }
+    _shortScale = all * all / (sum * sum);
+  }
 
   void push(Float64List a, Float64List b, int n) {
     final size = _a.length;
@@ -627,6 +665,11 @@ class _Window {
 
   void finish() {
     if (!_fresh) _transform();
+    if (!_fresh && _whole >= math.max(_usual, _least)) {
+      // In steps, so that stretches of about one length share a window.
+      _shorten(_whole & ~15);
+      _measure(_short, _shortScale);
+    }
     if (_fresh) {
       _stood.setAll(0, _power);
     } else {
@@ -639,11 +682,15 @@ class _Window {
 
   void _transform() {
     _since = 0;
-    if (_wait > 0) return;
+    if (_wait == 0) _measure(_weights, 1);
+  }
+
+  /// Reads the ring through [window], whose level is [scale] times too low.
+  void _measure(Float64List window, double scale) {
     _fresh = true;
     final power = _power, bins = power.length;
     final PairTransform(:re, :im) = _transformer
-      ..run(_a, _b, _at, _weights, bins);
+      ..run(_a, _b, _at, window, bins);
     final all = channels == SpectrumChannels.all;
     // How much of each channel the others hear.
     final (l, r) = switch (channels) {
@@ -652,6 +699,7 @@ class _Window {
       SpectrumChannels.mid => (0.5, 0.5),
       SpectrumChannels.side => (0.5, -0.5),
     };
+    final quarter = 0.25 * scale;
     for (var k = math.max(layer.from, 1), j = re.length - k; k < bins; k++) {
       final ax = re[k], ay = im[k], bx = re[j], by = im[j];
       j--;
@@ -667,7 +715,7 @@ class _Window {
         final x = l * lx + r * rx, y = l * ly + r * ry;
         p = x * x + y * y;
       }
-      p *= 0.25;
+      p *= quarter;
       if (p > power[k]) power[k] = p;
     }
   }

@@ -1,3 +1,9 @@
+## [0.6.2] - 25-12-2026
+
+**Fixed**
+- The spectrum and the spectrogram move below 1 kHz with tracks at 88.2 kHz and above, where they stood still.
+- A zoomed waveform stays where it is scrolled while the track plays, and follows the playhead again once it comes into view, after a seek, or when Follow is pressed.
+
 ## [0.6.1] - 25-12-2026
 
 **Changed**

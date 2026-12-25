@@ -47,6 +47,44 @@ void main() {
     expect(find.text('Go live'), findsNothing);
   });
 
+  testWidgets('a track scrolled off its playhead stays there as it plays', (
+    tester,
+  ) async {
+    final player = playingTrack();
+    await pumpPlayback(tester, player, size: studioSize('1440x900'));
+    await tester.pump();
+    for (var i = 0; i < 4; i++) {
+      await tester.tap(find.byTooltip('Zoom in').first);
+      await tester.pump();
+    }
+    final bar = find.byType(WaveformScrollBar);
+    double start() => tester.widget<WaveformScrollBar>(bar).viewStart;
+    // Held at the end of the track, then let go.
+    final box = tester.getRect(bar);
+    final drag = await tester.startGesture(box.center);
+    await drag.moveTo(box.centerRight - const Offset(60, 0));
+    await tester.pump();
+    await drag.moveTo(box.centerRight - const Offset(2, 0));
+    await tester.pump();
+    final end = tester.widget<WaveformScrollBar>(bar).maxStart;
+    expect(start(), closeTo(end, 1e-6));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(start(), closeTo(end, 1e-6), reason: 'held');
+    }
+    await drag.up();
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(start(), closeTo(end, 1e-6), reason: 'let go');
+    }
+    // The playhead is one press away: Follow off and on.
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.byTooltip('Follow the playhead'));
+      await tester.pump();
+    }
+    expect(start(), lessThan(end - 1));
+  });
+
   testWidgets('Live also brings the playback to the newest audio', (
     tester,
   ) async {

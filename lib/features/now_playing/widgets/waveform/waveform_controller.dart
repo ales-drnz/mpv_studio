@@ -12,7 +12,7 @@ double? _percent(double? f) =>
 class WaveformController extends ChangeNotifier {
   Object? _meter;
   void Function(double factor)? _zoom;
-  VoidCallback? _fit, _goLive;
+  VoidCallback? _fit, _goLive, _rejoin;
   double _factor = 1;
   bool _follow = true;
   Duration? _hover;
@@ -22,6 +22,7 @@ class WaveformController extends ChangeNotifier {
   set follow(bool v) {
     if (v == _follow) return;
     _follow = v;
+    if (v) _rejoin?.call();
     notifyListeners();
   }
 
@@ -68,11 +69,13 @@ class WaveformController extends ChangeNotifier {
     required void Function(double factor) zoom,
     required VoidCallback fit,
     required VoidCallback goLive,
+    required VoidCallback rejoin,
   }) {
     _meter = meter;
     _zoom = zoom;
     _fit = fit;
     _goLive = goLive;
+    _rejoin = rejoin;
   }
 
   /// Lets go of [meter], unless another one took its place.
@@ -80,7 +83,7 @@ class WaveformController extends ChangeNotifier {
     if (_meter != meter) return;
     _meter = null;
     _zoom = null;
-    _fit = _goLive = null;
+    _fit = _goLive = _rejoin = null;
   }
 
   /// The meter says what it shows.

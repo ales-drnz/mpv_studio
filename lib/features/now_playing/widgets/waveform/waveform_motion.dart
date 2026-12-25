@@ -37,6 +37,11 @@ class WaveformMotion {
   /// Live only: the audio always there past the playhead.
   final _lead = LiveLead();
 
+  /// Whether the user scrolled a track's view off its playhead, and whether
+  /// the scrollbar is held: the view stays where it is put.
+  bool _left = false;
+  bool _scrolling = false;
+
   bool get dragging => _dragging;
   bool _dragging = false;
   Duration _dragPos = Duration.zero;
@@ -101,14 +106,36 @@ class WaveformMotion {
     view = next;
   }
 
-  /// Pages a zoomed view of a track on once the playhead left it. A live
-  /// view follows the playhead on its own.
+  bool get _headInView {
+    final x = view.xOf(position, width);
+    return x >= 0 && x <= width;
+  }
+
+  /// Pages a zoomed view of a track on once the playhead left it. One that
+  /// the user scrolled off the playhead stays, until the playhead is in it
+  /// again. A live view follows the playhead on its own.
   void pageOn() {
     if (view.live || !view.canScroll || _dragging || width <= 0) return;
-    final x = view.xOf(position, width);
-    if (x >= 0 && x <= width) return;
+    if (_headInView) {
+      _left = false;
+      return;
+    }
+    if (_scrolling) _left = true;
+    if (_left) return;
     final at = position.inMicroseconds / 1e6 - view.originSecs;
     view = view.scrollTo(at - view.visibleSecs * 0.1);
+  }
+
+  /// The scrollbar is held, or let go.
+  void holdScroll(bool held) => _scrolling = held;
+
+  /// Lets the view go to the playhead again, wherever a scroll left it.
+  void rejoin() => _left = false;
+
+  /// The user moved the view.
+  void _moved(WaveformViewport to) {
+    view = to;
+    _left = !view.live && width > 0 && !_headInView;
   }
 
   /// The engine told the position; false when it is one from before a
@@ -130,12 +157,14 @@ class WaveformMotion {
   /// A seek arrived [at], or a new track started.
   void seekDone(Duration at) {
     _sought = null;
+    _left = false;
     if (view.live) _wentTo(at);
     playhead.jumpTo(at);
   }
 
   /// Goes to [target] at once, the engine still to follow.
   void seekTo(Duration target) {
+    _left = false;
     if (view.live) {
       _wentTo(target);
       _sought = target;
@@ -175,14 +204,17 @@ class WaveformMotion {
     if (next.leftRel == view.leftRel && next.followsLive == view.followsLive) {
       return false;
     }
-    view = next;
+    _moved(next);
     return true;
   }
 
   void scrollTo(double rel) {
     _glide = 0;
-    view = view.scrollTo(rel);
+    _moved(view.scrollTo(rel));
   }
+
+  /// Shows [next], where two fingers put it.
+  void pinchTo(WaveformViewport next) => _moved(next);
 
   /// Zooms around the playhead while it is in view.
   void zoom(double factor) => view = view.zoomBy(factor, around: position);

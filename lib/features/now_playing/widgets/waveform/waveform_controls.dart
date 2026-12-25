@@ -72,6 +72,7 @@ class WaveformScrollBar extends StatefulWidget {
     required this.maxStart,
     required this.timelineSecs,
     required this.onChanged,
+    this.onHold,
     required this.height,
     this.thickness = 8,
   });
@@ -82,6 +83,9 @@ class WaveformScrollBar extends StatefulWidget {
   final double maxStart;
   final double timelineSecs;
   final ValueChanged<double> onChanged;
+
+  /// Says that a drag holds the thumb, and when it lets go.
+  final ValueChanged<bool>? onHold;
   final double height;
 
   /// The thumb's thickness, at most [height].
@@ -128,7 +132,10 @@ class _WaveformScrollBarState extends State<WaveformScrollBar> {
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTapDown: (d) => setFromX(d.localPosition.dx),
+            onHorizontalDragStart: (_) => widget.onHold?.call(true),
             onHorizontalDragUpdate: (d) => setFromX(d.localPosition.dx),
+            onHorizontalDragEnd: (_) => widget.onHold?.call(false),
+            onHorizontalDragCancel: () => widget.onHold?.call(false),
             child: Padding(
               padding: EdgeInsets.symmetric(
                 vertical: math.max(0, widget.height - widget.thickness) / 2,

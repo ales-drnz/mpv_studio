@@ -208,4 +208,13 @@ void main() {
       expect(tapInterval(rate).inMilliseconds, greaterThanOrEqualTo(8));
     }
   });
+
+  test('two readings share samples up to 96 kHz, whatever block it takes', () {
+    // The output takes its sound in blocks of 21.3 ms: the tap can be that
+    // much further on than the time between two readings.
+    for (final rate in [44100, 48000, 88200, 96000]) {
+      final apart = tapInterval(rate).inMicroseconds / 1e6 + 1024 / 48000;
+      expect(apart, lessThan(4096 / rate), reason: '$rate Hz');
+    }
+  });
 }
