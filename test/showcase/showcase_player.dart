@@ -557,6 +557,8 @@ class ShowcaseStream extends QueueFakeStream {
   @override
   Stream<double> get volume => _s((s) => s.settings.volume);
   @override
+  Stream<ReplayGainSettings> get replayGain => _s((s) => s.settings.replayGain);
+  @override
   Stream<double> get volumeMax => _s((s) => s.settings.volumeMax);
   @override
   Stream<bool> get seekable => _s((s) => s.playback.seekable);

@@ -144,8 +144,8 @@ void main() {
                 'pipewire/alsa_output.usb-Studio_Interface_2x2-00.analog-stereo',
             description: 'Studio Interface 2x2',
           ),
-          mpvVersion: 'mpv v0.41.0',
-          ffmpegVersion: '8.1.1',
+          mpvVersion: 'mpv v0.42.0',
+          ffmpegVersion: '9.0.3',
         ),
       )
       ..emitExtra(
