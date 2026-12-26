@@ -37,6 +37,18 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // An APK for one ABI holds that one alone. The libraries that plugins
+    // bring ready made come for every ABI, and a device of another would
+    // install an app that has no engine for it.
+    val abis = mapOf(
+        "android-arm" to "armeabi-v7a",
+        "android-arm64" to "arm64-v8a",
+        "android-x64" to "x86_64",
+    )
+    (project.findProperty("target-platform") as String?)?.split(",")?.let { wanted ->
+        packaging.jniLibs.excludes += (abis - wanted.toSet()).values.map { "lib/$it/**" }
+    }
+
     defaultConfig {
         // The app id, the same as the namespace.
         applicationId = "io.github.ales_drnz.mpv_studio"

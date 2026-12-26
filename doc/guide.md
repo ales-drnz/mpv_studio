@@ -83,7 +83,7 @@ await player.open(Media('page:track-42', extras: {
 
 A table of what plays next, grouped by where it came from. Each entry shows its format, and whether it played, was skipped or failed, with the reason.
 
-- Select several entries with Ctrl or Shift and a click, or all with Ctrl+A. You can play them next, move them, remove them or save them as a playlist.
+- Select several entries with Ctrl or Shift and a click, or all with Ctrl+A. You can play them next, move them, remove them or save them as a playlist. The playlist holds no tokens or passwords: the app signs in when it opens one.
 - Drag an entry to move it, and press Ctrl+F to find one.
 - Remove the duplicates or shuffle the queue once. Both can be undone.
 
