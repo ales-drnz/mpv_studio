@@ -12,7 +12,7 @@ void main() {
   testWidgets('a long library builds the rows in sight only', (tester) async {
     final paging = PagingController<int, int>(
       getNextPageKey: (state) =>
-          (state.items?.length ?? 0) >= 2000 ? null : state.items?.length ?? 0,
+          state.items.length >= 2000 ? null : state.items.length,
       fetchPage: (at) async => [for (var i = at; i < at + 500; i++) i],
     );
     addTearDown(paging.dispose);
