@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
@@ -29,8 +27,10 @@ class ServerPlayback {
   /// most often); nothing reaches the player then.
   final ValueChanged<Object> onFailure;
 
-  /// How many tracks a tap queues, from the tapped one on.
-  static const queueWindow = 100;
+  /// How many tracks of a list read page by page follow the ones on show
+  /// into the queue, a page at a time.
+  static const followed = 1000;
+  static const _page = 200;
 
   /// The queue entries for [tracks], or null (after [onFailure]) when the
   /// server cannot build them.
@@ -51,13 +51,36 @@ class ServerPlayback {
     }
   }
 
-  /// Replaces the queue with up to [queueWindow] of [tracks] starting at
-  /// [index], and plays the first.
-  Future<void> playFrom(List<ServerTrack> tracks, int index) {
-    if (index < 0 || index >= tracks.length) return Future.value();
-    final end = math.min(index + queueWindow, tracks.length);
-    final medias = _medias(tracks.sublist(index, end));
-    return medias == null ? Future.value() : actions.playAll(medias);
+  /// Replaces the queue with [tracks] and plays the one at [index].
+  ///
+  /// [more] reads the tracks that come after those on show, from a place on
+  /// and so many at most: they join the queue while it stays as it was left.
+  Future<void> playFrom(
+    List<ServerTrack> tracks,
+    int index, {
+    Future<List<ServerTrack>> Function(int start, int count)? more,
+  }) async {
+    if (index < 0 || index >= tracks.length) return;
+    final medias = _medias(tracks);
+    if (medias == null) return;
+    await actions.playAll(medias, index: index);
+    if (more == null) return;
+    var last = medias;
+    var start = tracks.length;
+    final end = start + followed;
+    while (start < end) {
+      final List<ServerTrack> page;
+      try {
+        page = await more(start, _page);
+      } on Object {
+        return; // The tracks that came play; the list says what is wrong.
+      }
+      if (page.isEmpty) return;
+      final next = _medias(page);
+      if (next == null || !await actions.follow(last, next)) return;
+      last = next;
+      start += page.length;
+    }
   }
 
   /// Runs [action] on [tracks] from a row's menu or star. A favourite the

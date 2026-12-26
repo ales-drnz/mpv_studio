@@ -63,7 +63,8 @@ extension StudioSnack on ScaffoldMessengerState {
       );
       return null;
     }
-    if (replace) hideCurrentSnackBar();
+    // Those that wait their turn too: they are older still.
+    if (replace) clearSnackBars();
     final reader = MediaQuery.maybeAccessibleNavigationOf(context) ?? false;
     final shownTone =
         tone ??

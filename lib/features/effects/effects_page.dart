@@ -97,6 +97,7 @@ class BoardSignalOf extends StatefulWidget {
 class _BoardSignalOfState extends State<BoardSignalOf> {
   final _subs = <StreamSubscription<Object?>>[];
   late RackPorts _ports = rackPortsOf(widget.player.state);
+  late final Stream<void> _tracks = widget.player.stream.path;
 
   @override
   void initState() {
@@ -131,6 +132,7 @@ class _BoardSignalOfState extends State<BoardSignalOf> {
         ports: _ports,
         scan: widget.normalizer.lastScan,
         target: widget.normalizer.targetLufs,
+        tracks: _tracks,
         onLoudnessSettings: widget.onLoudnessSettings,
       ),
     ),
@@ -200,6 +202,21 @@ class _SignalChainViewState extends State<SignalChainView> {
   void _add({int? index}) {
     rack.closeAll();
     setState(() => _adding = index ?? -1);
+  }
+
+  /// "/" searches the stages to add, from anywhere on the board but a
+  /// field being typed in. By its character: on many keyboards it is the
+  /// shift of another key.
+  KeyEventResult _onKey(FocusNode _, KeyEvent event) {
+    final at = FocusManager.instance.primaryFocus?.context;
+    if (event is! KeyDownEvent ||
+        event.character != '/' ||
+        at?.widget is EditableText ||
+        at?.findAncestorWidgetOfExactType<EditableText>() != null) {
+      return KeyEventResult.ignored;
+    }
+    if (_adding == null) _add();
+    return KeyEventResult.handled;
   }
 
   void _stopAdding() => setState(() => _adding = null);
@@ -287,6 +304,7 @@ class _SignalChainViewState extends State<SignalChainView> {
             child: Focus(
               autofocus: true,
               debugLabel: 'rack page',
+              onKeyEvent: board ? _onKey : null,
               child: PopScope(
                 // Back closes the catalog first.
                 canPop: _adding == null,

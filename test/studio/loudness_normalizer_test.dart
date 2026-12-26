@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,8 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/features/stream/server_loudness.dart';
 import 'package:mpv_studio/studio/app_settings.dart';
+import 'package:mpv_studio/studio/loudness_file.dart';
+import 'package:mpv_studio/studio/loudness_memory.dart';
 import 'package:mpv_studio/studio/loudness_normalizer.dart';
 
 import '../settings/studio_fakes.dart';
@@ -14,6 +17,8 @@ import '../settings/studio_fakes.dart';
 class _ScanPlayer extends StudioFakePlayer {
   final scans = StreamController<LoudnessScan?>.broadcast(sync: true);
   final gains = StreamController<double>.broadcast(sync: true);
+
+  final replayGains = StreamController<ReplayGainSettings>.broadcast();
 
   late final _stream = _ScanStream(this);
 
@@ -25,6 +30,11 @@ class _ScanPlayer extends StudioFakePlayer {
     final result = super.noSuchMethod(invocation);
     if (invocation.memberName == #setVolumeGain) {
       gains.add(invocation.positionalArguments.single as double);
+    }
+    if (invocation.memberName == #setReplayGain) {
+      final to = invocation.positionalArguments.single as ReplayGainSettings;
+      emit((s) => s.copyWith(settings: s.settings.copyWith(replayGain: to)));
+      replayGains.add(to);
     }
     return result;
   }
@@ -41,6 +51,9 @@ class _ScanStream extends FakeStudioStream {
 
   @override
   Stream<LoudnessScan?> get loudnessScan => _p.scans.stream;
+
+  @override
+  Stream<ReplayGainSettings> get replayGain => _p.replayGains.stream;
 
   @override
   Stream<double> get volumeGain => _p.gains.stream;
@@ -144,6 +157,110 @@ void main() {
     });
     player.scans.add(_scan(-34, -30));
     expect(n.appliedGainDb, 6);
+  });
+
+  group('ReplayGain and the normalizer', () {
+    ReplayGain mode(_ScanPlayer p) => p.state.settings.replayGain.mode;
+
+    test('are never on together, and the mode comes back', () async {
+      final (player, settings, n) = await open({'rgMode': 'album'});
+      await player.setReplayGain(
+        const ReplayGainSettings(mode: ReplayGain.album, preamp: 2),
+      );
+      n.setEnabled(true);
+      await pumpEventQueue();
+      expect(mode(player), ReplayGain.no);
+      expect(n.enabled, isTrue);
+      expect(settings.heldReplayGain, ReplayGain.album);
+      n.setEnabled(false);
+      await pumpEventQueue();
+      expect(mode(player), ReplayGain.album);
+      expect(player.state.settings.replayGain.preamp, 2);
+    });
+
+    test('both on from an older version: the normalizer stays', () async {
+      final settings = await loadSettings({
+        'loudnessNormalization': true,
+        'rgMode': 'track',
+      });
+      final player = _ScanPlayer();
+      await player.setReplayGain(settings.replayGainSettings);
+      final n = LoudnessNormalizer(player, settings)..restore();
+      addTearDown(n.dispose);
+      await pumpEventQueue();
+      expect(mode(player), ReplayGain.no);
+      expect(n.enabled, isTrue);
+    });
+
+    test('ReplayGain turned on elsewhere takes over', () async {
+      final (player, _, n) = await open({'loudnessNormalization': true});
+      await player.setReplayGain(
+        const ReplayGainSettings(mode: ReplayGain.track),
+      );
+      await pumpEventQueue();
+      expect(n.enabled, isFalse);
+      expect(mode(player), ReplayGain.track);
+    });
+  });
+
+  group('a track measured before', () {
+    Future<(_ScanPlayer, LoudnessNormalizer)> on(LoudnessMemory memory) async {
+      final player = _ScanPlayer();
+      final n = LoudnessNormalizer(
+        player,
+        await loadSettings({
+          'loudnessNormalization': true,
+          'loudnessTargetLufs': -18.0,
+        }),
+        servers: ServerLoudnessStore(),
+        memory: memory,
+      )..restore();
+      addTearDown(n.dispose);
+      return (player, n);
+    }
+
+    Future<void> play(_ScanPlayer player, String uri) async {
+      player.emit((s) => s.copyWith(playlist: Playlist([Media(uri)])));
+      await pumpEventQueue();
+      player.scans.add(null);
+    }
+
+    test('starts at its level, before its scan is ready', () async {
+      final (player, n) = await on(LoudnessMemory());
+      await play(player, 'https://nas/a.flac?api_key=ONE');
+      expect(n.appliedGainDb, 0);
+      player.scans.add(_scan(-10, -1));
+      expect(n.appliedGainDb, -8);
+      await play(player, 'https://nas/b.flac');
+      expect(n.appliedGainDb, 0);
+      // The login changed, the track did not.
+      await play(player, 'https://nas/a.flac?api_key=TWO');
+      expect(n.appliedGainDb, -8);
+      player.scans.add(const LoudnessScan(state: LoudnessScanState.scanning));
+      expect(n.appliedGainDb, -8);
+      // Another file under the same name: the scan has the last word.
+      player.scans.add(_scan(-14, -1));
+      expect(n.appliedGainDb, -4);
+    });
+
+    test('is still known at the next launch, and by a number', () async {
+      final tmp = Directory.systemTemp.createTempSync('loudness');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      final file = File('${tmp.path}/loudness.json');
+      final first = LoudnessMemory(LoudnessFile(file));
+      const media = Media('/music/Secret name.flac');
+      first
+        ..put(media, const ServerLoudness(integrated: -10.004, peak: -1))
+        ..put(const Media('/b'), const ServerLoudness(integrated: -20))
+        ..dispose();
+      expect(file.readAsStringSync(), isNot(contains('Secret')));
+      final next = LoudnessMemory(LoudnessFile(file))..read();
+      expect(next.of(media)!.integrated, -10);
+      expect(next.of(media)!.peak, -1);
+      expect(next.of(const Media('/b'))!.peak, isNull);
+      file.writeAsStringSync('{"a":');
+      expect((LoudnessMemory(LoudnessFile(file))..read()).of(media), isNull);
+    });
   });
 
   group('a transcode, which the engine cannot scan', () {

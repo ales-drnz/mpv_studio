@@ -97,6 +97,23 @@ void main() {
     expect(names(p.items), 'a b');
   });
 
+  test('a playlist carries no sign-in, nor what only plays here', () {
+    final text = m3uOf(const [
+      Media('https://jf.test/Audio/7/stream?static=true&ApiKey=SECRET'),
+      Media('smb2://me:SECRET@nas/Music/a%20b.flac'),
+      Media('https://radio.test/live?quality=hi'),
+      Media('plex-transcode://mpv-1', extras: {'title': 'Plex'}),
+      Media('/music/what?token=1.flac'),
+    ]);
+    expect(text.trim().split('\n'), [
+      '#EXTM3U',
+      'https://jf.test/Audio/7/stream?static=true',
+      'smb2://nas/Music/a%20b.flac',
+      'https://radio.test/live?quality=hi',
+      '/music/what?token=1.flac',
+    ]);
+  });
+
   test('a title with a line break stays one line of the playlist', () {
     final text = m3uOf([
       const Media('/a.flac', extras: {'title': 'One\n/etc/other'}),

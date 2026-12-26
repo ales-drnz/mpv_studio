@@ -151,7 +151,7 @@ class StageBrowser extends StatelessWidget {
               },
               child: TextField(
                 controller: model.query,
-                autofocus: true,
+                focusNode: model.searchFocus,
                 style: Tokens.body.copyWith(fontSize: 14),
                 cursorColor: Tokens.accent,
                 cursorHeight: 15,

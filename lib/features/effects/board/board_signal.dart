@@ -38,22 +38,24 @@ class RackPorts {
 }
 
 /// What the board shows of the signal around the chain: the ports, the
-/// file's loudness scan and the normalization target, with what Reset I
-/// and the bridge's gear do.
+/// file's loudness scan and the normalization target, with what the
+/// bridge's gear does.
 @immutable
 class BoardSignal {
   const BoardSignal({
     this.ports = const RackPorts(),
     this.scan,
     this.target = -16,
-    this.onResetIntegrated,
+    this.tracks,
     this.onLoudnessSettings,
   });
 
   final RackPorts ports;
   final LoudnessScan? scan;
   final double target;
-  final VoidCallback? onResetIntegrated;
+
+  /// Tells when another track starts: the held peaks start over.
+  final Stream<void>? tracks;
   final VoidCallback? onLoudnessSettings;
 }
 

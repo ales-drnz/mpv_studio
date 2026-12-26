@@ -221,6 +221,25 @@ String sambaUrl(SambaLogin login, String filePath) {
       '${encPath(filePath)}';
 }
 
+/// [uri], an `smb2://` address with no login as a saved playlist holds it,
+/// with the one of [login] when it is on the same host; null otherwise.
+String? signSambaUrl(SambaLogin login, String uri) {
+  const scheme = 'smb2://';
+  final host = '${login.host}/';
+  if (login.user.isEmpty ||
+      !uri.startsWith(scheme) ||
+      !uri
+          .substring(scheme.length)
+          .toLowerCase()
+          .startsWith(host.toLowerCase())) {
+    return null;
+  }
+  // The login as every address of the share has it.
+  final signed = sambaUrl(login, '');
+  return signed.substring(0, signed.lastIndexOf('@') + 1) +
+      uri.substring(scheme.length);
+}
+
 /// The audio file [name] in the folder [path] of [login]'s share as a queue
 /// entry, its title the file name and its album the folder.
 Media sambaMedia(SambaLogin login, String path, String name) => Media(

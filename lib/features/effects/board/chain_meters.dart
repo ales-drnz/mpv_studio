@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../audio/channel_meter.dart' show kFullScale;
+import '../../../audio/pcm_analysis.dart' show amplitudeToDb;
 import '../../../ui/tokens.dart';
 import 'fx_parts.dart';
 import 'stage_levels.dart';
@@ -13,9 +15,20 @@ class ChainMeters extends StatelessWidget {
     required this.input,
     required this.output,
     required this.height,
+    this.place,
+    this.onReset,
   });
 
+  /// Where the two are read, against the volume.
+  final String? place;
+
+  /// Starts the held peaks over: a click on their figures.
+  final VoidCallback? onReset;
+
   final SideLevels? input, output;
+
+  /// Full scale as the held peaks say it, in dBFS.
+  static final double _full = amplitudeToDb(kFullScale);
 
   /// The bars' height.
   final double height;
@@ -54,26 +67,44 @@ class ChainMeters extends StatelessWidget {
         const SizedBox(height: 6),
         Semantics(
           container: true,
+          button: onReset != null,
           label: 'Peak in ${peak(input)}, out ${peak(output)} dBFS',
+          hint: onReset == null ? null : 'Start the peaks over',
+          onTap: onReset,
           excludeSemantics: true,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              // Each under its own bars, the unit under the scale.
-              _under(peak(input), _mono),
-              SizedBox(
-                width: BoardMeterScale.width,
-                child: Text(
-                  'dBFS',
-                  textAlign: TextAlign.center,
-                  softWrap: false,
-                  style: fxCap(mono: true).copyWith(fontSize: 10),
+          child: InkWell(
+            onTap: onReset,
+            canRequestFocus: false,
+            customBorder: Tokens.pill,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                // Each under its own bars, the unit under the scale.
+                _under(peak(input), _mono),
+                SizedBox(
+                  width: BoardMeterScale.width,
+                  child: Text(
+                    'dBFS',
+                    textAlign: TextAlign.center,
+                    softWrap: false,
+                    style: fxCap(mono: true).copyWith(fontSize: 10),
+                  ),
                 ),
-              ),
-              _under(peak(output), _mono),
-            ],
+                _under(peak(output), _mono),
+              ],
+            ),
           ),
         ),
+        if (place case final place?) ...[
+          const SizedBox(height: 4),
+          Text(
+            place,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: fxCap().copyWith(fontSize: 10.5),
+          ),
+        ],
       ],
     );
   }
@@ -98,7 +129,7 @@ class ChainMeters extends StatelessWidget {
     final bars = BoardVMeter(
       levels: [s?.left ?? -60, s?.right ?? -60],
       peaks: s == null ? null : [s.holdLeft, s.holdRight],
-      clips: s == null ? null : [s.holdLeft >= -0.1, s.holdRight >= -0.1],
+      clips: s == null ? null : [s.holdLeft >= _full, s.holdRight >= _full],
       barWidth: 12,
       gap: 3,
     );

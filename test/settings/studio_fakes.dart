@@ -169,6 +169,7 @@ String _name(Symbol s) {
 /// Fresh [AppSettings] on mock preferences holding [stored] (a settings
 /// blob, as MPV Studio wrote it).
 Future<AppSettings> loadSettings([Map<String, Object?>? stored]) async {
+  SettingsStore.repairs = false;
   SharedPreferences.setMockInitialValues({
     if (stored != null) SettingsStore.key: jsonEncode(stored),
   });

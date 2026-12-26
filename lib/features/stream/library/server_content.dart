@@ -172,8 +172,9 @@ class ServerContent extends StatelessWidget {
     BuildContext context,
     Playlist queue,
     List<ServerTrack> tracks,
-    int index,
-  ) {
+    int index, {
+    Future<List<ServerTrack>> Function(int start, int count)? more,
+  }) {
     final track = tracks[index];
     final (id, server) = currentServerTrack(queue);
     return ServerTrackRow(
@@ -181,7 +182,7 @@ class ServerContent extends StatelessWidget {
       kind: _server.kind,
       favorites: playback.favorites,
       current: server == _server.kind.name && id == track.id,
-      onTap: () => playback.playFrom(tracks, index),
+      onTap: () => playback.playFrom(tracks, index, more: more),
       onAction: (a) => playback.run(context, a, [track]),
     );
   }
@@ -198,8 +199,13 @@ class ServerContent extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(16, 4, 16, PageEnd.of(context)),
           separatorBuilder: (_, _) => const SizedBox(height: StreamRow.gap),
           builderDelegate: PagedChildBuilderDelegate<ServerTrack>(
-            itemBuilder: (context, _, index) =>
-                _trackRow(context, queue, tracks, index),
+            itemBuilder: (context, _, index) => _trackRow(
+              context,
+              queue,
+              tracks,
+              index,
+              more: browse.songsAfter(),
+            ),
             firstPageProgressIndicatorBuilder: (_) =>
                 const StreamLoading(label: 'Loading songs'),
             newPageProgressIndicatorBuilder: (_) => const StreamLoading(),

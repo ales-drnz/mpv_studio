@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: 24 December 2026.
+Last updated: 26 December 2026.
 
 MPV Studio collects no data and sends nothing to its author. There is no account, no server of ours, no statistics, no crash reports and no advertising.
 
@@ -8,6 +8,7 @@ MPV Studio collects no data and sends nothing to its author. There is no account
 
 - The servers you add, with their tokens and the Samba password. The Samba password goes in the system's protected storage, and so do the tokens on phones and Windows. On Linux and on a Mac the tokens stay in the app's own settings.
 - Your settings, effect chains, favourites on network shares and the queue.
+- The measured loudness of the tracks you play, as numbers that do not name them.
 - The log of the engine, in memory until you close the app. It is written to a file only when you save it, with passwords and tokens left out.
 
 On Android the app's data is left out of cloud backups. In the browser it stays in the storage of the page.

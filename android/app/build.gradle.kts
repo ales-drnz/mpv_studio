@@ -28,7 +28,7 @@ val hasReleaseKey = releaseStoreFile != null && releaseStorePassword != null &&
     releaseKeyAlias != null && releaseKeyPassword != null
 
 android {
-    namespace = "studio.mpv.mpv_studio"
+    namespace = "io.github.ales_drnz.mpv_studio"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -39,7 +39,7 @@ android {
 
     defaultConfig {
         // The app id, the same as the namespace.
-        applicationId = "studio.mpv.mpv_studio"
+        applicationId = "io.github.ales_drnz.mpv_studio"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         // 509 for 0.5.9: the pubspec has no build number, and every release

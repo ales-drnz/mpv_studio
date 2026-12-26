@@ -7,6 +7,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import '../audio/pcm_analysis.dart';
 import '../features/stream/server_loudness.dart';
 import 'app_settings.dart';
+import 'loudness_memory.dart';
 import 'playback_issues.dart';
 
 /// EBU R128 volume normalization, driven by the engine's offline loudness
@@ -23,7 +24,11 @@ import 'playback_issues.dart';
 /// volume slider), so toggling normalization never touches the user's volume
 /// setting. Tracks the scan cannot measure up-front (adaptive or live streams
 /// report `unavailable`) play at the loudness their server measured, when
-/// it did (see [ServerLoudnessStore]), and at unity gain otherwise.
+/// it did (see [ServerLoudnessStore]), and at unity gain otherwise. A track
+/// measured before starts at its level at once ([LoudnessMemory]).
+///
+/// ReplayGain does the same work by the tags, and the two would add up: one
+/// is off while the other is on.
 ///
 /// Owned by [MpvStudio]; the Settings rows and the Now Playing badge observe
 /// this notifier.
@@ -33,8 +38,10 @@ class LoudnessNormalizer extends ChangeNotifier {
     this._settings, {
     CallGuard? guard,
     ServerLoudnessStore? servers,
+    LoudnessMemory? memory,
   }) : _guard = guard ?? unguarded,
-       _servers = servers ?? ServerLoudnessStore.shared;
+       _servers = servers ?? ServerLoudnessStore.shared,
+       _memory = memory ?? LoudnessMemory();
 
   final PlayerApi _player;
   final AppSettings _settings;
@@ -43,6 +50,7 @@ class LoudnessNormalizer extends ChangeNotifier {
   final CallGuard _guard;
 
   final ServerLoudnessStore _servers;
+  final LoudnessMemory _memory;
 
   final _subs = <StreamSubscription<Object?>>[];
   LoudnessScan? _lastScan;
@@ -76,10 +84,15 @@ class LoudnessNormalizer extends ChangeNotifier {
   void restore() {
     _enabled = _settings.loudnessNormalization;
     _subs.addAll([
-      _player.stream.loudnessScan.listen(_onScan),
-      _player.stream.playlist.listen((_) => _onServer()),
+      _player.stream.loudnessScan.listen((scan) {
+        _remember(scan);
+        _onScan(scan);
+      }),
+      _player.stream.playlist.listen((_) => _onKnown()),
+      _player.stream.replayGain.listen((_) => _onReplayGain()),
     ]);
-    _servers.addListener(_onServer);
+    if (_enabled) unawaited(_holdReplayGain());
+    _servers.addListener(_onKnown);
   }
 
   /// Turns the gain on/off and records the choice. The measurement keeps
@@ -89,13 +102,53 @@ class LoudnessNormalizer extends ChangeNotifier {
     _enabled = on;
     _settings.recordLoudnessNormalization(on);
     if (on) {
+      unawaited(_holdReplayGain());
       _onScan(_lastScan);
       return;
     }
+    _giveReplayGainBack();
     // The stage goes back to the user, with the gain they had set.
     _appliedGainDb = 0;
     unawaited(_guard(() => _player.setVolumeGain(_settings.volumeGain)));
     notifyListeners();
+  }
+
+  // ---- ReplayGain -------------------------------------------------------
+
+  /// How many of the normalizer's own writes of ReplayGain are under way.
+  int _holding = 0;
+
+  /// Turns ReplayGain off, its mode kept for when the normalizer is.
+  Future<void> _holdReplayGain() async {
+    final now = _player.state.settings.replayGain;
+    if (now.mode == ReplayGain.no) return;
+    _settings.recordHeldReplayGain(now.mode);
+    _holding++;
+    await _guard(
+      () => _player.setReplayGain(now.copyWith(mode: ReplayGain.no)),
+    );
+    _holding--;
+  }
+
+  void _giveReplayGainBack() {
+    final held = _settings.heldReplayGain;
+    if (held == ReplayGain.no) return;
+    _settings.recordHeldReplayGain(ReplayGain.no);
+    final now = _player.state.settings.replayGain;
+    if (now.mode != ReplayGain.no) return;
+    unawaited(_guard(() => _player.setReplayGain(now.copyWith(mode: held))));
+  }
+
+  /// Turned on from elsewhere (the palette, the Console), ReplayGain takes
+  /// the place of the normalizer.
+  void _onReplayGain() {
+    if (!_enabled ||
+        _holding > 0 ||
+        _player.state.settings.replayGain.mode == ReplayGain.no) {
+      return;
+    }
+    _settings.recordHeldReplayGain(ReplayGain.no);
+    setEnabled(false);
   }
 
   /// Changes the target and re-applies it to the current track.
@@ -110,24 +163,48 @@ class LoudnessNormalizer extends ChangeNotifier {
     if (_enabled) {
       if (scan?.state == LoudnessScanState.ready) {
         _apply(_scanGain(scan!));
-      } else if (scan?.state != LoudnessScanState.scanning) {
+      } else if (scan?.state != LoudnessScanState.scanning ||
+          _memory.of(_current) != null) {
         // No measurement, or an unmeasurable source. The scanning ticks are
         // skipped so volume-gain is not re-applied on every poll.
-        _apply(_serverGain());
+        _apply(_knownGain());
       }
     }
     notifyListeners();
   }
 
-  /// Another entry plays, or a server told how loud a track is: only a
-  /// track without a scan of its own is concerned.
-  void _onServer() {
-    if (!_enabled ||
-        _lastScan?.state == LoudnessScanState.ready ||
-        _lastScan?.state == LoudnessScanState.scanning) {
+  Media? get _current => _player.state.playback.playlist.current;
+
+  /// Keeps a finished scan for the next time. Silence has no loudness.
+  void _remember(LoudnessScan? scan) {
+    final media = _current;
+    if (media == null ||
+        scan?.state != LoudnessScanState.ready ||
+        scan!.gatedBlockCount == 0) {
       return;
     }
-    final gain = _serverGain();
+    final integrated = scan.integrated;
+    if (integrated == null || !integrated.isFinite) return;
+    final peak = scan.truePeak ?? scan.samplePeak;
+    _memory.put(
+      media,
+      ServerLoudness(
+        integrated: integrated,
+        peak: peak == null || peak <= 0 ? null : amplitudeToDb(peak),
+      ),
+    );
+  }
+
+  /// Another entry plays, or a server told how loud a track is: only a
+  /// track without a scan of its own is concerned.
+  void _onKnown() {
+    if (!_enabled ||
+        _lastScan?.state == LoudnessScanState.ready ||
+        (_lastScan?.state == LoudnessScanState.scanning &&
+            _memory.of(_current) == null)) {
+      return;
+    }
+    final gain = _knownGain();
     if (gain == _appliedGainDb) return;
     _apply(gain);
     notifyListeners();
@@ -144,12 +221,12 @@ class LoudnessNormalizer extends ChangeNotifier {
     );
   }
 
-  /// The gain by the server's own measure of the current entry; unity
-  /// without one. With no peak to stop a boost at, there is none.
-  double _serverGain() {
-    final Playlist(:items, :index) = _player.state.playback.playlist;
-    if (index < 0 || index >= items.length) return 0;
-    final loudness = _servers.of(items[index]);
+  /// The gain by an earlier scan of the current entry, else by its
+  /// server's own measure; unity without one. With no peak to stop a boost
+  /// at, there is none.
+  double _knownGain() {
+    final media = _current;
+    final loudness = _memory.of(media) ?? _servers.of(media);
     if (loudness == null) return 0;
     return _gainFor(loudness.integrated, loudness.peak ?? 0);
   }
@@ -175,7 +252,8 @@ class LoudnessNormalizer extends ChangeNotifier {
 
   @override
   void dispose() {
-    _servers.removeListener(_onServer);
+    _servers.removeListener(_onKnown);
+    _memory.dispose();
     for (final s in _subs) {
       s.cancel();
     }

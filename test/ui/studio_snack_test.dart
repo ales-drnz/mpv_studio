@@ -273,4 +273,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Could not play'), findsNothing);
   });
+
+  testWidgets('of many toasts at once only the last is seen', (tester) async {
+    late BuildContext host;
+    await pumpStudio(
+      tester,
+      Scaffold(
+        body: Builder(
+          builder: (context) {
+            host = context;
+            return const SizedBox.expand();
+          },
+        ),
+      ),
+    );
+    for (var i = 0; i < 20; i++) {
+      showStudioSnack(host, 'Failed $i');
+      await tester.pump(const Duration(milliseconds: 30));
+    }
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Failed 19'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+    expect(find.byType(ToastCapsule), findsNothing);
+  });
 }

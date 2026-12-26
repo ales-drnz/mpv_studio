@@ -75,6 +75,33 @@ class StreamActions {
     await _replacing(() => player.openAll(medias, play: true, index: index));
   }
 
+  /// Adds [medias] behind [before], the last ones queued, unless the queue
+  /// was replaced or added to since: false then.
+  Future<bool> follow(List<Media> before, List<Media> medias) async {
+    bool stays(Media last) {
+      final items = player.state.playback.playlist.items;
+      return items.isNotEmpty && items.last == last;
+    }
+
+    // The engine reports the queue a moment after the call that made it.
+    if (!stays(before.last)) {
+      try {
+        await player.stream.playlist
+            .firstWhere((_) => stays(before.last))
+            .timeout(const Duration(milliseconds: 500));
+      } on Object {
+        return false;
+      }
+    }
+    final ok = await guard(() async {
+      for (final m in medias) {
+        await player.add(m);
+      }
+      return true;
+    });
+    return ok ?? false;
+  }
+
   /// Runs [replace] and offers to put back the queue it replaced.
   Future<void> _replacing(Future<void> Function() replace) async {
     final before = QueueSnapshot.of(player);

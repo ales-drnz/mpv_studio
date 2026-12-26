@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -72,6 +73,62 @@ void main() {
     levels.sync(env, id(0));
     expect(levels.stages, isEmpty);
     expect(levels.input, same(levels.output));
+  });
+
+  test('IN and OUT are both read before the volume', () {
+    final off = _comp.copyWith(enabled: false);
+    start([_bass, _bass, off]);
+    levels.sync(env, null);
+    expect(taps.opened, contains((AudioFilter.bass, 0, TapSide.pre)));
+    expect(taps.opened, contains((AudioFilter.bass, 1, TapSide.post)));
+    expect(levels.place, 'before the volume');
+    expect(levels.output, isNot(same(levels.input)));
+    // The meter stays on in the bypass: both ends are read at it.
+    rack.setMeter(true);
+    rack.setBypass(true);
+    levels.sync(env, null);
+    expect(taps.opened.last, (AudioFilter.ebur128, 0, TapSide.post));
+    expect(levels.place, 'before the volume');
+    // With nothing to tap both are the output of the player.
+    rack.setMeter(false);
+    levels.sync(env, null);
+    expect(levels.place, 'after the volume');
+  });
+
+  test('a last stage without a tap leaves OUT after the volume', () {
+    start([_bass, const RawAudioEffect('lavfi-aecho=0.8:0.9:500:0.3')]);
+    levels.sync(env, null);
+    expect(levels.place, 'OUT after the volume');
+  });
+
+  test('Reset lets go of the held peaks', () {
+    start([_bass]);
+    final frames = StreamController<PcmFrame>.broadcast(sync: true);
+    addTearDown(frames.close);
+    env = RackEnvironment(
+      taps: (_, _, _) => frames.stream,
+      pcm: const Stream.empty(),
+      spectrum: const SpectrumSettings(),
+      loudness: loudness.stream,
+      child: const SizedBox(),
+    );
+    levels.sync(env, null);
+    void play(double level, int ms) => frames.add(
+      PcmFrame(
+        samples: Float32List.fromList([level, level]),
+        channels: 2,
+        sampleRate: 48000,
+        timestamp: Duration(milliseconds: ms),
+      ),
+    );
+    play(1, 0);
+    for (var t = 100; t < 5000; t += 100) {
+      play(0.01, t);
+    }
+    expect(levels.output!.hold, 0);
+    levels.resetHolds();
+    expect(levels.output!.hold, closeTo(-40, 0.1));
+    expect(levels.input!.hold, closeTo(-40, 0.1));
   });
 
   test('the reading shows while the meter is on', () {

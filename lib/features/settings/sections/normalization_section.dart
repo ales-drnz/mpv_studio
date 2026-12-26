@@ -92,57 +92,68 @@ class ReplayGainSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final scope = SettingsScope.of(context);
     final p = scope.player;
-    return Live<ReplayGainSettings>(
-      stream: p.stream.replayGain,
-      initial: p.state.settings.replayGain,
-      builder: (context, rg) {
-        final on = rg.mode != ReplayGain.no;
-        return SettingsGroup(
-          label: SettingsSections.replayGain,
-          children: [
-            anchoredSegments(
-              scope,
-              SettingsCatalog.replayGainMode,
-              selected: rg.mode,
-              set: (m) => p.setReplayGain(rg.copyWith(mode: m)),
-              options: const [
-                SegmentOption(ReplayGain.no, 'Off'),
-                SegmentOption(ReplayGain.track, 'Track'),
-                SegmentOption(ReplayGain.album, 'Album'),
-              ],
-            ),
-            anchoredSlider(
-              scope,
-              SettingsCatalog.replayGainPreamp,
-              value: rg.preamp,
-              min: -15,
-              max: 15,
-              resetTo: 0,
-              enabled: on,
-              format: (x) => '${x.toStringAsFixed(1)} dB',
-              set: (x) => p.setReplayGain(rg.copyWith(preamp: x)),
-            ),
-            anchoredSlider(
-              scope,
-              SettingsCatalog.replayGainFallback,
-              value: rg.fallback,
-              min: -15,
-              max: 15,
-              resetTo: 0,
-              enabled: on,
-              format: (x) => '${x.toStringAsFixed(1)} dB',
-              set: (x) => p.setReplayGain(rg.copyWith(fallback: x)),
-            ),
-            anchoredSwitch(
-              scope,
-              SettingsCatalog.replayGainClip,
-              value: rg.clip,
-              enabled: on,
-              set: (v) => p.setReplayGain(rg.copyWith(clip: v)),
-            ),
-          ],
-        );
-      },
+    return ListenableBuilder(
+      listenable: scope.normalizer,
+      builder: (context, _) => Live<ReplayGainSettings>(
+        stream: p.stream.replayGain,
+        initial: p.state.settings.replayGain,
+        builder: (context, rg) {
+          final on = rg.mode != ReplayGain.no;
+          // The two would lower a loud track twice.
+          final held = scope.normalizer.enabled;
+          return SettingsGroup(
+            label: SettingsSections.replayGain,
+            children: [
+              if (held)
+                const InfoRow(
+                  label: 'Off while',
+                  value: 'Normalize volume is on',
+                ),
+              anchoredSegments(
+                enabled: !held,
+                scope,
+                SettingsCatalog.replayGainMode,
+                selected: rg.mode,
+                set: (m) => p.setReplayGain(rg.copyWith(mode: m)),
+                options: const [
+                  SegmentOption(ReplayGain.no, 'Off'),
+                  SegmentOption(ReplayGain.track, 'Track'),
+                  SegmentOption(ReplayGain.album, 'Album'),
+                ],
+              ),
+              anchoredSlider(
+                scope,
+                SettingsCatalog.replayGainPreamp,
+                value: rg.preamp,
+                min: -15,
+                max: 15,
+                resetTo: 0,
+                enabled: on,
+                format: (x) => '${x.toStringAsFixed(1)} dB',
+                set: (x) => p.setReplayGain(rg.copyWith(preamp: x)),
+              ),
+              anchoredSlider(
+                scope,
+                SettingsCatalog.replayGainFallback,
+                value: rg.fallback,
+                min: -15,
+                max: 15,
+                resetTo: 0,
+                enabled: on,
+                format: (x) => '${x.toStringAsFixed(1)} dB',
+                set: (x) => p.setReplayGain(rg.copyWith(fallback: x)),
+              ),
+              anchoredSwitch(
+                scope,
+                SettingsCatalog.replayGainClip,
+                value: rg.clip,
+                enabled: on,
+                set: (v) => p.setReplayGain(rg.copyWith(clip: v)),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }

@@ -559,6 +559,7 @@ void main() {
       await tester.tap(find.text('b side'));
       await tester.pump();
       expect(player.loaded.map((m) => m.uri), [
+        'smb2://nas.local/Music/Jazz/a%20side.mp3',
         'smb2://nas.local/Music/Jazz/b%20side.flac',
       ]);
 

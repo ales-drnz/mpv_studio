@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
@@ -88,6 +90,30 @@ class QueueTile extends StatefulWidget {
   /// The space under the row, before the next one; 0 for the last row,
   /// which ends at the page end.
   final double gap;
+
+  /// The height of a row where it is, its [gap] apart: the list places the
+  /// rows by it without building them. Two lines of text or the cover,
+  /// whichever is taller, and never under a finger's size.
+  static double heightOf(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    double line(TextStyle style) {
+      final painter = TextPainter(
+        text: TextSpan(text: 'x', style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+      )..layout();
+      final height = painter.height;
+      painter.dispose();
+      return height;
+    }
+
+    final text =
+        line(Tokens.body) + Tokens.s4 + math.max(14, line(Tokens.caption));
+    // The second line, with its icon and hairlines, comes out up to 2
+    // taller than its text alone at twice the size.
+    final slack = math.max(0, scaler.scale(2) - 2);
+    return math.max(56, math.max(40, text + slack) + 2 * Tokens.s8);
+  }
 
   @override
   State<QueueTile> createState() => _QueueTileState();

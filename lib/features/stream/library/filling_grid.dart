@@ -29,9 +29,18 @@ class FillingGrid extends StatelessWidget {
     double min = AlbumTile.size,
     double gap = gap,
   }) {
-    var columns = ((width + gap) / (min + gap)).floor().clamp(1, 1 << 20);
-    if (columns == 1 && width >= 2 * min * pairShrink + gap) columns = 2;
+    final columns = columnsFor(width, min: min, gap: gap);
     return (width - gap * (columns - 1)) / columns;
+  }
+
+  /// How many columns of [tileFor] a grid [width] wide has.
+  static int columnsFor(
+    double width, {
+    double min = AlbumTile.size,
+    double gap = gap,
+  }) {
+    final columns = ((width + gap) / (min + gap)).floor().clamp(1, 1 << 20);
+    return columns == 1 && width >= 2 * min * pairShrink + gap ? 2 : columns;
   }
 
   @override
@@ -54,6 +63,49 @@ class FillingGrid extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// [FillingGrid] for a scroll view, of [count] tiles: only the rows near
+/// the window are built, so a long library scrolls as a short one and lets
+/// go of the covers it left behind.
+class SliverFillingGrid extends StatelessWidget {
+  const SliverFillingGrid({super.key, required this.count, required this.tile});
+
+  final int count;
+  final Widget Function(int index) tile;
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = PhoneTiles.of(context);
+    final min = phone ? AlbumTile.phoneSize : AlbumTile.size;
+    final gap = phone ? FillingGrid.phoneGap : FillingGrid.gap;
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.crossAxisExtent;
+        final columns = FillingGrid.columnsFor(width, min: min, gap: gap);
+        final rows = (count / columns).ceil();
+        return SliverList.separated(
+          itemCount: rows,
+          separatorBuilder: (_, _) => SizedBox(height: phone ? 16 : 20),
+          itemBuilder: (_, row) => TileWidth(
+            width: FillingGrid.tileFor(
+              width,
+              min: min,
+              gap: gap,
+            ).floorToDouble(),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: gap,
+              children: [
+                for (var i = row * columns; i < (row + 1) * columns; i++)
+                  if (i < count) tile(i),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

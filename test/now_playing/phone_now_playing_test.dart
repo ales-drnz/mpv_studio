@@ -214,7 +214,9 @@ void main() {
                 .widget<CustomPaint>(
                   find.descendant(
                     of: find.byType(WavySeek),
-                    matching: find.byType(CustomPaint),
+                    matching: find.byWidgetPredicate(
+                      (w) => w is CustomPaint && w.painter is WavySeekPainter,
+                    ),
                   ),
                 )
                 .painter!

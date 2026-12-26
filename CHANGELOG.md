@@ -1,3 +1,30 @@
+## [0.6.3] - 26-12-2026
+
+**Changed**
+- On Android, the app has a new identity and installs beside the old one: export a backup from the old app in Settings, import it in the new one, sign in to your servers again, then remove the old app.
+- On Android, there is a smaller download for `arm64-v8a`, beside the one for every device.
+- A tap on a track of a server or a Samba folder queues the whole list, up to a further 1000 tracks past what is shown, so Previous and Next both work.
+- The loudness of a track is remembered, so "Normalize volume" sets it from the start the next time.
+- "Normalize volume" puts ReplayGain off while it is on and gives it back afterwards, where the two together lowered the volume twice.
+- The levels of Effects say where OUT is read, and compare IN and OUT at the same point when a stage is on.
+- A queue saved as a playlist holds no tokens or passwords, and the app signs in to its entries when they open.
+- The time line can be reached with Tab and moved by a screen reader, and the volume with Tab and the arrow keys.
+
+**Fixed**
+- Adding a band to Parametric EQ, or an item to FIR EQ, Echo or Chorus, no longer breaks the Effects page.
+- "Reset" in Effects starts the peaks and the integrated loudness over.
+- The clip light of Effects turns on at full scale, where it did just below it.
+- The search of "Add stage" takes the keys as soon as it opens, where they went to the player.
+- "/" opens the search of stages from anywhere on the Effects page.
+- Importing a backup keeps the saved chains that the file does not have.
+- A settings file that is empty or damaged no longer replaces the good copy or stops the app from starting.
+- A queue whose files cannot be reached at launch keeps its place, with one notice in place of one for each file.
+- A new error notice replaces those still waiting.
+- A queue of thousands of tracks scrolls to any point at once, and End shows the last track.
+- The albums, artists and playlists of a large library scroll smoothly and take less memory.
+- On desktop, a window closed on Linux no longer ends in a crash with some graphics drivers.
+- On desktop, a minimised window on Linux with Wayland stops drawing, and uses about a tenth of the processor time it did.
+
 ## [0.6.2] - 25-12-2026
 
 **Changed**

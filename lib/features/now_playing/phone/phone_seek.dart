@@ -10,6 +10,7 @@ import '../../../util/duration_format.dart';
 import '../../../util/reactive.dart';
 import '../../../util/track_length.dart';
 import '../transport_actions.dart';
+import '../widgets/seek_control.dart';
 
 /// The board's wavy seek line: the played part a sine wave in the accent
 /// (flat in pause, the wave easing in and out), the rest a straight rail
@@ -96,11 +97,11 @@ class _WavySeekState extends State<WavySeek> {
                     builder: (context, box) {
                       double at(double dx) =>
                           (dx / box.maxWidth).clamp(0.0, 1.0);
-                      return Semantics(
-                        slider: true,
-                        label: 'Seek',
-                        value: formatDuration(shown),
-                        excludeSemantics: true,
+                      return SeekControl(
+                        player: _player,
+                        guard: widget.guard,
+                        position: shown,
+                        total: total,
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onTapUp: ms <= 0

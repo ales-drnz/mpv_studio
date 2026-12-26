@@ -2,9 +2,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../features/now_playing/transport_actions.dart';
+import '../studio/control_steps.dart';
 import '../studio/playback_issues.dart';
 import '../ui/glyphs.dart';
 import '../ui/tokens.dart';
@@ -30,6 +32,22 @@ class TransportVolume extends StatelessWidget {
 
   final PlayerApi player;
   final CallGuard guard;
+
+  /// Left and right belong to the track everywhere else: on the line they
+  /// are its own. Up and down change the volume from anywhere.
+  KeyEventResult _onKey(FocusNode _, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final step = ControlSteps.now.value.volume;
+    switch (event.logicalKey) {
+      case LogicalKeyboardKey.arrowRight:
+        stepVolume(player, guard, step);
+      case LogicalKeyboardKey.arrowLeft:
+        stepVolume(player, guard, -step);
+      default:
+        return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
 
   @override
   Widget build(BuildContext context) => Live<bool>(
@@ -81,33 +99,44 @@ class TransportVolume extends StatelessWidget {
                   ),
                 ),
               ),
-              Semantics(
-                slider: true,
-                label: 'Volume',
-                value: '${vol.round()} percent',
-                increasedValue: '${(vol + 5).clamp(0, max).round()} percent',
-                decreasedValue: '${(vol - 5).clamp(0, max).round()} percent',
-                onIncrease: () => stepVolume(player, guard, 5),
-                onDecrease: () => stepVolume(player, guard, -5),
-                excludeSemantics: true,
-                child: Listener(
-                  onPointerSignal: (e) {
-                    if (e is PointerScrollEvent) {
-                      stepVolume(player, guard, e.scrollDelta.dy < 0 ? 5 : -5);
-                    }
-                  },
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTapUp: (d) => set(d.localPosition.dx),
-                    onHorizontalDragUpdate: (d) => set(d.localPosition.dx),
-                    child: SizedBox(
-                      width: 88,
-                      height: 24,
-                      child: CustomPaint(
-                        painter: _VolumeLine(
-                          share: share,
-                          dim: muted,
-                          palette: Tokens.palette,
+              FocusRing(
+                child: Focus(
+                  onKeyEvent: _onKey,
+                  child: Semantics(
+                    slider: true,
+                    label: 'Volume',
+                    value: '${vol.round()} percent',
+                    increasedValue:
+                        '${(vol + 5).clamp(0, max).round()} percent',
+                    decreasedValue:
+                        '${(vol - 5).clamp(0, max).round()} percent',
+                    onIncrease: () => stepVolume(player, guard, 5),
+                    onDecrease: () => stepVolume(player, guard, -5),
+                    excludeSemantics: true,
+                    child: Listener(
+                      onPointerSignal: (e) {
+                        if (e is PointerScrollEvent) {
+                          stepVolume(
+                            player,
+                            guard,
+                            e.scrollDelta.dy < 0 ? 5 : -5,
+                          );
+                        }
+                      },
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapUp: (d) => set(d.localPosition.dx),
+                        onHorizontalDragUpdate: (d) => set(d.localPosition.dx),
+                        child: SizedBox(
+                          width: 88,
+                          height: 24,
+                          child: CustomPaint(
+                            painter: _VolumeLine(
+                              share: share,
+                              dim: muted,
+                              palette: Tokens.palette,
+                            ),
+                          ),
                         ),
                       ),
                     ),

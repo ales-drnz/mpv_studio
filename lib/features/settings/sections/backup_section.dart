@@ -103,13 +103,19 @@ class BackupSection extends StatelessWidget {
     }
     // Nothing is lost: the restarted studio offers these back.
     final before = settings.snapshot();
+    final added = SettingsBackup.addedChains(before, next);
+    final said = switch (added) {
+      0 => 'Settings imported',
+      1 => 'Settings imported, 1 chain added',
+      _ => 'Settings imported, $added chains added',
+    };
     await settings.restore(next);
     final restart = scope.restart;
     if (restart != null) {
-      SettingsRestore.hold(before, message: 'Settings imported');
+      SettingsRestore.hold(before, message: said);
       await restart();
     } else if (context.mounted) {
-      saySetting(context, 'Settings imported. Restart the app.');
+      saySetting(context, '$said. Restart the app.');
     }
   }
 

@@ -41,13 +41,19 @@ class SettingsStore extends ChangeNotifier {
     return SettingsStore(prefs, migrateSettings(data));
   }
 
+  /// Whether the file of the preferences is looked at before they are
+  /// read: off in a test whose preferences are in memory.
+  @visibleForTesting
+  static bool repairs = true;
+
   /// The preferences. On Linux and Windows they are one file, written over
   /// in place: when the last write was cut short (a power cut, a full disk)
   /// the copy of the last good start takes its place, or none does.
   static Future<SharedPreferences> _open() async {
+    if (repairs) await repairSettings(key);
     try {
       final prefs = await SharedPreferences.getInstance();
-      unawaited(keepGoodSettings());
+      unawaited(keepGoodSettings(key));
       return prefs;
     } on FormatException {
       await setDamagedSettingsAside();

@@ -62,7 +62,7 @@ Linux has its own in [the metainfo file](../../linux/packaging/studio.mpv.mpv_st
 ## Before the first upload
 
 - **The name:** "mpv" is the name of another project. Ask the mpv developers, or choose another name for the stores.
-- **The identifiers** cannot change after the first upload. Today they are `studio.mpv.mpv_studio` on Android and Linux, and `com.ales.drnz.mpvstudio` on Apple systems.
+- **The identifiers** cannot change after the first upload. Today they are `io.github.ales_drnz.mpv_studio` on Android, `studio.mpv.mpv_studio` on Linux, and `com.ales.drnz.mpvstudio` on Apple systems.
 - **Android** needs a release key, kept in two safe places outside the repository: see [building](../../doc/building.md#continuous-integration). The version code comes from the version: 509 for 0.5.9.
 - **Apple** needs a paid developer account and a Mac. App Store Connect also asks about encryption at each upload.
 - **Licences:** libmpv and libsmb2 are LGPL. The app keeps them as separate libraries and says where their sources are.

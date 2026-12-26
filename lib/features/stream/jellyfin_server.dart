@@ -1,6 +1,7 @@
 import 'package:dart_jellyfin/dart_jellyfin.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
-import 'package:mpv_audio_kit/mpv_audio_kit.dart' show LogLevel;
+import 'package:mpv_audio_kit/mpv_audio_kit.dart'
+    show LogLevel, SourceResolveRequest;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../studio/studio_log.dart';
@@ -143,6 +144,18 @@ class JellyfinServer extends MediaServer {
 
   @override
   String? get host => _host;
+
+  /// A [SourceResolver]: an entry of this server that carries no token, as a
+  /// saved playlist holds it, gets the one of the session.
+  String? signSource(SourceResolveRequest request) {
+    final uri = request.media.uri, token = _client?.token, base = _host;
+    if (token == null || base == null || !uri.startsWith('$base/')) return null;
+    if (_carriesToken.hasMatch(uri)) return null;
+    final sep = uri.contains('?') ? '&' : '?';
+    return '$uri${sep}ApiKey=${Uri.encodeQueryComponent(token)}';
+  }
+
+  static final _carriesToken = RegExp(r'[?&](api_?key)=', caseSensitive: false);
 
   @override
   Future<void> logout() async {

@@ -190,6 +190,21 @@ class LibraryBrowse extends ChangeNotifier {
     ),
   );
 
+  /// Reads the songs that come after those on show, as they are asked for
+  /// now: the list may show others by then.
+  Future<List<ServerTrack>> Function(int start, int count) songsAfter() {
+    final query = _query, favourites = _view == BoardView.favourites;
+    return (start, count) async {
+      final page = await _server.fetchTracks(
+        startIndex: start,
+        pageSize: count,
+        query: query,
+        favourites: favourites,
+      );
+      return page.items;
+    };
+  }
+
   late final _artists = _PagedList<ServerArtist>(
     page: (start) => _guarded(
       () => _server.fetchArtists(

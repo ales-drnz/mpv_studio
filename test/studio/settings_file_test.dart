@@ -68,6 +68,33 @@ void main() {
     expect((await SettingsStore.load()).readDouble('volume', 100), 70);
   });
 
+  for (final (what, spoil) in [
+    ('emptied', (List<int> b) => <int>[]),
+    ('emptied of its settings', (List<int> b) => utf8.encode('{}')),
+    ('cut inside a letter', (List<int> b) => b.sublist(0, b.indexOf(0xC3) + 1)),
+  ]) {
+    test('a file $what gives way to the last good copy', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final file = useRealFile();
+      final s = await SettingsStore.load();
+      s.write('volume', 70.0);
+      s.write('name', 'Caffè');
+      await s.close();
+      useRealFile();
+      await SettingsStore.load();
+      await pumpEventQueue();
+      file.writeAsBytesSync(spoil(file.readAsBytesSync()));
+      // Twice: the damaged file must not become the good copy either.
+      for (var start = 0; start < 2; start++) {
+        useRealFile();
+        final s = await SettingsStore.load();
+        await pumpEventQueue();
+        expect(s.readDouble('volume', 100), 70, reason: 'start $start');
+      }
+    });
+  }
+
   test('one value JSON cannot hold does not stop every save', () async {
     SharedPreferences.setMockInitialValues({});
     final s = await SettingsStore.load();

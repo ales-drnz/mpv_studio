@@ -27,8 +27,13 @@ class BoardLevels {
 
   /// The levels of the stages, by id, with what they were made for.
   final _stages = <int, (_StageTap, StageLevels)>{};
-  StreamLevels? _out;
-  Stream<PcmFrame>? _outOf;
+
+  /// The level the player puts out, after the volume: what the ends read
+  /// where the chain has no tap for them.
+  StreamLevels? _played;
+  Stream<PcmFrame>? _playedOf;
+  StageLevels? _out;
+  (AudioFilter, int, TapSource)? _outOf;
   StageLevels? _in;
   (AudioFilter, int, TapSource)? _inOf;
 
@@ -54,13 +59,32 @@ class BoardLevels {
     for (final MapEntry(:key, :value) in _stages.entries) key: value.$2,
   };
 
-  /// The levels into the chain and out of it: with no stage to read the
-  /// input before, the output is the input.
+  /// The levels into the chain and out of it, both before the volume, so
+  /// that a chain that changes nothing reads the same on both: with no
+  /// stage to read the input before, the output is the input.
   SideLevels? get input => _in?.pre ?? output;
-  SideLevels? get output => _out?.side;
+  SideLevels? get output => _out?.post ?? _played?.side;
+
+  /// Where the two are read, in words. For want of a tap at the end of
+  /// the chain the output is the player's own, after the volume.
+  String get place => switch ((_in, _out)) {
+    (_, StageLevels()) => 'before the volume',
+    (null, null) => 'after the volume',
+    _ => 'OUT after the volume',
+  };
 
   /// Tells when [input] or [output] moved.
-  Listenable get ends => Listenable.merge([?_out, ?_in]);
+  Listenable get ends => Listenable.merge([?_out, ?_played, ?_in]);
+
+  /// The held peaks and the clip lights start over.
+  void resetHolds() {
+    for (final (_, levels) in _stages.values) {
+      levels.resetHolds();
+    }
+    _in?.resetHolds();
+    _out?.resetHolds();
+    _played?.resetHolds();
+  }
 
   /// Tells the readings when the meter went on or off.
   void followMeter() => _shown.follow();
@@ -75,11 +99,7 @@ class BoardLevels {
     }
     _syncStages(env, selected);
     _syncInput(env);
-    if (_outOf != env.pcm) {
-      _out?.dispose();
-      _out = StreamLevels(env.pcm);
-      _outOf = env.pcm;
-    }
+    _syncOutput(env);
     if (_loudnessOf != env.loudness) {
       _loudnessSub?.cancel();
       _loudnessOf = env.loudness;
@@ -163,6 +183,38 @@ class BoardLevels {
     _inOf = first;
   }
 
+  /// The chain's output: after its last stage that plays, the meter among
+  /// them. A stage without a tap at the end leaves the player's own output.
+  void _syncOutput(RackEnvironment env) {
+    final playing = _rack.playedChain;
+    final at = playing.lastIndexWhere((e) => e.enabled);
+    final last = at < 0 || playing[at].filter == null
+        ? null
+        : (
+            playing[at].filter!,
+            _rack.chain.tapInstance(_rack.chain.stages[at].id) ?? 0,
+            env.taps,
+          );
+    if (last != _outOf) {
+      _out?.dispose();
+      _out = last == null
+          ? null
+          : StageLevels(
+              taps: last.$3,
+              filter: last.$1,
+              instance: last.$2,
+              sides: const {TapSide.post},
+            );
+      _outOf = last;
+    }
+    final played = last == null ? env.pcm : null;
+    if (played != _playedOf) {
+      _played?.dispose();
+      _played = played == null ? null : StreamLevels(played);
+      _playedOf = played;
+    }
+  }
+
   void _close() {
     for (final (_, levels) in _stages.values) {
       levels.dispose();
@@ -174,6 +226,9 @@ class BoardLevels {
     _out?.dispose();
     _out = null;
     _outOf = null;
+    _played?.dispose();
+    _played = null;
+    _playedOf = null;
     _loudnessSub?.cancel();
     _loudnessSub = null;
     _loudnessOf = null;

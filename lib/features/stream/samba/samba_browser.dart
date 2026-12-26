@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:dart_smb2/dart_smb2.dart' show Smb2CancelToken;
 import 'package:flutter/foundation.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart' show LogLevel, Media;
@@ -21,9 +19,6 @@ class SambaBrowser extends ChangeNotifier {
   final SambaConnector connector;
   final SambaShareLister lister;
   final SambaLoginStore store;
-
-  /// How many files a tap queues, from the tapped one on.
-  static const queueWindow = 200;
 
   SambaShare? _connection;
   SambaLogin? _login;
@@ -215,22 +210,22 @@ class SambaBrowser extends ChangeNotifier {
     if (_path.isNotEmpty) open(parentSambaPath(_path));
   }
 
-  /// The files of the folder from [tapped] on, at most [queueWindow], as
-  /// queue entries; empty when it is not one of them.
-  List<Media> queueFrom(SambaEntry tapped) {
+  /// The files of the folder as queue entries, and the place of [tapped]
+  /// among them; none when it is not one of them.
+  ({List<Media> files, int index}) queueFrom(SambaEntry tapped) {
+    const none = (files: <Media>[], index: 0);
     final login = _login;
-    if (login == null) return const [];
+    if (login == null) return none;
     final files = [
       for (final e in _entries ?? const <SambaEntry>[])
         if (!e.isDirectory) e,
     ];
     final start = files.indexOf(tapped);
-    if (start < 0) return const [];
-    final end = math.min(start + queueWindow, files.length);
-    return [
-      for (final f in files.sublist(start, end))
-        sambaMedia(login, _path, f.name),
-    ];
+    if (start < 0) return none;
+    return (
+      files: [for (final f in files) sambaMedia(login, _path, f.name)],
+      index: start,
+    );
   }
 
   /// The connections rest with the app in the background.

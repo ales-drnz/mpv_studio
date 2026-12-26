@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
-import '../studio/control_steps.dart';
+import '../features/now_playing/widgets/seek_control.dart';
 import '../studio/playback_issues.dart';
 import '../ui/layout/layout.dart';
 import '../ui/tokens.dart';
@@ -27,13 +27,6 @@ class MiniProgressBar extends StatelessWidget {
 
   static const double _hit = 16;
 
-  static String _of(Duration at, Duration total) {
-    final clamped = at < Duration.zero
-        ? Duration.zero
-        : (at > total ? total : at);
-    return '${formatDuration(clamped)} of ${formatDuration(total)}';
-  }
-
   void _seekAt(double dx, double width, Duration duration) {
     if (width <= 0 || duration <= Duration.zero) return;
     final f = (dx / width).clamp(0.0, 1.0);
@@ -51,34 +44,13 @@ class MiniProgressBar extends StatelessWidget {
         builder: (context, position) {
           final f = playedShare(position, duration);
           final seekable = duration.inMilliseconds > 0;
-          return Semantics(
-            slider: true,
-            label: 'Seek',
-            value: seekable
-                ? '${formatDuration(position)} of ${formatDuration(duration)}'
-                : 'Not seekable',
-            increasedValue: seekable
-                ? _of(position + ControlSteps.now.value.seek, duration)
-                : null,
-            decreasedValue: seekable
-                ? _of(position - ControlSteps.now.value.seek, duration)
-                : null,
-            onIncrease: seekable
-                ? () => guard(
-                    () => player.seek(
-                      ControlSteps.now.value.seek,
-                      relative: true,
-                    ),
-                  )
-                : null,
-            onDecrease: seekable
-                ? () => guard(
-                    () => player.seek(
-                      -ControlSteps.now.value.seek,
-                      relative: true,
-                    ),
-                  )
-                : null,
+          return SeekControl(
+            player: player,
+            guard: guard,
+            position: position,
+            total: duration,
+            // The arrows seek from anywhere: no stop on so thin a line.
+            tabStop: false,
             child: Tooltip(
               message: seekable
                   ? '${formatDuration(position)} of ${formatDuration(duration)}'

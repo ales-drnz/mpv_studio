@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import '../features/now_playing/widgets/seek_control.dart';
 import '../studio/playback_issues.dart';
 import '../ui/tokens.dart';
 import '../util/duration_format.dart';
@@ -110,11 +111,11 @@ class _TransportSeekRowState extends State<TransportSeekRow> {
                           builder: (context, c) {
                             double at(double dx) =>
                                 (dx / c.maxWidth).clamp(0.0, 1.0);
-                            return Semantics(
-                              slider: true,
-                              label: 'Seek',
-                              value: formatDuration(shown),
-                              excludeSemantics: true,
+                            return SeekControl(
+                              player: _player,
+                              guard: widget.guard,
+                              position: shown,
+                              total: total,
                               child: GestureDetector(
                                 behavior: HitTestBehavior.opaque,
                                 onTapUp: ms <= 0

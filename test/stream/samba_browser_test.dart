@@ -208,15 +208,17 @@ void main() {
     expect(b.entries, isNull);
   });
 
-  test('a tap queues the files from it on, no more than the window', () async {
+  test('a tap queues the files of the folder and starts at its own', () async {
     final b = on(FakeShare(tree));
     addTearDown(b.dispose);
     await b.signIn(login);
-    expect(b.queueFrom(b.entries!.first), isEmpty, reason: 'a folder');
-    expect(b.queueFrom(b.entries!.last).single.uri, 'smb2://nas/Music/b.flac');
+    expect(b.queueFrom(b.entries!.first).files, isEmpty, reason: 'a folder');
+    final (:files, :index) = b.queueFrom(b.entries!.last);
+    expect(files[index].uri, 'smb2://nas/Music/b.flac');
     await b.open('Jazz');
-    expect(b.queueFrom(b.entries!.first), hasLength(SambaBrowser.queueWindow));
-    expect(b.queueFrom(b.entries![290]), hasLength(10));
+    final jazz = b.queueFrom(b.entries![290]);
+    expect(jazz.files, hasLength(300));
+    expect(jazz.index, 290);
   });
 
   test('a share that opens after dispose is closed again', () async {

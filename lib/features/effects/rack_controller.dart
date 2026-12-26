@@ -331,6 +331,30 @@ class RackController extends ChangeNotifier {
 
   void setMeter(bool on) => _set(_chain.withMeter(on));
 
+  /// Starts the integrated reading of the meter over: it does when its
+  /// stage is made anew, so the stage changes and changes back. The other
+  /// stages play on.
+  void restartMeter() {
+    if (!meterOn || _disposed || _dirty) return;
+    _inFlight++;
+    unawaited(
+      _engine
+          .apply([
+            for (final e in engineChain)
+              // The target only moves the scale of a picture nobody sees.
+              if (e is Ebur128Effect && isMeterStage(e))
+                e.copyWith(target: e.target == 0 ? -1 : e.target + 1)
+              else
+                e,
+          ])
+          .catchError((Object _) {})
+          .whenComplete(() {
+            _inFlight--;
+            if (!_disposed) _push();
+          }),
+    );
+  }
+
   /// Plays the chain with every stage off (the meters stay on), or the
   /// chain again. The rack keeps showing and editing the chain meanwhile.
   ///

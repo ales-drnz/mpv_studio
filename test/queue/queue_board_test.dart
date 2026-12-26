@@ -139,7 +139,7 @@ void main() {
         p.state.playback.playlist.items.last.uri,
         'https://radio.test/live',
       );
-      expect(await c.saveAsPlaylist(songs(1)), isTrue);
+      expect(await c.saveAsPlaylist(songs(1)), 1);
       expect(written, '#EXTM3U\n#EXTINF:-1,Song 0\n/music/a/s0.flac\n');
     });
   });

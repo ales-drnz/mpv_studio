@@ -98,6 +98,11 @@ class AppSettings {
     fallback: rgFallback,
   );
 
+  /// The ReplayGain mode the normalization turned off, to give it back.
+  ReplayGain get heldReplayGain =>
+      _enum('rgHeld', ReplayGain.values, ReplayGain.no);
+  void recordHeldReplayGain(ReplayGain v) => _snap('rgHeld', v.name);
+
   /// EBU R128 volume normalization (offline loudness scan, volume-gain).
   bool get loudnessNormalization => _bool('loudnessNormalization', false);
 
@@ -543,8 +548,11 @@ class AppSettings {
     );
   }
 
-  /// Loads the queue of the last session on [p], paused on its entry; an
-  /// entry that no longer opens fails as any other would.
+  /// The entries of the queue of the last session.
+  List<Media> get savedQueue => decodeQueue(_store['queue'])?.items ?? const [];
+
+  /// Loads the queue of the last session on [p], paused on its entry.
+  /// Where that cannot be opened, see `RestoredPlace`.
   Future<void> restoreQueue(PlayerApi p) async {
     final queue = decodeQueue(_store['queue']);
     if (queue == null || p.state.playback.playlist.items.isNotEmpty) return;

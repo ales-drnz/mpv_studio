@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
@@ -101,10 +102,15 @@ class QueueList extends StatefulWidget {
   State<QueueList> createState() => _QueueListState();
 }
 
-class _QueueListState extends State<QueueList> {
+class _QueueListState extends State<QueueList>
+    with SingleTickerProviderStateMixin {
   final _focus = FocusNode(debugLabel: 'queue list');
   final _scroll = ScrollController();
-  final _rowKeys = <int, GlobalKey>{};
+
+  /// The height of each row as last drawn, and the rows' places, for
+  /// [_reveal].
+  double Function(int row) _extent = (_) => 0;
+  List<int> _rows = const [];
   final _picks = QueuePicks();
   late var _filter = QueueFilter(widget.filter);
 
@@ -113,12 +119,31 @@ class _QueueListState extends State<QueueList> {
   int? _dismissed;
   Playlist? _dismissedFrom;
 
+  /// A row swiped away that closes up, in step with its [Dismissible].
+  int? _closing;
+  late final _close = AnimationController(
+    vsync: this,
+    duration: Tokens.motionLong,
+  )..addListener(() => setState(() {}));
+
+  void _closeUp(int index) {
+    if (_closing == index) return;
+    _closing = index;
+    _close.forward(from: 0);
+  }
+
+  /// How much of row [index] is still open.
+  double _open(int index) => index == _closing
+      ? 1 - const Interval(0.4, 1, curve: Curves.ease).transform(_close.value)
+      : 1;
+
   @override
   void didUpdateWidget(QueueList old) {
     super.didUpdateWidget(old);
     if (!identical(old.playlist, widget.playlist)) {
       _dismissed = null;
       _dismissedFrom = null;
+      _closing = null;
       // Indices move when the entries do (a move, a removal): a picked set
       // from before would point at others. A new current entry keeps it.
       if (!listEquals(old.playlist.items, widget.playlist.items)) {
@@ -166,6 +191,7 @@ class _QueueListState extends State<QueueList> {
   @override
   void dispose() {
     _clickTimer?.cancel();
+    _close.dispose();
     _focus.dispose();
     _scroll.dispose();
     super.dispose();
@@ -204,17 +230,21 @@ class _QueueListState extends State<QueueList> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(index));
   }
 
-  /// Scrolls the row at [index] into view.
+  /// Scrolls the entry at [index] into view, whether its row is built or
+  /// far off.
   void _reveal(int index) {
-    final ctx = _rowKeys[index]?.currentContext;
-    if (ctx != null) {
-      Scrollable.ensureVisible(
-        ctx,
-        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-      );
-      Scrollable.ensureVisible(
-        ctx,
-        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    final row = _rows.indexOf(index);
+    if (row < 0 || !_scroll.hasClients) return;
+    var top = 0.0;
+    for (var i = 0; i < row; i++) {
+      top += _extent(i);
+    }
+    final position = _scroll.position;
+    final last = top + _extent(row) - position.viewportDimension;
+    final to = top < position.pixels ? top : math.max(last, position.pixels);
+    if (to != position.pixels) {
+      position.jumpTo(
+        to.clamp(position.minScrollExtent, position.maxScrollExtent),
       );
     }
   }
@@ -292,7 +322,9 @@ class _QueueListState extends State<QueueList> {
       _dismissedFrom = widget.playlist;
     });
     final removed = await widget.onRemove(index);
-    if (mounted && !removed) setState(() => _dismissed = null);
+    if (mounted && !removed) {
+      setState(() => _dismissed = _closing = null);
+    }
   }
 
   /// The picked set last told to [QueueList.onPicked].
@@ -334,35 +366,51 @@ class _QueueListState extends State<QueueList> {
   );
 
   /// The [rows] of the queue, dragged into another order by the handle
-  /// each one brings, but while a filter hides some.
+  /// each one brings, but while a filter hides some. [extent] is a row's
+  /// height: a long queue is placed by it, not by building every row down
+  /// to the one shown.
   Widget _reorderable({
     required List<int> rows,
+    required double Function(int row) extent,
     required EdgeInsets padding,
     required ReorderItemProxyDecorator proxy,
     required IndexedWidgetBuilder itemBuilder,
-  }) => Focus(
-    focusNode: _focus,
-    onKeyEvent: _onKey,
-    child: ReorderableListView.builder(
-      scrollController: _scroll,
-      padding: padding,
-      buildDefaultDragHandles: false,
-      proxyDecorator: proxy,
-      itemCount: rows.length,
-      onReorderItem: (from, to) {
-        if (!_filter.isOn) widget.controller.move(rows[from], rows[to]);
-      },
-      itemBuilder: itemBuilder,
-    ),
-  );
+  }) {
+    _rows = rows;
+    _extent = extent;
+    return Focus(
+      focusNode: _focus,
+      onKeyEvent: _onKey,
+      child: ReorderableListView.builder(
+        itemExtentBuilder: (row, _) => row < rows.length ? extent(row) : null,
+        scrollController: _scroll,
+        padding: padding,
+        buildDefaultDragHandles: false,
+        proxyDecorator: proxy,
+        itemCount: rows.length,
+        onReorderItem: (from, to) {
+          if (!_filter.isOn) widget.controller.move(rows[from], rows[to]);
+        },
+        itemBuilder: itemBuilder,
+      ),
+    );
+  }
 
   Widget _table(BuildContext context) {
     final items = _items;
     final rows = _shown;
     final starts = {for (final g in widget.groups) g.start: g};
+    final height = QueueTable.rowHeightOf(context);
+    final headers = _filter.isOn || widget.groupHeader == null
+        ? const <int, double>{}
+        : {
+            for (final g in widget.groups)
+              g.start: QueueGroupHeader.extentOf(context, g),
+          };
     bool washed(int i) => i == widget.selected || _picks.contains(i);
     final list = _reorderable(
       rows: rows,
+      extent: (row) => height + (headers[rows[row]] ?? 0),
       padding:
           PageEnd.padding(context) +
           EdgeInsets.symmetric(horizontal: widget.side) +
@@ -372,7 +420,6 @@ class _QueueListState extends State<QueueList> {
       itemBuilder: (context, row) {
         final i = rows[row];
         final item = items[i];
-        final rowKey = _rowKeys.putIfAbsent(i, GlobalKey.new);
         final outcome = widget.outcomes[item];
         final failed = outcome?.end == EntryEnd.failed;
         final group = _filter.isOn ? null : starts[i];
@@ -397,16 +444,13 @@ class _QueueListState extends State<QueueList> {
         );
         return KeyedSubtree(
           key: ValueKey('${item.uri}#$i'),
-          child: KeyedSubtree(
-            key: rowKey,
-            child: group == null || widget.groupHeader == null
-                ? tile
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [widget.groupHeader!(group), tile],
-                  ),
-          ),
+          child: group == null || widget.groupHeader == null
+              ? tile
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [widget.groupHeader!(group), tile],
+                ),
         );
       },
     );
@@ -456,9 +500,20 @@ class _QueueListState extends State<QueueList> {
       if (!filtering && widget.groupHeader != null)
         for (final g in widget.groups) g.start: g,
     };
+    // Gaps between the rows only: the last one ends at the page end.
+    double gapUnder(int row) => row < rows.length - 1 ? Tokens.s4 : 0;
+    final height = QueueTile.heightOf(context);
+    final headers = {
+      for (final g in starts.values)
+        g.start: QueueGroupHeader.extentOf(context, g),
+    };
 
     final list = _reorderable(
       rows: rows,
+      extent: (row) {
+        final i = rows[row];
+        return (height + gapUnder(row)) * _open(i) + (headers[i] ?? 0);
+      },
       padding:
           PageEnd.padding(context) +
           // The picked ones' bar stands clear of the last row.
@@ -471,34 +526,29 @@ class _QueueListState extends State<QueueList> {
       itemBuilder: (context, row) {
         final i = rows[row];
         final item = items[i];
-        final rowKey = _rowKeys.putIfAbsent(i, GlobalKey.new);
-        // Gaps between the rows only: the last one ends at the page end.
-        final gap = row < rows.length - 1 ? Tokens.s4 : 0.0;
-        final tile = KeyedSubtree(
-          key: rowKey,
-          child: QueueTile(
-            index: i,
-            row: row,
-            info: QueueRowInfo.of(item, widget.details[item]),
-            outcome: widget.outcomes[item],
-            current: i == widget.playlist.index,
-            selected: touch
-                ? _picks.contains(i)
-                : i == widget.selected || _picks.contains(i),
-            picking: picking,
-            movable: !filtering && !picking,
-            format: touch ? _format(item) : null,
-            player: widget.controller.player,
-            onTap: () => picking
-                ? _toggle(i)
-                : touch
-                ? widget.onAction(QueueAction.play, i)
-                : _click(i),
-            onPlay: () => widget.onAction(QueueAction.play, i),
-            onRemove: () => widget.onRemove(i),
-            onMore: (position) => picking ? _toggle(i) : _openMenu(i, position),
-            gap: gap,
-          ),
+        final gap = gapUnder(row);
+        final tile = QueueTile(
+          index: i,
+          row: row,
+          info: QueueRowInfo.of(item, widget.details[item]),
+          outcome: widget.outcomes[item],
+          current: i == widget.playlist.index,
+          selected: touch
+              ? _picks.contains(i)
+              : i == widget.selected || _picks.contains(i),
+          picking: picking,
+          movable: !filtering && !picking,
+          format: touch ? _format(item) : null,
+          player: widget.controller.player,
+          onTap: () => picking
+              ? _toggle(i)
+              : touch
+              ? widget.onAction(QueueAction.play, i)
+              : _click(i),
+          onPlay: () => widget.onAction(QueueAction.play, i),
+          onRemove: () => widget.onRemove(i),
+          onMore: (position) => picking ? _toggle(i) : _openMenu(i, position),
+          gap: gap,
         );
         final key = ValueKey('${item.uri}#$i');
         if (!touch) return KeyedSubtree(key: key, child: tile);
@@ -507,6 +557,8 @@ class _QueueListState extends State<QueueList> {
           direction: picking
               ? DismissDirection.none
               : DismissDirection.endToStart,
+          resizeDuration: Tokens.motionLong,
+          onResize: () => _closeUp(i),
           onDismissed: (_) => _dismiss(i),
           background: _SwipeBackground(gap: gap),
           child: tile,
@@ -517,7 +569,10 @@ class _QueueListState extends State<QueueList> {
           key: ValueKey('group ${item.uri}#$i'),
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [widget.groupHeader!(group), swiped],
+          children: [
+            widget.groupHeader!(group),
+            Expanded(child: swiped),
+          ],
         );
       },
     );

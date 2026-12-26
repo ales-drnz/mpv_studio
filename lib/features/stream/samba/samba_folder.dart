@@ -123,8 +123,8 @@ class SambaFolder extends StatelessWidget {
     }
     final login = browser.login!;
     void play(SambaEntry file) {
-      final queue = browser.queueFrom(file);
-      if (queue.isNotEmpty) actions.playAll(queue);
+      final (:files, :index) = browser.queueFrom(file);
+      if (files.isNotEmpty) actions.playAll(files, index: index);
     }
 
     return PlaylistBuilder(

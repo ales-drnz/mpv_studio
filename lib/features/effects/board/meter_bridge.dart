@@ -29,7 +29,15 @@ class MeterBridge extends StatefulWidget {
     this.onAddMeter,
     this.thisFile = true,
     this.phone = false,
+    this.place,
+    this.onResetPeaks,
   });
+
+  /// Where the bars read the sound, against the volume.
+  final String? place;
+
+  /// Starts the held peaks alone over.
+  final VoidCallback? onResetPeaks;
 
   /// The phone's bridge, under the page's bar: the bars, and the
   /// readings beside them, the width of the page.
@@ -56,7 +64,7 @@ class MeterBridge extends StatefulWidget {
   final double target;
   final LoudnessScan? scan;
 
-  /// Restarts the integrated reading.
+  /// Starts the held peaks and the integrated reading over.
   final VoidCallback? onReset;
   final VoidCallback onSettings;
 
@@ -77,7 +85,7 @@ class _MeterBridgeState extends State<MeterBridge> {
 
   /// What the column holds besides the bars, at the text's size: the
   /// bars give up what it lacks.
-  static const _rest = 416.0;
+  static const _rest = 434.0;
 
   /// Whether the column scrolls (a low window): its bar's gutter shows.
   bool _scrolls = false;
@@ -141,7 +149,7 @@ class _MeterBridgeState extends State<MeterBridge> {
             ),
     );
 
-    Widget buttons(bool has) => Row(
+    Widget buttons() => Row(
       spacing: 6,
       children: [
         Expanded(
@@ -154,8 +162,8 @@ class _MeterBridgeState extends State<MeterBridge> {
               : _Button(
                   glyph: Glyphs.reset,
                   label: 'Reset',
-                  tooltip: 'Start the integrated reading over',
-                  onTap: has ? widget.onReset : null,
+                  tooltip: 'Start the peaks and the integrated reading over',
+                  onTap: widget.onReset,
                 ),
         ),
         FxIconButton(
@@ -170,14 +178,16 @@ class _MeterBridgeState extends State<MeterBridge> {
       ],
     );
 
-    // The bars and the peaks follow the levels, the readings and the
-    // reset follow the loudness: neither rebuilds the rest.
+    // The bars and the peaks follow the levels, the readings follow the
+    // loudness: neither rebuilds the rest.
     final levels = widget.levels;
     Widget metersBlock() {
       Widget col() => ChainMeters(
         input: widget.input,
         output: widget.output,
         height: _bars,
+        place: widget.place,
+        onReset: widget.onResetPeaks,
       );
       if (levels == null) return col();
       return RepaintBoundary(
@@ -188,12 +198,10 @@ class _MeterBridgeState extends State<MeterBridge> {
       );
     }
 
-    Widget reading(Widget Function(Loudness? r, bool has) of) =>
+    Widget reading(Widget Function(Loudness? r) of) =>
         ValueListenableBuilder<Loudness?>(
           valueListenable: widget.reading,
-          builder: (context, r, _) {
-            return of(r, audible(r?.shortTerm));
-          },
+          builder: (context, r, _) => of(r),
         );
 
     final column = Container(
@@ -255,12 +263,12 @@ class _MeterBridgeState extends State<MeterBridge> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       reading(
-                        (r, has) => Column(
+                        (r) => Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             readings(r),
                             const SizedBox(height: 10),
-                            buttons(has),
+                            buttons(),
                           ],
                         ),
                       ),
@@ -274,9 +282,9 @@ class _MeterBridgeState extends State<MeterBridge> {
             const SizedBox(height: 10),
             Container(height: 1, color: Tokens.line),
             const SizedBox(height: 10),
-            reading((r, _) => readings(r)),
+            reading(readings),
             const Spacer(),
-            reading((_, has) => buttons(has)),
+            buttons(),
           ],
         ],
       ),

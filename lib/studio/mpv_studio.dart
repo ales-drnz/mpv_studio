@@ -13,9 +13,11 @@ import '../features/stream/media_server.dart';
 import '../util/redact.dart';
 import 'app_settings.dart';
 import 'audio_engine.dart';
+import 'loudness_memory.dart';
 import 'loudness_normalizer.dart';
 import 'media_servers.dart';
 import 'playback_issues.dart';
+import 'restored_place.dart';
 import 'playback_snapshot.dart';
 import 'studio_log.dart';
 
@@ -134,7 +136,11 @@ class MpvStudio {
       final engineSession = EngineSession(engine.player);
       undo.add(engineSession.dispose);
 
-      final media = await connectMediaServers(engine.player);
+      RestoredPlace? place;
+      final media = await connectMediaServers(
+        engine.player,
+        first: (request) => place?.holdBack(request),
+      );
       undo.add(media.dispose);
 
       // Volume normalization rides the engine's offline loudness scan; the
@@ -143,6 +149,7 @@ class MpvStudio {
         engine.player,
         settings,
         guard: issues.guard,
+        memory: await LoudnessMemory.open(),
       )..restore();
       undo.add(normalizer.dispose);
 
@@ -173,6 +180,12 @@ class MpvStudio {
       studio._reportSettingFailures([...engine.failures, ...media.failures]);
       studio._endFirstRun();
       if (restoreQueue && settings.resumePlayback) {
+        final held = place = RestoredPlace(
+          engine.player,
+          queue: settings.savedQueue,
+          onError: issues.report,
+        );
+        issues.goingPast = () => held.goingBack;
         unawaited(
           settings.restoreQueue(engine.player).catchError(issues.report),
         );

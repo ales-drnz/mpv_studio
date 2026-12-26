@@ -219,16 +219,31 @@ jobs:
             trap 'rm -f "$ANDROID_KEYSTORE_PATH"' EXIT
             printf %s "$KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
           fi
+          out=build/app/outputs/flutter-apk
+          mkdir -p build/apks
           flutter build apk --release
-      # The build hook must have put libmpv in the APK for each of its
-      # three ABIs (arm64-v8a, armeabi-v7a, x86_64).
+          mv $out/app-release.apk build/apks/universal.apk
+          # What nearly every phone takes. The same version code as the one
+          # above, so that either installs over the other.
+          flutter build apk --release --target-platform android-arm64
+          mv $out/app-release.apk build/apks/arm64.apk
+      # The build hook must have put libmpv in the APK for each of its ABIs:
+      # arm64-v8a, armeabi-v7a and x86_64, or the first alone.
       - run: |
-          unzip -l build/app/outputs/flutter-apk/app-release.apk |
+          unzip -l build/apks/universal.apk |
             grep -c 'lib/.*/libmpv_audio_kit.so' | grep -qx 3
+          test "$(unzip -l build/apks/arm64.apk | grep -o 'lib/[^/]*/' | sort -u)" = lib/arm64-v8a/
+          unzip -l build/apks/arm64.apk | grep -q 'lib/arm64-v8a/libmpv_audio_kit.so'
+      # Which key signed them, so that a run without the secrets shows.
+      - run: |
+          signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -n 1)
+          for apk in build/apks/*.apk; do
+            "$signer" verify --print-certs "$apk" | grep -E 'DN|SHA-256'
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: mpv_studio-android
-          path: mpv_studio/build/app/outputs/flutter-apk/app-release.apk
+          path: mpv_studio/build/apks/*.apk
           retention-days: 7
 
   # The build pages.yml publishes, without the deploy, so that a change the
@@ -402,7 +417,7 @@ jobs:
           cat >> "$RUNNER_TEMP/notes.md" <<'EOF'
 
           **Downloads**
-          - Android: one `.apk` for `arm64-v8a`, `armeabi-v7a` and `x86_64`.
+          - Android: `android-arm64.apk` for nearly every phone and tablet. `android-universal.apk` also covers `armeabi-v7a` and `x86_64`.
           - iOS: an unsigned `.ipa`, to install with AltStore or Sideloadly.
           - macOS: one app for Apple silicon and Intel.
           - Windows: a `.zip` for `x64` or `arm64`, to unpack and run.
@@ -427,7 +442,9 @@ jobs:
             zip -qr "out/mpv_studio-$VERSION-windows-$arch.zip" "mpv_studio-$VERSION-windows-$arch"
           done
           cp "$a/mpv_studio-macos/mpv_studio-macos.tar.gz" "out/mpv_studio-$VERSION-macos-universal.tar.gz"
-          cp "$a/mpv_studio-android/app-release.apk" "out/mpv_studio-$VERSION-android.apk"
+          for apk in arm64 universal; do
+            cp "$a/mpv_studio-android/$apk.apk" "out/mpv_studio-$VERSION-android-$apk.apk"
+          done
           cp "$a/mpv_studio-ios/mpv_studio-ios-unsigned.ipa" "out/mpv_studio-$VERSION-ios-unsigned.ipa"
           ls -l out
       - name: Publish the release

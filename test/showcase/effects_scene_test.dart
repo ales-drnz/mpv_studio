@@ -140,7 +140,6 @@ void main() {
         range: 6.9,
         truePeak: math.pow(10, -0.3 / 20).toDouble(),
       ),
-      onResetIntegrated: () {},
     );
 
     await pumpShowcaseApp(

@@ -52,6 +52,24 @@ const _a = Media('/music/a.flac', extras: {'title': 'Alpha'});
 const _b = Media('/music/b.flac', extras: {'title': 'Beta'});
 
 void main() {
+  test('what the engine only goes past is no news', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    var past = false;
+    h.issues.goingPast = () => past;
+    h.playlist.add(const Playlist([_a, _b]));
+    await pumpEventQueue();
+    await h.fail(-13);
+    past = true;
+    await h.fail(-13);
+    await h.fail(-13);
+    past = false;
+    expect(h.notices, hasLength(1));
+    expect(h.issues.failed.value, {_a});
+    await h.fail(-13);
+    expect(h.notices, hasLength(2));
+  });
+
   group('a live stream that stops', () {
     const radio = Media('https://radio.test/live', extras: {'title': 'Night'});
     late StreamController<MpvFileEndedEvent> endFile;

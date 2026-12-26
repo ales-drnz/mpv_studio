@@ -20,6 +20,11 @@ import 'queue_tile.dart' show QueueThumb;
 abstract final class QueueTable {
   static const double rowHeight = 44;
 
+  /// A row's height where it is: taller with larger text, for the title
+  /// and the artist in it.
+  static double rowHeightOf(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(rowHeight).clamp(rowHeight, 88);
+
   /// The column widths but the title's, which takes the rest.
   static const double numW = 44, formatW = 112;
   static const double lengthW = 56, handleW = 28, gap = 12;
@@ -110,6 +115,19 @@ class QueueGroupHeader extends StatelessWidget {
   final VoidCallback? onNext;
   final void Function(Rect at)? onMenu;
 
+  static double _height(BuildContext context) => context.layout.isTouch
+      ? MediaQuery.textScalerOf(context).scale(48).clamp(48, 88)
+      : 40;
+
+  static EdgeInsets _margin(BuildContext context, QueueGroup group) =>
+      context.layout.isTouch
+      ? EdgeInsets.only(top: group.start == 0 ? 0 : 12)
+      : const EdgeInsets.only(top: 8, bottom: 2);
+
+  /// The room the header of [group] takes in the list.
+  static double extentOf(BuildContext context, QueueGroup group) =>
+      _height(context) + _margin(context, group).vertical;
+
   @override
   Widget build(BuildContext context) {
     final mono = Tokens.numeric.copyWith(fontSize: 11.5, color: Tokens.fgDim);
@@ -135,13 +153,8 @@ class QueueGroupHeader extends StatelessWidget {
           '${total > Duration.zero ? ', ${formatDuration(total)}' : ''}',
       explicitChildNodes: true,
       child: Container(
-        height: touch
-            ? MediaQuery.textScalerOf(context).scale(48).clamp(48, 88)
-            : 40,
-        margin: EdgeInsets.only(
-          top: touch ? (group.start == 0 ? 0 : 12) : 8,
-          bottom: touch ? 0 : 2,
-        ),
+        height: _height(context),
+        margin: _margin(context, group),
         padding: EdgeInsets.only(left: touch ? 16 : 12, right: 8),
         decoration: ShapeDecoration(
           // Under a finger the rows are cards: the header is plain, not
@@ -463,10 +476,7 @@ class _QueueTableRowState extends State<QueueTableRow> {
         child: GestureDetector(
           onSecondaryTapUp: (d) => w.onMore(d.globalPosition & Size.zero),
           child: Container(
-            // Taller with larger text: the title and the artist in it.
-            height: MediaQuery.textScalerOf(
-              context,
-            ).scale(QueueTable.rowHeight).clamp(QueueTable.rowHeight, 88),
+            height: QueueTable.rowHeightOf(context),
             foregroundDecoration: w.lineAbove
                 ? _Hairline(Tokens.line, top: true)
                 : null,

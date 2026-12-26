@@ -4,12 +4,22 @@
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
 #endif
+#ifdef GDK_WINDOWING_WAYLAND
+#include <gdk/gdkwayland.h>
+#endif
 
 #include "flutter/generated_plugin_registrant.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+
+  // Whether the compositor shows the window (watch_shown).
+  FlView* view;
+  FlBasicMessageChannel* lifecycle;
+  guint watch;
+  guint tick;
+  int missed;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -37,6 +47,70 @@ static void set_window_icon(GtkWindow* window) {
 static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
+
+#ifdef GDK_WINDOWING_WAYLAND
+// GTK 3 is never told that a Wayland compositor has stopped showing a
+// window (minimised, or on another workspace), so Flutter would go on
+// drawing it. The compositor does stop asking for frames, though: a tick
+// is asked for every second, and with none for two seconds Flutter hears
+// that the window is hidden, until the next one comes.
+
+static void tell_lifecycle(MyApplication* self, const char* state) {
+  g_autoptr(FlValue) message = fl_value_new_string(state);
+  fl_basic_message_channel_send(self->lifecycle, message, nullptr, nullptr,
+                                nullptr);
+}
+
+static const int kMissedTicks = 2;
+
+static gboolean tick_cb(GtkWidget* view, GdkFrameClock* clock,
+                        gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  self->tick = 0;
+  if (self->missed >= kMissedTicks) {
+    GtkWidget* window = gtk_widget_get_toplevel(view);
+    tell_lifecycle(self, gtk_window_is_active(GTK_WINDOW(window))
+                             ? "AppLifecycleState.resumed"
+                             : "AppLifecycleState.inactive");
+  }
+  self->missed = 0;
+  return G_SOURCE_REMOVE;
+}
+
+static gboolean watch_cb(gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  GtkWidget* view = GTK_WIDGET(self->view);
+  // Not on screen yet: Flutter has its first frame to draw.
+  if (!gtk_widget_get_mapped(view)) {
+    return G_SOURCE_CONTINUE;
+  }
+  if (self->tick == 0) {
+    self->tick = gtk_widget_add_tick_callback(view, tick_cb, self, nullptr);
+  } else if (++self->missed == kMissedTicks) {
+    tell_lifecycle(self, "AppLifecycleState.hidden");
+  }
+  return G_SOURCE_CONTINUE;
+}
+
+static void view_destroy_cb(MyApplication* self, FlView* view) {
+  g_clear_handle_id(&self->watch, g_source_remove);
+  self->tick = 0;
+  self->view = nullptr;
+}
+
+static void watch_shown(MyApplication* self, FlView* view) {
+  if (!GDK_IS_WAYLAND_DISPLAY(gtk_widget_get_display(GTK_WIDGET(view)))) {
+    return;
+  }
+  self->view = view;
+  g_autoptr(FlStringCodec) codec = fl_string_codec_new();
+  self->lifecycle = fl_basic_message_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "flutter/lifecycle", FL_MESSAGE_CODEC(codec));
+  self->watch = g_timeout_add_seconds(1, watch_cb, self);
+  g_signal_connect_swapped(view, "destroy", G_CALLBACK(view_destroy_cb), self);
+}
+#endif
 
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
@@ -97,6 +171,9 @@ static void my_application_activate(GApplication* application) {
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
+#ifdef GDK_WINDOWING_WAYLAND
+  watch_shown(self, view);
+#endif
 }
 
 // Implements GApplication::local_command_line.
@@ -142,6 +219,8 @@ static void my_application_shutdown(GApplication* application) {
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
+  g_clear_handle_id(&self->watch, g_source_remove);
+  g_clear_object(&self->lifecycle);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 

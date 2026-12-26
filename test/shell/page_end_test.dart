@@ -20,6 +20,7 @@ import 'package:mpv_studio/features/queue/queue_page.dart';
 import 'package:mpv_studio/features/settings/settings_board.dart';
 import 'package:mpv_studio/features/settings/settings_page.dart';
 import 'package:mpv_studio/features/stream/library/library_board.dart';
+import 'package:mpv_studio/features/stream/library/board_lists.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/features/stream/samba/samba_share.dart';
 import 'package:mpv_studio/features/stream/samba/samba_tab.dart';
@@ -438,7 +439,17 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
         await expectScrollEnds(tester, 'album grid', slack: 16);
-        await tester.ensureVisible(find.text('Album 0'));
+        // Back to the top: its row is built again on the way.
+        await tester.scrollUntilVisible(
+          find.text('Album 0'),
+          -300,
+          scrollable: find
+              .descendant(
+                of: find.byType(BoardGrid<ServerAlbum>),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
         await tester.pumpAndSettle();
         await tester.tap(find.text('Album 0'));
         await tester.pumpAndSettle();

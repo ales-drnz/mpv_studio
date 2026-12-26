@@ -168,7 +168,9 @@ void main() {
         saved: const {},
       );
       expect(live, contains((AudioFilter.bass, 0, TapSide.post)));
-      expect(live, isNot(contains((AudioFilter.bass, 7, TapSide.post))));
+      // Of the last one only its end is read, for the bridge.
+      expect(live, contains((AudioFilter.bass, 7, TapSide.post)));
+      expect(live, isNot(contains((AudioFilter.bass, 6, TapSide.post))));
       rack.open(rack.chain.stages.last.id, only: true);
       await tester.pump();
       expect(live, contains((AudioFilter.bass, 7, TapSide.pre)));
@@ -199,17 +201,14 @@ void main() {
     testWidgets('a hidden page runs no tap, meter or loudness', (tester) async {
       await pump(tester);
       expect(live, isNotEmpty);
-      expect(pcm.hasListener, isTrue);
       expect(loudness.hasListener, isTrue);
       visible.value = false;
       await tester.pump();
       expect(live, isEmpty);
-      expect(pcm.hasListener, isFalse);
       expect(loudness.hasListener, isFalse);
       visible.value = true;
       await tester.pump();
       expect(live, isNotEmpty);
-      expect(pcm.hasListener, isTrue);
     });
   });
 

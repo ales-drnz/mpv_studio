@@ -7,6 +7,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../studio/playback_issues.dart';
 import '../../util/media_import.dart';
+import '../../util/media_labels.dart';
 import '../../util/save_text.dart';
 import 'queue_snapshot.dart';
 
@@ -41,10 +42,13 @@ Future<bool> savePlaylistFile(String name, String contents) async =>
 enum QueueMoveTarget { top, bottom, afterCurrent }
 
 /// [items] as an extended M3U playlist: each entry with its length,
-/// artist and title when known.
+/// artist and title when known. What only this run can open is left out,
+/// and so is every sign-in: see [playlistLocation].
 String m3uOf(List<Media> items) {
   final out = StringBuffer('#EXTM3U\n');
   for (final m in items) {
+    final location = playlistLocation(m);
+    if (location == null) continue;
     final title = m.extras?['title'];
     final artist = m.extras?['artist'];
     final ms = m.extras?['durationMs'];
@@ -56,7 +60,7 @@ String m3uOf(List<Media> items) {
           : title;
       out.writeln('#EXTINF:$secs,${name.replaceAll(RegExp(r'[\r\n]+'), ' ')}');
     }
-    out.writeln(m.uri);
+    out.writeln(location);
   }
   return out.toString();
 }
@@ -515,14 +519,21 @@ class QueueController {
     await guard(() => player.add(Media(u)));
   }
 
-  /// Saves [items] as a playlist file; true when it was written.
-  Future<bool> saveAsPlaylist(List<Media> items) async {
-    if (items.isEmpty) return false;
+  /// Saves [items] as a playlist file. Returns how many it holds, null
+  /// when none was written.
+  Future<int?> saveAsPlaylist(List<Media> items) async {
+    if (items.isEmpty) return null;
+    final kept = items.where((m) => playlistLocation(m) != null).length;
+    if (kept == 0) {
+      notify?.call('These tracks only play here: no playlist can hold them');
+      return null;
+    }
     try {
-      return await savePlaylist('queue.m3u8', m3uOf(items));
+      final saved = await savePlaylist('queue.m3u8', m3uOf(items));
+      return saved ? kept : null;
     } catch (e) {
       notify?.call('The playlist could not be saved');
-      return false;
+      return null;
     }
   }
 

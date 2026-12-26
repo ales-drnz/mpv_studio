@@ -82,10 +82,12 @@ class QueueEdits extends ChangeNotifier {
           for (final i in picked)
             if (i < items.length) items[i],
         ]);
-        if (saved && !_disposed) {
+        if (saved != null && !_disposed) {
+          final out = picked.length - saved;
           say(
             '${savesToFile ? 'Saved' : 'Copied'} '
-            '${tracksInWords(picked.length)} as a playlist',
+            '${tracksInWords(saved)} as a playlist'
+            '${out > 0 ? ', $out that only play here left out' : ''}',
           );
         }
       case QueueBulk.remove:

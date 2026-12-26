@@ -153,6 +153,11 @@ class PlaybackIssues {
   /// Plays [Media] again (a live stream that stopped).
   final Future<void> Function(Media media)? retry;
 
+  /// Whether what fails now is only what the engine goes past, and no news
+  /// (see `RestoredPlace`).
+  bool Function()? goingPast;
+  int _past = 0;
+
   /// Tries the entry that waits for the network again.
   final Future<void> Function()? retryNetwork;
 
@@ -202,6 +207,10 @@ class PlaybackIssues {
     // player tries it again.
     final wait = _networkWait?.call() ?? NetworkWait.none;
     if (wait.phase != NetworkWaitPhase.none) return;
+    if (goingPast?.call() ?? false) {
+      _past++;
+      return;
+    }
     // The playlist may still be on the entry before the one that failed.
     _lastFailed = ended;
     if (ended != null && !_failed.value.contains(ended)) {
@@ -257,6 +266,10 @@ class PlaybackIssues {
     if (kDebugMode) debugPrint('mpv error: ${redactSecrets(error.message)}');
     switch (error) {
       case EndFileError():
+        if (_past > 0) {
+          _past--;
+          return;
+        }
         final entry = _lastFailed;
         _lastFailed = null;
         _add(

@@ -118,6 +118,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
     widget.match?.alternates = _alternates;
     widget.chains?.addListener(_onLibrary);
     rack.addListener(_onRack);
+    _followTracks();
     if (widget.addingAt != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) setState(_syncBrowser);
@@ -126,6 +127,13 @@ class _EffectsBoardState extends State<EffectsBoard> {
     _nameFocus.addListener(() {
       if (!_nameFocus.hasFocus && _naming) setState(() => _naming = false);
     });
+  }
+
+  /// The peaks of a track are not the next one's.
+  StreamSubscription<void>? _tracks;
+  void _followTracks() {
+    _tracks?.cancel();
+    _tracks = widget.signal.tracks?.listen((_) => _levels.resetHolds());
   }
 
   /// The chains A and B of the stages can still turn to.
@@ -186,6 +194,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
   void didUpdateWidget(EffectsBoard old) {
     super.didUpdateWidget(old);
     if (old.addingAt != widget.addingAt) _syncBrowser();
+    if (old.signal.tracks != widget.signal.tracks) _followTracks();
     if (old.chains != widget.chains) {
       old.chains?.removeListener(_onLibrary);
       widget.chains?.addListener(_onLibrary);
@@ -208,6 +217,7 @@ class _EffectsBoardState extends State<EffectsBoard> {
   void dispose() {
     widget.chains?.removeListener(_onLibrary);
     rack.removeListener(_onRack);
+    _tracks?.cancel();
     widget.match?.alternates = null;
     _stopListening();
     _levels.dispose();
@@ -234,9 +244,10 @@ class _EffectsBoardState extends State<EffectsBoard> {
   void _syncBrowser() {
     final open = widget.addingAt != null;
     if (open && _browser == null) {
-      _browser = StageBrowserModel();
+      final browser = _browser = StageBrowserModel();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
+          if (_browser == browser) browser.searchFocus.requestFocus();
           _say(
             'Browsing ${StageBrowserModel.total} stages: '
             '/ to search, Esc to close',
@@ -514,58 +525,52 @@ class _EffectsBoardState extends State<EffectsBoard> {
       middle = _inspector(selected, shown.indexOf(selected), shown.length, env);
     }
     final bridge = _bridge(thisFile: browser == null);
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.slash): () =>
-            widget.onAdd(null),
-      },
-      child: LayoutBuilder(
-        builder: (context, box) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            toolbar,
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 8,
-                  children: [
-                    _rack(
-                      width: box.maxWidth < 1060 ? 272 : 320,
-                      selected: selected?.id,
-                      onSelect: _select,
-                      onDropNew: _insertNew,
-                      browse: browser == null
-                          ? null
-                          : (
-                              index: slot,
-                              after: before == null
-                                  ? null
-                                  : stageTitle(before.effect),
-                              place: place,
+    return LayoutBuilder(
+      builder: (context, box) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          toolbar,
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 8,
+                children: [
+                  _rack(
+                    width: box.maxWidth < 1060 ? 272 : 320,
+                    selected: selected?.id,
+                    onSelect: _select,
+                    onDropNew: _insertNew,
+                    browse: browser == null
+                        ? null
+                        : (
+                            index: slot,
+                            after: before == null
+                                ? null
+                                : stageTitle(before.effect),
+                            place: place,
+                            model: browser,
+                            browser: StageBrowser(
                               model: browser,
-                              browser: StageBrowser(
-                                model: browser,
-                                onInsert: (d) => _insertNew(d, slot),
-                                onReplace: before == null
-                                    ? null
-                                    : (d) => _replace(d, before),
-                                onRaw: () => _insertRaw(slot),
-                                onImpulse: (k) => _insertImpulse(k, slot),
-                                onClose: () => widget.onCloseAdd?.call(),
-                              ),
+                              onInsert: (d) => _insertNew(d, slot),
+                              onReplace: before == null
+                                  ? null
+                                  : (d) => _replace(d, before),
+                              onRaw: () => _insertRaw(slot),
+                              onImpulse: (k) => _insertImpulse(k, slot),
                               onClose: () => widget.onCloseAdd?.call(),
                             ),
-                    ),
-                    Expanded(child: middle),
-                    bridge,
-                  ],
-                ),
+                            onClose: () => widget.onCloseAdd?.call(),
+                          ),
+                  ),
+                  Expanded(child: middle),
+                  bridge,
+                ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -822,6 +827,11 @@ class _EffectsBoardState extends State<EffectsBoard> {
     );
   }
 
+  void _resetMeters() {
+    _levels.resetHolds();
+    rack.restartMeter();
+  }
+
   Widget _bridge({required bool thisFile}) => MeterBridge(
     levels: _levels.ends,
     input: _levels.input,
@@ -830,7 +840,9 @@ class _EffectsBoardState extends State<EffectsBoard> {
     tap: rack.meterOn ? meterPlace(rack.chain) : null,
     target: widget.signal.target,
     scan: widget.signal.scan,
-    onReset: widget.signal.onResetIntegrated,
+    place: _levels.place,
+    onReset: _resetMeters,
+    onResetPeaks: _levels.resetHolds,
     onSettings: widget.signal.onLoudnessSettings ?? () {},
     onAddMeter: () => rack.setMeter(true),
     thisFile: thisFile,

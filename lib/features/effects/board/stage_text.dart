@@ -153,12 +153,23 @@ bool paramChanged(ParamSpec p, AudioEffect e) {
   final d = descriptorOf(e.filter);
   if (d == null) return false;
   final base = d.create();
+  // A new stage may not have the item [p] is of, a second band say: it is
+  // then held to the value [p] starts from, where it has one.
+  T? was<T>(T Function(AudioEffect) get, [T? start]) {
+    try {
+      return get(base);
+    } on RangeError {
+      return start;
+    }
+  }
+
+  bool other(Object? now, Object? before) => before != null && now != before;
   return switch (p) {
-    DoubleParam x => (x.get(e) - x.get(base)).abs() > 1e-9,
-    IntParam x => x.get(e) != x.get(base),
-    BoolParam x => x.get(e) != x.get(base),
-    EnumParam x => x.get(e) != x.get(base),
-    StringParam x => x.get(e) != x.get(base),
+    DoubleParam x => (x.get(e) - was(x.get, x.def)!).abs() > 1e-9,
+    IntParam x => x.get(e) != was(x.get, x.def),
+    BoolParam x => other(x.get(e), was(x.get)),
+    EnumParam x => x.get(e) != was(x.get, x.options.firstOrNull?.value),
+    StringParam x => other(x.get(e), was(x.get)),
   };
 }
 

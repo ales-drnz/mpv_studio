@@ -42,6 +42,22 @@ final _authorization = RegExp(
 /// A cookie header, to the end of its line or quotes.
 final _cookie = RegExp(r'''(cookie\s*:\s*)[^"'\r\n]+''', caseSensitive: false);
 
+/// [url] without its user name and password and without the query
+/// parameters that carry a secret; the rest letter for letter.
+String withoutSecrets(String url) {
+  final clean = withoutCredentials(url);
+  final mark = clean.indexOf('?');
+  if (mark < 0) return clean;
+  final secret = {for (final p in sensitiveParameters) p.toLowerCase()};
+  final kept = clean
+      .substring(mark + 1)
+      .split('&')
+      .where((p) => !secret.contains(p.split('=').first.toLowerCase()))
+      .join('&');
+  final path = clean.substring(0, mark);
+  return kept.isEmpty ? path : '$path?$kept';
+}
+
 /// The mask a secret's value is replaced with.
 const redactedValue = 'REDACTED';
 

@@ -13,6 +13,8 @@ abstract final class SettingsBackup {
   /// entries, tokens included, and the welcome is this install's own.
   static const _own = {'queue', 'onboarded'};
 
+  static const _chains = 'savedChains';
+
   static final _secret = RegExp(
     'header|cookie|passw|token|secret|key|auth',
     caseSensitive: false,
@@ -71,8 +73,34 @@ abstract final class SettingsBackup {
     );
   }
 
-  /// The settings in [text], over what [current] keeps for itself. Throws
-  /// a [FormatException] that says what is wrong with it.
+  /// The chains saved in [mine] with those of [theirs] after them. Of two
+  /// with one name and other stages, the one in the file gets a new name.
+  static Map<String, Object?> _joinChains(Map mine, Map theirs) {
+    final out = mine.cast<String, Object?>().map(MapEntry.new);
+    bool same(Object? a, Object? b) => jsonEncode(a) == jsonEncode(b);
+    theirs.forEach((name, chain) {
+      var free = '$name';
+      for (var n = 1; out.containsKey(free) && !same(out[free], chain); n++) {
+        free = n == 1 ? '$name (imported)' : '$name (imported $n)';
+      }
+      out[free] = chain;
+    });
+    return out;
+  }
+
+  /// How many chains [next] saves that [current] does not.
+  static int addedChains(
+    Map<String, Object?> current,
+    Map<String, Object?> next,
+  ) {
+    final mine = current[_chains], all = next[_chains];
+    if (all is! Map) return 0;
+    return all.length - (mine is Map ? mine.length : 0);
+  }
+
+  /// The settings in [text], over what [current] keeps for itself, with the
+  /// chains saved in both. Throws a [FormatException] that says what is
+  /// wrong with it.
   static Map<String, Object?> decode(
     String text, {
     required Map<String, Object?> current,
@@ -96,9 +124,11 @@ abstract final class SettingsBackup {
         'This backup comes from a newer MPV Studio: update the app first',
       );
     }
+    final mine = current[_chains], theirs = settings[_chains];
     return {
       for (final e in migrateSettings(settings).entries)
         if (!_own.contains(e.key)) e.key: e.value,
+      if (mine is Map) _chains: _joinChains(mine, theirs is Map ? theirs : {}),
       for (final k in _own)
         if (current.containsKey(k)) k: current[k],
     };

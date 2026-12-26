@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -17,11 +18,39 @@ Future<File?> _file() async {
 
 File _good(File file) => File('${file.path}.good');
 
-/// Copies the settings file, which has just been read whole.
-Future<void> keepGoodSettings() async {
+/// Whether [file] holds the settings under [key]; null when it cannot be
+/// read at all: empty, cut short, or cut inside a letter.
+bool? _holds(File file, String key) {
+  try {
+    final json = jsonDecode(file.readAsStringSync());
+    return json is Map ? json.containsKey('flutter.$key') : null;
+  } on Object {
+    return null;
+  }
+}
+
+/// Puts the last good copy in the place of a settings file that lost its
+/// contents. The preferences read an empty file as one with no settings,
+/// so nothing else would notice.
+Future<void> repairSettings(String key) async {
   try {
     final file = await _file();
     if (file == null) return;
+    final holds = _holds(file, key);
+    if (holds ?? false) return;
+    // A whole file without the settings is wrong only if they were there.
+    if (holds == false && _holds(_good(file), key) != true) return;
+    await setDamagedSettingsAside();
+  } on Object {
+    // The file is then read as it is.
+  }
+}
+
+/// Copies the settings file, which has just been read whole.
+Future<void> keepGoodSettings(String key) async {
+  try {
+    final file = await _file();
+    if (file == null || _holds(file, key) != true) return;
     // Never half a copy in place of a whole one, nor of a file that this
     // isolate is writing: it does one at a time.
     file.copySync('${file.path}.next').renameSync(_good(file).path);

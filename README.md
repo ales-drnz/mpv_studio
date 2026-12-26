@@ -69,7 +69,7 @@ Every build is on the [releases page](https://github.com/ales-drnz/mpv_studio/re
 
 | Platform&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | Minimum&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | Download |
 | :--- | :--- | :--- |
-| <picture><img src="imgs/figures/os_android.svg" width="20" align="absmiddle" alt=""></picture>&nbsp;Android | 7.0 (SDK 24) | One `.apk` for `arm64-v8a`, `armeabi-v7a` and `x86_64` |
+| <picture><img src="imgs/figures/os_android.svg" width="20" align="absmiddle" alt=""></picture>&nbsp;Android | 7.0 (SDK 24) | An `.apk` for `arm64-v8a`, or a larger one that adds `armeabi-v7a` and `x86_64` |
 | <picture><img src="imgs/figures/os_apple.svg" width="20" align="absmiddle" alt=""></picture>&nbsp;iOS | 15.6 | An unsigned `.ipa`, to install with AltStore or Sideloadly |
 | <picture><img src="imgs/figures/os_apple.svg" width="20" align="absmiddle" alt=""></picture>&nbsp;macOS | 12.0 | One app for Apple silicon and Intel, in a `.tar.gz` |
 | <picture><img src="imgs/figures/os_windows.svg" width="20" align="absmiddle" alt=""></picture>&nbsp;Windows | 10 | A `.zip` for `x64` or `arm64`, to unpack and run |

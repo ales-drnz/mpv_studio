@@ -52,6 +52,42 @@ void main() {
     });
   });
 
+  test('an import adds its chains to the saved ones', () {
+    Map<String, Object?> chain(double gain) => {
+      'version': 2,
+      'chain': [
+        {
+          'filter': 'bass',
+          'params': {'gain': gain},
+        },
+      ],
+    };
+    String file(Map<String, Object?> chains) => SettingsBackup.encode({
+      'schema': settingsSchema,
+      'savedChains': ?chains.isEmpty ? null : chains,
+    }, version: '0.6.3').json;
+    final mine = {
+      'savedChains': {'Night': chain(1), 'Club': chain(2)},
+    };
+    // A file with no chains takes none away.
+    var next = SettingsBackup.decode(file({}), current: mine);
+    expect(next['savedChains'], mine['savedChains']);
+    expect(SettingsBackup.addedChains(mine, next), 0);
+
+    final other = file({'Night': chain(5), 'Club': chain(2), 'Car': chain(3)});
+    next = SettingsBackup.decode(other, current: mine);
+    expect(next['savedChains'], {
+      'Night': chain(1),
+      'Club': chain(2),
+      'Night (imported)': chain(5),
+      'Car': chain(3),
+    });
+    expect(SettingsBackup.addedChains(mine, next), 2);
+    // The same file again adds nothing.
+    final again = SettingsBackup.decode(other, current: next);
+    expect(again['savedChains'], next['savedChains']);
+  });
+
   test('another file, or a newer one, is refused with the reason', () {
     Object? refused(String text) {
       try {

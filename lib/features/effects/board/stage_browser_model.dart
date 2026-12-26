@@ -75,6 +75,10 @@ class StageBrowserModel extends ChangeNotifier {
 
   final query = TextEditingController();
 
+  /// The focus of the search. Asked for as the browser opens: the page
+  /// holds it by then, and a field's autofocus takes it from no one.
+  final searchFocus = FocusNode(debugLabel: 'stage search');
+
   /// The category the results keep to; null for all.
   String? category;
 
@@ -169,6 +173,7 @@ class StageBrowserModel extends ChangeNotifier {
   @override
   void dispose() {
     query.dispose();
+    searchFocus.dispose();
     super.dispose();
   }
 }

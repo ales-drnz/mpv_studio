@@ -56,30 +56,40 @@ class BoardGrid<T> extends StatelessWidget {
         onNotification: (n) => n.depth == 0 && more(n.metrics),
         child: NotificationListener<ScrollUpdateNotification>(
           onNotification: (n) => n.depth == 0 && more(n.metrics),
-          child: SingleChildScrollView(
-            padding: PhoneTiles.of(context)
-                ? PageEnd.padding(context, top: 8).copyWith(left: 16, right: 16)
-                : PageEnd.padding(
-                    context,
-                    top: 12,
-                  ).copyWith(left: 24, right: 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Builder(
-                  builder: (inside) {
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (!inside.mounted) return;
-                      more(Scrollable.of(inside).position);
-                    });
-                    return FillingGrid(
-                      children: [for (final i in items) tile(i)],
-                    );
-                  },
+          child: CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: PhoneTiles.of(context)
+                    ? PageEnd.padding(
+                        context,
+                        top: 8,
+                      ).copyWith(left: 16, right: 16)
+                    : PageEnd.padding(
+                        context,
+                        top: 12,
+                      ).copyWith(left: 24, right: 24),
+                sliver: SliverMainAxisGroup(
+                  slivers: [
+                    Builder(
+                      builder: (inside) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (!inside.mounted) return;
+                          more(Scrollable.of(inside).position);
+                        });
+                        return SliverFillingGrid(
+                          count: items.length,
+                          tile: (i) => tile(items[i]),
+                        );
+                      },
+                    ),
+                    if (state.error != null)
+                      SliverToBoxAdapter(
+                        child: _MoreFailed(onRetry: fetchNextPage),
+                      ),
+                  ],
                 ),
-                if (state.error != null) _MoreFailed(onRetry: fetchNextPage),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       );

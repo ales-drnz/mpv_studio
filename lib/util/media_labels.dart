@@ -1,5 +1,7 @@
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import 'redact.dart';
+
 import 'media_import.dart';
 
 /// Where a queue entry comes from, shown with its [label] on its row.
@@ -82,6 +84,22 @@ String shareableLocation(Media media) {
     query: server || !parsed.hasQuery ? null : parsed.query,
   );
   return clean.toString();
+}
+
+/// [media] as a playlist file names it, for others to read: without user
+/// names, passwords and tokens. Null for what only this run of the app can
+/// open: a Plex track, a live source, a file held by the browser.
+///
+/// The app signs in again to the servers it knows as it opens such an entry
+/// (`JellyfinServer.signSource`, `signSambaSource`).
+String? playlistLocation(Media media) {
+  final uri = media.uri;
+  if (uri.startsWith('mak-pcm://') ||
+      uri.startsWith('blob:') ||
+      uri.startsWith('plex-transcode://')) {
+    return null;
+  }
+  return uri.contains('://') ? withoutSecrets(uri) : uri;
 }
 
 /// The audio driver as people name it: PipeWire, PulseAudio, WASAPI...

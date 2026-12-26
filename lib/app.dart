@@ -94,7 +94,16 @@ class _MpvStudioAppState extends State<MpvStudioApp> {
   // preventing your computer from shutting down" panel: the mpv core and
   // CoreAudio device are pure resource reclamation the OS frees on process
   // exit, so the teardown runs best-effort (also fired from onDetach).
+  // The settings alone are waited for, a matter of milliseconds: the process
+  // may end while their file is half written.
   Future<AppExitResponse> _onExitRequested() async {
+    try {
+      await _studio.settings.saveNow().timeout(
+        const Duration(milliseconds: 500),
+      );
+    } on Object {
+      // A full disk does not keep the app open.
+    }
     unawaited(_teardown());
     return AppExitResponse.exit;
   }
