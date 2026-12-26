@@ -188,6 +188,7 @@ Future<List<String>> scanAudioFolder(String dirPath) async {
   // Lists [folder], whose own path is [real].
   Future<void> list(Directory folder, String real) async {
     seen.add(real);
+    final found = <Link>[];
     final entries = folder
         .list(recursive: true, followLinks: false)
         // Partial results are fine.
@@ -195,11 +196,14 @@ Future<List<String>> scanAudioFolder(String dirPath) async {
     await for (final entity in entries) {
       final own = '$real${entity.path.substring(folder.path.length)}';
       if (entity is Link) {
-        links.add(entity);
+        found.add(entity);
       } else if (seen.add(own) && entity is File && isAudioPath(entity.path)) {
         out.add(entity.path);
       }
     }
+    // By name, not as the disk lists them: of two links to one file, the
+    // same one gives it its name at every scan.
+    links.addAll(found..sort((a, b) => a.path.compareTo(b.path)));
   }
 
   await list(dir, await _realPath(dirPath) ?? dirPath);

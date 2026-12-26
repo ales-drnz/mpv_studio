@@ -119,16 +119,23 @@ void main() {
     expect(blob['queue'], isNull);
   });
 
-  test('a folder scan finds linked files and folders', () async {
-    final far = Directory('${tmp.path}/far')..createSync();
-    File('${far.path}/linked.flac').writeAsStringSync('x');
-    final music = Directory('${tmp.path}/music')..createSync();
-    File('${music.path}/own.flac').writeAsStringSync('x');
-    Link('${music.path}/one.flac').createSync('${far.path}/linked.flac');
-    Link('${music.path}/album').createSync(far.path);
-    final names = [
-      for (final p in await scanAudioFolder(music.path)) p.split('/').last,
-    ];
-    expect(names, ['linked.flac', 'own.flac']);
-  });
+  // The disk lists the two links in the order it likes, often the one they
+  // were made in, and the file both lead to keeps one name all the same.
+  for (final albumFirst in [true, false]) {
+    test('a folder scan finds linked files and folders, the album '
+        '${albumFirst ? 'first' : 'last'}', () async {
+      final far = Directory('${tmp.path}/far')..createSync();
+      File('${far.path}/linked.flac').writeAsStringSync('x');
+      final music = Directory('${tmp.path}/music')..createSync();
+      File('${music.path}/own.flac').writeAsStringSync('x');
+      void album() => Link('${music.path}/album').createSync(far.path);
+      if (albumFirst) album();
+      Link('${music.path}/one.flac').createSync('${far.path}/linked.flac');
+      if (!albumFirst) album();
+      final names = [
+        for (final p in await scanAudioFolder(music.path)) p.split('/').last,
+      ];
+      expect(names, ['linked.flac', 'own.flac']);
+    });
+  }
 }
