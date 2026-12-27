@@ -14,9 +14,10 @@ import 'wave_tool_icon.dart';
 import 'waveform/board_wave_painter.dart' show formatDurationMs;
 import 'waveform/waveform_controls.dart';
 import 'waveform/waveform_meter.dart';
+import 'waveform/waveform_zoom.dart';
 
 /// The waveform card: its toolbar (zoom out, in, the whole track, the
-/// zoom factor; following the playhead, the A-B loop, the chapters; the
+/// samples, the zoom factor; following the playhead, the A-B loop, the chapters; the
 /// time under the pointer and the position to the millisecond), the
 /// meter (with the ruler and the chapter lane), and the A-B loop bar
 /// while a loop is set.
@@ -93,20 +94,24 @@ class WaveformCard extends StatelessWidget {
                         tooltip: 'The whole track',
                         onTap: controller.canZoomOut ? controller.fit : null,
                       ),
+                      WaveToolIcon(
+                        icon: Glyphs.samples,
+                        tooltip: 'To the samples',
+                        onTap: controller.canZoomToSamples
+                            ? controller.toSamples
+                            : null,
+                      ),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: Text(
-                          '×${controller.factor.toStringAsFixed(1)}',
-                          style: ro,
-                        ),
+                        child: WaveformZoomFactor(controller.factor, style: ro),
                       ),
                       const _Sep(),
                       WaveToolIcon(
                         icon: Glyphs.follow,
                         tooltip: 'Follow the playhead',
                         toggle: true,
-                        on: controller.follow,
-                        onTap: () => controller.follow = !controller.follow,
+                        on: controller.follows,
+                        onTap: controller.toggleFollow,
                       ),
                       Live<Duration?>(
                         stream: player.stream.abLoopA,
@@ -144,7 +149,11 @@ class WaveformCard extends StatelessWidget {
                             children: [
                               const TextSpan(text: 'cursor '),
                               TextSpan(
-                                text: formatDurationMs(at),
+                                text: formatPoint(
+                                  at,
+                                  controller.hoverPixel,
+                                  least: 3,
+                                ),
                                 style: strong,
                               ),
                             ],

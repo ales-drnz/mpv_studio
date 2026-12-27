@@ -328,6 +328,14 @@ abstract final class Glyphs {
       'M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4',
     ),
   ]);
+
+  /// Samples: dots on the curve that joins them.
+  static const samples = Glyph([
+    GlyphPath('M4 15C6.5 5 9 5 12 12s5.5 7 8-3'),
+    GlyphCircle(4.0, 15.0, 2.2, fill: true),
+    GlyphCircle(12.0, 12.0, 2.2, fill: true),
+    GlyphCircle(20.0, 9.0, 2.2, fill: true),
+  ]);
   static const follow = Glyph([
     GlyphPath('M12 7v14'),
     GlyphPath('M8 3h8l-4 4z'),

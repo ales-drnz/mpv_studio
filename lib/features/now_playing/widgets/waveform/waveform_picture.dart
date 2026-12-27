@@ -5,6 +5,7 @@ import '../../../../ui/tokens.dart';
 import 'board_wave_painter.dart';
 import 'waveform_envelope.dart';
 import 'waveform_ruler.dart';
+import 'waveform_samples.dart';
 import 'waveform_viewport.dart';
 
 /// The ruler standing on the bars, with the playhead at [position].
@@ -19,6 +20,7 @@ class WaveformPicture extends StatelessWidget {
     required this.cached,
     required this.labels,
     required this.envelope,
+    this.samples,
   });
 
   final WaveformViewport view;
@@ -35,6 +37,10 @@ class WaveformPicture extends StatelessWidget {
 
   /// The bars' paths, built once a view and size, not every frame.
   final WaveEnvelopeCache envelope;
+
+  /// What the bars are drawn from where the overview says too little; they
+  /// are drawn again as more of them arrive.
+  final WaveformSamples? samples;
 
   @override
   Widget build(BuildContext context) {
@@ -71,6 +77,7 @@ class WaveformPicture extends StatelessWidget {
               abB: abB,
               dpr: dpr,
               cache: envelope,
+              samples: samples,
             ),
           ),
         ),

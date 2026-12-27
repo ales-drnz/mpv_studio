@@ -20,7 +20,7 @@ The first time, the window has one large shape that opens your files, or takes t
 
 The cover and the title are at the top, with the format, the rate, the channels and the loudness of the track. Below them:
 
-- **Waveform**: this is the seekbar. You can zoom it, set an A-B loop with a number of repeats, and see the chapters above it. A track from the network fills in as it is decoded.
+- **Waveform**: this is the seekbar. You can zoom it down to the single sample, set an A-B loop with a number of repeats, and see the chapters above it. Zoomed in, it runs under the playhead while the track plays, and close to the samples it becomes an oscilloscope. A track from the network fills in as it is decoded.
 - **Spectrum**: a precise curve in real time, for all the channels or for one. It can hold its peaks until you clear them, and be tilted by 3 or 4.5 dB per octave around 1 kHz, so that music looks level. The tilt is always written beside it, and at 0 the curve shows the true levels.
 - **Spectrogram**: the sound you just heard, with time from left to right and the frequencies from bottom to top, on a logarithmic or linear scale. The lighter the grey, the louder the sound.
 - **Stereo**: how wide the sound is, and the correlation of the two channels over the last 600 ms. At +1 the channels are the same, and under 0 they cancel each other in mono. In silence there is no value.

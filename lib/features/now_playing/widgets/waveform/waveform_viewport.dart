@@ -16,8 +16,8 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 /// from there as [LiveLead] says, at [pin] at the furthest. Scrolled away, the
 /// view is anchored in absolute media time so it holds still while the
 /// window slides, and scrolled back to the playhead (or [toLive]) it
-/// follows again. A track's view does not follow the playhead: it moves
-/// only when the user scrolls.
+/// follows again. A track's view moves when the user scrolls, or when
+/// [WaveformMotion] lets it run with the playhead.
 @immutable
 class WaveformViewport {
   const WaveformViewport({
@@ -30,6 +30,9 @@ class WaveformViewport {
     this.head = 0,
     this.glide = 0,
     this.ahead = double.infinity,
+    this.narrowest = minWindow,
+    this.headAt,
+    this.scope = false,
   });
 
   /// The furthest from the right edge the playhead of a live stream stands,
@@ -47,8 +50,22 @@ class WaveformViewport {
   /// the view shows up to its right edge.
   final double ahead;
 
-  /// The narrowest zoom, in seconds across the full width.
+  /// The narrowest zoom the overview is good for, in seconds across the full
+  /// width.
   static const double minWindow = 5;
+
+  /// The narrowest zoom of this track: [minWindow], or a few samples once
+  /// they can be read. A live stream has the overview alone.
+  final double narrowest;
+
+  /// Where the playhead of a track stands, in shares of the width, when the
+  /// view knows it better than a [Duration] can say: at a few samples across,
+  /// a microsecond is several pixels. See [headX].
+  final double? headAt;
+
+  /// Whether the view is a running oscilloscope: each frame shows another
+  /// moment near the playhead, so times stand still only counted from there.
+  final bool scope;
 
   /// The timeline length shown with nothing loaded, so the ruler is never
   /// empty.
@@ -104,7 +121,11 @@ class WaveformViewport {
       final span = wave!.duration.inMicroseconds / 1e6;
       return span > minWindow ? span : minWindow;
     }
-    return _durSecs > 0 ? _durSecs : placeholderSecs;
+    if (_durSecs > 0) return _durSecs;
+    // Between two tracks the length may be gone a moment before the envelope:
+    // what still shows keeps its scale.
+    final known = (wave?.duration.inMicroseconds ?? 0) / 1e6;
+    return known > 0 ? known : placeholderSecs;
   }
 
   /// The furthest the view can start, relative to [originSecs].
@@ -151,7 +172,10 @@ class WaveformViewport {
   /// Absolute media time at the left edge of the view.
   double get viewStartAbs => originSecs + leftRel;
 
-  bool get canZoomIn => _window > minWindow;
+  /// The narrowest window there is to zoom to.
+  double get least => math.min(live ? minWindow : narrowest, timelineSecs);
+
+  bool get canZoomIn => _window > (live ? minWindow : narrowest);
   bool get canZoomOut => _window < timelineSecs;
 
   /// Absolute media time at pixel [x] of a [width] wide meter, clamped to
@@ -171,13 +195,29 @@ class WaveformViewport {
     );
   }
 
+  /// Absolute media time, in seconds, at pixel [x] of a [width] wide meter:
+  /// finer than [timeAtX], and not clamped.
+  double secsAtX(double x, double width) =>
+      width > 0 ? viewStartAbs + x * visibleSecs / width : viewStartAbs;
+
+  /// The pixel of the playhead, which is at [position], in a [width] wide
+  /// meter.
+  double headX(Duration position, double width) {
+    final at = headAt;
+    return at == null ? xOf(position, width) : at * width;
+  }
+
   /// The pixel of absolute media time [t] in a [width] wide meter.
   double xOf(Duration t, double width) =>
       (t.inMicroseconds / 1e6 - viewStartAbs) * width / visibleSecs;
 
   /// The view of a new [duration] and [wave]. A new track (another
-  /// duration) starts whole again.
-  WaveformViewport withSource({Duration? duration, WaveformData? wave}) {
+  /// duration) starts whole again; one that only [grows] stays as it is.
+  WaveformViewport withSource({
+    Duration? duration,
+    WaveformData? wave,
+    bool grows = false,
+  }) {
     final d = duration ?? this.duration;
     // A live window only slides forward: one that starts earlier is
     // another stream, which follows its own end.
@@ -188,11 +228,12 @@ class WaveformViewport {
         old != null &&
         old.live &&
         wave.start < old.start;
-    final reset = d != this.duration || restarted;
+    final reset = d != this.duration && !grows || restarted;
     return WaveformViewport(
       head: head,
       glide: reset ? 0 : glide,
       ahead: ahead,
+      narrowest: narrowest,
       duration: d,
       wave: wave ?? this.wave,
       windowSeconds: reset ? double.infinity : windowSeconds,
@@ -205,6 +246,7 @@ class WaveformViewport {
   /// The view with no envelope (the stream went back to null).
   WaveformViewport withoutWave() => WaveformViewport(
     head: head,
+    narrowest: narrowest,
     duration: duration,
     windowSeconds: windowSeconds,
     viewStart: viewStart,
@@ -215,9 +257,7 @@ class WaveformViewport {
   /// Zoomed by [factor] (below 1 zooms in) around [around] (a media time
   /// in view, such as the playhead), else around the view's centre.
   WaveformViewport zoomBy(double factor, {Duration? around}) {
-    final clamped = (_window * factor)
-        .clamp(math.min(minWindow, timelineSecs), timelineSecs)
-        .toDouble();
+    final clamped = (_window * factor).clamp(least, timelineSecs).toDouble();
     // All of a track in view: fit it, so the view follows its length.
     final window = !live && clamped >= timelineSecs ? double.infinity : clamped;
     if (live) {
@@ -240,6 +280,29 @@ class WaveformViewport {
           .toDouble(),
     );
   }
+
+  /// A track's view [window] seconds wide with the moment [at] (seconds) at
+  /// [share] of its width, as near as the ends of the track allow.
+  WaveformViewport showing(double window, {required double at, double? share}) {
+    final w = window.clamp(least, timelineSecs).toDouble();
+    final next = _copy(windowSeconds: w >= timelineSecs ? double.infinity : w);
+    return next._copy(
+      viewStart: (at - originSecs - (share ?? 0.5) * next.visibleSecs)
+          .clamp(0, next.maxStart)
+          .toDouble(),
+    );
+  }
+
+  /// The view of a track that can be zoomed to [narrowest].
+  WaveformViewport withNarrowest(double narrowest) =>
+      _copy(narrowest: narrowest);
+
+  /// The view with the playhead at [headAt] of the width, and whether it runs
+  /// as an oscilloscope.
+  WaveformViewport marked(double? headAt, {bool scope = false}) =>
+      headAt == this.headAt && scope == this.scope
+      ? this
+      : _copy(headAt: headAt, scope: scope);
 
   /// Scrolled so the view starts [rel] seconds after [originSecs].
   WaveformViewport scrollTo(double rel) {
@@ -270,6 +333,8 @@ class WaveformViewport {
     return scrollTo(leftRel + pixels * visibleSecs / width);
   }
 
+  /// The view with what is given changed. Where the playhead stands is only
+  /// known for the view it was worked out for.
   WaveformViewport _copy({
     double? windowSeconds,
     double? viewStart,
@@ -278,7 +343,13 @@ class WaveformViewport {
     double? head,
     double? glide,
     double? ahead,
+    double? narrowest,
+    double? headAt,
+    bool scope = false,
   }) => WaveformViewport(
+    headAt: headAt,
+    scope: scope,
+    narrowest: narrowest ?? this.narrowest,
     head: head ?? this.head,
     glide: glide ?? this.glide,
     ahead: ahead ?? this.ahead,

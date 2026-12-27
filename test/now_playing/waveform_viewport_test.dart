@@ -171,4 +171,20 @@ void main() {
     final next = back.withSource(wave: _live(startSecs: 0, spanSecs: 40));
     expect(next.followsLive, isTrue);
   });
+
+  test('between two tracks, an envelope without a length keeps its scale', () {
+    const length = Duration(minutes: 3);
+    final wave = WaveformData(
+      start: Duration.zero,
+      duration: length,
+      min: Float32List(4),
+      max: Float32List(4),
+      filled: Uint8List(4),
+    );
+    expect(WaveformViewport(wave: wave).timelineSecs, 180);
+    expect(
+      const WaveformViewport().timelineSecs,
+      WaveformViewport.placeholderSecs,
+    );
+  });
 }

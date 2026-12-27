@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_ruler.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/waveform_viewport.dart';
 
+import '../support/layout_harness.dart';
+
 const _s = Duration.microsecondsPerSecond;
 
 /// The labelled times of [scale], in seconds.
@@ -24,6 +26,8 @@ RulerFrame _frame(
 )!;
 
 void main() {
+  setUpAll(loadStudioFonts);
+
   test('a mark before the view is left out, one on its edge is kept', () {
     const minute = RulerScale(60 * _s);
     expect(_labels(minute, 118, 230), [120, 180]);
@@ -75,6 +79,65 @@ void main() {
     expect(const RulerScale(_s).label(61 * _s), '1:01');
   });
 
+  test('labels keep their distance down to the samples', () {
+    final labels = RulerLabels();
+    addTearDown(labels.dispose);
+    for (final width in [360.0, 740.0, 1200.0, 2300.0]) {
+      for (var window = 5.0; window > 32 / 192000; window *= 0.8) {
+        final frame = RulerFrame.of(
+          WaveformViewport(
+            duration: const Duration(hours: 2),
+            windowSeconds: window,
+            viewStart: 4000.123456,
+            narrowest: 32 / 192000,
+          ),
+          width,
+        )!;
+        double? end;
+        var count = 0;
+        for (final (t, rank) in frame.marks) {
+          if (rank != RulerRank.major) continue;
+          count++;
+          final x = frame.x(t);
+          if (end != null) expect(x, greaterThan(end), reason: '$window');
+          final text = labels.of(frame.label(t), const Color(0xFFFFFFFF));
+          end = x + 5 + text.width;
+        }
+        expect(count, greaterThan(width > 400 ? 2 : 0), reason: '$window');
+      }
+    }
+  });
+
+  test('labels say the decimals they need', () {
+    expect(const RulerScale(50000).label(61 * _s + 50000), '1:01.05');
+    expect(const RulerScale(2000).label(61 * _s + 38000), '1:01.038');
+    expect(const RulerScale(10).label(61 * _s + 123450), '1:01.12345');
+  });
+
+  test('the ruler of a scope counts from the playhead, and stands still', () {
+    RulerFrame at(double start) => RulerFrame.of(
+      WaveformViewport(
+        duration: const Duration(minutes: 5),
+        windowSeconds: 0.001,
+        viewStart: start,
+        narrowest: 0.0001,
+        headAt: 0.5,
+        scope: true,
+      ),
+      1200,
+    )!;
+    List<(String, double)> labels(RulerFrame f) => [
+      for (final (t, rank) in f.marks)
+        if (rank == RulerRank.major) (f.label(t), f.x(t)),
+    ];
+    final now = labels(at(60));
+    expect(now, contains(('0', 600.0)));
+    expect(now.map((l) => l.$1), containsAll(['−0.1 ms', '+0.1 ms']));
+    expect(labels(at(60.01234)), now);
+    expect(const RulerScale(20).offsetLabel(-40), '−40 µs');
+    expect(const RulerScale(5000).offsetLabel(15000), '+15 ms');
+  });
+
   test('a view with no room has no ruler', () {
     expect(
       RulerFrame.of(const WaveformViewport(duration: Duration(minutes: 1)), 0),
@@ -86,6 +149,11 @@ void main() {
     final labels = RulerLabels();
     addTearDown(labels.dispose);
     const ink = Color(0xFFFFFFFF);
-    expect(labels.of('0:10', ink), same(labels.of('0:10', ink)));
+    final first = labels.of('0:10', ink);
+    for (var i = 0; i < 300; i++) {
+      labels.of('$i', ink);
+      // One still drawn stays, however many come and go.
+      expect(labels.of('0:10', ink), same(first));
+    }
   });
 }

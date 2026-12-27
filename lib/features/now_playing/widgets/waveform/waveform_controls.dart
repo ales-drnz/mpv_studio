@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../ui/tokens.dart';
 import '../../../../ui/widgets/info_pill.dart';
+import 'waveform_zoom.dart';
 
 /// The scan that draws the waveform (the loudness scan rides on it), while
 /// it runs: a pill with a ring that fills and the percent, beside the
@@ -54,6 +55,39 @@ class WaveformScanIndicator extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// How far in the waveform is, as wide at every zoom, so that what stands
+/// beside it does not move while the zoom does.
+class WaveformZoomFactor extends StatelessWidget {
+  const WaveformZoomFactor(this.factor, {super.key, required this.style});
+
+  final double factor;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final widest = TextPainter(
+      text: TextSpan(
+        text: '×00.0',
+        style: DefaultTextStyle.of(context).style.merge(style),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = widest.width;
+    widest.dispose();
+    return ConstrainedBox(
+      constraints: BoxConstraints(minWidth: width.ceilToDouble()),
+      child: Text(
+        formatZoom(factor),
+        textAlign: TextAlign.right,
+        maxLines: 1,
+        softWrap: false,
+        style: style,
       ),
     );
   }

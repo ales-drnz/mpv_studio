@@ -4,17 +4,21 @@ import 'package:flutter/rendering.dart';
 
 import '../../../../ui/tokens.dart';
 import '../../../../util/duration_format.dart';
+import '../../../stream/library/grouped_count.dart';
+import 'waveform_detail.dart';
 import 'waveform_envelope.dart';
 import 'waveform_ruler.dart';
+import 'waveform_samples.dart';
 import 'waveform_viewport.dart';
 
 /// The waveform as the design board draws it: the true envelope, one
 /// physical pixel column at a time (each column's own min and max, so an
 /// asymmetric signal shows as it is, and the RMS as a fuller body inside
-/// the peaks), the played part in the accent and the rest in the faint
-/// tone, over the grid of the ruler's labels; the A-B loop washed between
-/// two labelled handles; the playhead, its head up in the ruler; the pointer as a dashed line with the time and the
-/// level beside it.
+/// the peaks) or, zoomed in, the curve through the samples; the played part
+/// in the accent and the rest in the faint tone, over the grid of the
+/// ruler's labels; the A-B loop washed between two labelled handles; the
+/// playhead, its head up in the ruler; the pointer as a dashed line with the
+/// time and the level beside it.
 class BoardWavePainter extends CustomPainter {
   BoardWavePainter({
     required this.view,
@@ -25,8 +29,11 @@ class BoardWavePainter extends CustomPainter {
     this.abB,
     this.top = 4,
     this.dpr = 1,
+    this.samples,
     WaveEnvelopeCache? cache,
-  }) : cache = cache ?? WaveEnvelopeCache();
+  }) : cache = cache ?? WaveEnvelopeCache(),
+       _revision = samples?.revision ?? 0,
+       super(repaint: samples);
 
   final WaveformViewport view;
   final Duration position;
@@ -41,6 +48,11 @@ class BoardWavePainter extends CustomPainter {
   /// Physical pixels to the logical one: the envelope has a column for
   /// each.
   final double dpr;
+
+  /// The samples of the track, drawn once the bins of the overview are wider
+  /// than a pixel.
+  final WaveformSamples? samples;
+  final int _revision;
 
   /// Where the envelope's paths are kept between frames.
   final WaveEnvelopeCache cache;
@@ -72,6 +84,56 @@ class BoardWavePainter extends CustomPainter {
     return peak;
   }
 
+  WaveDetail? _detail(double width, double height) {
+    final samples = this.samples;
+    if (samples == null) return null;
+    final detail = cache.detailOf(samples);
+    return detail.resolve(
+          view,
+          width: width,
+          top: top,
+          height: height,
+          dpr: dpr,
+          margin: margin,
+        )
+        ? detail
+        : null;
+  }
+
+  /// What the label of the pointer at second [t] says: the time and the
+  /// level, or of a [sample] its own time, number and value.
+  String _pointed(
+    double t,
+    double pxPerSec,
+    WaveDetail? detail,
+    ({int number, double value, Offset at})? sample,
+  ) {
+    String level(double v) {
+      final db = 20 * math.log(v) / math.ln10;
+      return '${db < 0 ? '−' : ''}${db.abs().toStringAsFixed(1)}';
+    }
+
+    Duration at(double secs) => Duration(microseconds: (secs * 1e6).round());
+    if (sample != null) {
+      final value = sample.value.abs();
+      final from = samples!.originSecs;
+      return [
+        formatDurationMs(at(from + sample.number / samples!.rate), decimals: 6),
+        'sample ${groupedCount(sample.number)}',
+        '${value > 0 ? level(value) : '−∞'} dBFS',
+      ].join('   ');
+    }
+    final t0 = t - 0.5 / pxPerSec, t1 = t + 0.5 / pxPerSec;
+    final peak = detail?.peakBetween(t0, t1) ?? peakBetween(t0, t1);
+    return [
+      formatDurationMs(
+        at(t),
+        decimals: detail == null ? 3 : decimalsAt(pxPerSec),
+      ),
+      if (peak != null && peak > 0) '${level(peak)} dB mono peak',
+    ].join('   ');
+  }
+
   TextPainter _text(String text, TextStyle style) => TextPainter(
     textDirection: TextDirection.ltr,
     text: TextSpan(text: text, style: style),
@@ -91,9 +153,8 @@ class BoardWavePainter extends CustomPainter {
     // The ruler's labelled times go on down through the lane.
     if (RulerFrame.of(view, w) case final frame?) {
       final grid = Paint()..color = palette.line;
-      for (final (t, _) in RulerScale(
-        frame.scale.major,
-      ).marks(frame.from, frame.to)) {
+      for (final (t, rank) in frame.marks) {
+        if (rank != RulerRank.major) continue;
         final x = frame.x(t);
         if (x < 0 || x > w) continue;
         canvas.drawRect(
@@ -108,17 +169,35 @@ class BoardWavePainter extends CustomPainter {
       }
     }
 
-    // The loop region, under the bars.
+    // The loop region, under the bars. Between samples its ends can be
+    // millions of pixels away.
     if (xa != null && xb != null) {
       canvas.drawRect(
-        Rect.fromLTRB(xa, top, xb, h),
+        Rect.fromLTRB(xa.clamp(0, w), top, xb.clamp(0, w), h),
         Paint()..color = palette.accentWash,
       );
     }
 
-    final playedX = view.xOf(position, w);
+    final playedX = view.headX(position, w);
     final wv = view.wave;
-    if (wv != null) {
+    final played = (
+      body: palette.accent,
+      peaks: palette.accent.withValues(alpha: 0.45),
+    );
+    final rest = (
+      body: palette.fgFaint.withValues(alpha: 0.5),
+      peaks: palette.fgFaint.withValues(alpha: 0.22),
+    );
+    final detail = _detail(w, waveH);
+    if (detail != null) {
+      detail.paint(
+        canvas,
+        playedX: playedX,
+        played: played,
+        rest: rest,
+        baseline: palette.line,
+      );
+    } else if (wv != null) {
       final env = cache.resolve(
         wv,
         viewStart: envelopeStart(view, w, dpr),
@@ -137,21 +216,14 @@ class BoardWavePainter extends CustomPainter {
           Paint()..color = palette.line2,
         );
       }
-      final rest = palette.fgFaint;
       paintWaveEnvelope(
         canvas,
         env,
         bounds: Rect.fromLTRB(0, top, w, h),
         playedX: playedX,
         dpr: dpr,
-        played: (
-          body: palette.accent,
-          peaks: palette.accent.withValues(alpha: 0.45),
-        ),
-        rest: (
-          body: rest.withValues(alpha: 0.5),
-          peaks: rest.withValues(alpha: 0.22),
-        ),
+        played: played,
+        rest: rest,
         unknown: Paint()..color = palette.line,
       );
     } else {
@@ -201,41 +273,6 @@ class BoardWavePainter extends CustomPainter {
     if (xa != null) handle(xa, 'A', left: false);
     if (xb != null) handle(xb, 'B', left: true);
 
-    // The pointer: a dashed line and, at its foot, the time and the level.
-    final hx = hoverX;
-    if (hx != null && hx >= 0 && hx <= w) {
-      final dash = Paint()..color = palette.fgDim;
-      for (var y = top; y < h; y += 6) {
-        canvas.drawRect(Rect.fromLTWH(hx, y, 1, math.min(3, h - y)), dash);
-      }
-      final t = tLeft + hx / pxPerSec;
-      final peak = peakBetween(t - 0.5 / pxPerSec, t + 0.5 / pxPerSec);
-      final at = Duration(microseconds: (t * 1e6).round());
-      final db = peak == null || peak <= 0
-          ? null
-          : 20 * math.log(peak) / math.ln10;
-      final label = [
-        formatDurationMs(at),
-        if (db != null)
-          '${db < 0 ? '−' : ''}${db.abs().toStringAsFixed(1)} dB mono peak',
-      ].join('   ');
-      final tp = _text(
-        label,
-        Tokens.numeric.copyWith(fontSize: 11, color: palette.fg),
-      );
-      final bw = tp.width + 12, bh = tp.height + 4;
-      var bx = hx + 6;
-      if (bx + bw > w) bx = hx - 6 - bw;
-      final r = RRect.fromRectAndRadius(
-        Rect.fromLTWH(bx, h - 4 - bh - 2, bw + 2, bh + 2),
-        const Radius.circular(6),
-      );
-      canvas.drawRRect(r, Paint()..color = palette.popover);
-      tp
-        ..paint(canvas, Offset(bx + 7, h - 4 - bh + 1))
-        ..dispose();
-    }
-
     // The playhead: a 2 wide line under its head, which stands on the
     // ruler's foot, below the labels.
     if (playedX >= -headWidth / 2 && playedX <= w + headWidth / 2) {
@@ -244,6 +281,44 @@ class BoardWavePainter extends CustomPainter {
       canvas
         ..drawRect(Rect.fromLTWH(line, -1, 2, h + 1), ph)
         ..drawPath(playheadHead(playedX, w), ph);
+    }
+
+    // The pointer: a dashed line and, at its foot, the time and the level.
+    final hx = hoverX;
+    if (hx != null && hx >= 0 && hx <= w) {
+      final dash = Paint()..color = palette.fgDim;
+      for (var y = top; y < h; y += 6) {
+        canvas.drawRect(Rect.fromLTWH(hx, y, 1, math.min(3, h - y)), dash);
+      }
+      final sample = detail?.sampleAt(hx);
+      if (sample != null) {
+        canvas.drawCircle(
+          sample.at,
+          detail!.ringRadius,
+          Paint()
+            ..color = palette.fg
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5,
+        );
+      }
+      final label = _pointed(tLeft + hx / pxPerSec, pxPerSec, detail, sample);
+      final tp = _text(
+        label,
+        Tokens.numeric.copyWith(fontSize: 11, color: palette.fg),
+      );
+      final bw = tp.width + 12, bh = tp.height + 4;
+      var bx = hx + 6;
+      if (bx + bw > w) bx = hx - 6 - bw;
+      // Where neither side has the room for it, whole over the line.
+      if (bx < 0) bx = math.max(0, w - bw - 2);
+      final r = RRect.fromRectAndRadius(
+        Rect.fromLTWH(bx, h - 4 - bh - 2, bw + 2, bh + 2),
+        const Radius.circular(6),
+      );
+      canvas.drawRRect(r, Paint()..color = palette.popover);
+      tp
+        ..paint(canvas, Offset(bx + 7, h - 4 - bh + 1))
+        ..dispose();
     }
   }
 
@@ -262,6 +337,8 @@ class BoardWavePainter extends CustomPainter {
       old.abA != abA ||
       old.abB != abB ||
       old.top != top ||
+      old.samples != samples ||
+      old._revision != _revision ||
       old.dpr != dpr;
 }
 
@@ -279,9 +356,14 @@ Path playheadHead(double x, double width) {
     ..close();
 }
 
-/// [d] as m:ss.mmm, or h:mm:ss.mmm from an hour on.
-String formatDurationMs(Duration d) {
+/// [d] as m:ss.mmm, or h:mm:ss.mmm from an hour on, with up to 6 [decimals].
+String formatDurationMs(Duration d, {int decimals = 3}) {
   if (d.isNegative) d = Duration.zero;
-  final ms = d.inMilliseconds.remainder(1000).toString().padLeft(3, '0');
-  return '${formatDuration(d)}.$ms';
+  final us = d.inMicroseconds.remainder(1000000).toString().padLeft(6, '0');
+  return '${formatDuration(d)}.${us.substring(0, decimals)}';
 }
+
+/// The decimals of a second that tell two pixels apart, with [pxPerSec] of
+/// them to a second: 3 to 6.
+int decimalsAt(double pxPerSec) =>
+    (math.log(pxPerSec) / math.ln10).ceil().clamp(3, 6);

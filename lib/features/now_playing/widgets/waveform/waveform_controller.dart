@@ -7,12 +7,12 @@ double? _percent(double? f) =>
     f == null ? null : (f.clamp(0.0, 1.0) * 100).round() / 100;
 
 /// Drives a [WaveformMeter] from outside it (the waveform card's
-/// toolbar): zoom in, out and to the whole track, and the zoom factor to
-/// show. The meter binds itself while it is in the tree.
+/// toolbar): zoom in, out, to the samples and to the whole track, and the
+/// zoom factor to show. The meter binds itself while it is in the tree.
 class WaveformController extends ChangeNotifier {
   Object? _meter;
   void Function(double factor)? _zoom;
-  VoidCallback? _fit, _goLive, _rejoin;
+  VoidCallback? _fit, _goLive, _rejoin, _samples;
   double _factor = 1;
   bool _follow = true;
   Duration? _hover;
@@ -26,13 +26,34 @@ class WaveformController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The time under the pointer, while it is over the waveform.
+  bool _holds = false;
+
+  /// Whether the view goes along with the playhead at the moment: [follow]
+  /// is on and the user did not put the view elsewhere.
+  bool get follows => _follow && !_holds;
+
+  /// The Follow button: a view put elsewhere comes back to the playhead.
+  void toggleFollow() {
+    if (!_follow || !_holds) {
+      follow = !_follow;
+      return;
+    }
+    _holds = false;
+    _rejoin?.call();
+    notifyListeners();
+  }
+
+  /// The time under the pointer, while it is over the waveform, and how many
+  /// seconds a pixel there covers.
   Duration? get hover => _hover;
+  double get hoverPixel => _hoverPixel;
+  double _hoverPixel = 0;
 
   /// The meter says where the pointer is.
-  void reportHover(Duration? t) {
-    if (t == _hover) return;
+  void reportHover(Duration? t, {double pixel = 0}) {
+    if (t == _hover && pixel == _hoverPixel) return;
     _hover = t;
+    _hoverPixel = pixel;
     notifyListeners();
   }
 
@@ -56,6 +77,13 @@ class WaveformController extends ChangeNotifier {
   /// Shows the whole track.
   void fit() => _fit?.call();
 
+  bool _canSamples = false;
+
+  /// Closes in on the playhead down to the samples of the track, where they
+  /// can be read and do not show yet.
+  void toSamples() => _samples?.call();
+  bool get canZoomToSamples => _canSamples;
+
   bool _away = false;
 
   /// Whether a live stream shows or plays something older than its newest
@@ -70,12 +98,14 @@ class WaveformController extends ChangeNotifier {
     required VoidCallback fit,
     required VoidCallback goLive,
     required VoidCallback rejoin,
+    VoidCallback? samples,
   }) {
     _meter = meter;
     _zoom = zoom;
     _fit = fit;
     _goLive = goLive;
     _rejoin = rejoin;
+    _samples = samples;
   }
 
   /// Lets go of [meter], unless another one took its place.
@@ -83,11 +113,17 @@ class WaveformController extends ChangeNotifier {
     if (_meter != meter) return;
     _meter = null;
     _zoom = null;
-    _fit = _goLive = _rejoin = null;
+    _fit = _goLive = _rejoin = _samples = null;
   }
 
-  /// The meter says what it shows.
-  void report(WaveformViewport view, {required bool away}) {
+  /// The meter says what it shows: whether that [holds] where the user put
+  /// it, and whether [samples] are there to be seen from closer.
+  void report(
+    WaveformViewport view, {
+    required bool away,
+    bool holds = false,
+    bool samples = false,
+  }) {
     // A live stream has no whole: the window it opens with counts as one.
     final whole = view.live ? WaveformViewport.liveWindow : view.timelineSecs;
     final shown = view.visibleSecs;
@@ -101,12 +137,16 @@ class WaveformController extends ChangeNotifier {
     if (f == _factor &&
         scan == _scan &&
         away == _away &&
+        holds == _holds &&
+        samples == _canSamples &&
         view.canZoomIn == _canZoomIn &&
         view.canZoomOut == _canZoomOut) {
       return;
     }
     _factor = f;
     _away = away;
+    _holds = holds;
+    _canSamples = samples;
     _scan = scan;
     _canZoomIn = view.canZoomIn;
     _canZoomOut = view.canZoomOut;

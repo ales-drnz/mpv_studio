@@ -45,12 +45,15 @@ class WaveformPinch {
     final (spread, middle) = _span;
     // Fingers one over the other have no width to compare.
     final factor = math.max(spreadBefore, 24) / math.max(spread, 24);
+    if (!view.live) {
+      return view.showing(
+        view.visibleSecs * factor,
+        at: view.secsAtX(middleBefore, width),
+        share: middle / width,
+      );
+    }
     final at = view.timeAtX(middleBefore, width);
     final next = view.zoomBy(factor, around: at);
-    if (!next.live) {
-      final rel = at.inMicroseconds / 1e6 - next.originSecs;
-      return next.scrollTo(rel - middle / width * next.visibleSecs);
-    }
     return middleBefore == middle
         ? next
         : next.scrollByPixels(middleBefore - middle, width);

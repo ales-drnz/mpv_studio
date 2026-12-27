@@ -11,6 +11,8 @@ class WaveformPlayhead {
 
   double rate = 1;
 
+  /// Whether it is to play, stalled or not.
+  bool get playing => _playing;
   bool _playing = false;
 
   /// The playback waits for data (an empty cache, a lost connection): the

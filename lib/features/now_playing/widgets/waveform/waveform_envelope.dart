@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import 'waveform_detail.dart';
+import 'waveform_samples.dart';
 import 'waveform_shape.dart';
 import 'waveform_viewport.dart';
 
@@ -507,6 +509,12 @@ class WaveEnvelopeCache {
   @visibleForTesting
   int builds = 0;
 
+  WaveDetail? _detail;
+
+  /// The drawing of [samples], whose buffers and shapes are kept as well.
+  WaveDetail detailOf(WaveformSamples samples) =>
+      _detail = WaveDetail.of(samples, _detail);
+
   WaveEnvelope resolve(
     WaveformData wave, {
     required double viewStart,
@@ -553,6 +561,8 @@ class WaveEnvelopeCache {
   void dispose() {
     _envelope?.dispose();
     _envelope = null;
+    _detail?.dispose();
+    _detail = null;
   }
 }
 

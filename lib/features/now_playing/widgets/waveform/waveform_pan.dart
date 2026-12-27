@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -28,8 +29,21 @@ class WaveformPan {
   /// Zooms the view by a factor of its visible span (below 1 zooms in).
   final void Function(double factor)? onZoom;
 
+  /// Where the pointer that zooms is, across the waveform.
+  double get at => _at;
+  double _at = 0;
+
+  /// Whether fingers on the trackpad zoom, which the view keeps up with,
+  /// rather than notches of a wheel, between which it glides.
+  bool get pinches => _pinches;
+  bool _pinches = false;
+
   /// Whether motion is reduced: a release does not coast.
   final bool Function()? still;
+
+  /// Whether the fingers on the trackpad came together or apart by more than
+  /// a swipe does.
+  bool get pinching => math.log(_scale).abs() > 0.05;
 
   Timer? _flick;
   double _velocity = 0; // pixels per second at the last update
@@ -46,7 +60,11 @@ class WaveformPan {
     if (zoom != null && (keys.isControlPressed || keys.isMetaPressed)) {
       GestureBinding.instance.pointerSignalResolver.register(event, (e) {
         final dy = (e as PointerScrollEvent).scrollDelta.dy;
-        if (dy != 0) zoom(dy < 0 ? _wheelZoom : 1 / _wheelZoom);
+        if (dy == 0) return;
+        _at = e.localPosition.dx;
+        _pinches = false;
+        // A wheel that turns smoothly sends many small parts of a notch.
+        zoom(math.pow(_wheelZoom, (-dy / 40).clamp(-1, 1)).toDouble());
       });
       return;
     }
@@ -59,8 +77,9 @@ class WaveformPan {
     });
   }
 
-  /// The zoom of one wheel notch: a gentler step than the buttons'.
-  static const _wheelZoom = 0.85;
+  /// The zoom of one wheel notch: from a whole track to its samples in two
+  /// dozen of them.
+  static const _wheelZoom = 0.6;
 
   /// The pinch scale at the last update, for the change since.
   double _scale = 1;
@@ -78,6 +97,8 @@ class WaveformPan {
     // A pinch zooms by the change of its scale: spread apart, in.
     final zoom = onZoom;
     if (zoom != null && event.scale > 0 && event.scale != _scale) {
+      _at = event.localPosition.dx;
+      _pinches = true;
       zoom(_scale / event.scale);
       _scale = event.scale;
     }
@@ -96,7 +117,9 @@ class WaveformPan {
   void end() {
     stop();
     var velocity = _velocity;
-    if (velocity.abs() < 80 || (still?.call() ?? false)) return;
+    final pinched = pinching;
+    _scale = 1;
+    if (pinched || velocity.abs() < 80 || (still?.call() ?? false)) return;
     _flick = Timer.periodic(const Duration(milliseconds: 16), (_) {
       velocity *= 0.95; // friction per frame at about 60 fps
       if (velocity.abs() < 30 || !onPan(velocity * 0.016)) stop();

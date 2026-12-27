@@ -1,3 +1,22 @@
+## [0.6.4] - 27-12-2026
+
+**Added**
+- The waveform zooms in to the single sample: a dot for each one, on the curve they are played back as.
+- "To the samples" goes there in one press, and "The whole track" comes back.
+- At that zoom the pointer shows the time, the number of the sample and its level, and a click lands on the nearest sample.
+
+**Changed**
+- Zoomed in, the waveform is drawn from the samples of the track, where it had 2000 steps for the whole of it. For a track from the network it reads them from 20 seconds across.
+- Under 5 seconds across, the waveform runs under the playhead while the track plays.
+- Under 0.2 seconds it is an oscilloscope: a steady sound stands still.
+- The zoom glides, and Ctrl and the wheel, or a pinch, zoom around the pointer.
+- "Follow the playhead" shows as off while you look elsewhere, and one press goes back.
+- The time ruler goes down to 10 microseconds, and the menu of the waveform gives the time with as many decimals as the zoom tells apart.
+- Updated mpv_audio_kit to 0.10.0, dart_smb2 to 0.8.0, dart_jellyfin to 0.5.3 and dart_plex to 0.5.1.
+
+**Fixed**
+- The time beside the pointer is no longer crossed by the playhead.
+
 ## [0.6.3] - 26-12-2026
 
 **Changed**

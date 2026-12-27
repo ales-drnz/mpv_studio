@@ -3,23 +3,25 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 import '../../../../studio/playback_issues.dart';
 import '../../../../ui/layout/layout.dart';
-import '../../../../util/duration_format.dart';
 import '../../transport_actions.dart';
+import 'waveform_zoom.dart';
 
 enum _MeterAction { seek, setA, setB, clearLoop, previousChapter, nextChapter }
 
 /// The waveform's context menu for the point at media time [at]: seek
 /// there, set loop A or B there, clear the loop, and step chapters: a
-/// menu anchored at [position].
+/// menu anchored at [position]. [pixel] is how many seconds one covers: the
+/// times have the decimals to tell the point.
 Future<void> showWaveformMenu(
   BuildContext context, {
   required PlayerApi player,
   required CallGuard guard,
   required Duration at,
   Rect? position,
+  double pixel = 1,
 }) async {
   final state = player.state;
-  final time = formatDuration(at);
+  final time = formatPoint(at, pixel);
   final hasLoop =
       state.playback.abLoopA != null || state.playback.abLoopB != null;
   final chapters = state.file.chapters;

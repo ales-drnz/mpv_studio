@@ -18,8 +18,8 @@ import '../widgets/waveform/waveform_meter.dart';
 
 /// The desktop's waveform card on the phone: the zoom and the playhead to
 /// follow on a line, the waveform (one finger seeks, two zoom, a long
-/// press opens its menu), the time to the millisecond under it, and the
-/// A-B loop while one is set.
+/// press opens its menu), the time to the millisecond and how far in it is
+/// under it, and the A-B loop while one is set.
 class PhoneWaveform extends StatefulWidget {
   const PhoneWaveform({
     super.key,
@@ -66,9 +66,14 @@ class _PhoneWaveformState extends State<PhoneWaveform> {
             Row(
               children: [
                 const SizedBox(width: 16),
-                const Expanded(child: MeterHead('Waveform')),
-                Text('×${_wave.factor.toStringAsFixed(1)}', style: ro),
-                const SizedBox(width: 4),
+                Expanded(
+                  // Whole, or not at all: the picture says it too.
+                  child: LayoutBuilder(
+                    builder: (context, c) => c.maxWidth < 44
+                        ? const SizedBox()
+                        : const MeterHead('Waveform'),
+                  ),
+                ),
                 WaveToolIcon(
                   size: 40,
                   icon: Glyphs.zoomOut,
@@ -89,11 +94,17 @@ class _PhoneWaveformState extends State<PhoneWaveform> {
                 ),
                 WaveToolIcon(
                   size: 40,
+                  icon: Glyphs.samples,
+                  tooltip: 'To the samples',
+                  onTap: _wave.canZoomToSamples ? _wave.toSamples : null,
+                ),
+                WaveToolIcon(
+                  size: 40,
                   icon: Glyphs.follow,
                   tooltip: 'Follow the playhead',
                   toggle: true,
-                  on: _wave.follow,
-                  onTap: () => _wave.follow = !_wave.follow,
+                  on: _wave.follows,
+                  onTap: _wave.toggleFollow,
                 ),
                 const SizedBox(width: 8),
               ],
@@ -115,14 +126,19 @@ class _PhoneWaveformState extends State<PhoneWaveform> {
                           Text(formatDurationMs(pos), style: strong),
                           Expanded(
                             child: Center(
-                              child: _wave.scan == null
-                                  ? null
-                                  : FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: WaveformScanIndicator(
-                                        fraction: _wave.scan!.fraction,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Row(
+                                  spacing: 8,
+                                  children: [
+                                    WaveformZoomFactor(_wave.factor, style: ro),
+                                    if (_wave.scan case final scan?)
+                                      WaveformScanIndicator(
+                                        fraction: scan.fraction,
                                       ),
-                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                           if (dur > Duration.zero)

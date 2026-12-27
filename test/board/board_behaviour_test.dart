@@ -87,7 +87,8 @@ void main() {
       await tester.tap(find.byTooltip('Zoom in'));
       await tester.pump();
     }
-    await tester.pump();
+    // The zoom glides to its end.
+    await tester.pump(const Duration(milliseconds: 300));
     double startOf() => ruler(tester).view.viewStartAbs;
     bool shows(Duration at) {
       final v = ruler(tester).view;

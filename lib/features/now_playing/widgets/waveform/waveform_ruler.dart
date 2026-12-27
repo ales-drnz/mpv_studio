@@ -31,6 +31,18 @@ class RulerScale {
   /// The steps a clock is read in, with what parts each evenly: the medium
   /// marks, then the minor ones, the finest first.
   static const List<(int, int?, List<int>)> _steps = [
+    (10, 5, [1]),
+    (20, 10, [2, 5]),
+    (50, null, [5, 10]),
+    (100, 50, [10]),
+    (200, 100, [20, 50]),
+    (500, null, [50, 100]),
+    (1000, 500, [100]),
+    (2000, 1000, [200, 500]),
+    (5000, null, [500, 1000]),
+    (10000, 5000, [1000]),
+    (20000, 10000, [2000, 5000]),
+    (50000, null, [5000, 10000]),
     (_s ~/ 10, _s ~/ 20, [_s ~/ 100]),
     (_s ~/ 5, _s ~/ 10, [_s ~/ 50]),
     (_s ~/ 2, null, [_s ~/ 20, _s ~/ 10]),
@@ -57,7 +69,8 @@ class RulerScale {
   factory RulerScale.of(double pxPerSec, double labelGap) {
     bool fits(int step, double gap) => step / _s * pxPerSec >= gap;
     final (major, medium, minors) = _steps.firstWhere(
-      (s) => fits(s.$1, labelGap),
+      // Each decimal past the first makes the labels a digit longer.
+      (s) => fits(s.$1, labelGap + 6.5 * math.max(0, _decimals(s.$1) - 1)),
       orElse: () => _steps.last,
     );
     return RulerScale(
@@ -67,11 +80,26 @@ class RulerScale {
     );
   }
 
-  /// The marks from [from] to [to], in microseconds, in order.
-  Iterable<(int, RulerRank)> marks(int from, int to) sync* {
+  /// The decimals of a second that tell the multiples of [step] apart.
+  static int _decimals(int step) {
+    var n = 0;
+    for (var unit = _s; step % unit != 0; unit ~/= 10) {
+      n++;
+    }
+    return n;
+  }
+
+  /// The marks from [from] to [to], in microseconds, in order. None is
+  /// before 0, unless the times are counted from the playhead ([signed]).
+  Iterable<(int, RulerRank)> marks(
+    int from,
+    int to, {
+    bool signed = false,
+  }) sync* {
     final step = minor ?? medium ?? major;
-    final last = to ~/ step;
-    for (var i = (math.max(0, from) / step).ceil(); i <= last; i++) {
+    final last = (to / step).floor();
+    final first = signed ? from : math.max(0, from);
+    for (var i = (first / step).ceil(); i <= last; i++) {
       final t = i * step;
       yield (
         t,
@@ -84,11 +112,22 @@ class RulerScale {
     }
   }
 
-  /// [t] as a label of this scale: m:ss, with tenths where the labels are
-  /// under a second apart.
+  /// [t] as a label of this scale: m:ss, with the decimals it takes where
+  /// the labels are under a second apart.
   String label(int t) {
     final text = formatDuration(Duration(microseconds: t));
-    return major >= _s ? text : '$text.${t % _s ~/ (_s ~/ 10)}';
+    final n = _decimals(major);
+    if (n == 0) return text;
+    return '$text.${'${t % _s}'.padLeft(6, '0').substring(0, n)}';
+  }
+
+  /// [t], counted from the playhead, as a label of this scale: `−0.2 ms`.
+  String offsetLabel(int t) {
+    if (t == 0) return '0';
+    final sign = t < 0 ? '−' : '+', by = t.abs();
+    if (major < 100) return '$sign$by µs';
+    final ms = by / 1000;
+    return '$sign${major < 1000 ? ms.toStringAsFixed(1) : ms.round()} ms';
   }
 
   @override
@@ -102,7 +141,7 @@ class RulerScale {
   int get hashCode => Object.hash(major, medium, minor);
 }
 
-/// The labels of a ruler, laid out once each: a live one draws them anew
+/// The labels of a ruler, laid out once each: one that moves draws them anew
 /// at every frame.
 class RulerLabels {
   static const int _most = 64;
@@ -111,9 +150,13 @@ class RulerLabels {
   Color? _color;
 
   TextPainter of(String text, Color color) {
-    if (color != _color || _laid.length > _most) dispose();
+    if (color != _color) dispose();
     _color = color;
-    return _laid[text] ??= TextPainter(
+    final known = _laid.remove(text);
+    if (known != null) return _laid[text] = known;
+    // The one not drawn for longest goes.
+    if (_laid.length >= _most) _laid.remove(_laid.keys.first)!.dispose();
+    return _laid[text] = TextPainter(
       textDirection: TextDirection.ltr,
       text: TextSpan(
         text: text,
@@ -134,7 +177,14 @@ class RulerLabels {
 /// marks. The waveform draws its grid from the same, line for line.
 @immutable
 class RulerFrame {
-  const RulerFrame._(this.scale, this.from, this.to, this._left, this._perUs);
+  const RulerFrame._(
+    this.scale,
+    this.from,
+    this.to,
+    this._left,
+    this._perUs, {
+    this.fromHead = false,
+  });
 
   /// Null where there is no room or no time to mark.
   static RulerFrame? of(WaveformViewport view, double width) {
@@ -145,6 +195,19 @@ class RulerFrame {
     final long = view.axisEnd >= 3600;
     final scale = RulerScale.of(perSec, long ? 76 : 58);
     int us(double s) => (s * 1e6).round();
+    // Times of the track would be others at every frame of a scope; counted
+    // from the playhead they stand still.
+    if (view.scope) {
+      final before = (view.headAt ?? 0.5) * secs;
+      return RulerFrame._(
+        scale,
+        us(-before),
+        us(secs - before),
+        -before * 1e6,
+        perSec / 1e6,
+        fromHead: true,
+      );
+    }
     return RulerFrame._(
       scale,
       // A label that began before a live view still leaves through its edge.
@@ -158,6 +221,14 @@ class RulerFrame {
   final RulerScale scale;
   final int from, to;
   final double _left, _perUs;
+
+  /// Whether the times are counted from the playhead.
+  final bool fromHead;
+
+  Iterable<(int, RulerRank)> get marks =>
+      scale.marks(from, to, signed: fromHead);
+
+  String label(int t) => fromHead ? scale.offsetLabel(t) : scale.label(t);
 
   double x(int t) => (t - _left) * _perUs;
 }
@@ -205,7 +276,12 @@ class WaveformRulerPainter extends CustomPainter {
       ..clipRect(Offset.zero & size);
     if ((abA, abB) case (final a?, final b?)) {
       canvas.drawRect(
-        Rect.fromLTRB(view.xOf(a, w), 0, view.xOf(b, w), h),
+        Rect.fromLTRB(
+          view.xOf(a, w).clamp(0, w),
+          0,
+          view.xOf(b, w).clamp(0, w),
+          h,
+        ),
         Paint()..color = palette.accentWash,
       );
     }
@@ -222,7 +298,7 @@ class WaveformRulerPainter extends CustomPainter {
     }
     final strong = Paint()..color = palette.fgFaint;
     final faint = Paint()..color = palette.lineRef;
-    for (final (t, rank) in frame.scale.marks(frame.from, frame.to)) {
+    for (final (t, rank) in frame.marks) {
       final x = snap(frame.x(t));
       final reach = switch (rank) {
         RulerRank.major => _major,
@@ -234,7 +310,7 @@ class WaveformRulerPainter extends CustomPainter {
         rank == RulerRank.major ? strong : faint,
       );
       if (rank != RulerRank.major) continue;
-      final text = labels.of(frame.scale.label(t), palette.fgDim);
+      final text = labels.of(frame.label(t), palette.fgDim);
       // The last one of a track is left out rather than cut.
       if (live || x + 5 + text.width <= w) {
         text.paint(canvas, Offset(x + 5, h - 2 - _major));
@@ -246,9 +322,19 @@ class WaveformRulerPainter extends CustomPainter {
   @override
   bool shouldRebuildSemantics(WaveformRulerPainter oldDelegate) => false;
 
+  /// Whether the ruler of [old] shows the same: that of a scope, whose view
+  /// is another at every frame, unless something on it belongs to a time.
+  bool _standsAs(WaveformRulerPainter old) =>
+      view.scope &&
+      old.view.scope &&
+      view.visibleSecs == old.view.visibleSecs &&
+      view.headAt == old.view.headAt &&
+      cached.isEmpty &&
+      (abA == null || abB == null);
+
   @override
   bool shouldRepaint(WaveformRulerPainter old) =>
-      old.view != view ||
+      (old.view != view && !_standsAs(old)) ||
       old.palette != palette ||
       old.abA != abA ||
       old.abB != abB ||

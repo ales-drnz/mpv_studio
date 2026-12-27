@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
+import 'fake_analysis.dart';
+
 /// A [PlayerApi] with no engine behind it, for widget tests.
 ///
 /// [state] is a plain [PlayerState] the test edits with [emit]; every
@@ -24,6 +26,10 @@ class FakePlayer implements PlayerApi {
   Duration prefetchCacheDuration = Duration.zero;
   WaveformData? waveform;
   LoudnessScan? loudnessScan;
+
+  /// None unless a test sets a [FakeAnalysis].
+  @override
+  PlayerAnalysis analysis = const NoAnalysis();
 
   @override
   PlayerState get state => _state;
