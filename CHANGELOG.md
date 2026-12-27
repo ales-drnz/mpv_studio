@@ -12,7 +12,7 @@
 - The zoom glides, and Ctrl and the wheel, or a pinch, zoom around the pointer.
 - "Follow the playhead" shows as off while you look elsewhere, and one press goes back.
 - The time ruler goes down to 10 microseconds, and the menu of the waveform gives the time with as many decimals as the zoom tells apart.
-- Updated mpv_audio_kit to 0.10.0, dart_smb2 to 0.8.0, dart_jellyfin to 0.5.3 and dart_plex to 0.5.1.
+- Updated mpv_audio_kit to 0.10.0, dart_smb2 to 0.8.1, dart_jellyfin to 0.5.3 and dart_plex to 0.5.1.
 
 **Fixed**
 - The time beside the pointer is no longer crossed by the playhead.

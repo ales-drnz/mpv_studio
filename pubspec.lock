@@ -117,10 +117,10 @@ packages:
     dependency: "direct main"
     description:
       name: dart_smb2
-      sha256: d074514b9a55caac8a611293519c58ed1898e166390960fa7ade2afa3437ca4e
+      sha256: "8d03e5cdef6e2ab92c5846e47ba97020c32efffaf4105379743753b3edba5a26"
       url: "https://pub.dev"
     source: hosted
-    version: "0.8.0"
+    version: "0.8.1"
   dbus:
     dependency: transitive
     description:
