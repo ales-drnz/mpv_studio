@@ -1,4 +1,4 @@
-## [0.6.4] - 27-12-2026
+## [0.6.4] - 28-12-2026
 
 **Added**
 - The waveform zooms in to the single sample: a dot for each one, on the curve they are played back as.
