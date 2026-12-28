@@ -8,6 +8,7 @@ import 'package:mpv_studio/audio/spectrum.dart';
 import '../queue/queue_fake.dart';
 import 'showcase_chain.dart';
 import 'showcase_library.dart';
+import 'showcase_samples.dart';
 import 'showcase_track.dart';
 
 /// A fake player that plays, for the showcase scenes: the queue fake's
@@ -68,6 +69,26 @@ class ShowcasePlayer extends QueueFakePlayer {
   /// [updateInterval] grid.
   Duration get playhead => _playhead;
   Duration _playhead;
+
+  /// The sound of the tracks, sample by sample, for the close views of the
+  /// waveform; without it the waveform has only a drawn overview.
+  set samples(ShowcaseSamples samples) {
+    _samples = samples;
+    _hearSamples();
+  }
+
+  ShowcaseSamples? _samples;
+
+  void _hearSamples() {
+    final samples = _samples;
+    if (samples == null) return;
+    final length = state.playback.duration;
+    emitExtra(
+      (p) => p
+        ..analysis = samples.analysis(length)
+        ..waveform = samples.overview(length),
+    );
+  }
 
   /// The entry whose length and cover are loaded.
   String? _loaded;
@@ -206,6 +227,7 @@ class ShowcasePlayer extends QueueFakePlayer {
         ..waveform = ShowcaseSong.waveform(duration: length)
         ..loudnessScan = ShowcaseSong.loudness,
     );
+    _hearSamples();
     loaded.add(null);
   }
 
@@ -217,11 +239,14 @@ class ShowcasePlayer extends QueueFakePlayer {
     return index;
   }
 
-  /// The song's time for the playhead: every track follows the showcase
+  /// The song's time for the playhead: with [samples] at its own pace, else every track follows the showcase
   /// song's shape, stretched to its own length.
   double _songSecs(Duration pos) {
     final d = state.playback.duration.inMicroseconds;
     if (d <= 0) return 0;
+    if (_samples != null) {
+      return pos.inMicroseconds % ShowcaseSong.length.inMicroseconds / 1e6;
+    }
     return pos.inMicroseconds / d * (ShowcaseSong.length.inMicroseconds / 1e6);
   }
 

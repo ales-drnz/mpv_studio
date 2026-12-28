@@ -22,6 +22,7 @@ import 'effects_scene_test.dart' show effectsPage;
 import 'showcase_app.dart';
 import 'showcase_library.dart';
 import 'showcase_player.dart';
+import 'showcase_samples.dart';
 import 'showcase_servers.dart';
 
 /// What the engine runs: a bass shelf, a compressor and the meter.
@@ -66,6 +67,7 @@ void main() {
       index: 2,
     )..pcmBlocks = true;
     addTearDown(player.close);
+    player.samples = await ShowcaseSamples.render(tester);
     player.emit((s) => s.copyWith(audioEffects: _chain));
     final rack = RackController(PlayerEffectsEngine(player));
     addTearDown(rack.dispose);

@@ -18,13 +18,15 @@ import 'showcase_app.dart';
 import 'showcase_covers.dart';
 import 'showcase_library.dart';
 import 'showcase_player.dart';
+import 'showcase_samples.dart';
 import 'showcase_servers.dart';
 
 /// The phone Now Playing showcase (imgs/mobile-playback.gif): from the
 /// Queue a finger draws the mini player up into the full-screen page,
 /// with its cookie cover and wavy seek line; the line is scrubbed ahead;
 /// a pause lays the wave down and morphs the button, play again; the
-/// waveform closes up on the playhead and shows the whole track again;
+/// waveform closes up on the playhead, goes down to its samples and shows
+/// the whole track again;
 /// a tap on the line seeks so the last frame runs into the first, and
 /// the arrow closes the page to the Queue.
 ///
@@ -55,6 +57,7 @@ void main() {
       at: start,
     );
     addTearDown(player.close);
+    player.samples = await ShowcaseSamples.render(tester);
     // Every row with its cover, as the Library queues them.
     final shelf = [
       showcaseAlbum('Night Ferry'),
@@ -144,9 +147,11 @@ void main() {
       await scene.tapOn(find.byTooltip('Zoom in'));
       await scene.wait(260);
     }
-    await scene.wait(1300);
+    await scene.wait(900);
+    await scene.tapOn(find.byTooltip('To the samples'));
+    await scene.wait(2400);
     await scene.tapOn(find.byTooltip('The whole track'));
-    await scene.wait(800);
+    await scene.wait(1400);
 
     // A tap on the line seeks so that, after the page closes, the
     // playhead reaches the first frame's position on the frame after the

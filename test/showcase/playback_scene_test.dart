@@ -12,14 +12,17 @@ import '../support/layout_harness.dart';
 import 'showcase_app.dart';
 import 'showcase_covers.dart';
 import 'showcase_player.dart';
+import 'showcase_samples.dart';
 
 /// The Now Playing showcase (imgs/playback.gif), on the design board's
 /// page: the waveform is the seek bar. A click on it seeks, a chapter
 /// jumps from its lane, four clicks close up on the playhead, and an A-B
 /// loop of three seconds is set around it, short enough to see the
 /// playhead come round, while the stereo view is opened
-/// under it. Then the loop goes, the whole track is back, and
-/// a seek runs the last frame into the first.
+/// under it. Then the loop goes and the wheel closes in on the playhead,
+/// through the oscilloscope and down to the single samples; a pause holds
+/// them still and the pointer reads one. The whole track is back, and a
+/// seek runs the last frame into the first.
 ///
 /// Rendered by `tool/showcase/render.sh playback`; skipped otherwise.
 void main() {
@@ -38,6 +41,7 @@ void main() {
     final player = ShowcasePlayer.playing(at: start - warmUp, cover: cover)
       ..pcmBlocks = true;
     addTearDown(player.close);
+    player.samples = await ShowcaseSamples.render(tester);
     // The loudness meters read from this stage.
     player.emit((s) => s.copyWith(audioEffects: const [kMeterStage]));
     await pumpShowcaseApp(
@@ -47,6 +51,8 @@ void main() {
       size: desktopShowcaseSize,
     );
     drivePlayer(scene, player);
+    // Beside the title, clear of the buttons and of the waveform.
+    scene.keyAlignment = const Alignment(0.32, -0.94);
 
     // Places on the waveform's bars, from their painter's view.
     final bars = find.byWidgetPredicate(
@@ -105,20 +111,42 @@ void main() {
     await scene.click();
     final b = player.state.playback.abLoopB!;
     expect(b - a, greaterThan(const Duration(seconds: 2)));
-    await scene.wait(1200);
+    await scene.wait(500);
     // Meanwhile the picture of the stereo, and back.
     for (final view in ['Stereo', 'Spectrum']) {
       await scene.moveOnto(find.text(view));
       await scene.click();
-      await scene.wait(view == 'Spectrum' ? 500 : 2600);
+      await scene.wait(view == 'Spectrum' ? 300 : 1700);
     }
 
-    // L again clears the loop; the whole track again.
+    // L again clears the loop.
     await scene.press(LogicalKeyboardKey.keyL, label: 'L');
-    await scene.wait(200);
+    await scene.wait(300);
+
+    // Ctrl and the wheel, from here down to the samples.
+    await scene.moveTo(Offset(wave.center.dx + 90, wave.center.dy + 40));
+    await scene.hold(LogicalKeyboardKey.controlLeft, label: 'Ctrl', () async {
+      await scene.scroll(const Offset(0, -2300), steps: 23, ms: 4200);
+    });
+    await scene.wait(1500);
+
+    // Paused, they stand still: the pointer reads one, then another.
+    await scene.press(LogicalKeyboardKey.space, label: 'Space');
+    await scene.wait(500);
+    await scene.moveTo(Offset(wave.center.dx + 210, wave.center.dy + 20));
+    await scene.wait(700);
+    await scene.moveTo(
+      Offset(wave.center.dx + 318, wave.center.dy + 14),
+      ms: 500,
+    );
+    await scene.wait(900);
+    await scene.press(LogicalKeyboardKey.space, label: 'Space');
+    await scene.wait(300);
+
+    // The whole track again.
     await scene.moveOnto(find.byTooltip('The whole track'));
     await scene.click();
-    await scene.wait(400);
+    await scene.wait(1200);
 
     // Seek so that, once the pointer is home, the playhead reaches the
     // first frame's position on the frame after the last one.

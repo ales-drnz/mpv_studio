@@ -414,6 +414,35 @@ class Scene {
     await tester.sendKeyUpEvent(key);
   }
 
+  /// Holds [key] down while [then] plays, its [label] on a key cap.
+  Future<void> hold(
+    LogicalKeyboardKey key,
+    Future<void> Function() then, {
+    required String label,
+  }) async {
+    final cap = KeyCap(
+      label,
+      time,
+      const Duration(minutes: 1),
+      alignment: keyAlignment,
+    );
+    _keys.add(cap);
+    await wait(160);
+    await tester.sendKeyDownEvent(key);
+    await then();
+    await tester.sendKeyUpEvent(key);
+    _keys
+      ..remove(cap)
+      ..add(
+        KeyCap(
+          label,
+          cap.start,
+          time - cap.start + const Duration(milliseconds: 200),
+          alignment: keyAlignment,
+        ),
+      );
+  }
+
   Future<void> _touchDown(Offset at) async {
     _mouse = TestPointer(_nextTouch++, PointerDeviceKind.touch);
     _pointerAt = at;

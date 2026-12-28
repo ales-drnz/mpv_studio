@@ -192,7 +192,7 @@ class ShowcaseSong {
   }
 
   /// [n] stereo samples of the song from [t] seconds, interleaved, at
-  /// [rate] Hz: a kick and a bass line, a pad chord, the snare and the
+  /// [rate] Hz: a kick and a bass line, a pad chord, a lead, the snare and the
   /// hats on noise, all scaled by the energy. Plain synthesis, but with
   /// a spectrum and a stereo image that look like music on the meters.
   /// [brightness] tilts it (below 1 darker, above brighter) and [gain]
@@ -208,6 +208,7 @@ class ShowcaseSong {
     final level = gain * 0.63;
     final out = Float32List(n * 2);
     const notes = [55.0, 65.41, 73.42, 49.0];
+    const lead = [1318.5, 1108.7, 1480.0, 1661.2];
     var lastNoise = 0.0;
     for (var i = 0; i < n; i++) {
       final ts = t + i / rate;
@@ -242,7 +243,17 @@ class ShowcaseSong {
                   brightness) *
           0.07 *
           e;
-      final mid = kick + bass + snare;
+      // The lead: a note every two beats, with its harmonics.
+      final inNote = ts % (beat * 2);
+      final leadF = lead[(b / 2).floor() % lead.length];
+      double voice(int k) => math.sin(2 * math.pi * leadF * k * ts);
+      final sung =
+          (voice(1) + (voice(2) * 0.45 + voice(3) * 0.3) * brightness) *
+          (0.55 + 0.45 * math.exp(-inNote / 0.5)) *
+          (inNote / 0.01).clamp(0.0, 1.0) *
+          0.23 *
+          e;
+      final mid = kick + bass + snare + sung;
       out[i * 2] = ((mid + pad(1.0) + hats) * level)
           .clamp(-1.0, 1.0)
           .toDouble();

@@ -30,7 +30,7 @@ An audio player for your own music, wherever it is: on a media server, on a netw
 <td width="50%" valign="top">
 <h3><picture><img src="imgs/figures/icon_2.svg" width="28" align="absmiddle" alt=""></picture> See the sound</h3>
 <p><picture><img src="imgs/figures/feature_2.svg" width="100%" alt="The page of the track, with example values: a waveform with its chapters as a lane over it and an A-B loop around the chorus, the output spectrum from 20 Hz to 20 kHz, and the loudness: momentary, short-term and of the whole file"></picture></p>
-<p>The waveform is the seekbar, with chapters and an A-B loop. Spectrum, spectrogram, stereo image and loudness follow the track live.</p>
+<p>The waveform is the seekbar, with chapters and an A-B loop, and zooms down to the single sample. Spectrum, spectrogram, stereo image and loudness follow the track live.</p>
 </td>
 </tr>
 <tr></tr>
