@@ -32,6 +32,7 @@ void main() {
     output: OutputState(
       audioOutParams: AudioParams(format: Format.s32, sampleRate: 48000),
       audioOutputState: AudioOutputState.active,
+      exclusive: ExclusiveOutput.active,
     ),
   );
   late EngineSession session;

@@ -235,13 +235,18 @@ class PlexServer extends MediaServer {
 
   /// Stops the transcodes and their heartbeat. Called on app shutdown.
   void dispose() {
-    unawaited(_transcodes?.dispose());
+    final client = _client;
+    unawaited(
+      Future.value(_transcodes?.dispose()).whenComplete(() => client?.close()),
+    );
     _transcodes = null;
+    _client = null;
   }
 
   @override
   FailureKind classify(Object error) {
     if (error is PlexException) {
+      if (error.isForbidden) return FailureKind.forbidden;
       if (error.type.isAuthError) return FailureKind.auth;
       if (error.isNetworkFailure) return FailureKind.network;
     }
@@ -689,9 +694,14 @@ class PlexServer extends MediaServer {
   // segmenter is exactly what the bundled ffmpeg `advanced_editlist` patch
   // targets.
 
+  final _reports = ReportQueue();
+
   @override
-  Future<void> reportStart(String itemId, {required Duration duration}) =>
-      _timeline(itemId, PlexPlayState.playing, Duration.zero, duration);
+  Future<void> reportStart(
+    String itemId, {
+    required Duration duration,
+    Duration position = Duration.zero,
+  }) => _timeline(itemId, PlexPlayState.playing, position, duration);
 
   @override
   Future<void> reportProgress(
@@ -704,6 +714,7 @@ class PlexServer extends MediaServer {
     paused ? PlexPlayState.paused : PlexPlayState.playing,
     position,
     duration,
+    passing: true,
   );
 
   // `continuing` tells the server that another track follows, so it does
@@ -730,22 +741,27 @@ class PlexServer extends MediaServer {
     Duration position,
     Duration duration, {
     bool continuing = false,
+    bool passing = false,
   }) async {
     final c = _client;
     if (c == null || duration <= Duration.zero) return;
-    try {
-      await c.playback.timeline(
-        ratingKey: ratingKey,
-        playState: state,
-        timeMs: position.inMilliseconds,
-        durationMs: duration.inMilliseconds,
-        continuing: continuing,
-      );
-    } catch (e) {
-      StudioLog.write(
-        'PlexServer: timeline(${state.name}) failed: $e',
-        level: LogLevel.warn,
-      );
-    }
+    await _reports.add(passing: passing, () async {
+      // Signed out while it waited.
+      if (!identical(c, _client)) return;
+      try {
+        await c.playback.timeline(
+          ratingKey: ratingKey,
+          playState: state,
+          timeMs: position.inMilliseconds,
+          durationMs: duration.inMilliseconds,
+          continuing: continuing,
+        );
+      } catch (e) {
+        StudioLog.write(
+          'PlexServer: timeline(${state.name}) failed: $e',
+          level: LogLevel.warn,
+        );
+      }
+    });
   }
 }

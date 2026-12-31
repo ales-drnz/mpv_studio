@@ -184,6 +184,7 @@ class JellyfinServer extends MediaServer {
   @override
   FailureKind classify(Object error) {
     if (error is JellyfinException) {
+      if (error.isForbidden) return FailureKind.forbidden;
       if (error.type.isAuthError) return FailureKind.auth;
       if (error.isNetworkFailure) return FailureKind.network;
     }
@@ -356,7 +357,7 @@ class JellyfinServer extends MediaServer {
     );
     return LibraryPage([
       for (final it in res.items)
-        ServerArtist(id: it.id, name: it.name, artUrl: _imageUrl(it.id)),
+        ServerArtist(id: it.id, name: it.name, artUrl: _imageUrl(it)),
     ], res.totalRecordCount);
   }
 
@@ -401,7 +402,7 @@ class JellyfinServer extends MediaServer {
           duration: it.runTimeTicks == null
               ? null
               : Duration(microseconds: it.runTimeTicks! ~/ 10),
-          artUrl: _imageUrl(it.id),
+          artUrl: _imageUrl(it),
         ),
     ], res.totalRecordCount);
   }
@@ -559,7 +560,7 @@ class JellyfinServer extends MediaServer {
     title: it.name,
     artist: it.albumArtist ?? it.artists.join(', '),
     year: it.productionYear,
-    artUrl: _imageUrl(it.id),
+    artUrl: _imageUrl(it),
     trackCount: it.childCount,
   );
 
@@ -595,22 +596,24 @@ class JellyfinServer extends MediaServer {
       album: it.album ?? '',
       // runTimeTicks are 100 ns units: microseconds = ticks / 10.
       duration: Duration(microseconds: (it.runTimeTicks ?? 0) ~/ 10),
-      artUrl: _imageUrl(it.id),
+      artUrl: _imageUrl(it),
       isFavorite: it.isFavorite,
     );
   }
 
-  // Primary image. The images API omits the token, so append it: private
-  // servers reject image requests otherwise. The parameter is `ApiKey`:
-  // Jellyfin 12 only reads the older `api_key` spelling when legacy
-  // authorization is on, which it no longer is by default. A 404 (no art)
-  // falls through to the placeholder in the UI.
-  String _imageUrl(String itemId) {
-    final c = _connected;
-    final u = c.images.url(itemId: itemId, fillWidth: 400, fillHeight: 400);
-    // Percent-encoded, as dart_jellyfin signs its own URLs from 0.4.2.
-    final token = Uri.encodeQueryComponent(c.token ?? '');
-    return u.contains('?') ? '$u&ApiKey=$token' : '$u?ApiKey=$token';
+  // The cover of [item]: its own, or its album's for a track without one.
+  // It carries no token, which the server does not ask for (see
+  // [JellyfinImagesApi.url]) and the queue would keep with the address. The
+  // tag changes with the picture, so a new one is not hidden by a cache.
+  String? _imageUrl(JellyfinItem item) {
+    final id = item.artworkItemId;
+    if (id == null) return null;
+    return _connected.images.url(
+      itemId: id,
+      tag: item.artworkVersion,
+      fillWidth: 400,
+      fillHeight: 400,
+    );
   }
 
   @override
@@ -671,16 +674,25 @@ class JellyfinServer extends MediaServer {
   Map<String, String>? demuxerLavfOptions(StreamOptions options) =>
       options.transcodes ? const {'seg_max_retry': '5'} : null;
 
+  final _reports = ReportQueue();
+
   @override
-  Future<void> reportStart(String itemId, {required Duration duration}) =>
-      _report(
-        'reportStart',
-        (c) => c.playback.start(
-          itemId: itemId,
-          playSessionId: _sessionOf(itemId),
-          method: _method(itemId),
-        ),
-      );
+  Future<void> reportStart(
+    String itemId, {
+    required Duration duration,
+    Duration position = Duration.zero,
+  }) {
+    final session = _sessionOf(itemId);
+    return _report(
+      'reportStart',
+      (c) => c.playback.start(
+        itemId: itemId,
+        position: position,
+        playSessionId: session,
+        method: _method(session),
+      ),
+    );
+  }
 
   @override
   Future<void> reportProgress(
@@ -688,18 +700,22 @@ class JellyfinServer extends MediaServer {
     required Duration position,
     required Duration duration,
     required bool paused,
-  }) => _report(
-    'reportProgress',
-    (c) => c.playback.progress(
-      itemId: itemId,
-      position: position,
-      isPaused: paused,
-      playSessionId: _sessionOf(itemId),
-      method: _method(itemId),
-    ),
-  );
+  }) {
+    final session = _sessionOf(itemId);
+    return _report(
+      'reportProgress',
+      (c) => c.playback.progress(
+        itemId: itemId,
+        position: position,
+        isPaused: paused,
+        playSessionId: session,
+        method: _method(session),
+      ),
+      passing: true,
+    );
+  }
 
-  JellyfinPlayMethod _method(String itemId) => _sessionOf(itemId) != null
+  static JellyfinPlayMethod _method(String? session) => session != null
       ? JellyfinPlayMethod.transcode
       : JellyfinPlayMethod.directPlay;
 
@@ -712,25 +728,42 @@ class JellyfinServer extends MediaServer {
     required Duration position,
     required Duration duration,
     bool continuing = false,
-  }) => _report(
-    'reportStopped',
-    (c) => c.playback.stopped(
-      itemId: itemId,
-      position: position,
-      playSessionId: _sessionOf(itemId),
-    ),
-  );
+  }) {
+    final session = _sessionOf(itemId);
+    return _report(
+      'reportStopped',
+      (c) => c.playback.stopped(
+        itemId: itemId,
+        position: position,
+        playSessionId: session,
+      ),
+    );
+  }
 
   Future<void> _report(
     String what,
-    Future<void> Function(JellyfinClient c) call,
-  ) async {
+    Future<void> Function(JellyfinClient c) call, {
+    bool passing = false,
+  }) async {
     final c = _client;
     if (c == null) return;
-    try {
-      await call(c);
-    } catch (e) {
-      StudioLog.write('JellyfinServer: $what failed: $e', level: LogLevel.warn);
-    }
+    await _reports.add(passing: passing, () async {
+      // Signed out while it waited.
+      if (!identical(c, _client)) return;
+      try {
+        await call(c);
+      } catch (e) {
+        StudioLog.write(
+          'JellyfinServer: $what failed: $e',
+          level: LogLevel.warn,
+        );
+      }
+    });
+  }
+
+  /// Closes the connections. Called on app shutdown.
+  void dispose() {
+    _client?.close();
+    _client = null;
   }
 }

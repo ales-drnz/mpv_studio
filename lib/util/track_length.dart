@@ -19,14 +19,7 @@ extension TrackLength on PlayerApi {
 
 /// [TrackLength.length] of a state already at hand.
 extension StateLength on PlayerState {
-  Duration get length => _length(
-    duration: playback.duration,
-    estimated: playback.durationEstimated,
-    network: network.demuxerViaNetwork,
-    seekable: playback.seekable,
-    size: file.fileSize,
-    format: file.fileFormat,
-  );
+  Duration get length => playback.live ? Duration.zero : playback.duration;
 }
 
 /// How much of [length] is played at [position], 0 to 1: nothing of a
@@ -38,68 +31,29 @@ double playedShare(Duration position, Duration length) {
 
 final _streams = Expando<Stream<Duration>>();
 
-/// A length FFmpeg guessed from the bitrate, for a network source that has
-/// no size, or for an HLS playlist that cannot seek (its size is that of
-/// the playlist): a radio. A server's track sent without a length comes
-/// with the one the server knows, which is not an estimate.
-Duration _length({
-  required Duration duration,
-  required bool estimated,
-  required bool network,
-  required bool seekable,
-  required int size,
-  required String format,
-}) {
-  final live =
-      estimated &&
-      network &&
-      (size <= 0 || (!seekable && format.contains('hls')));
-  return live ? Duration.zero : duration;
-}
-
 Stream<Duration> _changes(PlayerStream s) => Stream<Duration>.multi((out) {
   // The values come from the events: the state may still hold the ones
   // before when a stream speaks.
   Duration? duration;
-  bool? estimated, network, seekable;
-  int? size;
-  String? format;
+  bool? live;
   Duration? last;
   void tell() {
-    if (duration == null ||
-        estimated == null ||
-        network == null ||
-        seekable == null ||
-        size == null ||
-        format == null) {
-      return;
-    }
-    final next = _length(
-      duration: duration!,
-      estimated: estimated!,
-      network: network!,
-      seekable: seekable!,
-      size: size!,
-      format: format!,
-    );
+    if (duration == null || live == null) return;
+    final next = live! ? Duration.zero : duration!;
     if (next == last) return;
     last = next;
     out.add(next);
   }
 
-  StreamSubscription<T> on<T>(Stream<T> from, void Function(T v) set) =>
-      from.listen((v) {
-        set(v);
-        tell();
-      }, onError: out.addError);
-
   final subs = [
-    on(s.durationEstimated, (v) => estimated = v),
-    on(s.demuxerViaNetwork, (v) => network = v),
-    on(s.seekable, (v) => seekable = v),
-    on(s.fileSize, (v) => size = v),
-    on(s.fileFormat, (v) => format = v),
-    on(s.duration, (v) => duration = v),
+    s.live.listen((v) {
+      live = v;
+      tell();
+    }, onError: out.addError),
+    s.duration.listen((v) {
+      duration = v;
+      tell();
+    }, onError: out.addError),
   ];
   out.onCancel = () async {
     for (final sub in subs) {

@@ -25,6 +25,8 @@ Future<T?> unguarded<T>(FutureOr<T> Function() call) async => call();
 /// * a [PlaybackNotice] for a track that stopped on an error
 ///   ([EndFileError]), for one the network kept from playing until the
 ///   player gave up ([NetworkError]) and for a player call that threw ([guard]);
+/// * a [PlaybackNotice] for a player left without sound, or without the
+///   exclusive mode it was asked for;
 /// * a count of mpv error lines ([LogError]) not yet seen in the Console,
 ///   for the badge on its navigation entry;
 /// * the queue entries that failed to play ([failed]), for the Playback
@@ -285,7 +287,24 @@ class PlaybackIssues {
         if (givenUp) _gaveUp(error);
       case LogError():
         if (!_consoleVisible) _unseenLogErrors.value++;
+        if (_outputProblem(error) case final problem?) {
+          notify(problem, isError: true);
+        }
     }
+  }
+
+  /// What to tell of a line of the player's own, which are all about its
+  /// audio output; null for a line of the engine.
+  static String? _outputProblem(LogError error) {
+    if (error.prefix != 'mpv_audio_kit') return null;
+    final text = error.text;
+    if (text.startsWith('No audio device')) {
+      return 'No audio device could be opened. Playback goes on without sound.';
+    }
+    if (text.startsWith('Audio output failed')) {
+      return 'The audio output could not be opened. Playback is silent.';
+    }
+    return text.endsWith('.') ? text : '$text.';
   }
 
   /// Runs a player [call] and turns what it throws into a notice: an

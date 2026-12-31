@@ -14,8 +14,17 @@ class _ReportingServer extends FakeServer {
   final reports = <String>[];
 
   @override
-  Future<void> reportStart(String itemId, {required Duration duration}) async =>
-      reports.add('start $itemId ${duration.inSeconds}');
+  Future<void> reportStart(
+    String itemId, {
+    required Duration duration,
+    Duration position = Duration.zero,
+  }) async {
+    reports.add('start $itemId ${duration.inSeconds}');
+    startedAt.add(position);
+  }
+
+  /// Where each track started.
+  final startedAt = <Duration>[];
 
   @override
   Future<void> reportStopped(
@@ -93,6 +102,28 @@ void main() {
 
       await reporter.dispose();
       expect(server.reports, ['start 3217 0', 'stop 3217 48 0']);
+    });
+
+    test('${kind.name} is told where a track goes on from', () async {
+      final server = _ReportingServer(kind);
+      final servers = {kind: server};
+      final player = _Player();
+      final reporter = PlaybackReporter(
+        player,
+        servers,
+        FavoritesController(servers),
+      )..start();
+      player.emit(
+        (s) => s.copyWith(
+          playlist: Playlist([_track(kind, 'a')], index: 0),
+          position: const Duration(seconds: 90),
+          playing: true,
+          playWhenReady: true,
+        ),
+      );
+      await pumpEventQueue();
+      await reporter.dispose();
+      expect(server.startedAt, [const Duration(seconds: 90)]);
     });
 
     test('${kind.name} reports each track with its own length', () async {

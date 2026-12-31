@@ -303,6 +303,59 @@ void main() {
     });
   });
 
+  group('a stream that is still downloading', () {
+    setUp(() => player.emit((s) => s.copyWith(demuxerViaNetwork: true)));
+
+    test('is read up to what is there, then as more comes', () async {
+      analysis.growth = const TrackGrowth(
+        samples: _block * 2 + 100,
+        growing: true,
+      );
+      look(0, 10);
+      await _settle();
+      expect(samples.state, SamplesState.ready);
+      expect(analysis.inFlight, 0, reason: 'no read waits for the download');
+      expect((has(0), has(2.9), has(3.5)), (true, true, false));
+      // The view stands: it does not look again.
+      analysis.growth = const TrackGrowth(samples: _rate * 60, growing: true);
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      expect((has(3.5), has(9.9)), (true, true));
+    });
+
+    test('is read to its end once it is all there', () async {
+      analysis
+        ..length = _block * 3 + 500
+        ..growth = const TrackGrowth(samples: _block * 3 + 500, growing: true);
+      look(0, 10);
+      await _settle();
+      expect(samples.length, isNull);
+      analysis.growth = TrackGrowth(samples: analysis.length, growing: false);
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      expect(samples.length, _block * 3 + 500);
+    });
+
+    test('keeps what comes before a part the player left out', () async {
+      analysis.growth = const TrackGrowth(
+        samples: _block * 4 + 100,
+        growing: false,
+      );
+      look(0, 10);
+      await _settle();
+      expect(samples.state, SamplesState.ready);
+      expect((has(0), has(5.9), has(6.5)), (true, true, false));
+      final reads = analysis.reads.length;
+      look(0.1, 10.1);
+      await _settle();
+      expect(analysis.reads, hasLength(reads), reason: 'asked for once');
+      expect(analysis.opens, 1);
+      // The player went back, and follows the stream again.
+      analysis.growth = const TrackGrowth(samples: _rate * 60, growing: true);
+      look(0.2, 10.2);
+      await _settle();
+      expect(has(9), isTrue);
+    });
+  });
+
   test('the end can come sooner than the file says', () async {
     analysis.length = _block * 3;
     look(0, 60);

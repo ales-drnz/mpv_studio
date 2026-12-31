@@ -13,7 +13,9 @@ import 'studio_log.dart';
 /// returns; a resolver returns null for entries that are not its own, so
 /// order only matters if two claim the same entry. A resolver that throws
 /// is logged in the Console (the URL without its query, which can carry a
-/// token) and skipped, so one broken source never blocks the others.
+/// token) and the others are still asked. When none has a URL its error goes
+/// on to the player, which waits for the network after a network one and
+/// asks again, and calls the entry failed after any other.
 class SourceResolverChain {
   SourceResolverChain(List<SourceResolver> resolvers)
     : resolvers = List.unmodifiable(resolvers);
@@ -22,16 +24,21 @@ class SourceResolverChain {
 
   /// The URL to open for [request], or null to keep it as is.
   Future<String?> call(SourceResolveRequest request) async {
+    (Object, StackTrace)? failed;
     for (final resolve in resolvers) {
       try {
         final url = await resolve(request);
         if (url != null && url.isNotEmpty) return url;
-      } on Object catch (e) {
+      } on Object catch (e, trace) {
+        failed ??= (e, trace);
         StudioLog.write(
           'source resolver failed for ${redactUri(request.uri)}: $e',
           level: LogLevel.warn,
         );
       }
+    }
+    if (failed case (final error, final trace)) {
+      Error.throwWithStackTrace(error, trace);
     }
     return null;
   }

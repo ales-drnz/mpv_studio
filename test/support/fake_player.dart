@@ -170,6 +170,12 @@ class FakePlayerStream implements PlayerStream {
   @override
   Stream<bool> get seeking => _s((s) => s.playback.seeking);
   @override
+  Stream<bool> get live => _s((s) => s.playback.live);
+  @override
+  Stream<bool> get audioExclusive => _s((s) => s.settings.audioExclusive);
+  @override
+  Stream<ExclusiveOutput> get exclusiveOutput => _s((s) => s.output.exclusive);
+  @override
   Stream<Duration> get duration => _s((s) => s.playback.duration);
   @override
   Stream<bool> get mute => _s((s) => s.settings.mute);

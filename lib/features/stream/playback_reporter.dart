@@ -232,7 +232,11 @@ class PlaybackReporter {
     if (index >= 0 && index < items.length) {
       server.playing(_itemId!, items[index].uri);
     }
-    server.reportStart(_itemId!, duration: _duration);
+    server.reportStart(
+      _itemId!,
+      duration: _duration,
+      position: _player.state.playback.position,
+    );
     _restartTimer();
   }
 

@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart' show Media;
 import 'package:mpv_studio/features/stream/device_identity.dart';
 import 'package:mpv_studio/features/stream/jellyfin_server.dart';
+import 'package:mpv_studio/features/stream/library/track_rows.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
 import 'package:mpv_studio/features/stream/plex_server.dart';
 import 'package:mpv_studio/features/stream/server_loudness.dart';
@@ -128,6 +129,119 @@ void main() {
     expect(await methods(const StreamOptions(mode: PlaybackMode.direct)), {
       'DirectPlay',
     });
+  });
+
+  test('Jellyfin gets one report at a time, in order', () async {
+    final server = jellyfin(jellyfinClient());
+    gate = Completer<void>();
+    final all = [
+      server.reportStart(
+        's1',
+        duration: _track.duration,
+        position: const Duration(seconds: 90),
+      ),
+      server.reportProgress(
+        's1',
+        position: const Duration(seconds: 100),
+        duration: _track.duration,
+        paused: true,
+      ),
+      server.reportStopped(
+        's1',
+        position: const Duration(seconds: 101),
+        duration: _track.duration,
+      ),
+      server.reportStart('s2', duration: _track.duration),
+    ];
+    await pumpEventQueue();
+    expect(requests, hasLength(1));
+    expect(jsonDecode(requests.single.body)['PositionTicks'], 900000000);
+    gate!.complete();
+    await Future.wait(all);
+    expect(
+      [for (final r in requests) r.url.path],
+      [
+        '/Sessions/Playing',
+        '/Sessions/Playing/Progress',
+        '/Sessions/Playing/Stopped',
+        '/Sessions/Playing',
+      ],
+    );
+  });
+
+  test('a server that does not answer does not pile up reports', () async {
+    final server = jellyfin(jellyfinClient());
+    gate = Completer<void>();
+    final all = [
+      for (var i = 0; i < 50; i++)
+        server.reportProgress(
+          's1',
+          position: Duration(seconds: i),
+          duration: _track.duration,
+          paused: false,
+        ),
+      server.reportStopped(
+        's1',
+        position: const Duration(seconds: 50),
+        duration: _track.duration,
+      ),
+    ];
+    gate!.complete();
+    await Future.wait(all);
+    expect(requests, hasLength(3));
+    expect(requests.last.url.path, '/Sessions/Playing/Stopped');
+  });
+
+  test('a Jellyfin cover is the track\'s, or its album\'s', () async {
+    answer = {
+      'Items': [
+        {
+          'Id': 'own',
+          'Name': 'Own',
+          'ImageTags': {'Primary': 't1'},
+        },
+        {
+          'Id': 'album',
+          'Name': 'Album',
+          'AlbumId': 'a1',
+          'AlbumPrimaryImageTag': 't2',
+        },
+        {'Id': 'none', 'Name': 'None'},
+      ],
+      'TotalRecordCount': 3,
+    };
+    final page = await jellyfin(
+      jellyfinClient(),
+    ).fetchTracks(startIndex: 0, pageSize: 10);
+    final [own, album, none] = [
+      for (final t in page.items)
+        t.artUrl == null ? null : Uri.parse(t.artUrl!),
+    ];
+    expect(own!.path, '/Items/own/Images/Primary');
+    expect(own.queryParameters['tag'], 't1');
+    expect(album!.path, '/Items/a1/Images/Primary');
+    expect(none, isNull);
+    // The queue keeps the address: no login in it.
+    expect('$own$album'.toLowerCase(), isNot(contains('apikey')));
+  });
+
+  test('a user without the right is not asked to sign in again', () {
+    final server = jellyfin(jellyfinClient());
+    FailureKind of(int status) => server.classify(
+      JellyfinException('', type: JellyfinErrorType.auth, statusCode: status),
+    );
+    expect(of(401), FailureKind.auth);
+    expect(of(403), FailureKind.forbidden);
+  });
+
+  test('a queue entry says how long a server\'s track is', () {
+    final media = serverMedia(
+      jellyfin(jellyfinClient()),
+      _track,
+      const StreamOptions(),
+      isFavorite: false,
+    );
+    expect(media.waveformDurationHint, _track.duration);
   });
 
   test('a Jellyfin list tells how loud its tracks are', () async {

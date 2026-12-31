@@ -76,6 +76,19 @@ class DeviceSection extends StatelessWidget {
     384000,
   ];
 
+  /// Why the output is shared although exclusive mode is on; null when it
+  /// is exclusive, or no device is open yet.
+  static String? _notExclusive(ExclusiveOutput has) => switch (has) {
+    ExclusiveOutput.active || ExclusiveOutput.off => null,
+    ExclusiveOutput.inUse =>
+      'Playing in shared mode: another app or player has the device',
+    ExclusiveOutput.lost => 'Playing in shared mode: the device was released',
+    ExclusiveOutput.refused =>
+      'Playing in shared mode: the device refused exclusive mode',
+    ExclusiveOutput.unsupported =>
+      'Playing in shared mode: this output has no exclusive mode',
+  };
+
   static String _rate(int hz) =>
       hz == 0 ? 'Automatic' : '${(hz / 1000).toStringAsFixed(1)} kHz';
 
@@ -122,11 +135,16 @@ class DeviceSection extends StatelessWidget {
           Live<bool>(
             stream: p.stream.audioExclusive,
             initial: p.state.settings.audioExclusive,
-            builder: (context, v) => anchoredSwitch(
-              scope,
-              SettingsCatalog.exclusive,
-              value: v,
-              set: p.setAudioExclusive,
+            builder: (context, v) => Live<ExclusiveOutput>(
+              stream: p.stream.exclusiveOutput,
+              initial: p.state.output.exclusive,
+              builder: (context, has) => anchoredSwitch(
+                scope,
+                SettingsCatalog.exclusive,
+                value: v,
+                note: v ? _notExclusive(has) : null,
+                set: p.setAudioExclusive,
+              ),
             ),
           ),
         Live<Format>(

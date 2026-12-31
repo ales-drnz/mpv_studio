@@ -17,6 +17,9 @@ class _FakePlex {
   /// The sessions stopped and pinged, in order.
   final stopped = <String?>[], pinged = <String?>[];
 
+  /// Whether the server cannot be reached at all.
+  bool away = false;
+
   /// The decisions wait for it when set.
   Completer<void>? gate;
 
@@ -25,6 +28,7 @@ class _FakePlex {
 
   late final client = MockClient((request) async {
     final path = request.url.path;
+    if (away) throw http.ClientException('offline', request.url);
     if (path.endsWith('/universal/stop')) {
       stopped.add(request.url.queryParameters['session']);
       return http.Response('', 200);
@@ -125,6 +129,7 @@ void main() {
   test(
     'direct play falls back to a transcode when the part is unknown',
     () async {
+      fake.item = {'ratingKey': '42', 'type': 'track', 'title': 'No part'};
       final marker = manager.register(
         ratingKey: '42',
         codec: 'aac',
@@ -137,6 +142,28 @@ void main() {
       expect(fake.decisions, 1);
     },
   );
+
+  test('without a network the player is told to wait for it', () async {
+    for (final transcode in [true, false]) {
+      final marker = manager.register(
+        ratingKey: '42',
+        codec: 'aac',
+        bitrateKbps: 128,
+        transcode: transcode,
+      );
+      fake
+        ..away = true
+        ..item = _item();
+      await expectLater(
+        manager.resolveSource(_request(marker)),
+        throwsA(isA<TimeoutException>()),
+      );
+      // Then what was asked for, and not what was at hand meanwhile.
+      fake.away = false;
+      final url = await manager.resolveSource(_request(marker));
+      expect(url, contains(transcode ? '/start.mpd' : '/library/parts/'));
+    }
+  });
 
   test('a marker from an earlier manager resolves from its extras', () async {
     // The in-app player restart builds a new Plex server and session
@@ -161,8 +188,12 @@ void main() {
       SourceResolveRequest(media: entry, uri: marker, isRetry: false),
     );
     expect(url, contains('/music/:/transcode/universal/start.m3u8'));
-    expect(url, contains('audioCodec=mp3'));
-    expect(url, contains('maxAudioBitrate=128'));
+    // Where the server reads them.
+    final profile = Uri.parse(
+      url!,
+    ).queryParameters['X-Plex-Client-Profile-Extra'];
+    expect(profile, contains('container=mpegts&audioCodec=mp3'));
+    expect(profile, contains('name=audio.bitrate&value=128'));
     expect(fake.decisions, 1);
 
     // Without the extras there is nothing to rebuild.

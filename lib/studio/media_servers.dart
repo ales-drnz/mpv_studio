@@ -72,6 +72,7 @@ connectMediaServers(Player player, {required SourceResolver first}) async {
     dispose: () {
       unawaited(reporter.dispose());
       plex.dispose();
+      jellyfin.dispose();
     },
     failures: [?refused],
   );

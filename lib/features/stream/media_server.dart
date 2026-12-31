@@ -429,7 +429,7 @@ abstract class MediaServer {
   Future<bool> tryRestore();
 
   /// What kind of failure [error] (thrown by [connect], [fetchTracks] and
-  /// the other calls) is. An auth failure (HTTP 401 or 403, often a stale
+  /// the other calls) is. An auth failure (HTTP 401, often a stale
   /// restored token) makes the UI drop the session and show the sign-in
   /// form; a network failure offers a retry.
   FailureKind classify(Object error);
@@ -547,8 +547,12 @@ abstract class MediaServer {
   /// [itemId] are about, whatever [streamUrl] gave for it since.
   void playing(String itemId, String url) {}
 
-  /// Playback of [itemId] has started.
-  Future<void> reportStart(String itemId, {required Duration duration});
+  /// Playback of [itemId] has started, at [position].
+  Future<void> reportStart(
+    String itemId, {
+    required Duration duration,
+    Duration position = Duration.zero,
+  });
 
   /// Periodic progress for [itemId]: current [position] and whether [paused].
   Future<void> reportProgress(
@@ -659,6 +663,23 @@ Future<Map<String, ServerFormat>> readAlbumFormats(
     if (read.items.length < size || start + size >= read.total) break;
   }
   return {for (final e in byAlbum.entries) e.key: commonFormat(e.value)!};
+}
+
+/// Sends the playback reports of a server one at a time, in order: a
+/// progress that arrives after the stop would make the server believe that
+/// the track plays again.
+class ReportQueue {
+  Future<void> _last = Future.value();
+  int _waiting = 0;
+
+  /// Runs [send], which never throws, after the ones before it. A [passing]
+  /// report, soon followed by another, is left out while others wait: a
+  /// server that does not answer would let them pile up.
+  Future<void> add(Future<void> Function() send, {bool passing = false}) {
+    if (passing && _waiting > 1) return Future.value();
+    _waiting++;
+    return _last = _last.then((_) => send()).whenComplete(() => _waiting--);
+  }
 }
 
 /// Thrown by a [MediaServer] call that needs a session when there is none.

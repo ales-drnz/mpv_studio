@@ -138,6 +138,7 @@ void main() {
             hrChannels: 'stereo',
           ),
           audioOutputState: AudioOutputState.active,
+          exclusive: ExclusiveOutput.active,
           currentAo: 'pipewire',
           audioDevice: const Device(
             name:

@@ -3,14 +3,17 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpv_audio_kit/mpv_audio_kit.dart' show MpvAudioKit, Spdif;
+import 'package:mpv_audio_kit/mpv_audio_kit.dart'
+    show ExclusiveOutput, MpvAudioKit, Spdif;
 import 'package:mpv_studio/audio/resampler.dart';
 import 'package:mpv_studio/features/queue/queue_controller.dart';
 import 'package:mpv_studio/features/settings/sections/backup_section.dart';
+import 'package:mpv_studio/features/settings/sections/device_section.dart';
 import 'package:mpv_studio/features/settings/sections/driver_section.dart';
 import 'package:mpv_studio/features/settings/sections/files_section.dart';
 import 'package:mpv_studio/features/settings/sections/resampler_section.dart';
 import 'package:mpv_studio/features/settings/setting_values.dart';
+import 'package:mpv_studio/features/settings/settings_catalog.dart';
 import 'package:mpv_studio/features/settings/settings_scope.dart';
 import 'package:mpv_studio/features/stream/library/server_quality.dart';
 import 'package:mpv_studio/features/stream/media_server.dart';
@@ -71,6 +74,31 @@ void main() {
     expect(find.text(Spdif.ac3.mpvValue), findsOneWidget);
     expect(find.text(Spdif.dts.mpvValue), findsNothing);
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('exclusive mode says why the player does not have it', (
+    tester,
+  ) async {
+    final (player, _) = await pump(tester, const DeviceSection());
+    final plain = find.text(SettingsCatalog.exclusive.description);
+    final inUse = find.text(
+      'Playing in shared mode: another app or player has the device',
+    );
+    player.emit((s) => s.copyWith(audioExclusive: true));
+    await tester.pumpAndSettle();
+    expect(plain, findsOneWidget);
+    player.emit(
+      (s) => s.copyWith(
+        output: s.output.copyWith(exclusive: ExclusiveOutput.inUse),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(inUse, findsOneWidget);
+    // Nothing to say once it is not asked for.
+    player.emit((s) => s.copyWith(audioExclusive: false));
+    await tester.pumpAndSettle();
+    expect(inUse, findsNothing);
+    expect(plain, findsOneWidget);
   });
 
   testWidgets('the fallback row sets the fallback, not the untimed output', (

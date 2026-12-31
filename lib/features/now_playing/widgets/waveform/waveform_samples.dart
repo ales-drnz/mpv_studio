@@ -12,7 +12,7 @@ enum SamplesState {
   waiting,
   ready,
 
-  /// A live stream, HLS, a transcode: the overview is all there is.
+  /// A radio, a file that cannot be read: the overview is all there is.
   unavailable,
 }
 
@@ -58,6 +58,10 @@ class WaveformSamples extends ChangeNotifier {
   /// How far a track that decodes from its start is moved on at once: a
   /// longer jump would hold up the next look. Some 50 ms of decoding.
   static const int _hop = 1 << 21;
+
+  /// How often a track that is still downloading is looked at again. The
+  /// engine looks four times a second itself.
+  static const _growthPause = Duration(milliseconds: 500);
 
   /// The clock of the pauses after a failure.
   @visibleForTesting
@@ -114,6 +118,14 @@ class WaveformSamples extends ChangeNotifier {
 
   /// Tries again by itself: a view that stands does not look again.
   Timer? _retry;
+
+  /// Looks again at a track that is still downloading.
+  Timer? _more;
+
+  /// A stream the player left by a seek far ahead: the first block of what
+  /// it does not have, and how much there was when a read said so.
+  int? _cut;
+  int _cutAt = 0;
 
   /// The blocks of the view, and those wanted around it.
   int _from = 0, _to = 0, _wantFrom = 0, _wantTo = 0;
@@ -175,6 +187,8 @@ class WaveformSamples extends ChangeNotifier {
   void _close() {
     final track = _track;
     _track = null;
+    _more?.cancel();
+    _cut = null;
     // Ends a read under way too, which then throws in the loop.
     if (track != null) unawaited(track.close());
   }
@@ -209,19 +223,21 @@ class WaveformSamples extends ChangeNotifier {
         if (look == null || _state == SamplesState.unavailable) return;
         if (_failures > 0 && debugClock() < _notBefore) return;
         final generation = _generation;
+        ({int first, int count})? read;
         try {
           final track = _track;
           if (track == null) {
             if (!_wantsTrack(look)) return;
             await _open(generation);
           } else {
-            final read = _next(look);
-            if (read == null) return;
+            read = _next(look);
+            if (read == null) return _awaitMore(track, look);
             await _read(track, read, generation);
           }
         } catch (e) {
           // A track closed by [reset] throws too, and says nothing.
-          if (generation == _generation) _failed(e);
+          if (generation != _generation) continue;
+          if (read == null || !_leftOut(e, read)) _failed(e);
         }
       }
     } finally {
@@ -288,6 +304,44 @@ class WaveformSamples extends ChangeNotifier {
       sampleBytes: (small ? 12 : 32) << 20,
       fineBytes: (small ? 6 : 16) << 20,
     );
+  }
+
+  /// Whether [error] says that the player has only what comes before a part
+  /// of [read]: what is there stays, and that part is not asked for again.
+  bool _leftOut(Object error, ({int first, int count}) read) {
+    final track = _track, store = _store;
+    if (track == null ||
+        store == null ||
+        error is! SamplesUnavailableException ||
+        error.reason != SamplesUnavailableReason.notKept) {
+      return false;
+    }
+    final size = store.blockSize, there = track.growth.samples;
+    // Less than was asked for, so that it comes to an end.
+    final cut = math.min(there ~/ size, (read.first + read.count - 1) ~/ size);
+    if (cut <= 0) return false;
+    _cut = cut;
+    _cutAt = there;
+    return true;
+  }
+
+  /// How many blocks can be read at once; null when all of them can. A read
+  /// past them would wait for the download, and hold up the next look.
+  int? get _reach {
+    final growth = _track!.growth;
+    if (growth.growing) return growth.samples ~/ _store!.blockSize;
+    // The player went back, and has more of it now.
+    if (growth.samples > _cutAt) _cut = null;
+    return _cut;
+  }
+
+  /// Comes back for what [look] shows of [track] and is not downloaded yet.
+  void _awaitMore(TrackSamples track, _Look look) {
+    _more?.cancel();
+    if (!track.growth.growing || !_isDetail(look) || _wantTo <= _reach!) return;
+    _more = Timer(_growthPause, () {
+      if (!_busy) unawaited(_run());
+    });
   }
 
   void _failed(Object error) {
@@ -415,27 +469,31 @@ class WaveformSamples extends ChangeNotifier {
   ({int first, int count})? _next(_Look look) {
     final track = _track!, store = _store!;
     _aim(look);
-    var block = -1, stop = _to;
+    final reach = _reach;
+    int within(int to) => reach == null ? to : math.min(to, reach);
+    final to = within(_to), wantTo = within(_wantTo);
+    var block = -1, stop = to;
     if (_isDetail(look)) {
       // On screen first, from the playhead on, or from where the decoder
       // stands when only that is quick. Then around the view.
       final start = track.seeks ? _headBlock : _at ~/ store.blockSize;
-      if (start > _from && start < _to) block = _missing(start, _to);
-      if (block < 0) block = _missing(_from, _to);
+      if (start > _from && start < to) block = _missing(start, to);
+      if (block < 0) block = _missing(_from, to);
       if (block < 0) {
-        block = _missing(_to, _wantTo);
-        stop = _wantTo;
+        block = _missing(to, wantTo);
+        stop = wantTo;
       }
       if (block < 0 && track.seeks) {
-        block = _missing(_wantFrom, _from);
-        stop = _from;
+        block = _missing(_wantFrom, within(_from));
+        stop = within(_from);
       }
     }
     var single = false;
     if (block < 0 && !_network && !_wantsSamples) {
       // The samples around the playhead, for a zoom that goes there, unless
       // much has to be decoded for a zoom that may never come.
-      for (var i = _headBlock; i < _headBlock + 2 && block < 0; i++) {
+      final end = within(_headBlock + 2);
+      for (var i = _headBlock; i < end && block < 0; i++) {
         if (!store.hasSamples(i)) block = i;
       }
       final way = track.seeks || block < 0

@@ -33,6 +33,7 @@ void main() {
       audioOutParams: AudioParams(format: Format.s32, sampleRate: 48000),
       audioOutputState: AudioOutputState.active,
       currentAo: 'pipewire',
+      exclusive: ExclusiveOutput.active,
     ),
   );
 
@@ -41,6 +42,21 @@ void main() {
       final p = SignalPath.of(playing, chain: const []);
       expect(p.verdict, 'Bit-perfect');
       expect(p.nodes.map((n) => n.grade).toSet(), {Quality.exact});
+    });
+
+    test('without the exclusive mode it asked for, says so', () {
+      for (final (state, line) in [
+        (ExclusiveOutput.inUse, 'shared · device in use'),
+        (ExclusiveOutput.refused, 'shared · no exclusive mode'),
+      ]) {
+        final p = SignalPath.of(
+          playing.copyWith(output: playing.output.copyWith(exclusive: state)),
+          chain: const [],
+        );
+        expect(p.exclusive, isFalse);
+        expect(p.nodes.last.lines.last, line);
+        expect(p.nodes.last.quality, 'Active, system mixer');
+      }
     });
 
     test('says why not: DSP, gain (cubic), resampling', () {
@@ -61,7 +77,10 @@ void main() {
 
     test('shared, the system mixer comes after: it promises less', () {
       final p = SignalPath.of(
-        playing.copyWith(settings: const PlayerSettings(volume: 100)),
+        playing.copyWith(
+          settings: const PlayerSettings(volume: 100),
+          output: playing.output.copyWith(exclusive: ExclusiveOutput.off),
+        ),
         chain: const [],
       );
       expect(p.verdict, 'Unaltered by the player');

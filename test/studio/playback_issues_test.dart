@@ -52,6 +52,38 @@ const _a = Media('/music/a.flac', extras: {'title': 'Alpha'});
 const _b = Media('/music/b.flac', extras: {'title': 'Beta'});
 
 void main() {
+  test('no sound, or no exclusive mode, is told to the user', () async {
+    final h = _Harness();
+    for (final text in [
+      'Audio output failed to initialize: playback is silent',
+      'No audio device could be opened: playback goes on silently on the '
+          'null output',
+      'No exclusive mode: another app or player has the audio device. '
+          'Playback goes on in shared mode',
+    ]) {
+      h.errors.add(
+        LogError(prefix: 'mpv_audio_kit', level: LogLevel.error, text: text),
+      );
+    }
+    await h.logError();
+    expect(
+      [for (final n in h.notices) (n.message, n.isError)],
+      [
+        ('The audio output could not be opened. Playback is silent.', true),
+        (
+          'No audio device could be opened. Playback goes on without sound.',
+          true,
+        ),
+        (
+          'No exclusive mode: another app or player has the audio device. '
+              'Playback goes on in shared mode.',
+          true,
+        ),
+      ],
+    );
+    h.dispose();
+  });
+
   test('what the engine only goes past is no news', () async {
     final h = _Harness();
     addTearDown(h.dispose);

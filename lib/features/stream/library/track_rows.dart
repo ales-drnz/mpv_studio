@@ -23,6 +23,8 @@ Media serverMedia(
 }) => Media(
   server.streamUrl(track, options),
   demuxerLavfOptions: server.demuxerLavfOptions(options),
+  // A transcode sent without its length looks like a radio without this.
+  waveformDurationHint: track.duration > Duration.zero ? track.duration : null,
   extras: {
     'title': track.title,
     'artist': track.artist,

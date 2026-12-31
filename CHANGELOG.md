@@ -1,3 +1,19 @@
+## [0.6.5] - 31-12-2026
+
+**Changed**
+- The waveform zooms in to the samples of HLS and of a server's transcode too, and grows while the track downloads.
+- On desktop, "Exclusive mode" says why the player does not have the device for itself, and Engine shows what it really has.
+- A notice tells when the audio output cannot be opened, or when exclusive mode is not possible.
+- A track without a cover on Jellyfin shows the cover of its album.
+- Updated mpv_audio_kit to 0.11.0, dart_smb2 to 0.8.2, dart_jellyfin to 0.6.0 and dart_plex to 0.6.0.
+
+**Fixed**
+- When the network drops, a Plex track asked for as a transcode waits and goes on as a transcode, where it could change to the original file.
+- A radio is told from a track of unknown size by the engine, and no longer by guesses about its length.
+- Jellyfin and Plex get the reports of the playback in order, and the position a resumed track starts from.
+- An action a server does not allow says so, and no longer asks to sign in again.
+- The addresses of Jellyfin covers hold no token.
+
 ## [0.6.4] - 28-12-2026
 
 **Added**

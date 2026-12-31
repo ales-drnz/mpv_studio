@@ -103,7 +103,8 @@ class SettingRowId extends InheritedWidget {
       context.dependOnInheritedWidgetOfExactType<SettingRowId>();
 
   @override
-  bool updateShouldNotify(SettingRowId old) => old.id != id;
+  bool updateShouldNotify(SettingRowId old) =>
+      old.id != id || old.description != description;
 }
 
 /// The first row of a section card: no hairline above it.

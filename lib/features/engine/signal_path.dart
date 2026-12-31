@@ -163,6 +163,8 @@ class SignalPath {
     final device = s.output.audioDevice;
     final ao = s.output.currentAo;
     final outState = s.output.audioOutputState;
+    // What the player has, which is not always what the setting asks for.
+    final exclusive = s.output.exclusive == ExclusiveOutput.active;
     String mb(int bytes) => '${(bytes / 1e6).toStringAsFixed(1)} MB';
     final nodes = [
       PathNode(
@@ -282,11 +284,18 @@ class SignalPath {
             if (ao.isNotEmpty) driverLabel(ao),
             if (device.description.isNotEmpty) device.description,
           ].join(metaSeparator),
-          s.settings.audioExclusive ? 'exclusive' : 'shared',
+          switch (s.output.exclusive) {
+            ExclusiveOutput.active => 'exclusive',
+            ExclusiveOutput.off => 'shared',
+            ExclusiveOutput.inUse => 'shared${metaSeparator}device in use',
+            ExclusiveOutput.lost => 'shared${metaSeparator}device released',
+            ExclusiveOutput.refused || ExclusiveOutput.unsupported =>
+              'shared${metaSeparator}no exclusive mode',
+          },
         ],
         quality: switch (outState) {
           AudioOutputState.active =>
-            s.settings.audioExclusive ? 'Active' : 'Active, system mixer',
+            exclusive ? 'Active' : 'Active, system mixer',
           AudioOutputState.initializing => 'Opening',
           AudioOutputState.failed => 'Failed',
           AudioOutputState.closed => 'Closed',
@@ -312,7 +321,7 @@ class SignalPath {
         if (narrowed) 'fewer bits',
       ],
       lossy: codec != null && !lossless,
-      exclusive: s.settings.audioExclusive,
+      exclusive: exclusive,
     );
   }
 }

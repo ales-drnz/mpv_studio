@@ -9,6 +9,10 @@ enum FailureKind {
   /// Wrong or expired credentials: sign in again.
   auth,
 
+  /// The source knows the user and says no: signing in again changes
+  /// nothing.
+  forbidden,
+
   /// The source could not be reached: check the address or the network,
   /// then retry.
   network,
@@ -39,6 +43,10 @@ String describeFailure(
     signingIn
         ? 'The server refused the username or password.'
         : 'The session expired. Sign in again.',
+  FailureKind.forbidden =>
+    signingIn
+        ? 'The server does not let this user in.'
+        : 'This user is not allowed to do that.',
   FailureKind.network =>
     'Could not reach the server. Check the address and the network.',
   FailureKind.other => 'Something went wrong: ${_detail(error)}',

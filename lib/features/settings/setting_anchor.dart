@@ -36,9 +36,17 @@ class SettingsFocusScope extends InheritedWidget {
 /// [SettingsFocus] names it, the row scrolls into view and its background
 /// flashes the accent wash.
 class SettingAnchor extends StatefulWidget {
-  const SettingAnchor({super.key, required this.entry, required this.child});
+  const SettingAnchor({
+    super.key,
+    required this.entry,
+    required this.child,
+    this.note,
+  });
 
   final SettingEntry entry;
+
+  /// Stands in for the description of [entry] while it has something to say.
+  final String? note;
   final Widget child;
 
   @override
@@ -123,7 +131,7 @@ class _SettingAnchorState extends State<SettingAnchor>
         child: SettingRowId(
           id: widget.entry.id,
           section: widget.entry.section,
-          description: widget.entry.description,
+          description: widget.note ?? widget.entry.description,
           child: widget.child,
         ),
       ),

@@ -356,7 +356,11 @@ class FakeServer extends MediaServer {
       log.add('favorite $trackId $isFavorite');
 
   @override
-  Future<void> reportStart(String itemId, {required Duration duration}) async {}
+  Future<void> reportStart(
+    String itemId, {
+    required Duration duration,
+    Duration position = Duration.zero,
+  }) async {}
 
   @override
   Future<void> reportProgress(

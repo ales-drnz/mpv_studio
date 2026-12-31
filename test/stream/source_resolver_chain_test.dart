@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dart_plex/dart_plex.dart';
@@ -101,6 +102,15 @@ void main() {
     expect(await skipping(_first('a')), 'https://next.test/a');
   });
 
+  test('what a resolver failed on reaches the player', () async {
+    final away = SourceResolverChain([
+      (_) => throw TimeoutException('away'),
+      (_) => null,
+    ]);
+    // A network error: the player waits for it, then resolves again.
+    await expectLater(away(_first('a')), throwsA(isA<TimeoutException>()));
+  });
+
   test('installs itself as the player resolver', () async {
     final player = StreamPlayer();
     expect(await chain.installOn(player), isNull);
@@ -113,7 +123,10 @@ void main() {
     StudioLog.attach(log);
     addTearDown(() => StudioLog.detach(log));
     final failing = SourceResolverChain([(_) => throw StateError('expired')]);
-    await failing(_first('https://pms.test/a.mp3?X-Plex-Token=secret'));
+    await expectLater(
+      failing(_first('https://pms.test/a.mp3?X-Plex-Token=secret')),
+      throwsStateError,
+    );
     final line = log.backlog.single.entry.text;
     expect(line, contains('https://pms.test/a.mp3'));
     expect(line, isNot(contains('secret')));

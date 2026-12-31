@@ -191,6 +191,7 @@ void main() {
       (s) => s.copyWith(
         duration: const Duration(seconds: 63150),
         durationEstimated: true,
+        live: true,
         demuxerViaNetwork: true,
         seekable: false,
         position: const Duration(seconds: 63110),

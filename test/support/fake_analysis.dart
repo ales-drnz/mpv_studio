@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -46,6 +47,10 @@ final class FakeAnalysis extends PlayerAnalysis {
 
   /// The most samples one read gives: as the engine's on a desktop when null.
   int? maxCount;
+
+  /// How much of a stream is there: a read past it fails when it does not
+  /// grow, and would never come back when it does. Null for a file.
+  TrackGrowth? growth;
 
   /// Thrown by [openTrack] and by the reads while they are not null.
   Object? openError, readError;
@@ -118,6 +123,8 @@ final class FakeTrackSamples extends TrackSamples {
   @override
   final bool seeks;
   @override
+  TrackGrowth get growth => _of.growth ?? super.growth;
+  @override
   int get maxCount => _of.maxCount ?? (8 << 20) ~/ (4 * channels);
   @override
   Duration get duration =>
@@ -139,6 +146,13 @@ final class FakeTrackSamples extends TrackSamples {
       await _of._wait(_of.latency);
       final error = _closedBy ?? _of.readError;
       if (error != null) throw error;
+      if (_of.growth case final there?
+          when math.min(first + count, _length) > there.samples) {
+        if (there.growing) return await Completer<SampleRange>().future;
+        throw const SamplesUnavailableException(
+          SamplesUnavailableReason.notKept,
+        );
+      }
       final n = (_length - first).clamp(0, count);
       final samples = Float32List(n * channels);
       for (var i = 0, k = 0; i < n; i++) {

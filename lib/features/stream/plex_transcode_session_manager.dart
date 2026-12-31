@@ -158,19 +158,8 @@ class PlexTranscodeSessionManager {
       protocol: sessionProtocol,
       container: sessionContainer,
       session: session ?? marker,
-      params: <String, dynamic>{
-        'path': '/library/metadata/$ratingKey',
-        'mediaIndex': 0,
-        'partIndex': 0,
-        'protocol': sessionProtocol,
-        'directPlay': 0,
-        'directStream': 0,
-        'audioCodec': codec,
-        if (bitrateKbps != null) ...{
-          'maxAudioBitrate': bitrateKbps,
-          'musicBitrate': bitrateKbps,
-        },
-      },
+      codec: codec,
+      bitrateKbps: bitrateKbps,
     );
   }
 
@@ -221,7 +210,13 @@ class PlexTranscodeSessionManager {
       unawaited(_leave(pending));
     }
     _latest = marker;
-    return _resolve(pending);
+    try {
+      return await _resolve(pending);
+    } on PlexException catch (e) {
+      // The error the player waits for the network after.
+      if (_isOffline(e)) throw TimeoutException('The Plex server is away');
+      rethrow;
+    }
   }
 
   // ─── Letting go ──────────────────────────────────────────────────────
@@ -292,7 +287,7 @@ class PlexTranscodeSessionManager {
     return url;
   }
 
-  /// Runs `/decision` for [pending], then builds the real manifest URL.
+  /// Asks the server for the transcode of [pending], or for the original.
   Future<String> _urlFor(_PendingTranscode pending) async {
     final session = pending.session;
 
@@ -308,88 +303,51 @@ class PlexTranscodeSessionManager {
     }
 
     unawaited(_readLoudness(pending.ratingKey));
-    final params = pending.sessionParams(_client.credentials.clientIdentifier);
-    final codec = params['audioCodec'] as String? ?? 'aac';
-    final token = _client.token ?? '';
-    final isHls = pending.protocol == 'hls';
-    final container = pending.container;
-    final manifestExt = isHls ? 'm3u8' : 'mpd';
-
-    // Bitrate, when requested, must be enforced via add-limitation: the
-    // maxAudioBitrate query param alone is ignored by Plex for music.
-    final bitrate = params['maxAudioBitrate'] as int?;
-    // Override the global client profile so Plex emits the codec/container
-    // we want instead of the profile's first target.
-    final profileValue = PlexStreamingApi.musicProfileExtra(
-      protocol: pending.protocol,
-      container: container,
-      audioCodec: codec,
-      maxAudioBitrateKbps: bitrate,
-    );
-
     _mark(pending, session, open: true);
     try {
-      final decision = await _client.streaming.decisionUniversal(
-        params: params,
-        extraHeaders: {'X-Plex-Client-Profile-Extra': profileValue},
+      final transcode = await _client.streaming.startAudioTranscode(
+        ratingKey: pending.ratingKey,
+        session: session,
+        protocol: pending.protocol == 'hls'
+            ? PlexStreamingProtocol.hls
+            : PlexStreamingProtocol.dash,
+        container: pending.container,
+        audioCodec: pending.codec,
+        maxAudioBitrateKbps: pending.bitrateKbps,
+        // The profile of the platform the client reports, whose ceilings
+        // are not those of `Generic`.
+        clientProfileName: null,
       );
-      // Accept any playable decision. With directPlay=0 and directStream=0
-      // Plex can't direct-play, so a successful decision comes back as a
-      // 1xxx code (e.g. 1001 "Direct play not available; Conversion OK"),
-      // which spins up a transcode session and a valid start.mpd.
-      // isPlayable is true for any 1xxx decision; only a genuinely
-      // non-playable decision (an error code) falls through to
-      // the direct part URL.
-      if (!decision.isPlayable) {
+      final code = transcode.decision.code;
+      if (transcode.decision.isPlayable) {
         StudioLog.write(
-          'PlexTranscode: decision=${decision.code} not playable '
-          '→ direct play',
+          'PlexTranscode: resolved $session (decision=$code)',
           level: LogLevel.v,
         );
-        _mark(pending, session, open: false);
-        return await _directPlayUrl(pending, session);
+        return transcode.url;
       }
       StudioLog.write(
-        'PlexTranscode: decision=${decision.code} → transcode',
+        'PlexTranscode: decision=$code not playable → direct play',
         level: LogLevel.v,
       );
-
-      // ffmpeg/lavf opens the manifest directly and does NOT inherit the
-      // X-Plex-* headers of dart_plex's own requests, so we embed the full
-      // client identity + profile in the query string, otherwise Plex
-      // returns 400 "Unable to find client profile for device".
-      final queryString = params.entries
-          .map(
-            (e) =>
-                '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value.toString())}',
-          )
-          .join('&');
-      final creds = _client.credentials;
-      final manifestUrl =
-          '${_client.baseUrl}/music/:/transcode/universal/start.$manifestExt?$queryString'
-          '&X-Plex-Token=${Uri.encodeQueryComponent(token)}'
-          '&X-Plex-Client-Profile-Extra=${Uri.encodeQueryComponent(profileValue)}'
-          '&X-Plex-Platform=${Uri.encodeQueryComponent(creds.platform)}'
-          '&X-Plex-Device=${Uri.encodeQueryComponent(creds.deviceName)}'
-          '&X-Plex-Device-Name=${Uri.encodeQueryComponent(creds.deviceName)}'
-          '&X-Plex-Product=${Uri.encodeQueryComponent(creds.product)}'
-          '&X-Plex-Version=${Uri.encodeQueryComponent(creds.version)}';
-      StudioLog.write(
-        'PlexTranscode: resolved $session (decision=${decision.code})',
-        level: LogLevel.v,
-      );
-      return manifestUrl;
     } catch (e) {
-      // Network/auth failure: degrade to direct play, memoised by the
-      // caller so we don't hammer /decision on every re-open.
+      _mark(pending, session, open: false);
+      // No network: the original would not come either, and it is not what
+      // was asked for once the network is back.
+      if (_isOffline(e)) rethrow;
       StudioLog.write(
         'PlexTranscode: resolve error for $session: $e → direct play',
         level: LogLevel.warn,
       );
-      _mark(pending, session, open: false);
-      return _directPlayUrl(pending, session);
     }
+    _mark(pending, session, open: false);
+    return _directPlayUrl(pending, session);
   }
+
+  static bool _isOffline(Object error) =>
+      error is PlexException &&
+      error.isNetworkFailure &&
+      !error.isCertificateError;
 
   /// Resolve a track to a *direct-play* URL mpv can actually open.
   ///
@@ -413,6 +371,7 @@ class PlexTranscodeSessionManager {
             .$1;
       }
     } catch (e) {
+      if (_isOffline(e)) rethrow;
       StudioLog.write(
         'PlexTranscode: directPlayUrl fetch failed for $ratingKey: $e',
         level: LogLevel.warn,
@@ -498,7 +457,8 @@ class PlexTranscodeSessionManager {
 class _PendingTranscode {
   _PendingTranscode({
     required this.ratingKey,
-    required this.params,
+    required this.codec,
+    required this.bitrateKbps,
     required this.transcode,
     required this.protocol,
     required this.container,
@@ -507,9 +467,10 @@ class _PendingTranscode {
 
   final String ratingKey;
 
-  /// The `/decision` parameters, without the session identifiers (see
-  /// [sessionParams]).
-  final Map<String, dynamic> params;
+  final String codec;
+
+  /// The most a transcode may take; null for the server's own choice.
+  final int? bitrateKbps;
 
   /// Plex transcode protocol for this session: `dash` (start.mpd) or `hls`
   /// (start.m3u8).
@@ -537,14 +498,6 @@ class _PendingTranscode {
 
   /// The memoised URL for [session].
   String? resolved;
-
-  /// [params] with this entry's session identifiers.
-  Map<String, dynamic> sessionParams(String clientId) => {
-    ...params,
-    'session': session,
-    'X-Plex-Client-Identifier': clientId,
-    'X-Plex-Session-Identifier': session,
-  };
 
   /// Switches to a fresh Plex session and drops the memoised URL, so the
   /// next resolution runs `/decision` again.

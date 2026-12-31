@@ -46,17 +46,20 @@ Widget anchoredSlider(
 );
 
 /// A [SwitchRow] for [entry] whose changes run through the scope's guard.
+/// [note] stands in for the description while it has something to say.
 Widget anchoredSwitch(
   SettingsScope scope,
   SettingEntry entry, {
+  String? note,
   required bool value,
   required Future<void> Function(bool) set,
   bool enabled = true,
 }) => SettingAnchor(
   entry: entry,
+  note: note,
   child: SwitchRow(
     label: entry.title,
-    subtitle: entry.description,
+    subtitle: note ?? entry.description,
     value: value,
     enabled: enabled,
     onChanged: (v) => scope.run(() => set(v)),

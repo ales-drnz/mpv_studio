@@ -101,26 +101,26 @@ packages:
     dependency: "direct main"
     description:
       name: dart_jellyfin
-      sha256: c9370af872ec7e6eaff0b283c3f542827269ae1488b0328d727e9e687f1ede12
+      sha256: "1121667605d80a05c00cd87b1bc51ee835885d218894715d4f743de57581c4dc"
       url: "https://pub.dev"
     source: hosted
-    version: "0.5.3"
+    version: "0.6.0"
   dart_plex:
     dependency: "direct main"
     description:
       name: dart_plex
-      sha256: "47d66921e9207c82d1f5fdc53ef21af6186d1c433fbf97fd9e202c948e179a98"
+      sha256: "9afd13cdf0524396aac9217a7621fb5bf2b23ecfdd629ea7221a2abac671462e"
       url: "https://pub.dev"
     source: hosted
-    version: "0.5.1"
+    version: "0.6.0"
   dart_smb2:
     dependency: "direct main"
     description:
       name: dart_smb2
-      sha256: "8d03e5cdef6e2ab92c5846e47ba97020c32efffaf4105379743753b3edba5a26"
+      sha256: "62bc1aee059fc0df8c3138f310bc3e22c65854f1326e3df1fa33718fd7f975de"
       url: "https://pub.dev"
     source: hosted
-    version: "0.8.1"
+    version: "0.8.2"
   dbus:
     dependency: transitive
     description:
@@ -504,10 +504,10 @@ packages:
     dependency: "direct main"
     description:
       name: mpv_audio_kit
-      sha256: "9a05e211d54fce7e4ac54a452cf3868ef1592cfe0830e203fb4527be08ed6f41"
+      sha256: f566c14f3d715679e5145aed9655db1476edbba1be31ce1f5145d3f1e81a01d1
       url: "https://pub.dev"
     source: hosted
-    version: "0.10.0"
+    version: "0.11.0"
   objective_c:
     dependency: transitive
     description:
