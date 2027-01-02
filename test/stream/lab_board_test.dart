@@ -1,5 +1,5 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -23,6 +23,7 @@ import 'package:mpv_studio/ui/widgets/table_columns.dart';
 import '../support/finders.dart';
 import '../support/layout_harness.dart';
 import 'stream_fakes.dart';
+import '../support/find_tooltip.dart';
 
 /// The Lab as the design board draws it: three tools, the reference
 /// streams as a table, the probe of the stream playing.
@@ -280,7 +281,7 @@ void main() {
     );
 
     // No actions until the pointer is over a row.
-    expect(find.byTooltip('Play next'), findsNothing);
+    expect(findTooltip('Play next'), findsNothing);
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
     await mouse.addPointer(location: Offset.zero);
@@ -630,7 +631,7 @@ void main() {
   testWidgets('without room for the board, one column of tabs', (tester) async {
     await pump(tester, size: const Size(960, 800));
     expect(find.byType(LabBoard), findsOneWidget);
-    expect(find.byTooltip('Hide the side panel'), findsNothing);
+    expect(findTooltip('Hide the side panel'), findsNothing);
     await tester.tap(find.text('Probe'));
     await tester.pumpAndSettle();
     expect(tester.widget<LabSide>(find.byType(LabSide)).bare, isTrue);

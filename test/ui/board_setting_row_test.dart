@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/ui/widgets/controls/board_rows.dart';
 import 'package:mpv_studio/ui/widgets/controls/slider_row.dart';

@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- **Flutter** 3.47 or newer (3.47.4 or newer for iOS).
+- **Flutter** 3.50 or newer.
 - The toolchain for your target: Xcode for Apple, the Android SDK and NDK, or the desktop build tools for Linux and Windows.
 - **Linux**: `libsecret-1-dev` to build. To run, the app needs ALSA, and uses PipeWire or PulseAudio when they are installed. To save the Samba password it needs a secret service such as GNOME Keyring or KWallet. Without one, the password is kept until you close the app.
 

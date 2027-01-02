@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:dart_smb2/dart_smb2.dart' show Smb2ErrorType, Smb2Exception;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/stream/samba/samba_login_store.dart';
 import 'package:mpv_studio/features/stream/samba/samba_share.dart';

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -23,6 +23,7 @@ import '../now_playing/playback_harness.dart';
 import '../support/fake_player.dart';
 import '../support/finders.dart';
 import '../support/layout_harness.dart';
+import '../support/find_tooltip.dart';
 
 /// What the design board's Now Playing does beyond drawing: following the
 /// playhead, the loop button and the repeat count, the clip lights, the
@@ -329,7 +330,7 @@ void main() {
       size: desktop,
       favorites: FavoritesController(const {}),
     );
-    expect(find.byTooltip('Add to favourites'), findsNothing);
+    expect(findTooltip('Add to favourites'), findsNothing);
   });
 
   testWidgets('the status bar shows the memory in use', (tester) async {

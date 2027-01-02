@@ -2,7 +2,7 @@
 
 <p>
 <a href="https://github.com/ales-drnz/mpv_studio/releases/latest"><picture><img src="imgs/figures/badge_release.svg" width="114" alt="release 0.6.6"></picture></a>
-<a href="https://flutter.dev"><picture><img src="imgs/figures/badge_engine.svg" width="104" alt="Flutter 3.47"></picture></a>
+<a href="https://flutter.dev"><picture><img src="imgs/figures/badge_engine.svg" width="104" alt="Flutter 3.50"></picture></a>
 <a href="LICENSE"><picture><img src="imgs/figures/badge_license.svg" width="120" alt="BSD-3-Clause"></picture></a>
 <a href="https://github.com/ales-drnz/mpv_studio"><picture><img src="imgs/figures/badge_stars.svg" width="64" alt="Star"></picture></a>
 <a href="https://discord.gg/g2Qf4Mq9MP"><picture><img src="imgs/figures/badge_discord.svg" width="86" alt="Discord"></picture></a>
@@ -73,7 +73,7 @@ Every build is on the [releases page](https://github.com/ales-drnz/mpv_studio/re
 | <picture><img src="imgs/figures/os_apple.svg" width="20" align="absmiddle" alt=""></picture>&nbsp;iOS | 15.6 | An unsigned `.ipa`, to install with AltStore or Sideloadly |
 | <picture><img src="imgs/figures/os_apple.svg" width="20" align="absmiddle" alt=""></picture>&nbsp;macOS | 12.0 | One app for Apple silicon and Intel, in a `.tar.gz` |
 | <picture><img src="imgs/figures/os_windows.svg" width="20" align="absmiddle" alt=""></picture>&nbsp;Windows | 10 | A `.zip` for `x64` or `arm64`, to unpack and run |
-| <picture><img src="imgs/figures/os_linux.svg" width="20" align="absmiddle" alt=""></picture>&nbsp;Linux | glibc 2.31 | A `.tar.gz` for `x64` or `arm64`, to unpack and run |
+| <picture><img src="imgs/figures/os_linux.svg" width="20" align="absmiddle" alt=""></picture>&nbsp;Linux | glibc 2.35 | A `.tar.gz` for `x64` or `arm64`, to unpack and run |
 | <picture><img src="imgs/figures/os_web.svg" width="20" align="absmiddle" alt=""></picture>&nbsp;Web | Chrome or Edge 137 | Nothing: [open it](https://ales-drnz.github.io/mpv_studio/) |
 
 The Windows and macOS builds are not signed, so the system may ask before it opens them the first time.

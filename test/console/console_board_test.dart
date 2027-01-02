@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -15,6 +15,7 @@ import 'package:mpv_studio/ui/layout/layout.dart';
 import '../queue/queue_fake.dart';
 import '../support/layout_harness.dart';
 import 'console_fixture.dart';
+import '../support/find_tooltip.dart';
 
 /// The Console on a desktop, as the design board draws it: the level as a
 /// row with counts, a search that finds without filtering, the modules,
@@ -532,7 +533,7 @@ void main() {
       ),
     );
     expect(tester.takeException(), isNull);
-    expect(find.byTooltip('Next match'), findsNothing);
+    expect(findTooltip('Next match'), findsNothing);
     expect(find.byTooltip('Regular expression'), findsOneWidget);
   });
 

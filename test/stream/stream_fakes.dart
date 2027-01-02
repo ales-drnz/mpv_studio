@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:dart_smb2/dart_smb2.dart' show Smb2CancelToken;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:mpv_studio/features/stream/favorites_controller.dart';

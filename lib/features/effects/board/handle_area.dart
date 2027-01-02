@@ -1,5 +1,5 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The part of a graph that takes the pointer: it picks the handle under
 /// it, drags it, turns the wheel over it, and adds or removes one with a

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// What the board knows of the rows below: which are changed, which wait
 /// for a restart, which the search and the filters keep, and how a row

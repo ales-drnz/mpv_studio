@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/now_playing/phone/phone_waveform.dart';
 import 'package:mpv_studio/features/now_playing/widgets/waveform/board_wave_painter.dart';

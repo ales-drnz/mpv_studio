@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../generated/filter_catalog.dart';
 import '../../../ui/glyphs.dart';

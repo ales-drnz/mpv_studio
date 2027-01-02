@@ -1,9 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/shell/desktop_shell.dart';
 import 'package:mpv_studio/shell/mobile_shell.dart';
 import 'package:mpv_studio/shell/sections.dart';
 import 'package:mpv_studio/ui/app_theme.dart';
+
+import 'support/find_tooltip.dart';
 
 /// Hosts a shell the way AppShell does, keeping the selected section.
 class _Host extends StatefulWidget {
@@ -101,7 +103,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(BottomSheet), findsNothing, reason: 'not a sheet');
       // A destination: the tab bar stays, no arrow.
-      expect(find.byTooltip('Back'), findsNothing);
+      expect(findTooltip('Back'), findsNothing);
       expect(find.widgetWithText(PhoneTab, 'Queue'), findsOneWidget);
       expect(find.text('Engine'), findsOneWidget);
       expect(find.text('Settings'), findsOneWidget);
@@ -147,9 +149,9 @@ void main() {
     ) async {
       final handle = tester.ensureSemantics();
       await _pump(tester, onQueue, phone);
-      expect(find.byTooltip('More sections'), findsOneWidget);
+      expect(findTooltip('More sections'), findsOneWidget);
       // Its label is under the pill: no tooltip repeats it.
-      expect(find.byTooltip('Effects'), findsNothing);
+      expect(findTooltip('Effects'), findsNothing);
       expect(
         tester.getSemantics(find.text('Queue')),
         matchesSemantics(

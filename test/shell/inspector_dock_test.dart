@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -7,6 +7,7 @@ import 'package:mpv_studio/shell/transport_bar.dart';
 
 import '../support/fake_player.dart';
 import '../support/layout_harness.dart';
+import '../support/find_tooltip.dart';
 
 /// The 0.5 side panel: Up next, Info and Chapters beside the page.
 void main() {
@@ -55,7 +56,7 @@ void main() {
 
   testWidgets('a narrow window has no side panel or toggle', (tester) async {
     await pumpShell(tester, size: const Size(1100, 800), dock: true);
-    expect(find.byTooltip('Side panel'), findsNothing);
+    expect(findTooltip('Side panel'), findsNothing);
   });
 
   testWidgets('the transport bar under 1200 has no panel toggle', (
@@ -64,12 +65,12 @@ void main() {
     // The bar shows, but the panel would not: no button for it.
     await pumpShell(tester, size: const Size(1160, 800), dock: true);
     expect(find.byType(TransportBar), findsOneWidget);
-    expect(find.byTooltip('Side panel'), findsNothing);
+    expect(findTooltip('Side panel'), findsNothing);
   });
 
   testWidgets('a shell without a panel shows no toggle', (tester) async {
     await pumpShell(tester, size: const Size(1440, 900));
-    expect(find.byTooltip('Side panel'), findsNothing);
+    expect(findTooltip('Side panel'), findsNothing);
   });
 
   group('InspectorDock', () {

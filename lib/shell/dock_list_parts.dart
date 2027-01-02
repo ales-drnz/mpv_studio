@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../ui/tokens.dart';
 import '../ui/widgets/focus_ring.dart';

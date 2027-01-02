@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart' show kSecondaryButton;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/ui/layout/layout.dart';
@@ -10,6 +10,7 @@ import '../support/finders.dart';
 import '../support/layout_harness.dart';
 import 'queue_fake.dart';
 import 'queue_fixture.dart';
+import '../support/find_tooltip.dart';
 
 void main() {
   setUpAll(loadStudioFonts);
@@ -280,7 +281,7 @@ void main() {
       // Back lets them go, and the next tap plays.
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Clear the selection'), findsNothing);
+      expect(findTooltip('Clear the selection'), findsNothing);
 
       await tester.longPress(find.text('Kveld'));
       await tester.pumpAndSettle();

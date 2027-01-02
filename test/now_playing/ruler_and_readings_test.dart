@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_studio/features/now_playing/phone/phone_meters.dart';
 import 'package:mpv_studio/features/now_playing/playback_scope.dart';

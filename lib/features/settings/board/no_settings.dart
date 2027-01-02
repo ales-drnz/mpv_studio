@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/widgets/empty_state.dart';
 import '../settings_filter.dart';

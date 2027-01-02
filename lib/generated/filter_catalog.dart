@@ -9,7 +9,7 @@
 // (see FilterCard / ParamControl), so every visual decision lives in the app
 // and this artifact stays reusable by any consumer.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
 /// One editable filter parameter. Subclasses carry the type-specific range /

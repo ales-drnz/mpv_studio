@@ -1,5 +1,5 @@
 import 'package:dart_smb2/dart_smb2.dart' show Smb2ErrorType, Smb2Exception;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/layout/layout.dart';
 import '../../../ui/studio_icon.dart';
