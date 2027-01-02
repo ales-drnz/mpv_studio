@@ -51,7 +51,6 @@ const Map<String, Set<String>> kRuntimeParams = {
     'release',
     'tfrequency',
     'tftype',
-    'threshold',
     'tqfactor',
   },
   'adynamicsmooth': {'basefreq', 'sensitivity'},
@@ -182,7 +181,6 @@ const Map<String, Set<String>> kRuntimeParams = {
   'crystalizer': {'c', 'i'},
   'dialoguenhance': {'enhance', 'original', 'voice'},
   'dynaudnorm': {
-    'altboundary',
     'channels',
     'compress',
     'correctdc',
@@ -317,7 +315,6 @@ const Map<String, Set<String>> kRuntimeParams = {
     'lfe_in',
     'lfe_mode',
     'lfe_out',
-    'overlap',
     'sl_in',
     'sl_out',
     'slx',

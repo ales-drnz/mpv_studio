@@ -39,6 +39,16 @@ void main() {
     return File('${tmp.path}/shared_preferences.json');
   }
 
+  /// Waits for the copy of a good start, which [SettingsStore.load] leaves
+  /// to the disk.
+  Future<void> copied(File file) async {
+    final good = File('${file.path}.good');
+    for (var i = 0; i < 500 && !good.existsSync(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(good.existsSync(), isTrue);
+  }
+
   test('a preferences file cut halfway does not stop the start', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -62,7 +72,7 @@ void main() {
     await s.close();
     useRealFile();
     await SettingsStore.load();
-    await pumpEventQueue();
+    await copied(file);
     file.writeAsStringSync('{"flutter.mpv');
     useRealFile();
     expect((await SettingsStore.load()).readDouble('volume', 100), 70);
@@ -83,13 +93,13 @@ void main() {
       await s.close();
       useRealFile();
       await SettingsStore.load();
-      await pumpEventQueue();
+      await copied(file);
       file.writeAsBytesSync(spoil(file.readAsBytesSync()));
       // Twice: the damaged file must not become the good copy either.
       for (var start = 0; start < 2; start++) {
         useRealFile();
         final s = await SettingsStore.load();
-        await pumpEventQueue();
+        await copied(file);
         expect(s.readDouble('volume', 100), 70, reason: 'start $start');
       }
     });

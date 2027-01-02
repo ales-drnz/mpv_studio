@@ -136,6 +136,7 @@ const Map<String, String> _labels = {
   'surround.lfe_mode': 'LFE mode',
   'afwtdn.wavet': 'Wavelet',
   'aphaser.type': 'Shape',
+  'asetrate.sample_rate': 'Sample rate',
   'aresample.sample_rate': 'Sample rate',
   'transform': 'Structure',
   'cutoff': 'Cutoff',
@@ -630,6 +631,7 @@ String? widthTypeOf(AudioEffect e) {
 const Map<String, String> _intUnits = {
   'apulsator.ms': 'ms',
   'aresample.sample_rate': 'Hz',
+  'asetrate.sample_rate': 'Hz',
   'compensationdelay.cm': 'cm',
   'compensationdelay.m': 'm',
   'compensationdelay.mm': 'mm',
@@ -641,6 +643,16 @@ const Map<String, String> _intUnits = {
   'surround.lfe_high': 'Hz',
   'surround.lfe_low': 'Hz',
 };
+
+/// The ends of the track of a whole number whose own limits are far beyond
+/// use. A typed value may still go past them.
+const Map<String, (int, int)> _intEnds = {
+  'asetrate.sample_rate': (8000, 192000),
+};
+
+/// The ends of the track of [p] on [e].
+(int, int) intRange(IntParam p, AudioEffect e) =>
+    _intEnds['${e.filterName}.${p.name}'] ?? (p.min, p.max);
 
 /// The unit of [p] on [e], when it has one.
 String? paramUnit(ParamSpec p, AudioEffect e) => switch (p) {

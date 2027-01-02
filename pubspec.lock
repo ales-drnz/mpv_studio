@@ -101,26 +101,26 @@ packages:
     dependency: "direct main"
     description:
       name: dart_jellyfin
-      sha256: "1121667605d80a05c00cd87b1bc51ee835885d218894715d4f743de57581c4dc"
+      sha256: "82279ace11a7e0143948be244f4bd8dea5a255bc97414890eebe0ea77026541e"
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.0"
+    version: "0.6.1"
   dart_plex:
     dependency: "direct main"
     description:
       name: dart_plex
-      sha256: "9afd13cdf0524396aac9217a7621fb5bf2b23ecfdd629ea7221a2abac671462e"
+      sha256: "646b1e3be3e7ab1fc4d429b04f582280a352361b3d74f4db496331765b9e9eb0"
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.0"
+    version: "0.6.1"
   dart_smb2:
     dependency: "direct main"
     description:
       name: dart_smb2
-      sha256: "62bc1aee059fc0df8c3138f310bc3e22c65854f1326e3df1fa33718fd7f975de"
+      sha256: d49e4694abcd12b27132cff829617919db51b138918ae2c9c1078224d137fbf2
       url: "https://pub.dev"
     source: hosted
-    version: "0.8.2"
+    version: "0.8.4"
   dbus:
     dependency: transitive
     description:
@@ -384,10 +384,10 @@ packages:
     dependency: "direct main"
     description:
       name: infinite_scroll_pagination
-      sha256: "75cb0585ce47ceb62deea22fd04cdb6846ad7730049d4a4b2da177c754466d03"
+      sha256: "70a7401c2ada9d77b9f445a3706e631f73da7e5f2cab49fe351317f671a16e6e"
       url: "https://pub.dev"
     source: hosted
-    version: "6.0.0"
+    version: "6.0.0+1"
   intl:
     dependency: transitive
     description:
@@ -504,10 +504,10 @@ packages:
     dependency: "direct main"
     description:
       name: mpv_audio_kit
-      sha256: f566c14f3d715679e5145aed9655db1476edbba1be31ce1f5145d3f1e81a01d1
+      sha256: df3ed0f9de42c0d72d2451aaadcb3c5a41eb5ca474114734c9ec09ada88f41da
       url: "https://pub.dev"
     source: hosted
-    version: "0.11.0"
+    version: "0.11.1"
   objective_c:
     dependency: transitive
     description:

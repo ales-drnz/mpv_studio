@@ -212,8 +212,9 @@ class _ParamCellState extends State<ParamCell> {
           },
         );
       case IntParam i:
-        final range = (i.max - i.min).toDouble();
-        final at = range == 0 ? 0.0 : (i.get(e) - i.min) / range;
+        final (lo, hi) = intRange(i, e);
+        final range = (hi - lo).toDouble();
+        final at = range == 0 ? 0.0 : ((i.get(e) - lo) / range).clamp(0.0, 1.0);
         value = EditableValue(
           text: paramText(p, e),
           label: label,
@@ -233,16 +234,16 @@ class _ParamCellState extends State<ParamCell> {
         below = FxTrack(
           label: label,
           value: at,
-          defaultAt: range == 0 ? null : (i.def - i.min) / range,
+          defaultAt: range == 0 ? null : (i.def - lo) / range,
           step: range == 0 ? 1 : 1 / range,
           height: trackHeight,
-          spoken: (t) => '${(i.min + t * range).round()}',
+          spoken: (t) => '${(lo + t * range).round()}',
           onReset: () {
             onChange(i.set(e, i.def));
             onEnd();
           },
           onChanged: (t) =>
-              onChange(i.set(e, (i.min + t * range).round()), live: true),
+              onChange(i.set(e, (lo + t * range).round()), live: true),
           onEnd: onEnd,
         );
       case BoolParam b:

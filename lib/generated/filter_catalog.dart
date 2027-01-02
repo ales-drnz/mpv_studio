@@ -1883,7 +1883,7 @@ final List<FilterDescriptor> kFilterCatalog = [
       DoubleParam(
         'out_gain',
         min: 0.0,
-        max: 1e9,
+        max: 1000000000.0,
         def: 0.74,
         get: (e) => (e as AphaserEffect).outGain,
         set: (e, v) => (e as AphaserEffect).copyWith(outGain: v),
@@ -2191,7 +2191,16 @@ final List<FilterDescriptor> kFilterCatalog = [
     icon: Icons.tune_rounded,
     fileBacked: false,
     fileParam: null,
-    params: [],
+    params: [
+      IntParam(
+        'sample_rate',
+        min: 1,
+        max: 2147483647,
+        def: 44100,
+        get: (e) => (e as AsetrateEffect).sampleRate,
+        set: (e, v) => (e as AsetrateEffect).copyWith(sampleRate: v),
+      ),
+    ],
     presets: [],
     filter: AudioFilter.asetrate,
     create: () => const AsetrateEffect(),
@@ -3515,7 +3524,7 @@ final List<FilterDescriptor> kFilterCatalog = [
       DoubleParam(
         'accuracy',
         min: 3.0,
-        max: 1e10,
+        max: 10000000000.0,
         def: 5.0,
         get: (e) => (e as FirequalizerEffect).accuracy,
         set: (e, v) => (e as FirequalizerEffect).copyWith(accuracy: v),
@@ -3523,7 +3532,7 @@ final List<FilterDescriptor> kFilterCatalog = [
       DoubleParam(
         'delay',
         min: 0.0,
-        max: 1e10,
+        max: 10000000000.0,
         def: 0.01,
         get: (e) => (e as FirequalizerEffect).delay,
         set: (e, v) => (e as FirequalizerEffect).copyWith(delay: v),
@@ -5266,7 +5275,7 @@ final List<FilterDescriptor> kFilterCatalog = [
     params: [
       DoubleParam(
         'd',
-        min: 0.00,
+        min: 0.0,
         max: 1.0,
         def: 0.5,
         get: (e) => (e as VibratoEffect).d,

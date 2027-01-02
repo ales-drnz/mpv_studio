@@ -1,3 +1,23 @@
+## [0.6.6] - 02-01-2027
+
+**Added**
+- The "Set rate" effect has its sample rate, which plays a track faster and higher or slower and lower.
+
+**Changed**
+- Effects work in floating point, so an equaliser no longer distorts a loud FLAC or WAV before the limiter.
+- More of the treble is kept when the sample rate has to be converted.
+- A track that a server keeps refusing, with none after it, is tried again after 15, 30 and then every 60 seconds, where it was every 5.
+- Updated mpv_audio_kit to 0.11.1, dart_smb2 to 0.8.4, dart_jellyfin to 0.6.1 and dart_plex to 0.6.1.
+
+**Fixed**
+- A track that opens again after the network drops goes on from where it stopped, with its A-B loop and its chapters.
+- A track whose server dropped it during a long pause opens again where it stopped.
+- A seek close to the end of a track, or while paused, no longer ends it.
+- A seek in an HLS track with AAC goes where you asked, not to the start of the segment.
+- The position no longer jumps by up to half a second when the speed changes.
+- An MP3 with a large tag at its end no longer shows a longer duration.
+- The hard curve of the soft clipper and the "listen" mode of the dynamic equaliser are applied.
+
 ## [0.6.5] - 31-12-2026
 
 **Changed**
