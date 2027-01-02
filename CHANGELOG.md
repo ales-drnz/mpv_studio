@@ -7,6 +7,7 @@
 - Effects work in floating point, so an equaliser no longer distorts a loud FLAC or WAV before the limiter.
 - More of the treble is kept when the sample rate has to be converted.
 - A track that a server keeps refusing, with none after it, is tried again after 15, 30 and then every 60 seconds, where it was every 5.
+- On desktop, the app for Linux needs glibc 2.35 or later, as in Ubuntu 22.04.
 - To build the app you need Flutter 3.50.
 - Updated mpv_audio_kit to 0.11.1, dart_smb2 to 0.8.4, dart_jellyfin to 0.6.1 and dart_plex to 0.6.1.
 
@@ -18,7 +19,6 @@
 - The position no longer jumps by up to half a second when the speed changes.
 - An MP3 with a large tag at its end no longer shows a longer duration.
 - The hard curve of the soft clipper and the "listen" mode of the dynamic equaliser are applied.
-- On desktop, the app for Linux starts from glibc 2.35, as on Ubuntu 22.04, where it could ask for a later one.
 
 ## [0.6.5] - 31-12-2026
 
