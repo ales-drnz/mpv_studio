@@ -1,0 +1,14 @@
+# The actions are pinned by commit: Dependabot proposes the new commit and
+# updates the version comment.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/setup
+      - /.github/actions/web
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
