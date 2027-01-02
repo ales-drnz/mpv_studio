@@ -1,0 +1,10 @@
+# The files no job but the release reads: a path, or a folder with a slash at
+# its end. A push that changes these alone runs only the quick checks (the
+# changes job of ci.yml). Everything else counts, a new file too. The jobs
+# delete these files first, so a test that starts to read one fails.
+CHANGELOG.md
+PRIVACY.md
+README.md
+SECURITY.md
+doc/
+imgs/

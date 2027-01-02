@@ -25,6 +25,11 @@ on:
         description: Also build Windows, macOS and iOS
         type: boolean
         default: true
+      scope:
+        description: full runs everything; auto skips what already passed on the same files in the last week
+        type: choice
+        options: [full, auto]
+        default: full
 
 permissions:
   contents: read
@@ -70,6 +75,33 @@ defaults:
     working-directory: mpv_studio
 
 jobs:
+  # Whether the jobs below have anything to check: not when a complete run
+  # passed on the same files in the last week, such as a run by hand on the
+  # branch before the merge. The files that do not count are in
+  # .github/not-tested.txt. A tag runs everything: its release is made of the
+  # builds of its own run. The rules are in github.com/ales-drnz/ci-actions.
+  changes:
+    name: Changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      code: ${{ steps.gate.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: mpv_studio
+      - id: gate
+        uses: ales-drnz/ci-actions/changes@352d477ae143a1837a509d16f43ad77b4fc667f5
+        with:
+          path: mpv_studio
+          # A run without every platform, with another library or with a
+          # Build of libmpv proves something else.
+          key: ${{ (github.event_name == 'push' || inputs.all_platforms) && 'all' || 'some' }}-${{ env.LIBMPV_SCRIPTS_RUN || 'pinned' }}${{ env.MPV_AUDIO_KIT_REF != 'main' && '-ref' || '' }}
+          scope: ${{ github.ref_type == 'tag' && 'full' || inputs.scope || 'auto' }}
+
   analyze:
     name: Analyze (Flutter ${{ matrix.flutter }})
     runs-on: ubuntu-24.04
@@ -99,9 +131,14 @@ jobs:
 
   test:
     name: Test
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: mpv_studio
+      - uses: ales-drnz/ci-actions/without-docs@352d477ae143a1837a509d16f43ad77b4fc667f5
         with:
           path: mpv_studio
       # flutter test runs the build hook, so libmpv is fetched even though
@@ -127,6 +164,8 @@ jobs:
 
   build-linux:
     name: Build Linux (${{ matrix.arch }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -138,6 +177,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: mpv_studio
+      - uses: ales-drnz/ci-actions/without-docs@352d477ae143a1837a509d16f43ad77b4fc667f5
         with:
           path: mpv_studio
       - name: Install Linux build dependencies
@@ -160,9 +202,14 @@ jobs:
 
   build-android:
     name: Build Android
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: mpv_studio
+      - uses: ales-drnz/ci-actions/without-docs@352d477ae143a1837a509d16f43ad77b4fc667f5
         with:
           path: mpv_studio
       # Gradle's downloads are cached: Maven Central answers runners that
@@ -253,6 +300,8 @@ jobs:
   # the VM, so the analyze and test jobs above already say all they can.
   build-web:
     name: Build web
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     # As in pages.yml, and not the workflow's values: the web needs libmpv
     # from r20 on, which vars.LIBMPV_SCRIPTS_RUN may predate for the
@@ -263,6 +312,9 @@ jobs:
       LIBMPV_SCRIPTS_RUN: ${{ inputs.libmpv_scripts_run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: mpv_studio
+      - uses: ales-drnz/ci-actions/without-docs@352d477ae143a1837a509d16f43ad77b4fc667f5
         with:
           path: mpv_studio
       - uses: ./mpv_studio/.github/actions/setup
@@ -280,8 +332,8 @@ jobs:
 
   build-windows:
     name: Build Windows (${{ matrix.arch }})
-    if: github.event_name == 'push' || inputs.all_platforms
-    needs: analyze
+    needs: [changes, analyze]
+    if: needs.changes.outputs.code == 'true' && (github.event_name == 'push' || inputs.all_platforms)
     strategy:
       fail-fast: false
       matrix:
@@ -293,6 +345,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: mpv_studio
+      - uses: ales-drnz/ci-actions/without-docs@352d477ae143a1837a509d16f43ad77b4fc667f5
         with:
           path: mpv_studio
       - uses: ./mpv_studio/.github/actions/setup
@@ -311,11 +366,14 @@ jobs:
 
   build-macos:
     name: Build macOS
-    if: github.event_name == 'push' || inputs.all_platforms
-    needs: analyze
+    needs: [changes, analyze]
+    if: needs.changes.outputs.code == 'true' && (github.event_name == 'push' || inputs.all_platforms)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: mpv_studio
+      - uses: ales-drnz/ci-actions/without-docs@352d477ae143a1837a509d16f43ad77b4fc667f5
         with:
           path: mpv_studio
       - uses: ./mpv_studio/.github/actions/setup
@@ -352,11 +410,14 @@ jobs:
   # a Flutter that targets iOS 15 (3.47.4 or later), which stable is.
   build-ios:
     name: Build iOS
-    if: github.event_name == 'push' || inputs.all_platforms
-    needs: analyze
+    needs: [changes, analyze]
+    if: needs.changes.outputs.code == 'true' && (github.event_name == 'push' || inputs.all_platforms)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: mpv_studio
+      - uses: ales-drnz/ci-actions/without-docs@352d477ae143a1837a509d16f43ad77b4fc667f5
         with:
           path: mpv_studio
       - uses: ./mpv_studio/.github/actions/setup
